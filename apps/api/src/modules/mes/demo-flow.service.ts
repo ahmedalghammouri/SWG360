@@ -256,7 +256,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
   private async photo(factoryId: string, inspectionId: string, panelId: string) {
     const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: panelId } });
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><rect width="640" height="420" fill="#1f2937"/><rect x="170" y="40" width="300" height="340" rx="6" fill="#9ca3af" stroke="#e5e7eb" stroke-width="4"/><rect x="200" y="70" width="240" height="90" fill="#6b7280"/><rect x="200" y="180" width="240" height="170" fill="#4b5563"/><text x="320" y="405" font-family="Arial" font-size="18" fill="#f9fafb" text-anchor="middle">IQI photo (sample) ${panel.serialNo} ${panel.tag}</text></svg>`;
-    const root = process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads');
+    const root = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads'));
     const rel = path.join(factoryId, `${randomUUID()}.svg`);
     try {
       await fs.mkdir(path.join(root, factoryId), { recursive: true });

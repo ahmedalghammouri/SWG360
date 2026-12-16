@@ -19,6 +19,9 @@ import { Bar, Empty, Facts, Loading, Mono, Page, Problems, ScanBox, Section, Sig
 import { useStationChoice } from '@/lib/station';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { Precheck } from '@/components/swg/precheck';
+import { UnitRecords } from '@/components/swg/unit-records';
+
 type Any = Record<string, any>;
 
 export default function TravelerPage({ params }: { params: Promise<{ id: string }> }) {
@@ -114,6 +117,8 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
                         <span className="w-2 h-2 rounded-full" style={{ background: o.stage.color ?? '#1f8a5c' }} /><span className="text-[11px] text-muted-foreground">{pick(o.stage)}</span>
                         {o.isHoldPoint && <span className="text-[10px] font-semibold text-amber-700 bg-amber-500/10 rounded px-1">{tx('HOLD POINT')}</span>}
                         {o.routingOperation.requiresPermit && <span className="text-[10px] font-semibold text-rose-700 bg-rose-500/10 rounded px-1">{tx('PERMIT')}</span>}
+                        {o.clientStep && <span className="text-[10px] font-mono text-muted-foreground">{o.clientStep}</span>}
+                        {o.approvalStatus === 'PENDING' && <span className="text-[10px] font-semibold text-sky-700 bg-sky-500/10 rounded px-1">{tx('APPROVAL')}</span>}
                       </span>
                       {o.performedBy && <span className="block text-[11px] text-muted-foreground mt-0.5">{o.performedBy.name}{o.verifiedBy ? ` · ✓ ${o.verifiedBy.name}` : ''}</span>}
                     </span>
@@ -157,8 +162,13 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
                 [tx('Completed'), op.completedAt ? fmtDate(op.completedAt, true) : '—'],
                 [tx('Station'), op.station?.code ?? '—'],
                 [tx('Labour'), op.operationLabours?.length ? op.operationLabours.map((l: Any) => `${l.employee.name}${l.minutes ? ` ${l.minutes}m` : ''}`).join(', ') : '—'],
+                ...(op.clientStep ? [[tx('Client step'), <Mono key="cs">{op.clientStep}</Mono>] as [string, React.ReactNode]] : []),
+                ...(op.department ? [[tx('Department'), tx(humanize(op.department))] as [string, React.ReactNode]] : []),
+                ...(op.approvalStatus && op.approvalStatus !== 'NOT_REQUIRED' ? [[tx('Stage approval'), <StatusPill key="ap" status={op.approvalStatus} />] as [string, React.ReactNode]] : []),
               ]} />
             </Section>
+
+            {['READY', 'PAUSED', 'IN_PROGRESS'].includes(op.status) && can('production:execute') && <Precheck target={{ panelId: id, operationId: op.id }} compact />}
 
             {/* Scan-to-verify */}
             {op.bomLines.length > 0 && (
@@ -189,6 +199,7 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
 
         {/* Right rail */}
         <div className="space-y-4">
+          <UnitRecords panelId={id} operationId={op?.id} />
           <Section title={tx('Drawings for construction')} icon={FileText}>
             {t.data.documents.length ? (
               <ul className="space-y-1.5">

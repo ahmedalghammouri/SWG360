@@ -680,7 +680,7 @@ export class AnalyticsService {
       const mtbf = br.length ? round1(runHours / br.length) : null;
       const pmDays = m.nextPmDue ? round1((+m.nextPmDue - now) / DAY) : null;
       const score = Math.min(100, br.length * 25 + (pmDays != null && pmDays < 0 ? 40 : pmDays != null && pmDays < 7 ? 20 : 0) + (m.status === 'DOWN' ? 30 : 0));
-      return { machine: `${m.code} ${m.name}`, status: m.status, breakdowns60d: br.length, mtbfHours: mtbf, pmDueInDays: pmDays, score, level: score >= 60 ? 'HIGH' : score >= 30 ? 'MEDIUM' : 'LOW' };
+      return { machine: `${m.code} ${m.name}`, machineAr: `${m.code} ${m.nameAr ?? m.name}`, status: m.status, breakdowns60d: br.length, mtbfHours: mtbf, pmDueInDays: pmDays, score, level: score >= 60 ? 'HIGH' : score >= 30 ? 'MEDIUM' : 'LOW' };
     }).sort((a, b) => b.score - a.score);
 
     // UC-095 scheduling optimisation: ready work ranked by critical ratio (time left ÷ work left).
@@ -689,13 +689,13 @@ export class AnalyticsService {
       const end = o.panel.productionOrder.plannedEnd;
       const left = end ? (+end - now) / 3600000 : 9999;
       const cr = round1(left / Math.max((o.stdMinutes ?? 60) / 60, 0.25));
-      return { unit: o.panel.serialNo, order: o.panel.productionOrder.orderNo, operation: `${o.clientStep ?? o.opNo} ${o.name}`, department: o.department, stdHours: round1((o.stdMinutes ?? 0) / 60), priority: o.panel.productionOrder.priority, criticalRatio: cr };
+      return { unit: o.panel.serialNo, order: o.panel.productionOrder.orderNo, operation: `${o.clientStep ?? o.opNo} ${o.name}`, operationAr: `${o.clientStep ?? o.opNo} ${o.nameAr ?? o.name}`, department: o.department, stdHours: round1((o.stdMinutes ?? 0) / 60), priority: o.panel.productionOrder.priority, criticalRatio: cr };
     }).sort((a, b) => a.priority - b.priority || a.criticalRatio - b.criticalRatio).slice(0, 30);
 
     // UC-093 optimisation: where waiting time accumulates.
     const waits = await this.prisma.operationLabour.groupBy({ by: ['reasonCodeId'], where: { factoryId, type: 'WAITING', startAt: { gte: d60 } }, _sum: { minutes: true }, _count: { _all: true } });
     const reasons = await this.prisma.reasonCode.findMany({ where: { id: { in: waits.map((w) => w.reasonCodeId).filter(Boolean) as string[] } } });
-    const losses = waits.map((w) => ({ reason: reasons.find((r) => r.id === w.reasonCodeId)?.name ?? 'Unspecified', events: w._count._all, hours: round1(Number(w._sum.minutes ?? 0) / 60) })).sort((a, b) => b.hours - a.hours);
+    const losses = waits.map((w) => ({ reason: reasons.find((r) => r.id === w.reasonCodeId)?.name ?? 'Unspecified', reasonAr: reasons.find((r) => r.id === w.reasonCodeId)?.nameAr ?? null, events: w._count._all, hours: round1(Number(w._sum.minutes ?? 0) / 60) })).sort((a, b) => b.hours - a.hours);
 
     return { generatedAt: new Date(), delay, shortageRisk, quality, torqueRisk, maintenance, schedule, losses };
   }

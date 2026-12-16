@@ -23,7 +23,7 @@ import { toast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
 
 export type AttachmentEntityType =
-  | 'MAINTENANCE_WO' | 'QUALITY_INSPECTION' | 'NCR' | 'CAPA' | 'QUALITY_PLAN' | 'PM_PLAN';
+  | 'MAINTENANCE_WO' | 'QUALITY_INSPECTION' | 'NCR' | 'CAPA' | 'QUALITY_PLAN' | 'PM_PLAN' | 'Inspection' | 'PanelUnit' | 'FatEvent';
 
 export interface AttachmentRecord {
   id: string;

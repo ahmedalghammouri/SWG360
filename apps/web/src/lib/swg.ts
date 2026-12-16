@@ -32,7 +32,15 @@ export function useTx() {
     },
     [lang],
   );
-  return { tx, lang, isRtl: lang === 'ar', pick };
+  /** Server text that starts with a count ("3 skills covered") → the "{{n}} skills covered" key. */
+  const txN = useCallback(
+    (s: string) => {
+      const m = /^(\d+) (.+)$/.exec(s);
+      return m ? tx(`{{n}} ${m[2]}`, { n: Number(m[1]) }) : tx(s);
+    },
+    [tx],
+  );
+  return { tx, txN, lang, isRtl: lang === 'ar', pick };
 }
 
 // ─────────────────────────────────────────────────────────── statuses
@@ -92,7 +100,7 @@ export const TONE_DOT: Record<Tone, string> = {
 };
 
 /** "RELEASED_FOR_DISPATCH" → "Released for dispatch" (then translated by the caller). */
-const ACRONYMS = /\b(hse|afc|ncr|fat|sat|iqc|ipqc|ppe|loto|hv|lv|mv|itp|capa|ecn|bom|qc|qa|id|pdf|ip|sld|ga|ptw|erp|oem|ai|cad|rtv|wip|otd|fpy)\b/gi;
+const ACRONYMS = /\b(hse|afc|ncr|fat|sat|iqc|ipqc|ppe|loto|hv|lv|mv|itp|capa|ecn|bom|qc|qa|id|pdf|ip|sld|ga|ptw|erp|oem|ai|cad|rtv|wip|otd|fpy|ct|cnc|ctq|mes|kpi|prif|mtbf|mttr)\b/gi;
 export const humanize = (s?: string | null) =>
   s ? (s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, ' ')).replace(ACRONYMS, (w) => w.toUpperCase()) : '';
 

@@ -1,5 +1,6 @@
 'use client';
 
+import 'leaflet/dist/leaflet.css';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Map as LeafletMap, Marker as LeafletMarker } from 'leaflet';
@@ -24,6 +25,7 @@ function markerHTML(factory: Factory): string {
 }
 
 const CSS = `
+.swg-dark-tiles { filter: invert(100%) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.4); }
   .fpin {
     position: relative;
     display: flex;
@@ -164,16 +166,6 @@ export function SaudiMap({ factories, selectedId, hoveredId, onHover, onSelect }
 
   // Initialize map once
   useEffect(() => {
-    // Leaflet base CSS via CDN — avoids any SSR/build issues
-    if (!document.getElementById('lf-css')) {
-      const link = document.createElement('link');
-      link.id = 'lf-css';
-      link.rel = 'stylesheet';
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-      link.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
-      link.crossOrigin = '';
-      document.head.appendChild(link);
-    }
     if (!document.getElementById('fpin-css')) {
       const style = document.createElement('style');
       style.id = 'fpin-css';
@@ -198,11 +190,14 @@ export function SaudiMap({ factories, selectedId, hoveredId, onHover, onSelect }
       // Zoom control at bottom-right
       L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-      // CartoDB Dark Matter — free, no API key required
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd',
+      // OpenStreetMap tiles, darkened with a CSS filter. CARTO's free basemaps now answer with
+      // "API KEY REQUIRED" tiles, so they are no longer used. NEXT_PUBLIC_MAP_TILE_URL (build time)
+      // can point at a keyed provider instead; it is then shown without the filter.
+      const custom = process.env.NEXT_PUBLIC_MAP_TILE_URL;
+      L.tileLayer(custom || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+        className: custom ? '' : 'swg-dark-tiles',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       }).addTo(map);
 
       // Default view: Saudi Arabia — markers fit the bounds once factories load

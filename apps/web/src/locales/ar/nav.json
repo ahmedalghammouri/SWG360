@@ -192,5 +192,12 @@
   "Test bay": "منطقة الاختبار",
   "Test plans": "خطط الاختبار",
   "Tools & calibration": "الأدوات والمعايرة",
-  "WIP board": "لوحة العمل الجاري"
+  "WIP board": "لوحة العمل الجاري",
+  "Production preparation": "تحضير الإنتاج",
+  "Copper and busbar shop": "ورشة النحاس والقضبان",
+  "Approvals and shift handover": "الاعتمادات وتسليم الوردية",
+  "Equipment and calibration": "المعدات والمعايرة",
+  "Integrated quality inspection": "الفحص المتكامل للجودة",
+  "Shipping preparation": "تجهيز الشحن",
+  "Performance": "الأداء"
 }

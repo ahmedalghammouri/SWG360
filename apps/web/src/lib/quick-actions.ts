@@ -7,6 +7,7 @@ import {
   BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Users, Bell, FolderKanban, FileStack, ListTree,
   GitPullRequest, MessageSquareWarning, Route, ListChecks, ClipboardCheck, TestTube2, Wrench, UserCog, Award, Factory,
   Package, Building2, Camera, Archive, CalendarClock, Cable, Map,
+  PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
 } from 'lucide-react';
 
 export interface QuickAction { label: string; href: string; icon: React.ElementType; tone: string; newTab?: boolean }
@@ -17,6 +18,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     category: 'Plan', icon: ClipboardList, accent: 'text-sky-500',
     actions: [
       { label: 'Cockpit', href: '/cockpit', icon: Gauge, tone: 'text-emerald-600' },
+      { label: 'Production preparation', href: '/preparation', icon: PackageSearch, tone: 'text-sky-700' },
       { label: 'Orders & release gate', href: '/orders', icon: ClipboardList, tone: 'text-sky-600' },
       { label: 'WIP board', href: '/wip', icon: LayoutGrid, tone: 'text-indigo-500' },
       { label: 'Labour & capacity', href: '/labour', icon: Clock, tone: 'text-amber-600' },
@@ -41,6 +43,9 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     category: 'Build', icon: TabletSmartphone, accent: 'text-brand-500',
     actions: [
       { label: 'Station terminal', href: '/station', icon: TabletSmartphone, tone: 'text-brand-600' },
+      { label: 'Copper and busbar shop', href: '/copper', icon: Flame, tone: 'text-orange-700' },
+      { label: 'Approvals and shift handover', href: '/approvals', icon: ClipboardSignature, tone: 'text-brand-700' },
+      { label: 'Equipment and calibration', href: '/equipment', icon: Cog, tone: 'text-slate-700' },
       { label: 'Materials & IQC', href: '/materials', icon: Boxes, tone: 'text-orange-600' },
       { label: 'Items', href: '/data/items', icon: Package, tone: 'text-orange-500' },
       { label: 'Tools & calibration', href: '/data/tools', icon: Wrench, tone: 'text-slate-600' },
@@ -52,6 +57,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
   {
     category: 'Prove', icon: BadgeCheck, accent: 'text-emerald-500',
     actions: [
+      { label: 'Integrated quality inspection', href: '/iqi', icon: ScanSearch, tone: 'text-teal-600' },
       { label: 'Test bay', href: '/test', icon: FlaskConical, tone: 'text-cyan-600' },
       { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck, tone: 'text-emerald-600' },
       { label: 'NCR & holds', href: '/quality', icon: ShieldAlert, tone: 'text-rose-600' },
@@ -62,8 +68,18 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
   {
     category: 'Ship', icon: Truck, accent: 'text-amber-500',
     actions: [
+      { label: 'Shipping preparation', href: '/shipping', icon: PackageCheck, tone: 'text-amber-700' },
       { label: 'Dispatch', href: '/dispatch', icon: Truck, tone: 'text-amber-600' },
       { label: 'Customers', href: '/data/customers', icon: Building2, tone: 'text-amber-700' },
+    ],
+  },
+  {
+    category: 'Performance', icon: BarChart3, accent: 'text-indigo-500',
+    actions: [
+      { label: 'Dashboards', href: '/dashboards', icon: BarChart3, tone: 'text-indigo-600' },
+      { label: 'KPIs', href: '/kpis', icon: Target, tone: 'text-emerald-600' },
+      { label: 'Reports', href: '/reports', icon: FileBarChart, tone: 'text-sky-600' },
+      { label: 'Insights', href: '/insights', icon: Brain, tone: 'text-purple-600' },
     ],
   },
   {

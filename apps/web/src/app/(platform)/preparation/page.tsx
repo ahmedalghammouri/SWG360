@@ -15,7 +15,7 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck, FileStack, PackageSearch, 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
 import { useAction } from '@/lib/actions';
-import { apiProblem, fmtDate, fmtNum, useTx } from '@/lib/swg';
+import { apiProblem, fmtDate, fmtNum, humanize, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -77,7 +77,7 @@ function Preparation() {
 }
 
 function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean; canApprove: boolean }) {
-  const { tx, pick } = useTx();
+  const { tx, txN, pick } = useTx();
   const q = useQuery({ queryKey: ['prep-order', id], queryFn: () => api.get<Any>(`/prep/orders/${id}`) });
   const [signing, setSigning] = useState<null | 'review' | 'approve' | 'override'>(null);
   const [signErr, setSignErr] = useState<string | null>(null);
@@ -144,7 +144,7 @@ function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean
             {(r?.checks ?? []).map((c: Any) => (
               <li key={c.key} className="flex items-start gap-2.5 text-sm">
                 {c.ok ? <CheckCircle2 className="w-4 h-4 mt-0.5 text-emerald-600 shrink-0" /> : c.blocking ? <XCircle className="w-4 h-4 mt-0.5 text-rose-600 shrink-0" /> : <AlertTriangle className="w-4 h-4 mt-0.5 text-amber-500 shrink-0" />}
-                <div><div>{tx(c.label)}{!c.blocking && <span className="ms-1 text-[11px] text-muted-foreground">({tx('advisory')})</span>}</div>{c.detail && <div className="text-xs text-muted-foreground">{c.detail}</div>}</div>
+                <div><div>{tx(c.label)}{!c.blocking && <span className="ms-1 text-[11px] text-muted-foreground">({tx('advisory')})</span>}</div>{c.detail && <div className="text-xs text-muted-foreground">{txN(c.detail)}</div>}</div>
               </li>
             ))}
           </ul>
@@ -167,7 +167,7 @@ function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean
                 <li key={i} className="py-2 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-sm truncate">{tx(it.title)} {it.revision && <span className="text-xs text-muted-foreground">{tx('rev')} {it.revision}</span>}</div>
-                    <div className="text-[11px] text-muted-foreground">{tx(it.type)}{it.isMandatory ? ` · ${tx('mandatory')}` : ''}{it.comment ? ` · ${it.comment}` : ''}</div>
+                    <div className="text-[11px] text-muted-foreground">{tx(humanize(it.type))}{it.isMandatory ? ` · ${tx('mandatory')}` : ''}{it.comment ? ` · ${it.comment}` : ''}</div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <StatusPill status={it.status} />

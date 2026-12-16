@@ -16,7 +16,8 @@
     "Prove": "الإثبات والجودة",
     "Ship": "الشحن",
     "Safety & AI": "السلامة والذكاء الاصطناعي",
-    "Data": "البيانات"
+    "Data": "البيانات",
+    "Performance": "الأداء"
   },
   "Cockpit": "لوحة القيادة",
   "Orders & release gate": "الأوامر وبوابة الإصدار",
@@ -57,5 +58,15 @@
   "Retention policies": "سياسات الاحتفاظ",
   "Digital twin scenes": "مشاهد التوأم الرقمي",
   "Users & Roles": "المستخدمون والصلاحيات",
-  "Notifications": "الإشعارات"
+  "Notifications": "الإشعارات",
+  "Production preparation": "تحضير الإنتاج",
+  "Copper and busbar shop": "ورشة النحاس والقضبان",
+  "Approvals and shift handover": "الاعتمادات وتسليم الوردية",
+  "Equipment and calibration": "المعدات والمعايرة",
+  "Integrated quality inspection": "الفحص المتكامل للجودة",
+  "Shipping preparation": "تجهيز الشحن",
+  "Dashboards": "لوحات المتابعة",
+  "KPIs": "مؤشرات الأداء",
+  "Reports": "التقارير",
+  "Insights": "التحليلات الذكية"
 }

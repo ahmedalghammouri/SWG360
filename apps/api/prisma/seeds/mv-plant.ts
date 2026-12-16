@@ -90,6 +90,7 @@ const SUBS: Array<[string, 'POWER_CELL' | 'LV_COMPARTMENT' | 'FRONT_LINE' | 'DOO
 export async function seedMvPlant(c: MvContext) {
   const { prisma, F, users, areas, items, cls, uoms, mfr, sup, cust, proj, stage, fam, cp, skills, emps, tools, defects, loc, ago, ahead, rand, pick } = c;
   const day = 86400000;
+  const waitCode: Record<string, string> = Object.fromEntries((await prisma.reasonCode.findMany({ where: { factoryId: F, code: { startsWith: 'W-' } } })).map((r) => [r.code, r.id]));
 
   // ═════════════════════════════════════════════════════════ people for the client roles
   const roleUsers: Array<[string, string, string, UserRole, string, string]> = [
@@ -187,10 +188,13 @@ export async function seedMvPlant(c: MvContext) {
   let unitSeq = 0;
   const stock = async (item: string, prefix: string, n: number, location = 'WH-A01') => {
     const out: string[] = [];
+    // One supplier certificate of conformity per delivery, linked to every serialised unit (data book CERTS).
+    const coc = await prisma.certificate.create({ data: { factoryId: F, type: 'COC', certNo: `COC-MV-${item}-${unitSeq + 1}`, issuer: 'Supplier QA', issuedAt: ago(20), supplierId: sup['S-GED'] } });
     for (let i = 0; i < n; i++) {
       unitSeq++;
       const serial = `${prefix}${String(1000 + unitSeq).padStart(5, '0')}`;
-      await prisma.inventoryUnit.create({ data: { factoryId: F, itemId: items[item], serialNo: serial, quantity: '1', remainingQty: '1', status: 'AVAILABLE', iqcStatus: 'PASSED', locationId: loc[location], supplierId: sup['S-GED'], tagPrintedAt: prefix.startsWith('CTW') ? ago(5) : null, tagPrintedById: prefix.startsWith('CTW') ? users['warehouse.coordinator'] : null } });
+      const unitRow = await prisma.inventoryUnit.create({ data: { factoryId: F, itemId: items[item], serialNo: serial, quantity: '1', remainingQty: '1', status: 'AVAILABLE', iqcStatus: 'PASSED', locationId: loc[location], supplierId: sup['S-GED'], tagPrintedAt: prefix.startsWith('CTW') ? ago(5) : null, tagPrintedById: prefix.startsWith('CTW') ? users['warehouse.coordinator'] : null } });
+      await prisma.inventoryUnitCertificate.create({ data: { inventoryUnitId: unitRow.id, certificateId: coc.id } });
       out.push(serial);
     }
     return out;
@@ -409,6 +413,11 @@ export async function seedMvPlant(c: MvContext) {
     ['PACK', 'CS-20', 'Pack and label busbar set', null, 10, null],
     ['TRANSFER', 'BB-09', 'Transfer to panel completion area', null, 5, null],
   ];
+  const copperOpAr: Record<string, string> = {
+    'Load CNC program from drawing': 'تحميل برنامج CNC من المخطط', 'Cut bars to length': 'قص القضبان بالطول', 'Punch / drill hole pattern': 'تخريم / ثقب نمط الثقوب',
+    'Bend to approved dimensions': 'الثني حسب الأبعاد المعتمدة', 'Deburr edges': 'إزالة زوائد الحواف', 'Tin plating': 'الطلاء بالقصدير',
+    'Dimensional and visual inspection': 'الفحص البُعدي والبصري', 'Pack and label busbar set': 'تغليف وترقيم طقم القضبان', 'Transfer to panel completion area': 'النقل لمنطقة استكمال اللوحات',
+  };
   const cwo = async (w: { jobNo: string; itemNo: string; projectCode: string; poId: string; bbRevId: string; pieces: number; status: 'RECEIVED' | 'IN_PROGRESS' | 'CLOSED' | 'TRANSFERRED' | 'MATERIAL_READY'; doneUpTo?: number; t0?: Date; due: Date; history?: boolean }) => {
     cwoSeq++;
     const lengthMm = w.pieces * 980;
@@ -423,7 +432,7 @@ export async function seedMvPlant(c: MvContext) {
       },
     });
     if (w.status === 'RECEIVED') {
-      for (const [i, [type, step, name, m, std, params]] of copperOps.entries()) await prisma.copperOperation.create({ data: { factoryId: F, cwoId: o.id, seq: (i + 1) * 10, clientStep: step, type, name, machineId: m ? machines[m] : null, status: i === 0 ? 'READY' : 'WAITING', qtyPlanned: w.pieces, stdMinutes: std, parameters: (params ?? undefined) as Prisma.InputJsonValue | undefined } });
+      for (const [i, [type, step, name, m, std, params]] of copperOps.entries()) await prisma.copperOperation.create({ data: { factoryId: F, cwoId: o.id, seq: (i + 1) * 10, clientStep: step, type, name, nameAr: copperOpAr[name] ?? null, machineId: m ? machines[m] : null, status: i === 0 ? 'READY' : 'WAITING', qtyPlanned: w.pieces, stdMinutes: std, parameters: (params ?? undefined) as Prisma.InputJsonValue | undefined } });
       return o;
     }
     const unit = await prisma.inventoryUnit.findFirst({ where: { factoryId: F, lotNo: 'L-2291' } });
@@ -443,7 +452,7 @@ export async function seedMvPlant(c: MvContext) {
       const en = new Date(t + actual * 60000);
       await prisma.copperOperation.create({
         data: {
-          factoryId: F, cwoId: o.id, seq: (i + 1) * 10, clientStep: step, type, name, machineId: m ? machines[m] : null, status: isDone ? 'COMPLETED' : isRunning ? 'IN_PROGRESS' : 'WAITING', qtyPlanned: w.pieces,
+          factoryId: F, cwoId: o.id, seq: (i + 1) * 10, clientStep: step, type, name, nameAr: copperOpAr[name] ?? null, machineId: m ? machines[m] : null, status: isDone ? 'COMPLETED' : isRunning ? 'IN_PROGRESS' : 'WAITING', qtyPlanned: w.pieces,
           qtyDone: isDone ? w.pieces - rej : 0, qtyRejected: rej, stdMinutes: std * w.pieces / 10, actualMinutes: isDone ? actual : null, startedAt: isDone || isRunning ? st : null, completedAt: isDone ? en : null,
           operatorId: users[i % 2 ? 'operator4' : 'operator2'], parameters: (params ?? undefined) as Prisma.InputJsonValue | undefined, measured: isDone && params ? measured : undefined, result: isDone ? 'PASS' : null,
         },
@@ -525,7 +534,10 @@ export async function seedMvPlant(c: MvContext) {
         if (!skippedFat2 && dept !== 'SHIPPING') {
           const who = pick(crewOf(dept, step), opNo / 10);
           await prisma.operationLabour.create({ data: { factoryId: F, operationId: op.id, employeeId: emps[who], type: 'DIRECT', startAt: s, endAt: e, minutes: actual } });
-          if (rand() < 0.18) await prisma.operationLabour.create({ data: { factoryId: F, operationId: op.id, employeeId: emps[who], type: 'WAITING', startAt: e, endAt: new Date(+e + 25 * 60000), minutes: 15 + Math.round(rand() * 30), note: pick(['Waiting for material', 'Waiting for crane', 'Waiting for QC'], opNo) } });
+          if (rand() < 0.18) {
+            const [code, note] = pick([['W-MAT', 'Waiting for material'], ['W-CRANE', 'Waiting for crane'], ['W-QC', 'Waiting for QC'], ['W-TOOL', 'Waiting for a calibrated tool'], ['W-DRW', 'Waiting for a drawing answer']] as const, opNo / 10 + Math.floor(rand() * 5));
+            await prisma.operationLabour.create({ data: { factoryId: F, operationId: op.id, employeeId: emps[who], type: 'WAITING', reasonCodeId: waitCode[code] ?? null, startAt: e, endAt: new Date(+e + 25 * 60000), minutes: 15 + Math.round(rand() * 30), note } });
+          }
         }
         t = +e + (10 + rand() * 50) * 60000;
         if (step === 'PCA-05' || step === 'EA-03') {

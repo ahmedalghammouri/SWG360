@@ -18,7 +18,7 @@ export interface FactoryKpis {
   shippedPanels30d: number;
 }
 
-const WIP = ['RELEASED', 'KITTED', 'IN_ASSEMBLY', 'IN_TEST', 'ON_HOLD', 'TESTED', 'FAT_PASSED'] as const;
+const WIP = ['RELEASED', 'KITTED', 'IN_ASSEMBLY', 'INSPECTED', 'IN_TEST', 'ON_HOLD', 'TESTED', 'FAT_PASSED'] as const;
 
 /**
  * One engine for plant KPIs: the landing map, the cockpit and the reports read

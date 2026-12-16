@@ -14,7 +14,7 @@ import { randomUUID } from 'crypto';
 @Injectable()
 export class StorageService {
   private readonly logger = new Logger(StorageService.name);
-  private readonly root = process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads');
+  private readonly root = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads'));
 
   /** Persist a buffer; returns the relative storage key (forward-slashed). */
   async save(factoryId: string | null | undefined, originalName: string, buffer: Buffer): Promise<string> {

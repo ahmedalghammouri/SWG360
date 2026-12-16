@@ -13,7 +13,7 @@ export default function DataBooksPage() {
   const { tx } = useTx();
   const panels = useQuery({
     queryKey: ['db-panels'],
-    queryFn: () => api.get('/data/panel-units', { params: { pageSize: 100, sort: 'updatedAt:desc', status__in: 'IN_TEST,TESTED,FAT_PASSED,RELEASED_FOR_DISPATCH,SHIPPED,ON_HOLD,IN_ASSEMBLY' } }).then((d) => rowsOf<Any>(d)),
+    queryFn: () => api.get('/data/panel-units', { params: { sort: 'updatedAt:desc', status__in: 'IN_ASSEMBLY,INSPECTED,IN_TEST,TESTED,FAT_PASSED,RELEASED_FOR_DISPATCH,SHIPPED,ON_HOLD', pageSize: 200 } }).then((d) => rowsOf<Any>(d)),
   });
   const dossiers = useQuery({ queryKey: ['db-dossiers'], queryFn: () => api.get('/data/dossiers', { params: { pageSize: 200 } }).then((d) => rowsOf<Any>(d)) });
   const byPanel = new Map((dossiers.data ?? []).map((d) => [d.panelId, d]));
