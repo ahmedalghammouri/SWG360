@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Database, Lock, Plus, Search } from 'lucide-react';
+import { ArrowDown, ArrowUp, Database, Lock, Plus, Search } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
@@ -13,10 +13,11 @@ import { fieldLabel, modelLabel, type RegField } from '@/lib/registry';
 import { apiProblem, fmtNum, humanize, useCrumb, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { TablePagination } from '@/components/ui/table-pagination';
 import { Input } from '@/components/ui/input';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Empty, Loading, Mono, Page, PageHeader, Problems, StatusPill } from '@/components/swg/ui';
+import { Empty, Loading, Mono, Page, PageHeader, PAGE_SIZES, Problems, StatusPill } from '@/components/swg/ui';
 import { RecordFields, editableFields, initialValues, isRequired, toPayload } from '@/components/swg/record-form';
 import { CellValue, STATUSY } from '@/components/swg/cell-value';
 
@@ -53,6 +54,7 @@ export default function ResourceListPage() {
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [sort, setSort] = useState<{ field: string; dir: 'asc' | 'desc' }>({ field: 'createdAt', dir: 'desc' });
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [creating, setCreating] = useState(false);
@@ -73,10 +75,10 @@ export default function ResourceListPage() {
   const hasCreated = !!model?.fields.find((f) => f.name === sort.field);
 
   const list = useQuery({
-    queryKey: ['data', resource, page, term, sort, filters],
+    queryKey: ['data', resource, page, pageSize, term, sort, filters],
     enabled: !!model,
     queryFn: () => api.get<ListAnswer>(`/data/${resource}`, {
-      params: { page, pageSize: 25, ...(term ? { q: term } : {}), ...(hasCreated ? { sort: `${sort.field}:${sort.dir}` } : {}), ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '')) },
+      params: { page, pageSize, ...(term ? { q: term } : {}), ...(hasCreated ? { sort: `${sort.field}:${sort.dir}` } : {}), ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '')) },
     }),
     placeholderData: (p) => p,
   });
@@ -91,7 +93,6 @@ export default function ResourceListPage() {
 
   const canWrite = !model.readOnly && has(`${model.permission}:write`);
   const total = list.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / 25));
 
   return (
     <Page className="max-w-none">
@@ -174,11 +175,8 @@ export default function ResourceListPage() {
             </table>
           </div>
         )}
-        <div className="flex items-center justify-end gap-2 p-3 border-t text-sm">
-          <span className="text-muted-foreground">{tx('Page')} {page} / {pages}</span>
-          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}><ChevronLeft className="w-4 h-4 rtl:rotate-180" /></Button>
-          <Button variant="outline" size="sm" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}><ChevronRight className="w-4 h-4 rtl:rotate-180" /></Button>
-        </div>
+        <TablePagination page={page} total={total} limit={pageSize} onPageChange={setPage} isLoading={list.isLoading}
+          limitOptions={PAGE_SIZES} onLimitChange={(n) => { setPageSize(n); setPage(1); }} className="flex-wrap gap-2" />
       </div>
 
       {creating && (

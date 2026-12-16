@@ -13,6 +13,9 @@ export interface TablePaginationProps {
   onPageChange: (page: number) => void;
   isLoading?: boolean;
   className?: string;
+  /** Show a rows-per-page selector with these options. */
+  limitOptions?: number[];
+  onLimitChange?: (limit: number) => void;
 }
 
 export function TablePagination({
@@ -22,6 +25,8 @@ export function TablePagination({
   onPageChange,
   isLoading = false,
   className,
+  limitOptions,
+  onLimitChange,
 }: TablePaginationProps) {
   const { t, i18n } = useTranslation('common');
   const isRtl = i18n.dir() === 'rtl';
@@ -66,6 +71,18 @@ export function TablePagination({
 
       {/* Controls */}
       <div className="flex items-center gap-1">
+        {limitOptions && onLimitChange && (
+          <label className="flex items-center gap-1.5 me-2 text-[11px] text-muted-foreground">
+            {t('pagination.rowsPerPage')}
+            <select
+              value={limit}
+              onChange={(e) => onLimitChange(Number(e.target.value))}
+              className="h-7 rounded-md border border-input bg-background px-1.5 text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            >
+              {limitOptions.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+          </label>
+        )}
         {/* First page */}
         <Button
           variant="ghost"

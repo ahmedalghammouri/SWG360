@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SelectMenu } from '@/components/ui/select-menu';
-import { DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Section, SignDialog, StatusPill } from '@/components/swg/ui';
+import { DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Pager, Section, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
 
 type Any = Record<string, any>;
 
@@ -37,6 +37,7 @@ function Preparation() {
   const id = sp.get('id') ?? orders.find((o) => o.prepStatus !== 'READY_FOR_PRODUCTION')?.id ?? orders[0]?.id;
   const shown = filter === 'ALL' ? orders : orders.filter((o) => o.prepStatus === filter);
 
+  const pShown = usePaged<Any>(shown, 10);
   if (board.isLoading) return <Page><Loading /></Page>;
   const counts: Record<string, number> = board.data?.counts ?? {};
 
@@ -56,7 +57,7 @@ function Preparation() {
 
       <div className="grid gap-4 xl:grid-cols-[400px_1fr]">
         <Section title={tx('Work orders')} subtitle={filter === 'ALL' ? tx('All preparation stages') : tx(filter.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()))} bodyClassName="p-2 max-h-[72vh] overflow-y-auto">
-          {!shown.length ? <Empty>{tx('No work orders at this stage')}</Empty> : shown.map((o) => (
+          {!shown.length ? <Empty>{tx('No work orders at this stage')}</Empty> : <>{pShown.pageRows.map((o) => (
             <button key={o.id} onClick={() => router.replace(`/preparation?id=${o.id}`)} className={cn('w-full text-start rounded-lg px-3 py-2.5 mb-1', o.id === id ? 'bg-brand-600/10 ring-1 ring-brand-600/40' : 'hover:bg-muted')}>
               <div className="flex items-center justify-between gap-2"><Mono className="font-semibold">{o.orderNo}</Mono><StatusPill status={o.prepStatus} /></div>
               <div className="text-xs text-muted-foreground mt-0.5 truncate">
@@ -68,7 +69,7 @@ function Preparation() {
                 {!!o.openShortages && <span className="text-rose-600 font-medium">{o.openShortages} {tx('short')}</span>}
               </div>
             </button>
-          ))}
+          ))}<Pager paged={pShown} /></>}
         </Section>
         {id ? <OrderPrep id={id} canWrite={has('prep:write')} canApprove={has('prep:approve')} /> : <Empty>{tx('Pick a work order')}</Empty>}
       </div>

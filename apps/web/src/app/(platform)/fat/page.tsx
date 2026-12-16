@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SelectMenu } from '@/components/ui/select-menu';
-import { Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Problems, Section, SignDialog, StatusPill } from '@/components/swg/ui';
+import { Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Pager, Problems, Section, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
 
 type Any = Record<string, any>;
 const DEPTS = ['MECHANICAL', 'ELECTRICAL', 'COPPER', 'QUALITY', 'ENGINEERING'];
@@ -49,6 +49,8 @@ function Fat() {
     return api.post<Any>('/fat', { projectId: units[0]?.productionOrder?.salesOrderLine?.salesOrder?.projectId, productionOrderId: units[0]?.productionOrderId, panelIds: pick, scheduledAt: new Date(when).toISOString(), customerWitness: witnessNew || undefined });
   }, { success: (r) => `${r.fatNo} ${tx('scheduled')}`, onDone: (r) => { setPick([]); router.replace(`/fat?id=${r.id}`); } });
 
+  const pEvents = usePaged<Any>(events, 10);
+  const pReady = usePaged<Any>(ready, 10);
   if (board.isLoading) return <Page><Loading /></Page>;
   const projectOfPick = ready.find((u) => u.id === pick[0])?.productionOrder?.salesOrderLine?.salesOrder?.projectId;
 
@@ -69,7 +71,7 @@ function Fat() {
             {!ready.length ? <p className="text-sm text-muted-foreground">{tx('No unit waiting for FAT')}</p> : (
               <>
                 <ul className="space-y-1 mb-3">
-                  {ready.map((u) => {
+                  {<>{pReady.pageRows.map((u) => {
                     const other = projectOfPick && u.productionOrder?.salesOrderLine?.salesOrder?.projectId !== projectOfPick;
                     return (
                       <li key={u.id}>
@@ -79,7 +81,7 @@ function Fat() {
                         </label>
                       </li>
                     );
-                  })}
+                  })}<Pager paged={pReady} /></>}
                 </ul>
                 {canRun && (
                   <div className="space-y-2">
@@ -91,13 +93,13 @@ function Fat() {
               </>
             )}
           </Section>
-          <Section title={tx('FAT events')} bodyClassName="p-2 max-h-[60vh] overflow-y-auto">
-            {!events.length ? <Empty>{tx('No FAT scheduled')}</Empty> : events.map((f) => (
+          <Section title={tx('FAT events')} bodyClassName="p-2">
+            {!events.length ? <Empty>{tx('No FAT scheduled')}</Empty> : <>{pEvents.pageRows.map((f) => (
               <button key={f.id} onClick={() => router.replace(`/fat?id=${f.id}`)} className={cn('w-full text-start rounded-lg px-3 py-2.5 mb-1', f.id === id ? 'bg-brand-600/10 ring-1 ring-brand-600/40' : 'hover:bg-muted')}>
                 <div className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><Mono className="font-semibold">{f.fatNo}</Mono><span className="text-[10px] rounded bg-muted px-1.5 py-0.5 font-semibold">FAT-{f.round ?? 1}</span></span><StatusPill status={f.status} /></div>
                 <div className="text-xs text-muted-foreground mt-0.5">{f.project?.code} · {(f.fatPanels ?? []).map((p: Any) => p.panel?.serialNo).join(', ') || '—'} · {fmtDate(f.scheduledAt)}</div>
               </button>
-            ))}
+            ))}<Pager paged={pEvents} /></>}
           </Section>
         </div>
 

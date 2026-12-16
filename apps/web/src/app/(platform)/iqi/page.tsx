@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Attachments } from '@/components/ui/attachments';
-import { Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Section, SignDialog, StatusPill } from '@/components/swg/ui';
+import { Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Pager, Section, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
 
 type Any = Record<string, any>;
 
@@ -35,6 +35,9 @@ function Iqi() {
   const start = useAction((panelId: string) => api.post<Any>(`/floor/panels/${panelId}/iqi`), { success: (r) => `${r.inspectionNo} ${tx('started')}`, onDone: (r) => router.replace(`/iqi?id=${r.id}`) });
   const tag = useAction((v: { id: string; tag: string }) => api.post(`/floor/panels/${v.id}/customer-tag`, { tag: v.tag }), { success: tx('Customer tag added') });
 
+  const pList = usePaged<Any>(q.data?.inspections, 10);
+  const pReady = usePaged<Any>(q.data?.ready, 10);
+  const pUntagged = usePaged<Any>((units.data ?? []).filter((u) => !u.customerTagAt && ['PLANNED', 'RELEASED', 'KITTED'].includes(u.status) && u.jobNo), 10);
   if (q.isLoading) return <Page><Loading /></Page>;
   const list: Any[] = q.data?.inspections ?? [];
   const ready: Any[] = q.data?.ready ?? [];
@@ -56,31 +59,31 @@ function Iqi() {
       <div className="grid gap-4 xl:grid-cols-[360px_1fr]">
         <div className="space-y-4">
           <Section title={tx('Ready for inspection')} bodyClassName="p-2">
-            {!ready.length ? <Empty>{tx('No unit waiting for IQI')}</Empty> : ready.map((u) => (
+            {!ready.length ? <Empty>{tx('No unit waiting for IQI')}</Empty> : <>{pReady.pageRows.map((u) => (
               <div key={u.id} className="flex items-center justify-between gap-2 px-2 py-2">
                 <div><Mono className="font-semibold">{u.serialNo}</Mono> <span className="text-xs text-muted-foreground">{u.tag}</span></div>
                 {canWrite && <Button size="sm" onClick={() => start.mutate(u.id)}><ClipboardCheck className="w-4 h-4" />{tx('Start IQI')}</Button>}
               </div>
-            ))}
+            ))}<Pager paged={pReady} /></>}
           </Section>
-          <Section title={tx('Inspections')} bodyClassName="p-2 max-h-[55vh] overflow-y-auto">
-            {!list.length ? <Empty>{tx('No inspection yet')}</Empty> : list.map((i) => (
+          <Section title={tx('Inspections')} bodyClassName="p-2">
+            {!list.length ? <Empty>{tx('No inspection yet')}</Empty> : <>{pList.pageRows.map((i) => (
               <button key={i.id} onClick={() => router.replace(`/iqi?id=${i.id}`)} className={cn('w-full text-start rounded-lg px-3 py-2 mb-1', i.id === id ? 'bg-brand-600/10 ring-1 ring-brand-600/40' : 'hover:bg-muted')}>
                 <div className="flex items-center justify-between gap-2"><Mono className="font-semibold">{i.inspectionNo}</Mono><StatusPill status={i.result} /></div>
                 <div className="text-xs text-muted-foreground mt-0.5"><Mono>{i.panel?.serialNo}</Mono> · {i.panel?.tag} · {fmtDate(i.startedAt)}{i.approvalStatus === 'PENDING' && i.result !== 'PENDING' ? ` · ${tx('awaiting approval')}` : ''}</div>
               </button>
-            ))}
+            ))}<Pager paged={pList} /></>}
           </Section>
           <Section title={tx('Customer tags')} icon={Tag} subtitle={tx('Quality adds the customer tag before the unit starts')}>
             {!untagged.length ? <p className="text-sm text-muted-foreground">{tx('Every released unit has its customer tag')}</p> : (
               <ul className="space-y-2">
-                {untagged.map((u) => (
+                {<>{pUntagged.pageRows.map((u) => (
                   <li key={u.id} className="flex items-center gap-2">
                     <Mono className="w-24 shrink-0">{u.serialNo}</Mono>
                     <Input className="h-8" placeholder="G26-009-SG-3xx" value={tags[u.id] ?? ''} onChange={(e) => setTags({ ...tags, [u.id]: e.target.value })} />
                     {canWrite && <Button size="sm" variant="outline" disabled={!tags[u.id]?.trim()} onClick={() => tag.mutate({ id: u.id, tag: tags[u.id].trim() })}>{tx('Add')}</Button>}
                   </li>
-                ))}
+                ))}<Pager paged={pUntagged} /></>}
               </ul>
             )}
           </Section>

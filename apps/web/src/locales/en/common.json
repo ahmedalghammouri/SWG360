@@ -220,7 +220,8 @@
     "first": "First page",
     "previous": "Previous page",
     "next": "Next page",
-    "last": "Last page"
+    "last": "Last page",
+    "rowsPerPage": "Rows"
   },
   "status": {
     "active": "Active",

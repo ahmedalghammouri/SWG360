@@ -19,7 +19,7 @@ import { apiProblem, fmtDate, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Problems, Section, StatusPill } from '@/components/swg/ui';
+import { DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Pager, Problems, Section, StatusPill, usePaged } from '@/components/swg/ui';
 
 type Any = Record<string, any>;
 const human = (s?: string | null) => (s ?? '').replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
@@ -33,6 +33,8 @@ function Shipping() {
   const id = sp.get('id') ?? units[0]?.id;
   const unit = units.find((u) => u.id === id);
 
+  const pUnits = usePaged<Any>(units, 10);
+  const pArchived = usePaged<Any>(board.data?.archived, 10);
   if (board.isLoading) return <Page><Loading /></Page>;
   return (
     <Page className="max-w-none">
@@ -47,20 +49,20 @@ function Shipping() {
       <div className="grid gap-4 xl:grid-cols-[340px_1fr]">
         <div className="space-y-4">
           <Section title={tx('Units')} bodyClassName="p-2">
-            {!units.length ? <Empty>{tx('No unit after FAT')}</Empty> : units.map((u) => (
+            {!units.length ? <Empty>{tx('No unit after FAT')}</Empty> : <>{pUnits.pageRows.map((u) => (
               <button key={u.id} onClick={() => router.replace(`/shipping?id=${u.id}`)} className={cn('w-full text-start rounded-lg px-3 py-2.5 mb-1', u.id === id ? 'bg-brand-600/10 ring-1 ring-brand-600/40' : 'hover:bg-muted')}>
                 <div className="flex items-center justify-between gap-2"><Mono className="font-semibold">{u.serialNo}</Mono><StatusPill status={u.shippingPrep?.status ?? 'NOT_STARTED'} /></div>
                 <div className="text-xs text-muted-foreground mt-0.5">{u.tag} · {u.productionOrder?.salesOrderLine?.salesOrder?.project?.code}</div>
               </button>
-            ))}
+            ))}<Pager paged={pUnits} /></>}
           </Section>
           <Section title={tx('Archived records')} icon={Archive} bodyClassName="p-2">
-            {!(board.data?.archived ?? []).length ? <Empty>{tx('Nothing archived yet')}</Empty> : (board.data?.archived ?? []).map((a: Any) => (
+            {!(board.data?.archived ?? []).length ? <Empty>{tx('Nothing archived yet')}</Empty> : <>{pArchived.pageRows.map((a: Any) => (
               <div key={a.id} className="px-2 py-1.5 text-xs flex items-center justify-between gap-2">
                 <span><Mono className="font-semibold">{a.serialNo}</Mono> {a.tag}</span>
                 <span className="text-muted-foreground" title={a.dossier?.recordHash}>{fmtDate(a.archivedAt)} · <Mono>{a.dossier?.recordHash?.slice(0, 10) ?? '—'}</Mono></span>
               </div>
-            ))}
+            ))}<Pager paged={pArchived} /></>}
           </Section>
         </div>
         {!unit ? <Empty>{tx('Pick a unit')}</Empty> : <UnitPrep u={unit} />}

@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bar, DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Problems, Section, SignDialog, StatusPill } from '@/components/swg/ui';
+import { Bar, DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Pager, Problems, Section, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
 import { Precheck } from '@/components/swg/precheck';
 
 type Any = Record<string, any>;
@@ -41,6 +41,7 @@ function Copper() {
   const outsource = useAction((v: { id: string; step: 'approve' | 'dispatch' }) => api.post(`/copper/outsourcing/${v.id}/${v.step}`), { success: tx('Outsourcing updated') });
   const returnOut = useAction((v: { id: string; qtyReturned: number }) => api.post(`/copper/outsourcing/${v.id}/return`, { qtyReturned: v.qtyReturned, result: 'PASS' }), { success: tx('Returned material inspected') });
 
+  const pOrders = usePaged<Any>(orders, 10);
   if (board.isLoading) return <Page><Loading /></Page>;
   const d = board.data ?? {};
   const machines: Any[] = d.machines ?? [];
@@ -77,15 +78,15 @@ function Copper() {
 
         <TabsContent value="orders">
           <div className="grid gap-4 xl:grid-cols-[380px_1fr]">
-            <Section title={tx('Copper work orders')} bodyClassName="p-2 max-h-[75vh] overflow-y-auto">
-              {!orders.length ? <Empty>{tx('No open copper work order')}</Empty> : orders.map((o) => (
+            <Section title={tx('Copper work orders')} bodyClassName="p-2">
+              {!orders.length ? <Empty>{tx('No open copper work order')}</Empty> : <>{pOrders.pageRows.map((o) => (
                 <button key={o.id} onClick={() => router.replace(`/copper?id=${o.id}`)} className={cn('w-full text-start rounded-lg px-3 py-2.5 mb-1', o.id === id ? 'bg-brand-600/10 ring-1 ring-brand-600/40' : 'hover:bg-muted')}>
                   <div className="flex items-center justify-between gap-2"><Mono className="font-semibold">{o.cwoNo}</Mono><StatusPill status={o.status} /></div>
                   <div className="text-xs text-muted-foreground mt-0.5 truncate"><Mono>{o.drawingControlNo}</Mono> · {o.quantity} {tx('pcs')} · {tx(o.finish === 'TIN' ? 'Tin plated' : human(o.finish))} · {tx('Due')} {fmtDate(o.dueDate)}</div>
                   <div className="flex items-center gap-2 mt-1.5"><Bar value={o.progress} className="flex-1" /><span className="text-[11px] text-muted-foreground w-9 text-end">{o.progress}%</span></div>
                   {o.current && <div className="text-[11px] mt-1 text-brand-700 dark:text-brand-300 truncate">{o.current.seq} · {pick(o.current)}</div>}
                 </button>
-              ))}
+              ))}<Pager paged={pOrders} /></>}
             </Section>
             {id ? <CopperOrder id={id} /> : <Empty>{tx('Pick a copper work order')}</Empty>}
           </div>

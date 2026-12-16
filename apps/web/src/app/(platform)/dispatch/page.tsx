@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Empty, Facts, Loading, Mono, Page, PageHeader, ScanBox, Section, StatusPill } from '@/components/swg/ui';
+import { Empty, Facts, Loading, Mono, Page, PageHeader, Pager, ScanBox, Section, StatusPill, usePaged } from '@/components/swg/ui';
 import { RefPicker } from '@/components/swg/record-form';
 import { useMeta } from '@/lib/meta';
 
@@ -39,6 +39,7 @@ function Dispatch() {
   const go = useAction(() => api.post<{ panels: number }>(`/dispatch/shipments/${id}/dispatch`, { vehicleNo: vehicle || undefined, carrier: carrier || undefined }), { success: (r) => `${tx('Dispatched')} · ${r.panels} ${tx('panels')} · ${tx('Oracle ship confirmation queued')}` });
   const create = useAction(() => api.post<Any>('/dispatch/shipments', { projectId, destination: destination || undefined }), { success: (r) => `${r.shipmentNo} ${tx('created')}`, onDone: (r) => { setCreating(false); router.replace(`/dispatch?id=${r.id}`); } });
 
+  const pList = usePaged<Any>(list.data, 10);
   if (list.isLoading) return <Page><Loading /></Page>;
   const s = view.data;
   const canRun = has('dispatch:execute');
@@ -51,12 +52,12 @@ function Dispatch() {
         actions={canRun && <Button onClick={() => setCreating(true)}><Plus className="w-4 h-4" />{tx('New shipment')}</Button>} />
       <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
         <Section title={tx('Shipments')} bodyClassName="p-2">
-          {!list.data?.length ? <Empty>{tx('No shipments')}</Empty> : list.data.map((x) => (
+          {!list.data?.length ? <Empty>{tx('No shipments')}</Empty> : <>{pList.pageRows.map((x) => (
             <button key={x.id} onClick={() => { setLast(null); router.replace(`/dispatch?id=${x.id}`); }} className={cn('w-full text-start rounded-lg px-3 py-2.5 mb-1', x.id === id ? 'bg-brand-600/10 ring-1 ring-brand-600/40' : 'hover:bg-muted')}>
               <div className="flex items-center justify-between gap-2"><Mono className="font-semibold">{x.shipmentNo}</Mono><StatusPill status={x.status} /></div>
               <div className="text-xs text-muted-foreground mt-0.5 truncate">{x.project?.code} · {x.destination ?? '—'}</div>
             </button>
-          ))}
+          ))}<Pager paged={pList} /></>}
         </Section>
 
         {!s ? (view.isLoading ? <Loading /> : <Empty>{tx('Pick a shipment')}</Empty>) : (

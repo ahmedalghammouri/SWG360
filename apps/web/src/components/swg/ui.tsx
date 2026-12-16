@@ -14,6 +14,7 @@ import { TONE_CLASS, TONE_DOT, humanize, toneOf, useTx, type Tone } from '@/lib/
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { TablePagination } from '@/components/ui/table-pagination';
 
 // ─────────────────────────────────────────────────────────── layout
 
@@ -118,11 +119,40 @@ export interface Column<T> {
   align?: 'start' | 'end' | 'center';
 }
 
-export function DataTable<T extends Record<string, any>>({ rows, columns, onRowClick, rowHref, empty, loading, dense, rowClassName }: {
+// ─────────────────────────────────────────────────────────── paging
+
+export const PAGE_SIZES = [10, 25, 50, 100];
+
+/** Client-side paging for a list that is already loaded: the page's rows plus the pager state. */
+export function usePaged<T>(rows: T[] | undefined, initial = 25) {
+  const [page, setPage] = useState(1);
+  const [limit, setLimitState] = useState(initial);
+  const total = rows?.length ?? 0;
+  const pages = Math.max(1, Math.ceil(total / limit));
+  useEffect(() => { if (page > pages) setPage(pages); }, [page, pages]);
+  const current = Math.min(page, pages);
+  const pageRows = (rows ?? []).slice((current - 1) * limit, current * limit);
+  const setLimit = (n: number) => { setLimitState(n); setPage(1); };
+  return { pageRows, page: current, setPage, limit, setLimit, total };
+}
+
+/** Page buttons and a rows-per-page choice; hidden while everything fits on the smallest page. */
+export function Pager({ paged, className }: { paged: { page: number; setPage: (p: number) => void; limit: number; setLimit: (n: number) => void; total: number }; className?: string }) {
+  if (paged.total <= PAGE_SIZES[0]) return null;
+  return (
+    <TablePagination page={paged.page} total={paged.total} limit={paged.limit} onPageChange={paged.setPage}
+      limitOptions={PAGE_SIZES} onLimitChange={paged.setLimit} className={cn('px-2 flex-wrap gap-2', className)} />
+  );
+}
+
+export function DataTable<T extends Record<string, any>>({ rows, columns, onRowClick, rowHref, empty, loading, dense, rowClassName, pageSize = 25 }: {
   rows: T[] | undefined; columns: Column<T>[]; onRowClick?: (r: T) => void; rowHref?: (r: T) => string; empty?: React.ReactNode; loading?: boolean; dense?: boolean;
   rowClassName?: (r: T) => string | undefined;
+  /** Rows per page; false shows every row (short fixed lists). */
+  pageSize?: number | false;
 }) {
   const { tx } = useTx();
+  const paged = usePaged(rows, pageSize || 100000);
   if (loading) return <div className="py-10 flex justify-center"><Loader2 className="w-5 h-5 animate-spin text-muted-foreground" /></div>;
   if (!rows?.length) return <Empty>{empty ?? tx('Nothing to show')}</Empty>;
   return (
@@ -136,7 +166,7 @@ export function DataTable<T extends Record<string, any>>({ rows, columns, onRowC
           </tr>
         </thead>
         <tbody>
-          {rows.map((r, i) => {
+          {paged.pageRows.map((r, i) => {
             const href = rowHref?.(r);
             const clickable = !!(onRowClick || href);
             return (
@@ -155,6 +185,7 @@ export function DataTable<T extends Record<string, any>>({ rows, columns, onRowC
           })}
         </tbody>
       </table>
+      {pageSize !== false && <Pager paged={paged} className="mx-4 mt-1" />}
     </div>
   );
 }

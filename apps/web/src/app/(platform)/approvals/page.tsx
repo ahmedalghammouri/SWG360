@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Empty, Kpi, Loading, Mono, Page, PageHeader, Section, SignDialog, StatusPill } from '@/components/swg/ui';
+import { Empty, Kpi, Loading, Mono, Page, PageHeader, Pager, Section, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
 
 type Any = Record<string, any>;
 const DEPTS = ['MECHANICAL', 'ELECTRICAL', 'COPPER', 'QUALITY', 'SHIPPING', 'WAREHOUSE'];
@@ -47,6 +47,8 @@ export default function ApprovalsPage() {
     success: tx('Handover recorded'), onDone: () => { setSummary(''); setSafety(''); setItems([{ kind: 'OUTSTANDING', description: '' }]); },
   });
 
+  const pPend = usePaged<Any>(approvals.data, 10);
+  const pHs = usePaged<Any>(handovers.data, 10);
   if (approvals.isLoading) return <Page><Loading /></Page>;
   const pend = approvals.data ?? [];
   const hs = handovers.data ?? [];
@@ -73,7 +75,7 @@ export default function ApprovalsPage() {
           <Section title={tx('Waiting for approval')} subtitle={tx('Next department cannot start until the stage is approved')}>
             {!pend.length ? <Empty>{tx('Nothing waiting for approval')}</Empty> : (
               <ul className="divide-y">
-                {pend.map((o) => (
+                {<>{pPend.pageRows.map((o) => (
                   <li key={o.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -92,7 +94,7 @@ export default function ApprovalsPage() {
                       </div>
                     )}
                   </li>
-                ))}
+                ))}<Pager paged={pPend} /></>}
               </ul>
             )}
           </Section>
@@ -126,7 +128,7 @@ export default function ApprovalsPage() {
           <Section title={tx('Handovers')}>
             {!hs.length ? <Empty>{tx('No handover yet')}</Empty> : (
               <ul className="space-y-3">
-                {hs.map((h) => (
+                {<>{pHs.pageRows.map((h) => (
                   <li key={h.id} className="rounded-lg border p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2 text-sm"><Mono className="font-semibold">{h.handoverNo}</Mono><StatusPill status={h.status} />{tx(human(h.department))} · {h.fromShift} → {h.toShift} · {fmtDate(h.shiftDate)}</div>
@@ -143,7 +145,7 @@ export default function ApprovalsPage() {
                       </ul>
                     )}
                   </li>
-                ))}
+                ))}<Pager paged={pHs} /></>}
               </ul>
             )}
           </Section>
