@@ -34,6 +34,7 @@ erDiagram
         String defaultRoutingId
         String defaultTestPlanId
         Boolean isActive
+        Boolean requiresCustomerTag
     }
     Stage {
         String id PK
@@ -211,6 +212,7 @@ Table `product_families`. Panel family: LV MDB, SMDB, MCC, ATS, MV switchgear.
 | defaultRoutingId | String |  |  |
 | defaultTestPlanId | String |  |  |
 | isActive | Boolean | default true, required |  |
+| requiresCustomerTag | Boolean | default false, required | client rule: quality adds the customer tag before the unit starts |
 | *unique* | | factoryId, code | |
 
 ## Stage

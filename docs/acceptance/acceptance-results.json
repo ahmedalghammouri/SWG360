@@ -1,0 +1,3437 @@
+{
+ "runAt": "2026-12-16T23:52:31.758Z",
+ "api": "http://localhost:3001/api/v1",
+ "job": "14016",
+ "seconds": 135,
+ "passed": 311,
+ "failed": 0,
+ "requirementIds": 349,
+ "results": [
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "SOR-17",
+    "UC-085"
+   ],
+   "title": "An operator cannot post an ERP release",
+   "pass": true,
+   "detail": "403 Missing permission master:write"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "UC-081",
+    "UC-001",
+    "PP-02"
+   ],
+   "title": "A release with an unknown BOM item is refused whole",
+   "pass": true,
+   "detail": "400 Unknown item number(s) in the BOM: NOPE-1"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "UC-001",
+    "UC-081",
+    "PP-01"
+   ],
+   "title": "Job 14016 released by ERP is accepted",
+   "pass": true,
+   "detail": "{\"duplicate\":false,\"messageId\":\"560b056f-6331-4768-a3c6-c26418656099\",\"prifNo\":\"PRIF-0008\",\"orders\":[{\"orderNo\":\"WO-14016-001\",\"itemNo\":\"001\",\"id\":\"d4d4844b-cdc4-479b-b780-62a23acfbb85\",\"packageComple"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "SOR-18"
+   ],
+   "title": "The same release sent twice is recognised, not duplicated",
+   "pass": true,
+   "detail": "{\"duplicate\":true,\"messageId\":\"560b056f-6331-4768-a3c6-c26418656099\",\"response\":{\"orders\":[{\"id\":\"d4d4844b-cdc4-479b-b78"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "UC-002",
+    "Q-24",
+    "Q-25"
+   ],
+   "title": "One work order per item number",
+   "pass": true,
+   "detail": "WO-14016-001, WO-14016-002"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "UC-002"
+   ],
+   "title": "Work orders are numbered by job and item (WO-<job>-<item>)",
+   "pass": true,
+   "detail": "WO-14016-001, WO-14016-002"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "UC-006",
+    "PP-02"
+   ],
+   "title": "BOM received with every line",
+   "pass": true,
+   "detail": "25 lines"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "UC-037"
+   ],
+   "title": "Wire list received with the BOM",
+   "pass": true,
+   "detail": "30 wires"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "UC-006",
+    "UC-084"
+   ],
+   "title": "Routing assigned from the product configuration",
+   "pass": true,
+   "detail": "RT-MV-SWG"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "UC-062"
+   ],
+   "title": "Quality requirements and CTQs bound through the ITP",
+   "pass": true,
+   "detail": "ITP linked"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "UC-011",
+    "UC-012"
+   ],
+   "title": "Drawings and work instructions registered against the job",
+   "pass": true,
+   "detail": "13 documents, types WORK_INSTRUCTION/OTHER/WIRE_LIST/SCHEMATIC/GA/SLD"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "CS-06",
+    "UC-041"
+   ],
+   "title": "Name plate schedule received",
+   "pass": true,
+   "detail": "6 plates"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "UC-005"
+   ],
+   "title": "Production dates carried (planned start and end)",
+   "pass": true,
+   "detail": "2026-12-26 → 2027-01-20"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "PP-01",
+    "UC-007"
+   ],
+   "title": "The job waits for the supervisor’s package review",
+   "pass": true,
+   "detail": "PACKAGE_REVIEW"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "CS-01",
+    "UC-045",
+    "Q-13",
+    "Q-19"
+   ],
+   "title": "Copper work orders generated per item for busbar fabrication",
+   "pass": true,
+   "detail": "CWO-14016-001 DCN-14016-001-BB1, CWO-14016-002 DCN-14016-002-BB1"
+  },
+  {
+   "chapter": "1. ERP release (INT-001) and production package",
+   "ids": [
+    "INT-001",
+    "UC-081",
+    "SOR-19.8"
+   ],
+   "title": "Interface log keeps every inbound message",
+   "pass": true,
+   "detail": "86 messages in log"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "SOR-17",
+    "UC-007"
+   ],
+   "title": "An operator cannot approve the production package",
+   "pass": true,
+   "detail": "403 Missing permission prep:approve"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "SOR-17",
+    "SOR-19.5"
+   ],
+   "title": "Approval with a wrong PIN is refused (signature re-authentication)",
+   "pass": true,
+   "detail": "401 Signature PIN is not correct"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-03",
+    "UC-007"
+   ],
+   "title": "Supervisor approves the production package with PIN",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-04",
+    "UC-007",
+    "Q-04"
+   ],
+   "title": "Material requests raised to the warehouses",
+   "pass": true,
+   "detail": "MR-M-0005, MR-S-0005"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "SOR-17"
+   ],
+   "title": "An operator cannot confirm warehouse availability",
+   "pass": true,
+   "detail": "403 Missing permission prep:write"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-05",
+    "PP-06",
+    "PP-07",
+    "PP-08",
+    "Q-02"
+   ],
+   "title": "Warehouse coordinator confirms availability line by line",
+   "pass": true,
+   "detail": "2 request(s)"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-09",
+    "UC-007"
+   ],
+   "title": "Material planner evaluates availability",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-09",
+    "Q-02",
+    "WH-05"
+   ],
+   "title": "Short Material Report raised for the missing quantity",
+   "pass": true,
+   "detail": "5 short"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-09",
+    "RPT-SMR"
+   ],
+   "title": "Short Material Report lists the job",
+   "pass": true,
+   "detail": "2 rows"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-11",
+    "UC-007",
+    "Q-30",
+    "SOR-18"
+   ],
+   "title": "Release is BLOCKED while material is short (failed check blocks)",
+   "pass": true,
+   "detail": "409 Readiness criteria are not met [\"Steel and material availability confirmed, no open shortage\"]"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-10",
+    "CS-20"
+   ],
+   "title": "Material planner records the Purchase Request and ETA",
+   "pass": true,
+   "detail": "201 Created · ACTION_ASSIGNED"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-10"
+   ],
+   "title": "Shortage resolved when the material arrives",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "PP-11",
+    "UC-007",
+    "UC-002"
+   ],
+   "title": "Readiness approved with PIN and the work order released",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "UC-002",
+    "UC-004"
+   ],
+   "title": "Work order status follows (RELEASED)",
+   "pass": true,
+   "detail": "RELEASED"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "Q-24",
+    "Q-31",
+    "UC-074"
+   ],
+   "title": "Serial generated from job and item (e.g. 12579M001)",
+   "pass": true,
+   "detail": "14016M001"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "Q-32",
+    "UC-074"
+   ],
+   "title": "Unit carries the ERP tag of its item",
+   "pass": true,
+   "detail": "ACC-14016-SG-301"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "UC-007"
+   ],
+   "title": "Release gate shows every check passed",
+   "pass": true,
+   "detail": "10 checks passed: Routing approved, Design BOM released from CAD, Drawings approved for construction (customer code 1 or 2), Inspection and test plan approved, Test plan approved, Production package approved by the Production Supervisor, Material availability "
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "Q-34",
+    "UC-002"
+   ],
+   "title": "Material exchange between work orders requested",
+   "pass": true,
+   "detail": "201 Created · REQUESTED"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "Q-34",
+    "SOR-17"
+   ],
+   "title": "Only material planning can approve the exchange",
+   "pass": true,
+   "detail": "403 Missing permission prep:approve"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "Q-34"
+   ],
+   "title": "Material planner approves the exchange",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "UC-002",
+    "SOR-18"
+   ],
+   "title": "A work order can be put on hold with a reason",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "2. Production preparation and release (PP-01..PP-11)",
+   "ids": [
+    "UC-008",
+    "SOR-6.2"
+   ],
+   "title": "Parallel streams start together after release (power cell, LV box, ...)",
+   "pass": true,
+   "detail": "PCA-03, LVC-03"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "IQI-01",
+    "Q-30",
+    "UC-028",
+    "UC-043"
+   ],
+   "title": "IQI cannot start before manufacturing is complete",
+   "pass": true,
+   "detail": "409 Manufacturing is not complete (IQI-01) [\"PCA-03 Assemble power cell structure and mechanical components (PCA-03, PCA-04): ready\",\"PCA-05 Scan traceable components and record genealogy (PCA-05, PCA-06): waiting\",\"PCA-07 Power cell CTQ verification and approval (PCA-07, PCA-08): waiting\",\"LVC-03 Assemble LV compartment box and structural components (LVC-03, LVC-04): ready\",\"LVC-05 Verify LV comp"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "Q-33",
+    "UC-074"
+   ],
+   "title": "A unit cannot start before quality adds the customer tag",
+   "pass": true,
+   "detail": "409 Quality must add the customer tag before the unit starts [\"14016M001: customer tag not confirmed by quality\"]"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "Q-32"
+   ],
+   "title": "A customer tag already used on another unit is refused",
+   "pass": true,
+   "detail": "409 Tag G26-009-SG-301 is already on unit 12579M001"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "Q-32",
+    "Q-33",
+    "UC-074"
+   ],
+   "title": "Quality adds the customer tag (one complete unit)",
+   "pass": true,
+   "detail": "201 Created · 14016M001"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "OP-01",
+    "PCA-01",
+    "UC-010",
+    "UC-002"
+   ],
+   "title": "Operator logs in; the station terminal lists the released power cell work with its job and work order",
+   "pass": true,
+   "detail": "MEC-03: WO-14016-001 14016M001 op 10"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "LVC-01",
+    "UC-022",
+    "UC-008"
+   ],
+   "title": "The LV compartment work order reaches the same bay in parallel",
+   "pass": true,
+   "detail": "MEC-03: op 40 LVC-03"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "OP-02",
+    "OP-03",
+    "OP-04",
+    "UC-011"
+   ],
+   "title": "Operator cannot start before reviewing documents, tools and safety",
+   "pass": true,
+   "detail": "409 Operator preparation is not complete (OP-01..OP-04) [\"Review the drawings, work instructions and CTQs\",\"Verify tools and calibration\",\"Acknowledge safety notices and PPE\"]"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "OP-02",
+    "PCA-02",
+    "LVC-02",
+    "AFL-02",
+    "UC-011",
+    "UC-012",
+    "UC-087"
+   ],
+   "title": "Pre-check shows drawings, work instructions and CTQs at the point of use",
+   "pass": true,
+   "detail": "6 documents (DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST), 3 safety notices"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "OP-03",
+    "UC-090",
+    "Q-07",
+    "QA-30"
+   ],
+   "title": "A tool with expired calibration is refused (TW-0304)",
+   "pass": true,
+   "detail": "409 Only calibrated tools may be used [\"TW-0304 Torque wrench 20–100 Nm: calibration overdue\"]"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "OP-02",
+    "OP-03",
+    "OP-04",
+    "UC-011"
+   ],
+   "title": "Preparation recorded for the shift: documents reviewed, calibrated tools verified, safety acknowledged",
+   "pass": true,
+   "detail": "5 valid tools, 3 notices acknowledged"
+  },
+  {
+   "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
+   "ids": [
+    "OP-05",
+    "UC-003",
+    "UC-010"
+   ],
+   "title": "After preparation the operator starts production; time tracking begins",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "Q-03",
+    "UC-008"
+   ],
+   "title": "Power cell, LV compartment and front line are not fixed stations: the unit stays in its bay and crews come to it",
+   "pass": true,
+   "detail": "9 steps, all in MECHANICAL"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-088",
+    "MES-09",
+    "ALERT-STOP"
+   ],
+   "title": "Operator raises an andon call",
+   "pass": true,
+   "detail": "201 Created · OPEN"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-088"
+   ],
+   "title": "Supervisor acknowledges the andon",
+   "pass": true,
+   "detail": "201 Created · ACKNOWLEDGED"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-088"
+   ],
+   "title": "Andon resolved",
+   "pass": true,
+   "detail": "201 Created · RESOLVED"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-019",
+    "UC-003"
+   ],
+   "title": "Operation paused with a waiting reason",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-003"
+   ],
+   "title": "Operation resumed",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PCA-03",
+    "PCA-04",
+    "UC-020",
+    "UC-021",
+    "UC-014"
+   ],
+   "title": "PCA-03, PCA-04 completed with its evidence",
+   "pass": true,
+   "detail": "Assemble power cell structure and mechanical components by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PCA-05",
+    "UC-003"
+   ],
+   "title": "PCA-05 started by operator3 at MEC-03",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-021",
+    "UC-024",
+    "UC-075",
+    "PCA-05",
+    "ME-34"
+   ],
+   "title": "Scanning the wrong component is blocked",
+   "pass": true,
+   "detail": "REJECTED"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PCA-05",
+    "PCA-06",
+    "UC-020",
+    "UC-021",
+    "UC-014"
+   ],
+   "title": "PCA-05, PCA-06 completed with its evidence",
+   "pass": true,
+   "detail": "Scan traceable components and record genealogy by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PCA-07",
+    "UC-003"
+   ],
+   "title": "PCA-07 started by operator3 at MEC-03",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-013",
+    "UC-025",
+    "UC-062",
+    "PCA-07",
+    "ME-36"
+   ],
+   "title": "Mechanical CTQ failure is recorded (Power cell CTQ: shutters, racking, interlocks and earthing)",
+   "pass": true,
+   "detail": "FAIL"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "Q-30",
+    "UC-013",
+    "UC-025",
+    "SOR-18"
+   ],
+   "title": "A failed mechanical CTQ BLOCKS completion and the next step",
+   "pass": true,
+   "detail": "409 Operation cannot be completed [\"Power cell CTQ: shutters, racking, interlocks and earthing: FAIL\"]"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PCA-07",
+    "PCA-08",
+    "UC-020",
+    "UC-021",
+    "UC-014"
+   ],
+   "title": "PCA-07, PCA-08 completed with its evidence",
+   "pass": true,
+   "detail": "Power cell CTQ verification and approval by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-017",
+    "LVC-09",
+    "AFL-09"
+   ],
+   "title": "Next department is not released before the stage approval",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-016",
+    "SOR-17"
+   ],
+   "title": "An operator cannot approve their own stage",
+   "pass": true,
+   "detail": "403 Missing permission production:approve"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-016",
+    "SOR-17"
+   ],
+   "title": "Stage approval needs the approver’s PIN",
+   "pass": true,
+   "detail": "401 Signature PIN is not correct"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PCA-07",
+    "PCA-08",
+    "UC-016",
+    "UC-017"
+   ],
+   "title": "PCA-07 approved by the mechanical leader",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "LVC-03",
+    "UC-003"
+   ],
+   "title": "LVC-03 started by operator3 at MEC-03",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "LVC-03",
+    "LVC-04",
+    "UC-020",
+    "UC-022",
+    "UC-014"
+   ],
+   "title": "LVC-03, LVC-04 completed with its evidence",
+   "pass": true,
+   "detail": "Assemble LV compartment box and structural components by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "LVC-05",
+    "UC-003"
+   ],
+   "title": "LVC-05 started by operator3 at MEC-03",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-064",
+    "LVC-05"
+   ],
+   "title": "A self-inspection step cannot complete before the operator records the self-inspection",
+   "pass": true,
+   "detail": "409 Operation cannot be completed [\"Self-inspection: LV box complete, fixings tight, gland plate fitted, no debris not recorded\",\"Self-inspection not recorded: the operator who did the work records the self-inspection checklist first\"]"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "LVC-05",
+    "LVC-06",
+    "UC-020",
+    "UC-022",
+    "UC-014"
+   ],
+   "title": "LVC-05, LVC-06 completed with its evidence",
+   "pass": true,
+   "detail": "Verify LV compartment completion and record genealogy by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-064",
+    "LVC-05",
+    "LVC-06"
+   ],
+   "title": "Self-inspection recorded by the operator who did the work (LVC-05)",
+   "pass": true,
+   "detail": "1 result(s) by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "LVC-07",
+    "UC-003"
+   ],
+   "title": "LVC-07 started by operator3 at MEC-03",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "LVC-07",
+    "LVC-08",
+    "LVC-09",
+    "UC-020",
+    "UC-022",
+    "UC-014"
+   ],
+   "title": "LVC-07, LVC-08, LVC-09 completed with its evidence",
+   "pass": true,
+   "detail": "LV compartment CTQ verification, approval and release to wiring by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "LVC-07",
+    "LVC-08",
+    "LVC-09",
+    "UC-016",
+    "UC-017"
+   ],
+   "title": "LVC-07 approved by the mechanical leader",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "AFL-01",
+    "UC-023",
+    "UC-017"
+   ],
+   "title": "Front line receives the compartment only after the power cell and LV box are approved",
+   "pass": true,
+   "detail": "PCA-07 APPROVED, LVC-07 APPROVED"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "AFL-03",
+    "UC-003"
+   ],
+   "title": "AFL-03 started by operator3 at MEC-03",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "AFL-03",
+    "AFL-04",
+    "UC-020",
+    "UC-023",
+    "UC-014"
+   ],
+   "title": "AFL-03, AFL-04 completed with its evidence",
+   "pass": true,
+   "detail": "Assemble enclosure components and mechanical accessories by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "AFL-05",
+    "UC-003"
+   ],
+   "title": "AFL-05 started by operator3 at MEC-03",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "AFL-05",
+    "AFL-06",
+    "UC-020",
+    "UC-023",
+    "UC-014"
+   ],
+   "title": "AFL-05, AFL-06 completed with its evidence",
+   "pass": true,
+   "detail": "Install doors, hinges, covers and mounting hardware by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "AFL-08",
+    "UC-003"
+   ],
+   "title": "AFL-08 started by operator3 at MEC-03",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "AFL-08",
+    "AFL-07",
+    "AFL-09",
+    "UC-020",
+    "UC-023",
+    "UC-014"
+   ],
+   "title": "AFL-08, AFL-07, AFL-09 completed with its evidence",
+   "pass": true,
+   "detail": "Complete front line and hand over to electrical by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "AFL-08",
+    "AFL-07",
+    "AFL-09",
+    "UC-016",
+    "UC-017"
+   ],
+   "title": "AFL-08 approved by the mechanical leader",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-09",
+    "OP-02",
+    "UC-026"
+   ],
+   "title": "operator2: torque checklist retrieved with the drawings before busbar work",
+   "pass": true,
+   "detail": "DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-01",
+    "UC-003"
+   ],
+   "title": "PX-01 started by operator2 at FAS-BB",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-01",
+    "UC-020",
+    "UC-014"
+   ],
+   "title": "PX-01 completed with its evidence",
+   "pass": true,
+   "detail": "Install busbars by operator2"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-02",
+    "UC-003"
+   ],
+   "title": "PX-02 started by operator2 at FAS-BB",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-02",
+    "PX-03",
+    "UC-039",
+    "Q-12"
+   ],
+   "title": "CTs installed with serials, spacing and polarity recorded",
+   "pass": true,
+   "detail": "CTW-01084, CTW-01083, CTW-01082"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-02",
+    "PX-03",
+    "UC-020",
+    "UC-014"
+   ],
+   "title": "PX-02, PX-03 completed with its evidence",
+   "pass": true,
+   "detail": "Install CTs, verify spacing and alignment, record serials by operator2"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-11",
+    "UC-003"
+   ],
+   "title": "PX-11 started by operator2 at FAS-BB",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-10",
+    "Q-07",
+    "QA-30",
+    "ME-38",
+    "UC-027",
+    "UC-090"
+   ],
+   "title": "Torque with an expired-calibration wrench is refused",
+   "pass": true,
+   "detail": "409 TW-0304 is out of calibration (due 2026-12-13) and cannot be used"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-13",
+    "Q-05",
+    "Q-28",
+    "UC-026",
+    "ME-37"
+   ],
+   "title": "Torque below tolerance is judged FAIL (value entered by hand)",
+   "pass": true,
+   "detail": "61.5 Nm vs 70 Nm → FAIL"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-14",
+    "Q-06",
+    "Q-30",
+    "SOR-18",
+    "UC-026"
+   ],
+   "title": "The step cannot complete until the joint is re-torqued",
+   "pass": true,
+   "detail": "409 Operation cannot be completed [\"Torque BB-J05 not in tolerance (61.5 Nm)\"]"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-12",
+    "PX-15",
+    "UC-026",
+    "Q-05"
+   ],
+   "title": "Torque checklist complete: every joint has its reading, wrench and result (entered by hand, client answer 5)",
+   "pass": true,
+   "detail": "13 readings on 12 joints, 1 re-torqued"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-11",
+    "PX-09",
+    "PX-10",
+    "PX-12",
+    "PX-13",
+    "PX-14",
+    "PX-15",
+    "UC-020",
+    "UC-026",
+    "UC-014"
+   ],
+   "title": "PX-11, PX-09, PX-10, PX-12, PX-13, PX-14, PX-15 completed with its evidence",
+   "pass": true,
+   "detail": "Torque tightening sequence against the checklist by operator2"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "EA-02",
+    "OP-02",
+    "UC-011",
+    "UC-037"
+   ],
+   "title": "operator1: drawings, work instructions, wire marker table and CTQs reviewed before electrical work",
+   "pass": true,
+   "detail": "DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "EA-01",
+    "OP-01",
+    "UC-010",
+    "UC-032"
+   ],
+   "title": "Electrical operator logs in; the electrical station lists the assigned job, work order and working area",
+   "pass": true,
+   "detail": "DEV-02: WO-14016-001 14016M001 op 130"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "EA-03",
+    "UC-003"
+   ],
+   "title": "EA-03 started by operator1 at DEV-02",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "EA-03",
+    "UC-032",
+    "UC-034",
+    "UC-014"
+   ],
+   "title": "EA-03 completed with its evidence",
+   "pass": true,
+   "detail": "Verify electrical components by barcode scan by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "EA-04",
+    "UC-003"
+   ],
+   "title": "EA-04 started by operator1 at DEV-02",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-013",
+    "UC-042",
+    "UC-062",
+    "EA-04"
+   ],
+   "title": "Electrical CTQ failure is recorded (Electrical CTQ: device ratings, positions and labels match the drawing)",
+   "pass": true,
+   "detail": "FAIL"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "Q-30",
+    "UC-013",
+    "UC-042",
+    "SOR-18"
+   ],
+   "title": "A failed electrical CTQ BLOCKS completion and the next step",
+   "pass": true,
+   "detail": "409 Operation cannot be completed [\"Electrical CTQ: device ratings, positions and labels match the drawing: FAIL\"]"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "EA-04",
+    "EA-05",
+    "UC-032",
+    "UC-034",
+    "UC-014"
+   ],
+   "title": "EA-04, EA-05 completed with its evidence",
+   "pass": true,
+   "detail": "Assemble electrical devices in the compartment by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "WC-01",
+    "UC-003"
+   ],
+   "title": "WC-01 started by operator1 at WIR-04",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "WC-01",
+    "WC-02",
+    "UC-032",
+    "UC-035",
+    "UC-037",
+    "UC-014"
+   ],
+   "title": "WC-01, WC-02 completed with its evidence",
+   "pass": true,
+   "detail": "Prepare cables, crimp terminals and cut wires per the wire marker table by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "WC-03",
+    "UC-003"
+   ],
+   "title": "WC-03 started by operator1 at WIR-04",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "WC-03",
+    "WC-04",
+    "WC-05",
+    "UC-035",
+    "UC-037"
+   ],
+   "title": "Wiring recorded circuit by circuit with the marker check (CONTROL, HARNESS_TOC, HARNESS_MOC, HARNESS_CT)",
+   "pass": true,
+   "detail": "4 wiring records"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "WC-03",
+    "WC-04",
+    "WC-05",
+    "UC-032",
+    "UC-035",
+    "UC-037",
+    "UC-014"
+   ],
+   "title": "WC-03, WC-04, WC-05 completed with its evidence",
+   "pass": true,
+   "detail": "Prepare harnesses including TOC, MOC and CT harnesses by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "DA-01",
+    "UC-003"
+   ],
+   "title": "DA-01 started by operator1 at FAS-WR",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "DA-01",
+    "UC-032",
+    "UC-036",
+    "UC-014"
+   ],
+   "title": "DA-01 completed with its evidence",
+   "pass": true,
+   "detail": "Install door components by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "DA-02",
+    "UC-003"
+   ],
+   "title": "DA-02 started by operator1 at FAS-WR",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "DA-02",
+    "UC-032",
+    "UC-036",
+    "UC-041",
+    "UC-014"
+   ],
+   "title": "DA-02 completed with its evidence",
+   "pass": true,
+   "detail": "Install panel name plates on doors by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "DA-03",
+    "UC-003"
+   ],
+   "title": "DA-03 started by operator1 at FAS-WR",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "DA-03",
+    "DA-04",
+    "DA-05",
+    "UC-035",
+    "UC-036"
+   ],
+   "title": "Wiring recorded circuit by circuit with the marker check (DOOR, LIGHTING)",
+   "pass": true,
+   "detail": "2 wiring records"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "DA-03",
+    "DA-04",
+    "DA-05",
+    "UC-032",
+    "UC-036",
+    "UC-014"
+   ],
+   "title": "DA-03, DA-04, DA-05 completed with its evidence",
+   "pass": true,
+   "detail": "Door and lighting wiring, verify door assembly by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-064",
+    "DA-03",
+    "DA-04",
+    "DA-05"
+   ],
+   "title": "Self-inspection recorded by the operator who did the work (DA-03)",
+   "pass": true,
+   "detail": "1 result(s) by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-04",
+    "UC-003"
+   ],
+   "title": "PX-04 started by operator1 at FAS-WR",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-04",
+    "PX-05",
+    "PX-06",
+    "PX-07",
+    "UC-032",
+    "UC-038",
+    "UC-040",
+    "UC-014"
+   ],
+   "title": "PX-04, PX-05, PX-06, PX-07 completed with its evidence",
+   "pass": true,
+   "detail": "Interconnection wiring, patch panels, fiber and communication cables by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-08",
+    "UC-003"
+   ],
+   "title": "PX-08 started by operator1 at FAS-WR",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-08",
+    "UC-038",
+    "UC-040",
+    "Q-30"
+   ],
+   "title": "A failed wiring verification blocks completion",
+   "pass": true,
+   "detail": "409 Operation cannot be completed [\"No interconnection or communication wiring verified\",\"FIBER FIB-01 failed verification\"]"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-08"
+   ],
+   "title": "Wiring failure recorded",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-05",
+    "PX-06",
+    "PX-07",
+    "PX-08",
+    "UC-035",
+    "UC-038",
+    "UC-040"
+   ],
+   "title": "Wiring recorded circuit by circuit with the marker check (INTERCONNECTION, FIBER, CAT6, RG58, ARC_FLASH, PATCH_PANEL)",
+   "pass": true,
+   "detail": "7 wiring records"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-08",
+    "UC-032",
+    "UC-038",
+    "UC-040",
+    "UC-014"
+   ],
+   "title": "PX-08 completed with its evidence",
+   "pass": true,
+   "detail": "Verify interconnection completion by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-16",
+    "UC-003"
+   ],
+   "title": "PX-16 started by operator1 at FAS-WR",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-16",
+    "UC-032",
+    "UC-039",
+    "UC-014"
+   ],
+   "title": "PX-16 completed with its evidence",
+   "pass": true,
+   "detail": "Identify CTs and apply identification markings by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-19",
+    "UC-003"
+   ],
+   "title": "PX-19 started by operator1 at FAS-WR",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-17",
+    "PX-18",
+    "PX-19",
+    "UC-035",
+    "UC-039"
+   ],
+   "title": "Wiring recorded circuit by circuit with the marker check (CT, GROUNDING)",
+   "pass": true,
+   "detail": "2 wiring records"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-19",
+    "PX-17",
+    "PX-18",
+    "UC-032",
+    "UC-039",
+    "UC-014"
+   ],
+   "title": "PX-19, PX-17, PX-18 completed with its evidence",
+   "pass": true,
+   "detail": "CT wiring, grounding termination and verification by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-20",
+    "UC-003"
+   ],
+   "title": "PX-20 started by operator3 at FAS-ME",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-20",
+    "UC-020",
+    "UC-014"
+   ],
+   "title": "PX-20 completed with its evidence",
+   "pass": true,
+   "detail": "Complete final mechanical assembly and heat shrink by operator3"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-21",
+    "UC-003"
+   ],
+   "title": "PX-21 started by operator1 at FAS-WR",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-21",
+    "UC-032",
+    "UC-041",
+    "UC-014"
+   ],
+   "title": "PX-21 completed with its evidence",
+   "pass": true,
+   "detail": "Install final panel name plates by operator1"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "EA-02",
+    "OP-02",
+    "UC-011",
+    "UC-037"
+   ],
+   "title": "operator5: drawings, work instructions, wire marker table and CTQs reviewed before electrical work",
+   "pass": true,
+   "detail": "DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-22",
+    "UC-003"
+   ],
+   "title": "PX-22 started by operator5 at FAS-WR",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-22",
+    "Q-11",
+    "Q-30",
+    "UC-041"
+   ],
+   "title": "A wrong name plate blocks the step and Quality/Engineering are told to correct it",
+   "pass": true,
+   "detail": "409 Operation cannot be completed [\"Name plate LV compartment door: accuracy not verified\",\"Name plate Unit rating plate: accuracy not verified\",\"Name plate Earthing switch label: accuracy not verified\",\"Name plate CT identification plate: accuracy not verified\",\"Name plate Breaker compartment door: accuracy not verified\",\"Name plate Feeder designation: accuracy not verified\"] | Name plate Feeder "
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "PX-22",
+    "UC-032",
+    "UC-041",
+    "UC-014"
+   ],
+   "title": "PX-22 completed with its evidence",
+   "pass": true,
+   "detail": "Verify name plate accuracy by operator5"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "ST-01",
+    "UC-003"
+   ],
+   "title": "ST-01 started by operator5 at FIN-01",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "ST-03",
+    "UC-016",
+    "UC-043"
+   ],
+   "title": "Hold point cannot complete without QC verification",
+   "pass": true,
+   "detail": "409 Operation cannot be completed [\"Hold point: QC verification required\"]"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "ST-03",
+    "SOR-17"
+   ],
+   "title": "An operator cannot sign the QC hold point",
+   "pass": true,
+   "detail": "403 Missing permission quality:write"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "ST-03",
+    "UC-043",
+    "UC-016",
+    "UC-063"
+   ],
+   "title": "Quality inspector verifies CTQs and traceability at the hold point (PIN)",
+   "pass": true,
+   "detail": "VERIFIED signature by qc.inspector@swg360.demo, record hash 48a1030dc41f"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "ST-01",
+    "ST-02",
+    "ST-03",
+    "UC-032",
+    "UC-043",
+    "UC-044",
+    "UC-014"
+   ],
+   "title": "ST-01, ST-02, ST-03 completed with its evidence",
+   "pass": true,
+   "detail": "Scan completed assembly, verify identity, CTQs and traceability by operator5"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-020",
+    "UC-032",
+    "SOR-19.3"
+   ],
+   "title": "All 27 manufacturing operations completed in the client’s sequence",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "SOR-12.2",
+    "UC-013"
+   ],
+   "title": "Inspection results captured per operation",
+   "pass": true,
+   "detail": "11 checkpoint results"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-019",
+    "CO-17",
+    "SOR-12.2"
+   ],
+   "title": "Operator time captured per operation (task timestamps)",
+   "pass": true,
+   "detail": "28 labour bookings"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-024",
+    "UC-061",
+    "PCA-06",
+    "EA-05"
+   ],
+   "title": "Fitted components are consumed from stock against the work order (material ledger)",
+   "pass": true,
+   "detail": "4 components fitted, 4 issue-to-WIP postings"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "ST-02",
+    "UC-031",
+    "UC-044",
+    "UC-076",
+    "PCA-06",
+    "LVC-06",
+    "AFL-07",
+    "EA-05",
+    "WC-05"
+   ],
+   "title": "Genealogy: every step keeps its operator, workstation and start and finish times; every fitted part its serial and installer",
+   "pass": true,
+   "detail": "27 steps on 7 workstations, 4 parts"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-015",
+    "UC-086"
+   ],
+   "title": "Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete",
+   "pass": true,
+   "detail": "14016M001: Electrical work complete | 14016M001: Mechanical work complete"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-015",
+    "LVC-09",
+    "AFL-09"
+   ],
+   "title": "The role named on a routing step is told when that step completes (LV box release, front line hand-over)",
+   "pass": true,
+   "detail": "14016M001 LVC-07 complete | 14016M001 AFL-08 complete"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "ME-41",
+    "ME-42",
+    "UC-030"
+   ],
+   "title": "Department leader raises a snag",
+   "pass": true,
+   "detail": "201 Created · OPEN"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "ME-42",
+    "UC-030"
+   ],
+   "title": "Snag closed",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-018",
+    "AS-31"
+   ],
+   "title": "Shift handover written",
+   "pass": true,
+   "detail": "201 Created · OPEN"
+  },
+  {
+   "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
+   "ids": [
+    "UC-018"
+   ],
+   "title": "Handover acknowledged by the next shift",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "5. Integrated quality inspection (IQI-01..IQI-09)",
+   "ids": [
+    "UC-043",
+    "UC-028",
+    "Q-30"
+   ],
+   "title": "Testing cannot start while assembly or inspection steps are still open",
+   "pass": true,
+   "detail": "409 1 assembly operation(s) still open"
+  },
+  {
+   "chapter": "5. Integrated quality inspection (IQI-01..IQI-09)",
+   "ids": [
+    "IQI-01",
+    "IQI-02",
+    "UC-063"
+   ],
+   "title": "QC starts the integrated quality inspection",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "5. Integrated quality inspection (IQI-01..IQI-09)",
+   "ids": [
+    "IQI-03",
+    "IQI-04",
+    "IQI-05",
+    "IQI-06",
+    "IQI-07",
+    "UC-063"
+   ],
+   "title": "Every IQI checklist item recorded",
+   "pass": true,
+   "detail": "13 items"
+  },
+  {
+   "chapter": "5. Integrated quality inspection (IQI-01..IQI-09)",
+   "ids": [
+    "FIXTURE"
+   ],
+   "title": "Time-shift fixture used: IQI started 100 min ago",
+   "pass": true,
+   "detail": "set through SWG_PG",
+   "fixture": true
+  },
+  {
+   "chapter": "5. Integrated quality inspection (IQI-01..IQI-09)",
+   "ids": [
+    "IQI-08",
+    "AS-17",
+    "ME-45",
+    "UC-065"
+   ],
+   "title": "Inspection photograph attached as evidence",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "5. Integrated quality inspection (IQI-01..IQI-09)",
+   "ids": [
+    "IQI-08",
+    "UC-063"
+   ],
+   "title": "Inspector decides with PIN",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "5. Integrated quality inspection (IQI-01..IQI-09)",
+   "ids": [
+    "IQI-09",
+    "SOR-17",
+    "QA-16",
+    "UC-066"
+   ],
+   "title": "The inspector cannot approve their own inspection",
+   "pass": true,
+   "detail": "403 Missing permission quality:approve"
+  },
+  {
+   "chapter": "5. Integrated quality inspection (IQI-01..IQI-09)",
+   "ids": [
+    "IQI-09",
+    "UC-066"
+   ],
+   "title": "Quality Supervisor approves the unit for FAT",
+   "pass": true,
+   "detail": "{\"ok\":true,\"status\":\"APPROVED_FOR_FAT\"}"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "Q-21",
+    "Q-23",
+    "UC-071",
+    "UC-062",
+    "UC-084",
+    "QA-26"
+   ],
+   "title": "FAT database per product family with CTQs (MV switchgear)",
+   "pass": true,
+   "detail": "9 tests"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "IEC-62271-200 §8",
+    "Q-23"
+   ],
+   "title": "FAT database covers the IEC 62271-200 routine tests",
+   "pass": true,
+   "detail": "CTQ-3 Insulation resistance 5 kV DC | CTQ-2 Protection relay secondary injection | CTQ-1 CT polarity and ratio | 8.101 Mechanical operation and interlocks | 8.6 Design and visual checks | 8.5 Tightnes"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "FAT-01",
+    "UC-071"
+   ],
+   "title": "FAT-1 scheduled with the customer witness",
+   "pass": true,
+   "detail": "201 Created · SCHEDULED"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "FIXTURE"
+   ],
+   "title": "Time-shift fixture used: FAT-1 started 150 min ago",
+   "pass": true,
+   "detail": "set through SWG_PG",
+   "fixture": true
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "Q-23",
+    "UC-071",
+    "IEC-62271-200 §8"
+   ],
+   "title": "FAT PASS is refused until the FAT test results are recorded",
+   "pass": true,
+   "detail": "409 Record the FAT test results first [\"14016M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))\"]"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "SOR-17",
+    "MES-19"
+   ],
+   "title": "High-voltage tests are refused without an active permit",
+   "pass": true,
+   "detail": "409 High-voltage tests need an active HV test permit (permit to work)"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "MES-19",
+    "SOR-17"
+   ],
+   "title": "HV test permit approved, isolation verified and activated",
+   "pass": true,
+   "detail": "PTW-0003"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "QA-25",
+    "SOR-19.4"
+   ],
+   "title": "A test run cannot be signed with results missing",
+   "pass": true,
+   "detail": "409 Results missing [\"8.2 Power-frequency withstand, main circuit 28 kV 1 min\",\"8.3 Dielectric test on auxiliary circuits 2 kV 1 min\",\"8.4 Measurement of main circuit resistance\",\"8.6 Design and visual checks\",\"8.101 Mechanical operation and interlocks\",\"CTQ-1 CT polarity and ratio\",\"CTQ-2 Protection relay secondary injection\",\"CTQ-3 Insulation resistance 5 kV DC\"]"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "QA-25",
+    "UC-069",
+    "UC-067",
+    "UC-062",
+    "SOR-12.3"
+   ],
+   "title": "Out-of-limit FAT value is judged FAIL and opens an NCR that holds the unit",
+   "pass": true,
+   "detail": "CTQ-3 = 600 MΩ → NCR-0024"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "QA-25"
+   ],
+   "title": "The failed run closes as FAILED with no certificate",
+   "pass": true,
+   "detail": "{\"status\":\"FAILED\",\"certificateNo\":null,\"panelStatus\":\"ON_HOLD\"}"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "Q-30",
+    "SOR-18"
+   ],
+   "title": "Retest is refused while the unit is on hold",
+   "pass": true,
+   "detail": "409 Panel is on hold: HLD-0001"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "UC-068",
+    "UC-067",
+    "QA-23",
+    "Q-06",
+    "Q-08"
+   ],
+   "title": "Test NCR reworked on its own order and closed; the hold is released",
+   "pass": true,
+   "detail": "{\"ok\":true,\"holdsReleased\":1}"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "QA-25",
+    "QA-27",
+    "UC-071"
+   ],
+   "title": "Retest passes; results signed and certificate issued",
+   "pass": true,
+   "detail": "{\"status\":\"PASSED\",\"certificateNo\":\"TC-14016M001-2\",\"panelStatus\":\"TESTED\"}"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "FAT-02",
+    "UC-071"
+   ],
+   "title": "Witnessed FAT result recorded after the tests",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "FAT-02",
+    "UC-072",
+    "ME-41"
+   ],
+   "title": "FAT finding recorded with the department that corrects it",
+   "pass": true,
+   "detail": "201 Created · OPEN"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "FAT-02",
+    "UC-071"
+   ],
+   "title": "FAT-1 closed and witnessed (passed with a finding)",
+   "pass": true,
+   "detail": "PASSED_WITH_PUNCH"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "CA-01",
+    "FAT-03",
+    "Q-06",
+    "Q-30",
+    "UC-072",
+    "UC-073"
+   ],
+   "title": "FAT-2 cannot be scheduled before corrective action is verified",
+   "pass": true,
+   "detail": "409 Corrective actions are not complete and verified [\"Finding 1: open\"]"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "CA-01",
+    "UC-072",
+    "UC-068"
+   ],
+   "title": "Department records the corrective action",
+   "pass": true,
+   "detail": "201 Created · ACTION_DONE"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "CA-02",
+    "QA-20",
+    "UC-068",
+    "UC-072"
+   ],
+   "title": "Quality verifies the corrective action",
+   "pass": true,
+   "detail": "201 Created · VERIFIED"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "FAT-03",
+    "UC-073"
+   ],
+   "title": "FAT-2 scheduled",
+   "pass": true,
+   "detail": "201 Created · SCHEDULED"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "FAT-03",
+    "UC-073",
+    "UC-072"
+   ],
+   "title": "FAT-2 closes all findings and the customer accepts",
+   "pass": true,
+   "detail": "PASSED"
+  },
+  {
+   "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
+   "ids": [
+    "FAT-03",
+    "UC-009"
+   ],
+   "title": "Unit status follows (FAT passed)",
+   "pass": true,
+   "detail": "FAT_PASSED"
+  },
+  {
+   "chapter": "7. NCR, disposition and rework",
+   "ids": [
+    "UC-067",
+    "UC-069",
+    "QA-21"
+   ],
+   "title": "Quality raises an NCR against the unit",
+   "pass": true,
+   "detail": "201 Created · NCR-0025"
+  },
+  {
+   "chapter": "7. NCR, disposition and rework",
+   "ids": [
+    "Q-22",
+    "UC-067",
+    "SOR-17"
+   ],
+   "title": "Only the Quality Manager can approve the NCR disposition",
+   "pass": true,
+   "detail": "403 Missing permission quality:approve"
+  },
+  {
+   "chapter": "7. NCR, disposition and rework",
+   "ids": [
+    "Q-22",
+    "UC-067"
+   ],
+   "title": "Quality Manager approves the disposition (rework) with PIN",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "7. NCR, disposition and rework",
+   "ids": [
+    "Q-08",
+    "UC-029",
+    "UC-068"
+   ],
+   "title": "Rework runs on a separate work order linked to the parent work order",
+   "pass": true,
+   "detail": "RW-0007 → order 33178393"
+  },
+  {
+   "chapter": "7. NCR, disposition and rework",
+   "ids": [
+    "Q-08"
+   ],
+   "title": "Rework cost is charged to the parent work order",
+   "pass": true,
+   "detail": "WO-14016-001-RW2 parent WO-14016-001"
+  },
+  {
+   "chapter": "7. NCR, disposition and rework",
+   "ids": [
+    "UC-029",
+    "UC-068"
+   ],
+   "title": "Rework completed and recorded",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "7. NCR, disposition and rework",
+   "ids": [
+    "UC-067",
+    "UC-029",
+    "QA-23"
+   ],
+   "title": "NCR closed by the Quality Manager",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-01"
+   ],
+   "title": "Shipping preparation opened after FAT",
+   "pass": true,
+   "detail": "201 Created · IN_PROGRESS"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-03",
+    "Q-30"
+   ],
+   "title": "Shipping release is blocked while steps are open",
+   "pass": true,
+   "detail": "Temporary interconnections not removed (SH-01); Fastening forms and installation hardware: missing; Packing list: missing; Quality documents (Manufacturing Record extract): missing"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-02"
+   ],
+   "title": "Shipping kit checked item by item",
+   "pass": true,
+   "detail": "84 items"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-03",
+    "UC-080"
+   ],
+   "title": "No shipping release before the Manufacturing Record is released",
+   "pass": true,
+   "detail": "409 Not ready for shipment [\"Manufacturing Record not released by the Quality Manager\"]"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "UC-080",
+    "SH-04",
+    "Q-26",
+    "UC-087"
+   ],
+   "title": "Manufacturing Record (data book) compiled from the live records",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "IEC-62271-200",
+    "UC-080"
+   ],
+   "title": "Routine test section names IEC 62271-200 for MV",
+   "pass": true,
+   "detail": "Routine test report (IEC 62271-200)"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SOR-17",
+    "UC-080"
+   ],
+   "title": "Only the Quality Manager can release the Manufacturing Record",
+   "pass": true,
+   "detail": "403 Missing permission quality:approve"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "UC-080",
+    "SH-04"
+   ],
+   "title": "Quality Manager releases the Manufacturing Record",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "AS-28",
+    "EL-42",
+    "UC-078"
+   ],
+   "title": "Product QR passport opens without login",
+   "pass": true,
+   "detail": "14016M001 · tag ACC-14016-SG-301 · 4 device serials · published 2026-12-16"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SOR-17",
+    "QA-36"
+   ],
+   "title": "Data book carries the e-signature trail",
+   "pass": true,
+   "detail": "13 signatures"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-03"
+   ],
+   "title": "Unit released for shipment",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-03"
+   ],
+   "title": "Shipment created for the project",
+   "pass": true,
+   "detail": "201 Created · PLANNED"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-03"
+   ],
+   "title": "Loading scan refuses an unknown unit",
+   "pass": true,
+   "detail": "REJECTED"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-03"
+   ],
+   "title": "Unit scanned onto the truck",
+   "pass": true,
+   "detail": "14016M001 loaded as SHP-26-0013-01"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-03"
+   ],
+   "title": "Shipment dispatched",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
+   "ids": [
+    "SH-04",
+    "UC-080",
+    "SOR-19.6"
+   ],
+   "title": "Manufacturing Record archived with a tamper-evident hash",
+   "pass": true,
+   "detail": "0207fafc980978e9"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-01",
+    "UC-045"
+   ],
+   "title": "Copper work order exists for the job",
+   "pass": true,
+   "detail": "CWO-14016-001"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "BB-01",
+    "UC-045"
+   ],
+   "title": "The copper operator receives the busbar work order on the copper shop terminal",
+   "pass": true,
+   "detail": "CWO-14016-001"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-07",
+    "CS-08",
+    "CS-09",
+    "CS-10",
+    "CS-11",
+    "CS-12",
+    "CS-16",
+    "CS-18",
+    "CS-19"
+   ],
+   "title": "Copper routing follows the client’s copper task list",
+   "pass": true,
+   "detail": "CS-07 CS-08 CS-09 CS-10 CS-11 CS-12 CS-16 CS-13 CS-14 CS-15 CS-18 BB-08 CS-19 BB-09"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-02",
+    "UC-046"
+   ],
+   "title": "Drawing revision checked against the released work order",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-03",
+    "CS-04",
+    "BB-02",
+    "UC-047"
+   ],
+   "title": "Copper material requested from the warehouse; availability compared with the bar length needed",
+   "pass": true,
+   "detail": "MR-C-0001, short 0 m"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "FIXTURE"
+   ],
+   "title": "Time-shift fixture used: CWO-14016-002 set to need 900 m of bar, more than in stock",
+   "pass": true,
+   "detail": "set through SWG_PG",
+   "fixture": true
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "UC-048",
+    "CS-04"
+   ],
+   "title": "Copper shortage: the short length goes to the Short Material List, the order shows material short and planners are told",
+   "pass": true,
+   "detail": "MR-C-0002 short 738 m; 1 shortage line(s); MATERIAL_SHORT"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "BB-02",
+    "CS-03",
+    "Q-14",
+    "UC-055"
+   ],
+   "title": "Copper bars issued in bar length",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "BB-03",
+    "UC-060"
+   ],
+   "title": "Heat and batch number verified before processing",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "OP-02",
+    "OP-03",
+    "OP-04",
+    "CO-01",
+    "CS-05"
+   ],
+   "title": "Readiness before fabrication: copper operator reviews the drawing, verifies calibrated gauges and acknowledges safety",
+   "pass": true,
+   "detail": "3 gauges"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-07",
+    "UC-049"
+   ],
+   "title": "Copper Load CNC program from drawing: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-08",
+    "BB-04",
+    "UC-049"
+   ],
+   "title": "Copper Cut bars to length on CU-CNC-01: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs; lengthMm 980"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-09",
+    "BB-05",
+    "UC-049"
+   ],
+   "title": "Copper Punch / drill hole pattern on CU-CNC-01: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs; holePitch 50"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-10",
+    "BB-06",
+    "UC-050"
+   ],
+   "title": "Copper Bend to approved dimensions on CU-BND-01: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs; angle 90"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-11",
+    "UC-051"
+   ],
+   "title": "Copper Grind and deburr edges on CU-GRD-01: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-12",
+    "UC-052"
+   ],
+   "title": "Copper Tap threaded holes: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-16",
+    "UC-052"
+   ],
+   "title": "Copper Round milling and chamfer on CU-MIL-01: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-13",
+    "CS-17",
+    "CS-23",
+    "UC-058",
+    "UC-053"
+   ],
+   "title": "Shot blasting sent to the Steel Center as a tracked service request",
+   "pass": true,
+   "detail": "201 Created · REQUESTED"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-24",
+    "UC-058"
+   ],
+   "title": "Dispatch to the Steel Center raises a gate pass",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-17",
+    "CS-23",
+    "Q-17",
+    "Q-18"
+   ],
+   "title": "Return from the Steel Center checked (quantity and result)",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-14",
+    "BB-07",
+    "UC-053"
+   ],
+   "title": "Copper Epoxy coating: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs; coating 300"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-15",
+    "BB-07",
+    "UC-053"
+   ],
+   "title": "Copper Tin plating on PLT-01: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs; thickness 12"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-18",
+    "UC-053"
+   ],
+   "title": "Copper Clean and buff: quantity and measured values recorded",
+   "pass": true,
+   "detail": "10 pcs"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-07",
+    "CS-10",
+    "CS-11",
+    "CS-12",
+    "CS-14",
+    "CS-15",
+    "CS-16",
+    "CS-18",
+    "CO-01"
+   ],
+   "title": "Copper fabrication steps executed with machine, quantities and measured values",
+   "pass": true,
+   "detail": "10 steps"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "BB-08",
+    "UC-054"
+   ],
+   "title": "Dimensional and visual inspection recorded",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-19",
+    "UC-059"
+   ],
+   "title": "Busbars packed and labelled",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "BB-09",
+    "UC-059"
+   ],
+   "title": "Busbars transferred to the next stage",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "BB-09",
+    "PX-01",
+    "UC-059"
+   ],
+   "title": "Receiving department confirms the busbars",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "UC-060",
+    "BB-03",
+    "BB-09"
+   ],
+   "title": "Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage",
+   "pass": true,
+   "detail": "heat HT-88412, 2 bars, 10000 mm → CWO-14016-001 received"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-21",
+    "Q-15",
+    "UC-056"
+   ],
+   "title": "Copper operator raises a scrap request by weight",
+   "pass": true,
+   "detail": "201 Created · REQUESTED"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "Q-16",
+    "SOR-17"
+   ],
+   "title": "Only the Production Manager approves scrap",
+   "pass": true,
+   "detail": "403 Missing permission copper:approve"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "Q-16",
+    "CS-21",
+    "UC-056"
+   ],
+   "title": "Production Manager approves the scrap",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "Q-20",
+    "CS-21"
+   ],
+   "title": "Excess copper from the job is raised for return to stock",
+   "pass": true,
+   "detail": "RTN-0001"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "Q-20"
+   ],
+   "title": "A return cannot be put back to stock without the quality check",
+   "pass": true,
+   "detail": "409 Returned material goes back to stock after the quality check, not by scrap approval"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "Q-20",
+    "UC-056",
+    "UC-055"
+   ],
+   "title": "Quality passes the return and it is posted back to stock",
+   "pass": true,
+   "detail": "RETURN_FROM_WIP 1.2"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "Q-20",
+    "Q-16",
+    "UC-056"
+   ],
+   "title": "An offcut that fails the quality check becomes scrap for the Production Manager",
+   "pass": true,
+   "detail": "REJECTED_PIECE REQUESTED"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-22",
+    "UC-057"
+   ],
+   "title": "Chemical waste disposal request raised",
+   "pass": true,
+   "detail": "201 Created · REQUESTED"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-22",
+    "MES-19"
+   ],
+   "title": "HSE approves and records the disposal manifest",
+   "pass": true,
+   "detail": "201 Created · COMPLETED"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-24",
+    "UC-058"
+   ],
+   "title": "Gate pass requested for material movement",
+   "pass": true,
+   "detail": "201 Created · REQUESTED"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "CS-24"
+   ],
+   "title": "Gate pass approved, exit and return recorded",
+   "pass": true,
+   "detail": "201 Created · APPROVED | 201 Created · APPROVED | 201 Created · COMPLETED"
+  },
+  {
+   "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
+   "ids": [
+    "Q-01"
+   ],
+   "title": "Shifts per client answer: Mech/Elec 07:00-17:00, Copper two shifts",
+   "pass": true,
+   "detail": "Copper shift 2 (overtime), Copper shift 1, Mechanical and Electrical day shift, Evening shift B, Day shift A"
+  },
+  {
+   "chapter": "10. Traceability",
+   "ids": [
+    "Q-09",
+    "UC-033",
+    "UC-075",
+    "EA-03"
+   ],
+   "title": "Devices received in bulk under one barcode get a unique tag each",
+   "pass": true,
+   "detail": "9 tags: LOT-SA-12-01-001, LOT-SA-12-01-002, LOT-SA-12-01-003…"
+  },
+  {
+   "chapter": "10. Traceability",
+   "ids": [
+    "Q-09",
+    "UC-033",
+    "UC-075",
+    "PCA-05"
+   ],
+   "title": "A printed tag scans to its own unit at the station",
+   "pass": true,
+   "detail": "{\"kind\":\"unit\",\"id\":\"a02fd779-7c55-4adc-8944-19aab86da4fd\",\"label\":\"LOT-SA-12-01-001\"}"
+  },
+  {
+   "chapter": "10. Traceability",
+   "ids": [
+    "UC-076",
+    "UC-079",
+    "AS-26",
+    "SOR-19.6"
+   ],
+   "title": "Backward trace: components with serials, operations, people and checks",
+   "pass": true,
+   "detail": "4 components, 31 operations"
+  },
+  {
+   "chapter": "10. Traceability",
+   "ids": [
+    "AS-27",
+    "EL-41",
+    "UC-077",
+    "UC-074"
+   ],
+   "title": "Search by serial number finds the unit",
+   "pass": true,
+   "detail": "14016M001 → panel 14016M001"
+  },
+  {
+   "chapter": "10. Traceability",
+   "ids": [
+    "UC-075",
+    "UC-076",
+    "QA-22"
+   ],
+   "title": "Forward trace from a component to the unit it went into",
+   "pass": true,
+   "detail": "component VD4-01006 → 14016M001 (WO-14016-001)"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "MES-09",
+    "UC-088",
+    "Q-27"
+   ],
+   "title": "Downtime recorded (start time can be entered after the fact)",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "SOR-14"
+   ],
+   "title": "Alert watchdog runs (every 10 minutes and on demand)",
+   "pass": true,
+   "detail": "201 Created"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-1",
+    "SOR-14"
+   ],
+   "title": "Order delays alert",
+   "pass": true,
+   "detail": "WO-14016-002 is overdue"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-2",
+    "SOR-14"
+   ],
+   "title": "Downtime alert (machine down longer than the set minutes)",
+   "pass": true,
+   "detail": "CR-BAYD-01 down for 40 min"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-3",
+    "SOR-14"
+   ],
+   "title": "Production stop alert (andon not answered)",
+   "pass": true,
+   "detail": "Andon at FAS-ME unanswered for 20 min"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-4",
+    "SOR-14"
+   ],
+   "title": "Overdue work orders alert",
+   "pass": true,
+   "detail": "WO-14016-002 is overdue"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-5",
+    "SOR-14"
+   ],
+   "title": "CTQ failure alert",
+   "pass": true,
+   "detail": "CTQ failed on 14016M001 EA-04"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-6",
+    "SOR-14"
+   ],
+   "title": "Failed inspection / test alert",
+   "pass": true,
+   "detail": "14016M001 failed CTQ-3"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-7",
+    "SOR-14"
+   ],
+   "title": "Excessive scrap alert",
+   "pass": true,
+   "detail": "Copper scrap 9 kg in 24 h"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-8",
+    "SOR-14"
+   ],
+   "title": "Rework required alert",
+   "pass": true,
+   "detail": "Rework required on 14016M001"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-9",
+    "SOR-14"
+   ],
+   "title": "Preventive maintenance due alert",
+   "pass": true,
+   "detail": "CR-BAYD-01"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-10",
+    "SOR-14"
+   ],
+   "title": "KPI threshold exceeded alert",
+   "pass": true,
+   "detail": "8 KPI(s) off target"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-11",
+    "SOR-14"
+   ],
+   "title": "Productivity below target alert (operation over its standard time)",
+   "pass": true,
+   "detail": "12579M001 EA-03: 480 min vs 30 std"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "ALERT-12",
+    "SOR-14"
+   ],
+   "title": "Schedule delay alert (order not started on its planned start date)",
+   "pass": true,
+   "detail": "WO-14016-002 not started on its planned start date"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "UC-090",
+    "Q-07",
+    "QA-28"
+   ],
+   "title": "Calibration due / expired alerts",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "SOR-14",
+    "UC-086"
+   ],
+   "title": "Alerts are configurable: notification rules (who is told, escalation)",
+   "pass": true,
+   "detail": "1 rule(s); e.g. \"Critical safety alert — escalate to plant manager after 5 min\" via in_app+email, escalates after 5 min"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "SOR-14",
+    "UC-086"
+   ],
+   "title": "Alerts are configurable: thresholds per plant",
+   "pass": true,
+   "detail": "{\"downtimeMin\":30,\"andonMin\":15,\"slowFactor\":1.5,\"slowExtraMin\":30,\"scrapPct\":3,\"shortageLeadDays\":3,\"lateStartDays\":1,\"pmLeadDays\":3}"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "SOR-17",
+    "UC-085"
+   ],
+   "title": "Only administrators can change alert configuration",
+   "pass": true,
+   "detail": "403 Missing permission config:write"
+  },
+  {
+   "chapter": "11. Alerts (SOR §14)",
+   "ids": [
+    "FIXTURE"
+   ],
+   "title": "Time-shift fixtures used: andon call 20 min old, operation EA-03 8 h over standard",
+   "pass": true,
+   "detail": "set through SWG_PG",
+   "fixture": true
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "UC-091"
+   ],
+   "title": "All 15 SOR reports in the catalogue (daily, weekly, monthly)",
+   "pass": true,
+   "detail": "16 reports"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-daily-production"
+   ],
+   "title": "Report daily-production returns columns and rows",
+   "pass": true,
+   "detail": "4 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-shift"
+   ],
+   "title": "Report shift returns columns and rows",
+   "pass": true,
+   "detail": "4 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-downtime"
+   ],
+   "title": "Report downtime returns columns and rows",
+   "pass": true,
+   "detail": "2 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-material-consumption"
+   ],
+   "title": "Report material-consumption returns columns and rows",
+   "pass": true,
+   "detail": "5 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-operator-productivity"
+   ],
+   "title": "Report operator-productivity returns columns and rows",
+   "pass": true,
+   "detail": "6 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-rework"
+   ],
+   "title": "Report rework returns columns and rows",
+   "pass": true,
+   "detail": "5 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-weekly-production"
+   ],
+   "title": "Report weekly-production returns columns and rows",
+   "pass": true,
+   "detail": "4 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-machine-utilization"
+   ],
+   "title": "Report machine-utilization returns columns and rows",
+   "pass": true,
+   "detail": "7 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-capacity-utilization"
+   ],
+   "title": "Report capacity-utilization returns columns and rows",
+   "pass": true,
+   "detail": "4 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-delayed-orders"
+   ],
+   "title": "Report delayed-orders returns columns and rows",
+   "pass": true,
+   "detail": "3 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-monthly-production"
+   ],
+   "title": "Report monthly-production returns columns and rows",
+   "pass": true,
+   "detail": "14 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-inventory-consumption"
+   ],
+   "title": "Report inventory-consumption returns columns and rows",
+   "pass": true,
+   "detail": "5 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-quality-summary"
+   ],
+   "title": "Report quality-summary returns columns and rows",
+   "pass": true,
+   "detail": "11 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-delivery-performance"
+   ],
+   "title": "Report delivery-performance returns columns and rows",
+   "pass": true,
+   "detail": "13 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-orders-summary"
+   ],
+   "title": "Report orders-summary returns columns and rows",
+   "pass": true,
+   "detail": "31 rows"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "RPT-daily-production"
+   ],
+   "title": "Daily report shows real hours for inspection and FAT work",
+   "pass": true,
+   "detail": "QUALITY 4.2 h"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "QA-34"
+   ],
+   "title": "Reports export to CSV/Excel",
+   "pass": true,
+   "detail": "3 lines"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "DASH-EXEC"
+   ],
+   "title": "Executive: today’s production, orders completed, delayed orders, schedule adherence",
+   "pass": true,
+   "detail": "today, completed, open, late, schedule"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "DASH-EXEC"
+   ],
+   "title": "Executive: labour productivity and production efficiency",
+   "pass": true,
+   "detail": "MECH-PROD,ELEC-PROD,MECH-OEE,ELEC-STA,MECH-WOC,SH-OTR,QA-FPYF,QA-CA"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "DASH-SF"
+   ],
+   "title": "Shop floor: current WOs, waiting operations, shortages, operator status, downtime, WIP, quality",
+   "pass": true,
+   "detail": "kind,current,waiting,shortages,downtime,quality,operators,wip"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "DASH-SF"
+   ],
+   "title": "Operator status shows availability (working, idle, absent), not only who is booked",
+   "pass": true,
+   "detail": "{\"employeeId\":\"010803e2-1b18-4a00-9ef8-5226f4861d86\",\"employeeNo\":\"E-1025\",\"name\":\"Adel Al-Shammari\",\"nameAr\":null,\"depa"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "DASH-SUP"
+   ],
+   "title": "Supervisor: operator performance, bottlenecks, delays, rework, pending inspections",
+   "pass": true,
+   "detail": "kind,bottlenecks,delayed,pending,rework,inspections,performance,workCenters,kpis"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "DASH-SUP"
+   ],
+   "title": "Supervisor: work center utilization per work center",
+   "pass": true,
+   "detail": "7 work centers"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "SOR-15",
+    "DASH-QA"
+   ],
+   "title": "Quality: defects, NCRs, FPY, rework, CTQ compliance",
+   "pass": true,
+   "detail": "CTQ compliance 96.6 %"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "KPI",
+    "UC-091",
+    "SOR-19.7"
+   ],
+   "title": "All 37 client KPIs computed with target and status",
+   "pass": true,
+   "detail": "37 KPIs, 37 with values"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "UC-070",
+    "KPI"
+   ],
+   "title": "First Pass Yield measured per department from the checks that passed first time",
+   "pass": true,
+   "detail": "CU-FPY 100%, MECH-FPY 85.7%, ELEC-FPY 85.7%"
+  },
+  {
+   "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
+   "ids": [
+    "UC-093",
+    "UC-094",
+    "UC-095",
+    "UC-096",
+    "UC-097",
+    "UC-098",
+    "UC-099"
+   ],
+   "title": "Phase 2 insights answer (delay, shortage, quality, torque, maintenance risk; schedule suggestion)",
+   "pass": true,
+   "detail": "delay 10, shortageRisk 2, quality 3, torqueRisk yes, maintenance 10, schedule 2"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-17",
+    "UC-085"
+   ],
+   "title": "User authentication required for every function",
+   "pass": true,
+   "detail": "401"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-17"
+   ],
+   "title": "Wrong password refused",
+   "pass": true,
+   "detail": "401"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-17",
+    "UC-085"
+   ],
+   "title": "Role-based authorization: an operator cannot manage users",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-17"
+   ],
+   "title": "Configuration access control: an operator cannot change notification rules",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-17",
+    "UC-006"
+   ],
+   "title": "Configuration access control: an operator cannot change a routing",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-17"
+   ],
+   "title": "Controlled access to functions: a viewer cannot act",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-17",
+    "QA-36",
+    "SOR-12.2"
+   ],
+   "title": "Audit trail of user actions",
+   "pass": true,
+   "detail": "MACHINE_UPDATE, PRODUCTIONORDER_UPDATE, UNIT_TAGS_PRINTED, SCRAP_DECISION, RETURN_QUALITY_CHECK, COPPER_INSPECT, COPPERWORKORDER_UPDATE, RECORD_ARCHIVE, DISPATCH, DISPATCH_SCAN, SHIP_READY, DOSSIER_RELEASE"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-17"
+   ],
+   "title": "User activity logging (sessions with time and address)",
+   "pass": true,
+   "detail": "24 sessions"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-17",
+    "SOR-19.5"
+   ],
+   "title": "Approvals carry electronic signatures (who, meaning, when, record hash)",
+   "pass": true,
+   "detail": "47 signatures"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-12.1",
+    "UC-082"
+   ],
+   "title": "Master data managed for all 13 SOR categories",
+   "pass": true,
+   "detail": "Products, Materials, BOMs, Routings, Operations, Work centers, Equipment, Employees, Users, Departments, Locations, Quality characteristics, Inspection plans"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "UC-083",
+    "SOR-12.1"
+   ],
+   "title": "Work centers and stations configured in MES; an administrator changes a station set-up",
+   "pass": true,
+   "detail": "24 stations in 8 areas; FAS-WR capacity 4 → 5, restored"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "UC-083",
+    "SOR-17"
+   ],
+   "title": "An operator cannot change work center configuration",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "UC-084",
+    "SOR-12.1"
+   ],
+   "title": "Product families with their routing, FAT test database and rules; the unit carries its ordered configuration",
+   "pass": true,
+   "detail": "4 families; MV-SWG: RT-MV-SWG; TP-62271-MV; customer tag required; unit 1250 A, 31.5 kA"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "SOR-12.2"
+   ],
+   "title": "Transactional data captured for every SOR category",
+   "pass": true,
+   "detail": "Work orders, Tasks, Material consumption, User actions, Inspection results, Approvals, Rework, Scrap, Exceptions, Equipment status"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "UC-089",
+    "MES-16",
+    "MES-17",
+    "MES-18"
+   ],
+   "title": "Skill matrix with certification expiry and training records",
+   "pass": true,
+   "detail": "49 skills, 56 training records"
+  },
+  {
+   "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
+   "ids": [
+    "INT-001",
+    "SOR-8",
+    "UC-081"
+   ],
+   "title": "Feedback to ERP queued (operation completion, order status, traceability)",
+   "pass": true,
+   "detail": ""
+  }
+ ]
+}

@@ -50,7 +50,7 @@ export function Precheck({ target, compact }: { target: Target; compact?: boolea
       <div className={cn('grid gap-3', compact ? 'grid-cols-1' : 'lg:grid-cols-3')}>
         <Step done={!!pc.docsReviewedAt} icon={FileText} title={tx('Drawings and work instructions')}>
           <ul className="space-y-1 text-xs mb-2">
-            {(d.docs ?? []).map((x: Any, i: number) => <li key={i} className="flex justify-between gap-2"><span className="truncate">{x.title}</span><span className="text-muted-foreground shrink-0">{tx('rev')} {x.revision ?? '—'}</span></li>)}
+            {(d.docs ?? []).map((x: Any, i: number) => <li key={i} className="flex justify-between gap-2"><span className="truncate">{tx(x.title)}</span><span className="text-muted-foreground shrink-0">{tx('rev')} {x.revision ?? '—'}</span></li>)}
             {!d.docs?.length && <li className="text-muted-foreground">{tx('No document linked')}</li>}
           </ul>
           {pc.docsReviewedAt ? <div className="text-[11px] text-muted-foreground">{tx('Reviewed')} {fmtDate(pc.docsReviewedAt, true)}</div>

@@ -364,12 +364,17 @@ export class AnalyticsService {
         this.prisma.productionOrder.findMany({ where: { factoryId, deletedAt: null, status: { in: ['PLANNED', 'RELEASED', 'IN_PROGRESS', 'RELEASE_BLOCKED'] }, plannedEnd: { lt: now } }, select: { id: true, orderNo: true, jobNo: true, plannedEnd: true, status: true }, orderBy: { plannedEnd: 'asc' }, take: 15 }),
       ]);
       const unitsToday = await this.prisma.panelUnit.count({ where: { factoryId, OR: [{ testedAt: { gte: today } }, { releasedAt: { gte: today } }] } });
+      // Schedule adherence (SOR §15): work orders finished in the last 30 days by their planned end date (one day of grace).
+      const finished = await this.prisma.productionOrder.findMany({ where: { factoryId, orderType: { not: 'REWORK' }, completedAt: { gte: d30 }, plannedEnd: { not: null } }, select: { completedAt: true, plannedEnd: true } });
+      const onTime = finished.filter((o) => +o.completedAt! <= +o.plannedEnd! + DAY).length;
+      const adherence = finished.length ? round1((onTime / finished.length) * 100) : null;
       return {
         kind, tiles: [
-          { key: 'today', label: "Today's production", value: todayOps.length, sub: `${round1(todayOps.reduce((a, o) => a + (o.stdMinutes ?? 0), 0) / 60)} std h earned, ${unitsToday} unit(s) finished` },
+          { key: 'today', label: "Today's production", value: todayOps.length, sub: '{{h}} std h earned, {{u}} unit(s) finished', subVars: { h: round1(todayOps.reduce((a, o) => a + (o.stdMinutes ?? 0), 0) / 60), u: unitsToday } },
           { key: 'completed', label: 'Orders completed (30 days)', value: completed },
           { key: 'open', label: 'Orders in production', value: open },
           { key: 'late', label: 'Delayed orders', value: late.length, tone: late.length ? 'bad' : 'good' },
+          { key: 'schedule', label: 'Schedule adherence (30 days)', value: adherence == null ? '—' : `${adherence}%`, sub: '{{on}} of {{n}} orders finished by their planned date', subVars: { on: onTime, n: finished.length }, tone: adherence == null ? 'muted' : adherence >= 90 ? 'good' : adherence >= 75 ? 'warn' : 'bad' },
         ],
         kpis: await Promise.all(['MECH-PROD', 'ELEC-PROD', 'MECH-OEE', 'ELEC-STA', 'MECH-WOC', 'SH-OTR', 'QA-FPYF', 'QA-CA'].map(kpi)),
         lists: { delayed: late },
@@ -385,7 +390,21 @@ export class AnalyticsService {
         this.prisma.operationLabour.findMany({ where: { factoryId, endAt: null }, include: { employee: { select: { name: true, department: true } }, operation: { select: { name: true, panel: { select: { serialNo: true } } } } }, take: 60 }),
         this.prisma.panelUnit.groupBy({ by: ['status'], where: { factoryId, status: { in: [...WIP] } }, _count: { _all: true } }),
       ]);
-      return { kind, current, waiting, shortages, downtime, quality, operators, wip: wip.map((w) => ({ status: w.status, count: w._count._all })) };
+      // Operator status (SOR §15): every production crew member, with where they are now.
+      const [crew, attend, bookedToday] = await Promise.all([
+        this.prisma.employee.findMany({ where: { factoryId, isActive: true, department: { in: ['MECHANICAL', 'ELECTRICAL', 'COPPER', 'QUALITY'] } }, select: { id: true, employeeNo: true, name: true, nameAr: true, department: true }, orderBy: [{ department: 'asc' }, { name: 'asc' }] }),
+        this.prisma.attendance.findMany({ where: { factoryId, clockIn: { gte: today } }, select: { employeeId: true, clockIn: true, clockOut: true } }),
+        this.prisma.operationLabour.findMany({ where: { factoryId, startAt: { gte: today } }, select: { employeeId: true } }),
+      ]);
+      const onJob = new Map(operators.map((l) => [l.employeeId, l]));
+      const booked = new Set(bookedToday.map((l) => l.employeeId));
+      const status = crew.map((e) => {
+        const job = onJob.get(e.id);
+        const a = attend.filter((x) => x.employeeId === e.id).sort((x, y) => +y.clockIn - +x.clockIn)[0];
+        const state = job ? 'WORKING' : a && (!a.clockOut || +a.clockOut > +now) ? 'PRESENT' : a ? 'CLOCKED_OUT' : booked.has(e.id) ? 'PRESENT' : 'ABSENT';
+        return { employeeId: e.id, employeeNo: e.employeeNo, name: e.name, nameAr: e.nameAr, department: e.department, state, unit: job?.operation.panel?.serialNo ?? null, operation: job?.operation.name ?? null, since: job?.startAt ?? a?.clockIn ?? null };
+      });
+      return { kind, current, waiting, shortages, downtime, quality, operators: status, wip: wip.map((w) => ({ status: w.status, count: w._count._all })) };
     }
     if (kind === 'supervisor') {
       const [ops, pending, rework, inspections] = await Promise.all([
@@ -403,7 +422,8 @@ export class AnalyticsService {
       const bottlenecks = [...stages.values()].sort((a, b) => b.ready - a.ready).slice(0, 5);
       const delayed = ops.filter((o) => o.status === 'IN_PROGRESS' && o.startedAt && o.stdMinutes && (Date.now() - +o.startedAt) / 60000 > o.stdMinutes * 1.5).map((o) => ({ panel: o.panel.serialNo, op: `${o.opNo} ${o.name}`, overMin: round1((Date.now() - +o.startedAt!) / 60000 - (o.stdMinutes ?? 0)) }));
       const performance = await this.operatorPerformance(factoryId, d30, now);
-      return { kind, bottlenecks, delayed, pending, rework, inspections, performance, kpis: await Promise.all(['MECH-LU', 'ELEC-STA', 'MECH-RWK', 'CU-MU'].map(kpi)) };
+      const workCenters = await this.workCenterUtilization(factoryId, new Date(+now - 7 * DAY), now);
+      return { kind, bottlenecks, delayed, pending, rework, inspections, performance, workCenters, kpis: await Promise.all(['MECH-LU', 'ELEC-STA', 'MECH-RWK', 'CU-MU'].map(kpi)) };
     }
     if (kind === 'quality') {
       const [ncrs, defects, ctq] = await Promise.all([
@@ -421,6 +441,36 @@ export class AnalyticsService {
       };
     }
     throw new BadRequestException('Unknown dashboard');
+  }
+
+  /**
+   * Work center utilization (SOR §15): hours booked at each production area against the hours
+   * its stations are open (stations x net shift hours x working days). Copper uses the
+   * machine time of its operations. Above 100% means more crews than stations worked there.
+   */
+  private async workCenterUtilization(factoryId: string, from: Date, to: Date) {
+    const [areas, labour, copper, running, units] = await Promise.all([
+      this.prisma.area.findMany({ where: { factoryId, isActive: true, type: { notIn: ['OFFICE', 'STORES', 'UTILITY'] } }, select: { id: true, code: true, name: true, nameAr: true, type: true, stations: { where: { isActive: true }, select: { capacity: true } } }, orderBy: { sortOrder: 'asc' } }),
+      this.prisma.operationLabour.findMany({ where: { factoryId, type: 'DIRECT', startAt: { gte: from, lt: to } }, select: { minutes: true, startAt: true, endAt: true, operation: { select: { areaId: true } } } }),
+      this.prisma.copperOperation.findMany({ where: { factoryId, completedAt: { gte: from, lt: to } }, select: { actualMinutes: true } }),
+      this.prisma.panelOperation.groupBy({ by: ['areaId'], where: { factoryId, status: 'IN_PROGRESS' }, _count: { _all: true } }),
+      this.prisma.panelUnit.groupBy({ by: ['currentAreaId'], where: { factoryId, status: { in: [...WIP] } }, _count: { _all: true } }),
+    ]);
+    const days = workDays(from, to);
+    return areas.filter((a) => a.stations.length).map((a) => {
+      const stations = a.stations.reduce((n, s) => n + (s.capacity ?? 1), 0);
+      const isCopper = a.type === 'BUSBAR' || a.type === 'COPPER';
+      const availMin = stations * (isCopper ? SHIFT_MIN.COPPER : SHIFT_MIN.MECHANICAL) * days;
+      let bookedMin = labour.filter((l) => l.operation.areaId === a.id).reduce((n, l) => n + (l.minutes ?? (l.endAt ? 0 : (+to - +l.startAt) / 60000)), 0);
+      if (isCopper) bookedMin += copper.reduce((n, c) => n + (c.actualMinutes ?? 0), 0);
+      return {
+        code: a.code, name: a.name, nameAr: a.nameAr, type: a.type, stations,
+        availableHours: round1(availMin / 60), bookedHours: round1(bookedMin / 60),
+        utilization: availMin ? round1((bookedMin / availMin) * 100) : null,
+        runningNow: running.find((r) => r.areaId === a.id)?._count._all ?? 0,
+        units: units.find((u) => u.currentAreaId === a.id)?._count._all ?? 0,
+      };
+    });
   }
 
   private async operatorPerformance(factoryId: string, from: Date, to: Date) {

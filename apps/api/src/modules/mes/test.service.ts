@@ -207,7 +207,12 @@ export class TestService {
     for (const fp of fat.fatPanels) {
       const ops = await this.fatOps(fp.panelId);
       const op = ops[Math.min(fat.round, ops.length) - 1];
-      if (op && (op.status === 'READY' || op.status === 'WAITING')) await this.prisma.panelOperation.update({ where: { id: op.id }, data: { status: 'IN_PROGRESS', startedAt: op.startedAt ?? now, performedById: user.id } });
+      if (op && (op.status === 'READY' || op.status === 'WAITING')) {
+        await this.prisma.panelOperation.update({ where: { id: op.id }, data: { status: 'IN_PROGRESS', startedAt: op.startedAt ?? now, performedById: user.id } });
+        // FAT time is booked on the FAT step (closed when the FAT closes), so reports show real FAT hours.
+        const emp = await this.core.employeeOf(user);
+        if (emp) await this.prisma.operationLabour.create({ data: { factoryId, operationId: op.id, employeeId: emp.id, type: 'DIRECT', startAt: now } });
+      }
       await this.core.recomputePanel(fp.panelId);
     }
     return { ok: true };
@@ -219,6 +224,19 @@ export class TestService {
     const fat = await this.prisma.fatEvent.findFirst({ where: { id: fatId, factoryId } });
     if (!fat) throw new NotFoundException('FAT not found');
     if (['PASSED', 'PASSED_WITH_PUNCH', 'FAILED'].includes(fat.status)) throw new ConflictException('This FAT is closed');
+    if (body.result === 'PASS') {
+      // A witnessed PASS stands on recorded measurements: the unit needs a passed run of its
+      // family's FAT test database (IEC 62271-200 routine tests and CTQs for MV switchgear).
+      const panel = await this.prisma.panelUnit.findFirst({ where: { id: body.panelId, factoryId }, include: { productionOrder: { include: { testPlan: true } } } });
+      if (!panel) throw new NotFoundException('Unit not found');
+      const planId = panel.productionOrder.testPlanId;
+      if (planId) {
+        const passed = await this.prisma.testRun.findFirst({ where: { panelId: panel.id, testPlanId: planId, status: 'PASSED' } });
+        if (!passed) {
+          throw new ConflictException({ message: 'Record the FAT test results first', problems: [`${panel.serialNo}: no passed run of ${panel.productionOrder.testPlan?.code ?? 'the test plan'} (${panel.productionOrder.testPlan?.title ?? ''})`] });
+        }
+      }
+    }
     const fp = await this.prisma.fatPanel.upsert({
       where: { fatId_panelId: { fatId, panelId: body.panelId } },
       update: { result: body.result },

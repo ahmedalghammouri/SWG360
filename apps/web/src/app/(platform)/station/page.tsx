@@ -5,7 +5,7 @@ import { useStationChoice } from '@/lib/station';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { TabletSmartphone, Megaphone, ChevronRight, MapPin } from 'lucide-react';
+import { TabletSmartphone, Megaphone, ChevronRight, MapPin, Flame } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
@@ -26,6 +26,7 @@ export default function StationPage() {
   const router = useRouter();
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
+  const hasPermission = useAuthStore((s) => s.hasPermission);
   const { stationId, choose } = useStationChoice();
   const [resolveErr, setResolveErr] = useState<string | null>(null);
 
@@ -93,6 +94,11 @@ export default function StationPage() {
       />
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-4 items-start">
         <div className="space-y-4">
+          {station.type === 'BUSBAR' && hasPermission('copper:execute') && (
+            <Section title={tx('Copper shop')} icon={Flame} subtitle={tx('Busbar cutting, punching, bending, plating and finishing for the copper work orders')}>
+              <Button asChild><Link href="/station/copper"><Flame className="w-4 h-4" />{tx('Open copper work orders')}</Link></Button>
+            </Section>
+          )}
           <Section>
             <ScanBox onScan={openPanel} placeholder={tx('Scan panel QR (SWG360:P:…) or type the serial')} />
             {resolveErr && <div className="mt-2"><Problems title={resolveErr} /></div>}

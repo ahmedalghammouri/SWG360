@@ -14,7 +14,7 @@ import { api } from '@/services/api.client';
 import { fmtAgo, fmtDate, fmtNum, useTx } from '@/lib/swg';
 import { Chart, PALETTE } from '@/components/swg/chart';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { DataTable, Empty, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
+import { Bar, DataTable, Empty, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
 
 type Any = Record<string, any>;
 const KINDS = [
@@ -55,8 +55,8 @@ function Dashboards() {
 
       {q.isLoading || !d ? <Loading /> : kind === 'executive' ? (
         <>
-          <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-            {(d.tiles ?? []).map((t: Any) => <Kpi key={t.key} label={tx(t.label)} value={t.value} hint={t.sub} tone={t.tone ?? 'neutral'} />)}
+          <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
+            {(d.tiles ?? []).map((t: Any) => <Kpi key={t.key} label={tx(t.label)} value={t.value} hint={t.sub ? tx(t.sub, t.subVars) : undefined} tone={t.tone ?? 'neutral'} />)}
           </div>
           <KpiStrip kpis={d.kpis} />
           <Section title={tx('Delayed orders')} icon={AlertTriangle}>
@@ -76,7 +76,8 @@ function Dashboards() {
             <Kpi label={tx('Waiting / to approve')} value={(d.waiting ?? []).length} tone="warn" />
             <Kpi label={tx('Open shortages')} value={(d.shortages ?? []).length} tone={(d.shortages ?? []).length ? 'bad' : 'good'} />
             <Kpi label={tx('Machines down')} value={(d.downtime ?? []).filter((x: Any) => !x.endAt).length} tone={(d.downtime ?? []).some((x: Any) => !x.endAt) ? 'bad' : 'good'} />
-            <Kpi label={tx('Operators clocked on')} value={(d.operators ?? []).length} />
+            <Kpi label={tx('Operators at work')} value={(d.operators ?? []).filter((o: Any) => o.state === 'WORKING').length}
+              hint={tx('{{p}} present, {{a}} absent', { p: (d.operators ?? []).filter((o: Any) => o.state === 'PRESENT').length, a: (d.operators ?? []).filter((o: Any) => o.state === 'ABSENT').length })} />
           </div>
           <div className="grid gap-4 xl:grid-cols-2">
             <Section title={tx('Work in progress now')}>
@@ -112,6 +113,15 @@ function Dashboards() {
               ]} />
             </Section>
           </div>
+          <Section title={tx('Operator status')} subtitle={tx('Who is working, on which unit, and who is present or absent today')}>
+            <DataTable dense rows={d.operators} empty={tx('No production crew defined')} pageSize={12} columns={[
+              { key: 'name', header: tx('Operator'), cell: (r) => <span>{pick(r)} <span className="text-xs text-muted-foreground"><Mono>{r.employeeNo}</Mono></span></span> },
+              { key: 'department', header: tx('Department'), cell: (r) => tx(human(r.department)) },
+              { key: 'state', header: tx('Status'), cell: (r) => <StatusPill status={r.state} tone={r.state === 'WORKING' ? 'progress' : r.state === 'PRESENT' ? 'good' : r.state === 'ABSENT' ? 'bad' : 'muted'} /> },
+              { key: 'unit', header: tx('Assignment'), cell: (r) => (r.unit ? <span className="text-xs"><Mono>{r.unit}</Mono> {r.operation}</span> : '—') },
+              { key: 'since', header: tx('Since'), cell: (r) => (r.since ? fmtAgo(r.since) : '—') },
+            ]} />
+          </Section>
           <Section title={tx('Units by status')}>
             <div className="flex flex-wrap gap-2">{(d.wip ?? []).map((w: Any) => <div key={w.status} className="rounded-lg border px-3 py-2 flex items-center gap-2"><StatusPill status={w.status} /><b className="font-mono">{w.count}</b></div>)}</div>
           </Section>
@@ -132,6 +142,19 @@ function Dashboards() {
                   ],
                 }} />
               )}
+            </Section>
+            <Section title={tx('Work center utilization (7 days)')} subtitle={tx('Hours booked against hours open: stations x net shift x working days')}>
+              <DataTable dense rows={d.workCenters} empty={tx('No work centers')} pageSize={false} columns={[
+                { key: 'code', header: tx('Work center'), cell: (r) => <span><Mono>{r.code}</Mono> <span className="text-xs text-muted-foreground">{pick(r)}</span></span> },
+                { key: 'stations', header: tx('Stations'), align: 'end' },
+                { key: 'bookedHours', header: tx('Booked h'), align: 'end', cell: (r) => fmtNum(r.bookedHours, 1) },
+                { key: 'availableHours', header: tx('Open h'), align: 'end', cell: (r) => fmtNum(r.availableHours, 1) },
+                { key: 'utilization', header: tx('Utilization'), cell: (r) => (r.utilization == null ? '—' : (
+                  <div className="flex items-center gap-2 min-w-[120px]"><Bar className="flex-1" value={r.utilization} tone={r.utilization > 100 ? 'bad' : r.utilization >= 60 ? 'good' : 'warn'} /><span className="font-mono text-xs tabular-nums">{fmtNum(r.utilization, 1)}%</span></div>
+                )) },
+                { key: 'runningNow', header: tx('Running now'), align: 'end' },
+                { key: 'units', header: tx('Units here'), align: 'end' },
+              ]} />
             </Section>
             <Section title={tx('Operator performance (30 days)')}>
               <DataTable dense rows={d.performance} columns={[

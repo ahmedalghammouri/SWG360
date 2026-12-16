@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { useToast } from '@/components/ui/use-toast';
-import { apiProblem } from '@/lib/swg';
+import { apiProblem, useTx } from '@/lib/swg';
 
 /**
  * A workflow step behind a button: runs the call, says what happened, refreshes
@@ -12,6 +12,7 @@ import { apiProblem } from '@/lib/swg';
 export function useAction<A = void, R = unknown>(fn: (a: A) => Promise<R>, opts?: { success?: string | ((r: R) => string); onDone?: (r: R) => void; quiet?: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { tx } = useTx();
   return useMutation({
     mutationFn: fn,
     onSuccess: (r) => {
@@ -22,7 +23,8 @@ export function useAction<A = void, R = unknown>(fn: (a: A) => Promise<R>, opts?
     onError: (e) => {
       if (opts?.quiet) return;
       const p = apiProblem(e);
-      toast({ title: p.message, description: p.problems.length ? p.problems.join(' · ') : undefined, variant: 'destructive' });
+      // Refusals come from the API in English; the ones with an Arabic key read in Arabic.
+      toast({ title: tx(p.message), description: p.problems.length ? p.problems.map((x) => tx(x)).join(' · ') : undefined, variant: 'destructive' });
     },
   });
 }

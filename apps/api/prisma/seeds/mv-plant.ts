@@ -15,6 +15,7 @@ import { KPI_CATALOG } from '../../src/modules/mes/kpi.catalog';
 import { AnalyticsService, kpiStatus } from '../../src/modules/mes/analytics.service';
 import { DOSSIER_SECTIONS } from '../../src/modules/mes/dossier.sections';
 import { IQI_CHECKLIST } from '../../src/modules/mes/floor.service';
+import { copperRoute } from '../../src/modules/mes/copper.route';
 
 export interface MvContext {
   prisma: PrismaClient;
@@ -54,7 +55,7 @@ export const MV_OPS: MvOp[] = [
   [20, 'PCA-05', 'Scan traceable components and record genealogy (PCA-05, PCA-06)', 'مسح المكونات المتتبعة وتسجيل السلسلة', 'PCA', 'MECHANICAL', 'MECHANICAL', 'MECHANICAL', 'MECH_ASSY', 20, [10]],
   [30, 'PCA-07', 'Power cell CTQ verification and approval (PCA-07, PCA-08)', 'التحقق من خصائص الجودة الحرجة لخلية القدرة واعتمادها', 'PCA', 'MECHANICAL', 'MECHANICAL', 'MECHANICAL', 'MECH_ASSY', 30, [20], { approval: true, critical: true, cps: ['CP-MV-PC'] }],
   [40, 'LVC-03', 'Assemble LV compartment box and structural components (LVC-03, LVC-04)', 'تجميع صندوق حجرة الجهد المنخفض', 'LVC', 'MECHANICAL', 'MECHANICAL', 'MECHANICAL', 'MECH_ASSY', 150, []],
-  [50, 'LVC-05', 'Verify LV compartment completion and record genealogy (LVC-05, LVC-06)', 'التحقق من اكتمال حجرة الجهد المنخفض', 'LVC', 'MECHANICAL', 'MECHANICAL', 'MECHANICAL', 'MECH_ASSY', 20, [40], { self: true }],
+  [50, 'LVC-05', 'Verify LV compartment completion and record genealogy (LVC-05, LVC-06)', 'التحقق من اكتمال حجرة الجهد المنخفض', 'LVC', 'MECHANICAL', 'MECHANICAL', 'MECHANICAL', 'MECH_ASSY', 20, [40], { self: true, cps: ['CP-MV-SELF-LV'] }],
   [60, 'LVC-07', 'LV compartment CTQ verification, approval and release to wiring (LVC-07..LVC-09)', 'التحقق والاعتماد والإفراج للتوصيلات الكهربائية', 'LVC', 'MECHANICAL', 'MECHANICAL', 'MECHANICAL', 'MECH_ASSY', 30, [50], { approval: true, critical: true, notify: 'PRODUCTION_SUPERVISOR', cps: ['CP-MV-LV'] }],
   [70, 'AFL-03', 'Assemble enclosure components and mechanical accessories (AFL-03, AFL-04)', 'تجميع مكونات الهيكل والملحقات الميكانيكية', 'AFL', 'MECHANICAL', 'MECHANICAL', 'MECHANICAL', 'MECH_ASSY', 180, [30, 60]],
   [80, 'AFL-05', 'Install doors, hinges, covers and mounting hardware (AFL-05, AFL-06)', 'تركيب الأبواب والمفصلات والأغطية', 'AFL', 'MECHANICAL', 'MECHANICAL', 'MECHANICAL', 'MECH_ASSY', 120, [70]],
@@ -63,12 +64,12 @@ export const MV_OPS: MvOp[] = [
   [110, 'PX-02', 'Install CTs, verify spacing and alignment, record serials (PX-02, PX-03)', 'تركيب محولات التيار والتحقق من المسافات وتسجيل الأرقام', 'PX', 'MECHANICAL', 'FINAL_ASSEMBLY', 'BUSBAR', 'BUSBAR_TORQUE', 60, [100]],
   [120, 'PX-11', 'Torque tightening sequence against the checklist (PX-09..PX-15)', 'تسلسل الربط بالعزم حسب قائمة التحقق', 'PX', 'MECHANICAL', 'FINAL_ASSEMBLY', 'BUSBAR', 'BUSBAR_TORQUE', 90, [110], { critical: true, cps: ['CP-MV-TQ'] }],
   [130, 'EA-03', 'Verify electrical components by barcode scan (EA-03)', 'التحقق من المكونات الكهربائية بالمسح', 'EA', 'ELECTRICAL', 'ELECTRICAL', 'DEVICE_MOUNTING', 'DEVICE_MOUNT', 30, [60]],
-  [140, 'EA-04', 'Assemble electrical devices in the compartment (EA-04, EA-05)', 'تركيب الأجهزة الكهربائية داخل الحجرة', 'EA', 'ELECTRICAL', 'ELECTRICAL', 'DEVICE_MOUNTING', 'DEVICE_MOUNT', 240, [130]],
+  [140, 'EA-04', 'Assemble electrical devices in the compartment (EA-04, EA-05)', 'تركيب الأجهزة الكهربائية داخل الحجرة', 'EA', 'ELECTRICAL', 'ELECTRICAL', 'DEVICE_MOUNTING', 'DEVICE_MOUNT', 240, [130], { critical: true, cps: ['CP-MV-DEV'] }],
   [150, 'WC-01', 'Prepare cables, crimp terminals and cut wires per the wire marker table (WC-01, WC-02)', 'تجهيز الكابلات والأطراف وقص الأسلاك', 'WC', 'ELECTRICAL', 'ELECTRICAL', 'WIRING', 'LV_WIRING', 120, [60]],
   [160, 'WC-03', 'Prepare harnesses including TOC, MOC and CT harnesses (WC-03..WC-05)', 'تجهيز الحزم بما فيها حزم TOC وMOC ومحولات التيار', 'WC', 'ELECTRICAL', 'ELECTRICAL', 'WIRING', 'LV_WIRING', 180, [150]],
   [170, 'DA-01', 'Install door components (DA-01)', 'تركيب مكونات الباب', 'DA', 'ELECTRICAL', 'FINAL_ASSEMBLY', 'WIRING', 'LV_WIRING', 60, [90]],
   [180, 'DA-02', 'Install panel name plates on doors (DA-02)', 'تركيب لوحات الأسماء على الأبواب', 'DA', 'ELECTRICAL', 'FINAL_ASSEMBLY', 'WIRING', 'LV_WIRING', 20, [170]],
-  [190, 'DA-03', 'Door and lighting wiring, verify door assembly (DA-03..DA-05)', 'توصيلات الباب والإنارة والتحقق', 'DA', 'ELECTRICAL', 'FINAL_ASSEMBLY', 'WIRING', 'LV_WIRING', 120, [180], { self: true }],
+  [190, 'DA-03', 'Door and lighting wiring, verify door assembly (DA-03..DA-05)', 'توصيلات الباب والإنارة والتحقق', 'DA', 'ELECTRICAL', 'FINAL_ASSEMBLY', 'WIRING', 'LV_WIRING', 120, [180], { self: true, cps: ['CP-MV-SELF-DOOR'] }],
   [200, 'PX-04', 'Interconnection wiring, patch panels, fiber and communication cables (PX-04..PX-07)', 'التوصيلات البينية ولوحات التوصيل والألياف وكابلات الاتصال', 'PX', 'ELECTRICAL', 'FINAL_ASSEMBLY', 'WIRING', 'LV_WIRING', 180, [120, 140, 160]],
   [210, 'PX-08', 'Verify interconnection completion (PX-08)', 'التحقق من اكتمال التوصيلات البينية', 'PX', 'ELECTRICAL', 'FINAL_ASSEMBLY', 'WIRING', 'LV_WIRING', 30, [200]],
   [220, 'PX-16', 'Identify CTs and apply identification markings (PX-16)', 'تعريف محولات التيار ووضع العلامات', 'PX', 'ELECTRICAL', 'FINAL_ASSEMBLY', 'WIRING', 'LV_WIRING', 20, [120]],
@@ -138,6 +139,25 @@ export async function seedMvPlant(c: MvContext) {
       await prisma.employeeSkill.create({ data: { employeeId: e.id, skillId: skills[code], level: Number(lvl), certifiedAt: ago(150), validUntil: ['BUSBAR_TORQUE', 'IPQC', 'HV_TEST_AUTH'].includes(code) ? ahead(500) : null, assessedById: users['production.manager'] } });
     }
   }
+  // Training and certification records (MES-17, MES-18): induction for everyone, then the courses behind each certified skill.
+  const course: Record<string, [string, string, number]> = {
+    BUSBAR_TORQUE: ['Busbar joint preparation and torque procedure', 'In-house (Quality)', 24],
+    IPQC: ['In-process inspection methods and ITP hold points', 'In-house (Quality)', 24],
+    HV_TEST_AUTH: ['HV testing: authorised person and permit to work', 'Third-party training provider (sample)', 12],
+    CRANE_OP: ['Overhead crane operation and rigging', 'Third-party training provider (sample)', 12],
+  };
+  const allEmps = await prisma.employee.findMany({ where: { factoryId: F }, include: { employeeSkills: { include: { skill: true } } } });
+  for (const [n, e] of allEmps.entries()) {
+    await prisma.trainingRecord.create({ data: { factoryId: F, employeeId: e.id, course: 'Plant induction: HSE, PPE and lock-out / tag-out', provider: 'In-house (HSE)', completedAt: ago(200 + (n % 60)), validUntil: ahead(165 - (n % 60)), certificateNo: `IND-${e.employeeNo}` } });
+    for (const es of e.employeeSkills) {
+      const c = course[es.skill.code];
+      if (!c) continue;
+      // One crane licence runs out next week, so the expiry warning has something to show.
+      const until = es.skill.code === 'CRANE_OP' && n % 2 ? ahead(6) : ahead(c[2] * 30 - 150);
+      await prisma.trainingRecord.create({ data: { factoryId: F, employeeId: e.id, course: c[0], provider: c[1], completedAt: ago(150), validUntil: until, certificateNo: `${es.skill.code.slice(0, 3)}-${e.employeeNo}` } });
+    }
+  }
+
   const crew: Record<string, string[]> = {
     MECHANICAL: ['E-1004', 'E-1014', 'E-1015', 'E-1020', 'E-1028', 'E-1029'],
     BUSBAR: ['E-1003', 'E-1012', 'E-1013', 'E-1029'],
@@ -221,8 +241,12 @@ export async function seedMvPlant(c: MvContext) {
     ['CP-MV-HEAT', 'Heat shrink on busbars and joint boots', 'العزل الحراري على القضبان والوصلات', 'VISUAL', null, null, null, null],
     ['CP-MV-CLEAR', 'Phase-to-phase clearance, 12 kV (min. 125 mm)', 'المسافة بين الأطوار 12 ك.ف (125 مم على الأقل)', 'MEASUREMENT', 'mm', 125, null, 'IEC 62271-1'],
     ['CP-MV-EARTH', 'Main earth bar continuity', 'استمرارية قضيب التأريض الرئيسي', 'MEASUREMENT', 'Ω', null, 0.1, 'IEC 62271-200 5.3'],
+    ['CP-MV-DEV', 'Electrical CTQ: device ratings, positions and labels match the drawing', 'خاصية جودة حرجة كهربائية: قيم الأجهزة ومواقعها وعلاماتها مطابقة للمخطط', 'CHECKLIST', null, null, null, 'IEC 62271-200'],
+    // Self-inspection checklists (UC-064): answered by the operator who did the work, not CTQs
+    ['CP-MV-SELF-LV', 'Self-inspection: LV box complete, fixings tight, gland plate fitted, no debris', 'فحص ذاتي: صندوق الجهد المنخفض مكتمل والتثبيت محكم ولوحة المداخل مركبة ولا مخلفات', 'CHECKLIST', null, null, null, null],
+    ['CP-MV-SELF-DOOR', 'Self-inspection: door devices, lighting wiring and labels per the drawing', 'فحص ذاتي: أجهزة الباب وتوصيلات الإنارة والعلامات حسب المخطط', 'CHECKLIST', null, null, null, null],
   ];
-  for (const [code, name, nameAr, type, unit, lo, hi, clause] of mvCps) cp[code] = (await prisma.checkpointDefinition.create({ data: { factoryId: F, code, name, nameAr, type, unit, lowerLimit: lo, upperLimit: hi, clause, isCtq: true, requiresSecondPerson: false } })).id;
+  for (const [code, name, nameAr, type, unit, lo, hi, clause] of mvCps) cp[code] = (await prisma.checkpointDefinition.create({ data: { factoryId: F, code, name, nameAr, type, unit, lowerLimit: lo, upperLimit: hi, clause, isCtq: !code.startsWith('CP-MV-SELF'), requiresSecondPerson: false } })).id;
 
   const wi = await prisma.document.create({ data: { factoryId: F, docNo: 'WI-MV-SWG-01', title: 'MV switchgear assembly work instructions', titleAr: 'تعليمات عمل تجميع لوحات الجهد المتوسط', type: 'WORK_INSTRUCTION', familyId: fam['MV-SWG'], ownerId: users['design.engineer'] } });
   await prisma.documentRevision.create({ data: { documentId: wi.id, revision: 'C', status: 'AFC', changeSummary: 'Torque sequence and CT marking added', issuedAt: ago(60), afcAt: ago(55), sourceTool: 'OTHER' } });
@@ -259,7 +283,8 @@ export async function seedMvPlant(c: MvContext) {
     ['CTQ-3', 'Insulation resistance 5 kV DC', 'Main circuit after withstand', 'MΩ', 1000, null, 'IR_TESTER', null],
   ];
   for (const [i, [clause, name, method, unit, lo, hi, inst, exp]] of fatItems.entries()) await prisma.testPlanItem.create({ data: { testPlanId: tp.id, seq: i + 1, clause, name, method, unit, lowerLimit: lo, upperLimit: hi, instrumentType: inst, expectedText: exp, isMandatory: clause !== '8.5' } });
-  await prisma.productFamily.update({ where: { id: fam['MV-SWG'] }, data: { defaultRoutingId: routing.id, defaultTestPlanId: tp.id } });
+  // Client rule: quality adds the customer tag before the unit starts (Q-10).
+  await prisma.productFamily.update({ where: { id: fam['MV-SWG'] }, data: { defaultRoutingId: routing.id, defaultTestPlanId: tp.id, requiresCustomerTag: true } });
 
   // ═════════════════════════════════════════════════════════ tools, safety notices, machines
   const mvTools: Array<[string, string, 'TORQUE_WRENCH' | 'CRIMP_TOOL' | 'MULTIMETER' | 'OTHER' | 'IR_TESTER', string, number | null, number | null, string | null, number, 'VALID' | 'DUE_SOON' | 'OVERDUE', Department, number]> = [
@@ -306,6 +331,15 @@ export async function seedMvPlant(c: MvContext) {
     ['EL-WCT-01', 'Wire cut and strip machine', 'ماكينة قص وتعرية الأسلاك', 'WIRE_CUT', 'ELECTRICAL', 'BAY-B', 'Komax', null, 10, 60],
     ['CR-BAYD-01', 'Bay D overhead crane 10 t', 'الرافعة العلوية 10 طن', 'CRANE', 'MECHANICAL', 'BAY-D', 'Demag', null, 10, 90],
   ];
+  // Bay D: the unit stands in its position while the crews come to it (client answer 3).
+  // One terminal per crew, so final-assembly steps appear in a station queue and the
+  // workstation is recorded on every step (ST-02).
+  for (const [code, name, nameAr, type] of [
+    ['FAS-BB', 'Final assembly: busbar and torque crew', 'التجميع النهائي: فريق القضبان والعزم', 'BUSBAR'],
+    ['FAS-WR', 'Final assembly: wiring crew', 'التجميع النهائي: فريق التوصيلات', 'WIRING'],
+    ['FAS-ME', 'Final assembly: mechanical crew', 'التجميع النهائي: الفريق الميكانيكي', 'MECHANICAL'],
+  ] as const) await prisma.station.create({ data: { factoryId: F, areaId: areas['BAY-D'], code, name, nameAr, type, capacity: 4 } });
+
   const machines: Record<string, string> = {};
   for (const [code, name, nameAr, type, dept, area, make, ideal, hrs, pm] of machineDefs) {
     machines[code] = (await prisma.machine.create({ data: { factoryId: F, code, name, nameAr, type, department: dept, areaId: areas[area], make, idealCycleMin: ideal, plannedHoursPerDay: hrs, pmIntervalDays: pm, lastPmAt: ago(pm - 4), nextPmDue: code === 'CU-MIL-01' ? ahead(2) : ahead(4 + Math.floor(rand() * 20)), status: 'IDLE' } })).id;
@@ -402,22 +436,10 @@ export async function seedMvPlant(c: MvContext) {
 
   // ═════════════════════════════════════════════════════════ copper work orders
   let cwoSeq = 0;
-  const copperOps: Array<[CopperOpType, string, string, string | null, number, Record<string, unknown> | null]> = [
-    ['CNC_PROGRAM', 'CS-07', 'Load CNC program from drawing', null, 10, null],
-    ['CUT', 'BB-04', 'Cut bars to length', 'CU-CNC-01', 30, { lengthMm: { nominal: 980, tol: 1, unit: 'mm', label: 'Cut length' } }],
-    ['PUNCH', 'BB-05', 'Punch / drill hole pattern', 'CU-CNC-01', 40, { holePitch: { nominal: 50, tol: 0.5, unit: 'mm', label: 'Hole pitch' } }],
-    ['BEND', 'BB-06', 'Bend to approved dimensions', 'CU-BND-01', 45, { angle: { nominal: 90, tol: 1, unit: '°', label: 'Bend angle' } }],
-    ['GRIND_DEBURR', 'CS-12', 'Deburr edges', 'CU-GRD-01', 20, null],
-    ['TIN_PLATE', 'BB-07', 'Tin plating', 'PLT-01', 90, { thickness: { nominal: 12, tol: 4, unit: 'µm', label: 'Plating thickness' } }],
-    ['INSPECT', 'BB-08', 'Dimensional and visual inspection', null, 20, null],
-    ['PACK', 'CS-20', 'Pack and label busbar set', null, 10, null],
-    ['TRANSFER', 'BB-09', 'Transfer to panel completion area', null, 5, null],
-  ];
-  const copperOpAr: Record<string, string> = {
-    'Load CNC program from drawing': 'تحميل برنامج CNC من المخطط', 'Cut bars to length': 'قص القضبان بالطول', 'Punch / drill hole pattern': 'تخريم / ثقب نمط الثقوب',
-    'Bend to approved dimensions': 'الثني حسب الأبعاد المعتمدة', 'Deburr edges': 'إزالة زوائد الحواف', 'Tin plating': 'الطلاء بالقصدير',
-    'Dimensional and visual inspection': 'الفحص البُعدي والبصري', 'Pack and label busbar set': 'تغليف وترقيم طقم القضبان', 'Transfer to panel completion area': 'النقل لمنطقة استكمال اللوحات',
-  };
+  // The tinned busbar route on the client's copper task list (CS-07..CS-19), shared with the live generator.
+  const tinRoute = copperRoute('TIN');
+  const copperOps: Array<[CopperOpType, string, string, string | null, number, Record<string, unknown> | null]> = tinRoute.map((r) => [r.type, r.step, r.name, r.machine, r.std, (r.params ?? null) as Record<string, unknown> | null]);
+  const copperOpAr: Record<string, string> = Object.fromEntries(tinRoute.map((r) => [r.name, r.nameAr]));
   const cwo = async (w: { jobNo: string; itemNo: string; projectCode: string; poId: string; bbRevId: string; pieces: number; status: 'RECEIVED' | 'IN_PROGRESS' | 'CLOSED' | 'TRANSFERRED' | 'MATERIAL_READY'; doneUpTo?: number; t0?: Date; due: Date; history?: boolean }) => {
     cwoSeq++;
     const lengthMm = w.pieces * 980;
@@ -549,7 +571,7 @@ export async function seedMvPlant(c: MvContext) {
         }
         if (fl?.cps) for (const k of fl.cps) {
           const def = mvCps.find((x) => x[0] === k)!;
-          await prisma.checkpointResult.create({ data: { factoryId: F, operationId: op.id, checkpointId: cp[k], result: 'PASS', valueNum: def[3] === 'MEASUREMENT' ? (def[4] === 'mm' ? 130 + rand() * 25 : 0.02 + rand() * 0.05) : def[3] === 'TORQUE' ? 70 : null, lowerLimit: def[5], upperLimit: def[6], unit: def[4], performedById: users['qc.inspector'], createdAt: e } });
+          await prisma.checkpointResult.create({ data: { factoryId: F, operationId: op.id, checkpointId: cp[k], result: 'PASS', valueNum: def[3] === 'MEASUREMENT' ? (def[4] === 'mm' ? 130 + rand() * 25 : 0.02 + rand() * 0.05) : def[3] === 'TORQUE' ? 70 : null, lowerLimit: def[5], upperLimit: def[6], unit: def[4], performedById: k.startsWith('CP-MV-SELF') ? users[userOfDept[dept] ?? 'operator3'] : users['qc.inspector'], createdAt: e } });
         }
         if (step === 'PX-11') {
           for (let j = 1; j <= 12; j++) {

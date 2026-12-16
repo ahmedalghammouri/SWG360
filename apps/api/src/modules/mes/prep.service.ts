@@ -407,8 +407,9 @@ export class PrepService {
     requirePermission(user, 'prep:approve');
     const factoryId = factoryOf(user);
     if (!body.reason) throw new BadRequestException('A reason is required');
+    const found = await this.prisma.productionOrder.findFirst({ where: { id: orderId, factoryId }, select: { id: true } });
+    if (!found) throw new NotFoundException('Work order not found');
     const o = await this.prisma.productionOrder.update({ where: { id: orderId }, data: { prepStatus: 'ON_HOLD', holdReason: body.reason } });
-    if (o.factoryId !== factoryId) throw new NotFoundException();
     this.core.emit('swg.order.blocked', { factoryId, title: `${o.orderNo} put on hold`, message: body.reason, link: `/preparation?id=${orderId}` });
     return { ok: true };
   }
@@ -424,7 +425,8 @@ export class PrepService {
   }
 
   async decideExchange(user: Actor, id: string, body: { approve: boolean }) {
-    requirePermission(user, 'prep:approve');
+    // Client answer: material moves between work orders through material planning.
+    if (!(user.role === 'MATERIAL_PLANNER' && can(user, 'materials:write'))) requirePermission(user, 'prep:approve');
     const factoryId = factoryOf(user);
     const x = await this.prisma.materialExchange.findFirst({ where: { id, factoryId }, include: { fromOrder: true, toOrder: true, item: true } });
     if (!x) throw new NotFoundException('Exchange not found');

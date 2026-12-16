@@ -136,6 +136,8 @@ export class TraceController {
   async qr(@Query('text') text: string) {
     return { svg: await QRCode.toString(String(text ?? '').slice(0, 512), { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) };
   }
+  @Post('tags') @AuditLog('UNIT_TAGS_PRINTED') @ApiOperation({ summary: 'Print unique tags; a serial-tracked lot is split into one unit per device (client answer 9)' })
+  tags(@CurrentUser() u: Actor, @Body() b: { unitId: string }) { return this.svc.printTags(u, b); }
   @Get('panel/:id') @ApiOperation({ summary: 'Backward trace of a panel' }) back(@CurrentUser() u: Actor, @Param('id') id: string) { return this.svc.backward(u, id); }
   @Get('unit/:id') @ApiOperation({ summary: 'Forward trace of a serial or lot' }) fwd(@CurrentUser() u: Actor, @Param('id') id: string) { return this.svc.forward(u, id); }
 }

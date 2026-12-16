@@ -1420,6 +1420,18 @@
      "doc": null
     },
     {
+     "name": "settings",
+     "kind": "scalar",
+     "type": "Json",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": "\"{}\"",
+     "doc": "plant options, e.g. alert thresholds (SOR 14)"
+    },
+    {
      "name": "isActive",
      "kind": "scalar",
      "type": "Boolean",
@@ -3504,6 +3516,11 @@
     },
     {
      "name": "scrapRequestsAsApprovedBy",
+     "model": "ScrapRequest",
+     "one": false
+    },
+    {
+     "name": "scrapRequestsAsQualityBy",
      "model": "ScrapRequest",
      "one": false
     },
@@ -9532,6 +9549,18 @@
      "unique": false,
      "default": "true",
      "doc": null
+    },
+    {
+     "name": "requiresCustomerTag",
+     "kind": "scalar",
+     "type": "Boolean",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": "false",
+     "doc": "client rule: quality adds the customer tag before the unit starts"
     }
    ],
    "uniques": [
@@ -27183,7 +27212,7 @@
    "delegate": "scrapRequest",
    "table": "scrap_requests",
    "domain": "copper",
-   "doc": "Scrap, offcut or rejected material by weight, approved by the Production Manager, then posted to inventory (CS-21, UC-056, Q15, Q16).",
+   "doc": "Scrap by weight approved by the Production Manager (CS-21, UC-056, Q15, Q16); excess material and usable offcuts returned to stock after a quality check (Q20).",
    "soft": false,
    "ts": true,
    "created": true,
@@ -27410,6 +27439,54 @@
      "name": "postedAt",
      "kind": "scalar",
      "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "qualityResult",
+     "kind": "enum",
+     "type": "CheckResult",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "excess and offcuts go back to stock only after a quality check (Q20)"
+    },
+    {
+     "name": "qualityById",
+     "kind": "ref",
+     "type": "String",
+     "ref": "User",
+     "relField": "qualityBy",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "qualityAt",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "qualityNote",
+     "kind": "scalar",
+     "type": "String",
      "ref": null,
      "relField": null,
      "optional": true,

@@ -121,9 +121,11 @@ export class MesCore {
       await this.prisma.operationLabour.update({ where: { id: l.id }, data: { endAt: now, minutes: Math.round(((+now - +l.startAt) / 60000) * 10) / 10 } });
     }
     const labour = await this.prisma.operationLabour.aggregate({ where: { operationId: opId, type: 'DIRECT' }, _sum: { minutes: true } });
+    // Without booked labour (e.g. a step closed by a decision), the elapsed time of the step is its actual time.
+    const elapsed = op.startedAt ? Math.round(((+now - +op.startedAt) / 60000) * 10) / 10 : null;
     await this.prisma.panelOperation.update({
       where: { id: opId },
-      data: { status: 'COMPLETED', startedAt: op.startedAt ?? now, completedAt: now, performedById: op.performedById ?? userId, actualMinutes: labour._sum.minutes ?? null },
+      data: { status: 'COMPLETED', startedAt: op.startedAt ?? now, completedAt: now, performedById: op.performedById ?? userId, actualMinutes: labour._sum.minutes ?? elapsed },
     });
     await this.readySuccessors(opId);
     const order = op.panel.productionOrder;

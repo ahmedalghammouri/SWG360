@@ -18,6 +18,7 @@ import { FormDialog } from '@/components/ui/form-dialog';
 import { DeleteDialog } from '@/components/ui/delete-dialog';
 import { useToast } from '@/components/ui/use-toast';
 import { cn } from '@/lib/utils';
+import { AlertThresholdsCard } from './alert-thresholds-card';
 
 // ── Static option sets ──────────────────────────────────────────
 
@@ -44,6 +45,22 @@ const EVENT_OPTS = [
   { value: 'swg.ecn.approved', labelKey: 'notifications.rulesView.event.ecnApproved' },
   { value: 'swg.tq.raised', labelKey: 'notifications.rulesView.event.tqRaised' },
   { value: 'swg.integration.failed', labelKey: 'notifications.rulesView.event.integrationFailed' },
+  // Client alerts (SOR §14)
+  { value: 'swg.downtime.long', labelKey: 'notifications.rulesView.event.downtimeLong' },
+  { value: 'swg.machine.breakdown', labelKey: 'notifications.rulesView.event.machineBreakdown' },
+  { value: 'swg.op.delayed', labelKey: 'notifications.rulesView.event.opDelayed' },
+  { value: 'swg.order.latestart', labelKey: 'notifications.rulesView.event.orderLateStart' },
+  { value: 'swg.shortage.critical', labelKey: 'notifications.rulesView.event.shortageCritical' },
+  { value: 'swg.ctq.failed', labelKey: 'notifications.rulesView.event.ctqFailed' },
+  { value: 'swg.inspection.failed', labelKey: 'notifications.rulesView.event.inspectionFailed' },
+  { value: 'swg.rework.required', labelKey: 'notifications.rulesView.event.reworkRequired' },
+  { value: 'swg.stage.completed', labelKey: 'notifications.rulesView.event.stageCompleted' },
+  { value: 'swg.scrap.excessive', labelKey: 'notifications.rulesView.event.scrapExcessive' },
+  { value: 'swg.calibration.due', labelKey: 'notifications.rulesView.event.calibrationDue' },
+  { value: 'swg.pm.due', labelKey: 'notifications.rulesView.event.pmDue' },
+  { value: 'swg.kpi.threshold', labelKey: 'notifications.rulesView.event.kpiThreshold' },
+  { value: 'swg.andon.escalated', labelKey: 'notifications.rulesView.event.andonEscalated' },
+  { value: 'swg.copper.received', labelKey: 'notifications.rulesView.event.copperReceived' },
 ];
 
 const CHANNEL_OPTS = [
@@ -188,6 +205,8 @@ export function NotificationRulesView() {
           </Button>
         )}
       </div>
+
+      <AlertThresholdsCard />
 
       {/* Inline create/edit form */}
       {form && (

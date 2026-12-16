@@ -137,8 +137,25 @@ export class QualityService {
     if (body.disposition === 'REWORK' || body.disposition === 'REPAIR') {
       if (!ncr.panelId) throw new BadRequestException('Rework needs a panel');
       const reworkNo = await nextNo(this.prisma, 'reworkOrder', 'reworkNo', factoryId, 'RW');
-      rework = await this.prisma.reworkOrder.create({ data: { factoryId, reworkNo, panelId: ncr.panelId, ncrId: ncr.id, instruction: body.instruction ?? body.note ?? ncr.title } });
+      // Client rule (Q8): rework runs on its own work order, charged to the parent work order.
+      const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: ncr.panelId }, include: { productionOrder: true } });
+      const parent = panel.productionOrder;
+      const seq = (await this.prisma.productionOrder.count({ where: { parentOrderId: parent.id } })) + 1;
+      const now = new Date();
+      const rwo = await this.prisma.productionOrder.create({
+        data: {
+          factoryId, orderNo: `${parent.orderNo}-RW${seq}`, salesOrderLineId: parent.salesOrderLineId, familyId: parent.familyId, routingId: parent.routingId,
+          designBomId: parent.designBomId, itpId: parent.itpId, testPlanId: parent.testPlanId, quantity: 1, priority: 1, status: 'RELEASED', releasedAt: now, releasedById: user.id,
+          plannedStart: now, orderType: 'REWORK', department: parent.department, jobNo: parent.jobNo, itemNo: parent.itemNo, parentOrderId: parent.id,
+          prepStatus: 'READY_FOR_PRODUCTION', readinessNote: `Rework of ${panel.serialNo} for ${ncr.ncrNo}`,
+        },
+      });
+      rework = await this.prisma.reworkOrder.create({ data: { factoryId, reworkNo, panelId: ncr.panelId, ncrId: ncr.id, productionOrderId: rwo.id, instruction: body.instruction ?? body.note ?? ncr.title } });
       status = 'IN_REWORK';
+      this.core.emit('swg.rework.required', {
+        factoryId, title: `Rework required on ${panel.serialNo}: ${rwo.orderNo}`, message: `${ncr.ncrNo}: ${body.instruction ?? ncr.title}. Charged to ${parent.orderNo}.`,
+        link: `/quality/ncr/${ncr.id}`,
+      });
     } else if (body.disposition === 'USE_AS_IS' || body.disposition === 'CONCESSION') {
       status = 'VERIFICATION';
     } else if (body.disposition === 'SCRAP') {
@@ -160,12 +177,17 @@ export class QualityService {
     return { ncr: updated, rework };
   }
 
-  async completeRework(user: Actor, id: string, body: { note?: string }) {
+  async completeRework(user: Actor, id: string, body: { note?: string; labourMinutes?: number; materialCostSar?: number }) {
     requirePermission(user, 'production:execute');
     const factoryId = factoryOf(user);
     const rw = await this.prisma.reworkOrder.findFirst({ where: { id, factoryId } });
     if (!rw) throw new NotFoundException('Rework order not found');
-    await this.prisma.reworkOrder.update({ where: { id }, data: { status: 'DONE', completedAt: new Date() } });
+    if (rw.status === 'DONE') throw new ConflictException(`${rw.reworkNo} is already done`);
+    const now = new Date();
+    const minutes = body.labourMinutes ?? Math.round(((+now - +rw.createdAt) / 60000) * 10) / 10;
+    await this.prisma.reworkOrder.update({ where: { id }, data: { status: 'DONE', completedAt: now, labourMinutes: minutes, materialCostSar: body.materialCostSar != null ? String(body.materialCostSar) : undefined } });
+    // The rework work order closes with its hours; reports charge them to the parent order (Q8).
+    if (rw.productionOrderId) await this.prisma.productionOrder.update({ where: { id: rw.productionOrderId }, data: { status: 'COMPLETED', completedAt: now } });
     if (rw.ncrId) await this.prisma.ncr.update({ where: { id: rw.ncrId }, data: { status: 'VERIFICATION', dispositionNote: body.note } });
     return { ok: true };
   }

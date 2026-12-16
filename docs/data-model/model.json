@@ -1470,6 +1470,14 @@
      "doc": null
     },
     {
+     "name": "settings",
+     "type": "Json",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "plant options, e.g. alert thresholds (SOR 14)"
+    },
+    {
      "name": "isActive",
      "type": "Boolean",
      "ref": null,
@@ -5595,6 +5603,14 @@
      "optional": false,
      "unique": false,
      "doc": null
+    },
+    {
+     "name": "requiresCustomerTag",
+     "type": "Boolean",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "client rule: quality adds the customer tag before the unit starts"
     }
    ],
    "uniques": [
@@ -16508,7 +16524,7 @@
    "name": "ScrapRequest",
    "table": "scrap_requests",
    "domain": "copper",
-   "doc": "Scrap, offcut or rejected material by weight, approved by the Production Manager, then posted to inventory (CS-21, UC-056, Q15, Q16).",
+   "doc": "Scrap by weight approved by the Production Manager (CS-21, UC-056, Q15, Q16); excess material and usable offcuts returned to stock after a quality check (Q20).",
    "fields": [
     {
      "name": "factoryId",
@@ -16657,6 +16673,38 @@
     {
      "name": "postedAt",
      "type": "DateTime",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "qualityResult",
+     "type": "CheckResult",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "excess and offcuts go back to stock only after a quality check (Q20)"
+    },
+    {
+     "name": "qualityById",
+     "type": "String",
+     "ref": "User",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "qualityAt",
+     "type": "DateTime",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "qualityNote",
+     "type": "String",
      "ref": null,
      "optional": true,
      "unique": false,

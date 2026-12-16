@@ -131,7 +131,22 @@
         "shipmentDispatched": "الشحن · خروج الشحنة",
         "ecnApproved": "الهندسة · اعتماد تعديل هندسى",
         "tqRaised": "الهندسة · استفسار فنى",
-        "integrationFailed": "التكامل · فشل رسالة Oracle"
+        "integrationFailed": "التكامل · فشل رسالة Oracle",
+        "downtimeLong": "تنبيهات · توقف ماكينة لمدة طويلة",
+        "machineBreakdown": "تنبيهات · عطل ماكينة",
+        "opDelayed": "تنبيهات · عملية تجاوزت زمنها القياسي",
+        "orderLateStart": "تنبيهات · أمر لم يبدأ في موعده المخطط",
+        "shortageCritical": "تنبيهات · نقص مواد قبل البدء",
+        "ctqFailed": "الجودة · فشل فحص خاصية حرجة (CTQ)",
+        "inspectionFailed": "الجودة · فشل الفحص",
+        "reworkRequired": "الجودة · مطلوب إعادة عمل",
+        "stageCompleted": "الإنتاج · اكتمال خطوة أو أعمال قسم",
+        "scrapExcessive": "تنبيهات · الخردة أعلى من الحد",
+        "calibrationDue": "الجودة · معايرة أداة مستحقة",
+        "pmDue": "تنبيهات · صيانة وقائية مستحقة",
+        "kpiThreshold": "تنبيهات · مؤشر أداء خارج الهدف",
+        "andonEscalated": "تنبيهات · تصعيد نداء أندون",
+        "copperReceived": "النحاس · استلام أمر شغل نحاس"
       }
     }
   },

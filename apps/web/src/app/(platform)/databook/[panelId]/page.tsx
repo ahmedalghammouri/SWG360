@@ -95,7 +95,7 @@ export default function DataBookPage() {
         </header>
 
         <Block code="IDENTITY" n={1}>
-          <Table head={[tx('Rated current'), tx('Short-circuit'), tx('Voltage'), tx('IP'), tx('Form'), tx('Standard')]} rows={[[`${p.ratedCurrentA} A`, `${p.shortCircuitKa} kA`, p.ratedVoltageV ? `${p.ratedVoltageV} V` : '400 V', p.ipRating, p.formOfSeparation, 'IEC 61439-1/-2']]} />
+          <Table head={[tx('Rated current'), tx('Short-circuit'), tx('Voltage'), tx('IP'), tx('Form'), tx('Standard')]} rows={[[`${p.ratedCurrentA} A`, `${p.shortCircuitKa} kA`, p.ratedVoltageV ? `${p.ratedVoltageV} V` : '—', p.ipRating ?? '—', p.formOfSeparation ?? '—', o.family?.standard ?? '—']]} />
         </Block>
         <Block code="DRAWINGS" n={2}>
           <Table head={[tx('Document'), tx('Type'), tx('Rev'), tx('Status'), tx('Customer code'), tx('AFC')]} rows={t.documents.map((x: Any) => [<Mono key="d" className="text-[12px]">{x.document?.docNo}</Mono>, x.document?.type, x.revision, tx(humanize(x.status)), tx(humanize(x.customerCode)), fmtDate(x.afcAt)])} />
@@ -134,7 +134,7 @@ export default function DataBookPage() {
           <Table head={[tx('Asset'), tx('Instrument'), tx('Calibration due')]} rows={t.tools.map((x: Any) => [x.assetNo, x.name, fmtDate(x.calibrationDue)])} />
         </Block>
         <Block code="DOC" n={12}>
-          <p className="text-[12.5px] mb-3">{tx('We declare that this assembly was built to the approved drawings, verified to IEC 61439-1 clause 11 and inspected to the approved ITP. Every record above was captured at the time of work and signed electronically.')}</p>
+          <p className="text-[12.5px] mb-3">{tx('We declare that this assembly was built to the approved drawings, tested to {{standard}} and inspected to the approved ITP. Every record above was captured at the time of work and signed electronically.', { standard: o.family?.standard ?? 'IEC 62271-200 / IEC 61439' })}</p>
           <Table head={[tx('Signed by'), tx('Role'), tx('Meaning'), tx('Record'), tx('Time'), tx('Hash')]} rows={t.signatures.map((s: Any) => [s.user?.name, s.user?.jobTitle ?? '', tx(humanize(s.meaning)), s.entityType, fmtDate(s.signedAt, true), <Mono key="h" className="text-[10px]">{String(s.recordHash).slice(0, 16)}</Mono>])} />
           {d?.releasedAt && <div className="mt-4 rounded-lg border-2 border-emerald-600 p-3 text-sm"><b>{tx('Released for dispatch')}</b> {tx('by')} {d.releasedBy?.name} · {fmtDate(d.releasedAt, true)}</div>}
         </Block>

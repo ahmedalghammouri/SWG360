@@ -117,6 +117,8 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
                         <span className="w-2 h-2 rounded-full" style={{ background: o.stage.color ?? '#1f8a5c' }} /><span className="text-[11px] text-muted-foreground">{pick(o.stage)}</span>
                         {o.isHoldPoint && <span className="text-[10px] font-semibold text-amber-700 bg-amber-500/10 rounded px-1">{tx('HOLD POINT')}</span>}
                         {o.routingOperation.requiresPermit && <span className="text-[10px] font-semibold text-rose-700 bg-rose-500/10 rounded px-1">{tx('PERMIT')}</span>}
+                        {o.routingOperation.isCritical && <span className="text-[10px] font-semibold text-violet-700 bg-violet-500/10 rounded px-1">{tx('CRITICAL')}</span>}
+                        {o.routingOperation.selfInspection && <span className="text-[10px] font-semibold text-teal-700 bg-teal-500/10 rounded px-1">{tx('SELF-INSPECTION')}</span>}
                         {o.clientStep && <span className="text-[10px] font-mono text-muted-foreground">{o.clientStep}</span>}
                         {o.approvalStatus === 'PENDING' && <span className="text-[10px] font-semibold text-sky-700 bg-sky-500/10 rounded px-1">{tx('APPROVAL')}</span>}
                       </span>
@@ -166,6 +168,9 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
                 ...(op.department ? [[tx('Department'), tx(humanize(op.department))] as [string, React.ReactNode]] : []),
                 ...(op.approvalStatus && op.approvalStatus !== 'NOT_REQUIRED' ? [[tx('Stage approval'), <StatusPill key="ap" status={op.approvalStatus} />] as [string, React.ReactNode]] : []),
               ]} />
+              {op.routingOperation.selfInspection && op.status !== 'COMPLETED' && (
+                <div className="mt-3 text-xs rounded-md bg-teal-500/10 text-teal-800 dark:text-teal-300 px-3 py-2">{tx('Self-inspection step: the operator who did the work answers the self-inspection checklist below before completing.')}</div>
+              )}
             </Section>
 
             {['READY', 'PAUSED', 'IN_PROGRESS'].includes(op.status) && can('production:execute') && <Precheck target={{ panelId: id, operationId: op.id }} compact />}
@@ -205,7 +210,7 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
               <ul className="space-y-1.5">
                 {t.data.documents.map((d: Any) => (
                   <li key={d.id} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="min-w-0"><Mono>{d.document.docNo}</Mono> <span className="text-muted-foreground">{tx(humanize(d.document.type))}</span><div className="text-xs text-muted-foreground truncate">{d.document.title}</div></span>
+                    <span className="min-w-0"><Mono>{d.document.docNo}</Mono> <span className="text-muted-foreground">{tx(humanize(d.document.type))}</span><div className="text-xs text-muted-foreground truncate">{tx(d.document.title)}</div></span>
                     <span className="text-xs font-mono shrink-0">rev {d.revision}</span>
                   </li>
                 ))}

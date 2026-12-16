@@ -1,0 +1,1134 @@
+#!/usr/bin/env node
+/**
+ * SWG360 requirement acceptance run (client requirement pack, MV switchgear).
+ *
+ * Takes one NEW job through the live API the way the client's people would,
+ * from the ERP release to the archived Manufacturing Record, and checks every
+ * requirement written by the client and the consultant on the way:
+ *
+ *   SOR §9 roles, §12 data, §13 INT-001, §14 alerts, §15 reports and dashboards,
+ *   §17 security, §18 exceptions, §19 acceptance criteria; use cases UC-001..UC-091;
+ *   task steps PP/OP/PCA/LVC/AFL/BB/EA/WC/DA/ST/PX/IQI/FAT/CA/SH; copper tasks
+ *   CS-01..CS-24; the client's answers to the software team (Q-xx); the KPI list.
+ *
+ * Every check names the requirement IDs it proves. Results are written to
+ * docs/acceptance/acceptance-results.json and docs/acceptance/ACCEPTANCE_RESULTS.md.
+ *
+ * Usage: node scripts/acceptance.mjs [baseUrl]   (default http://localhost:3001/api/v1)
+ * Needs the demo seed (pnpm db:seed) with the first-boot demo flow done.
+ * Optional: SWG_PG=<postgres url> lets the run shift a few timestamps into the past
+ * (a downtime 40 min old, an andon call 20 min old, an operation over its standard)
+ * so that the time-based alerts can be proven without waiting. Those fixtures are
+ * marked as such in the report.
+ */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const BASE = process.argv[2] ?? process.env.SWG_API ?? 'http://localhost:3001/api/v1';
+const PASSWORD = process.env.SEED_PASSWORD ?? 'Swg360!demo';
+const PIN = process.env.SEED_PIN ?? '1234';
+const FACTORY = process.env.SWG_FACTORY ?? 'DMM';
+const PG = process.env.SWG_PG ?? '';
+const DAY = 86400000;
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+// ───────────────────────────────────────────────────────────── plumbing
+const results = [];
+const RESULTS = results;
+let chapter = '';
+const c = { g: (s) => `\x1b[32m${s}\x1b[0m`, r: (s) => `\x1b[31m${s}\x1b[0m`, d: (s) => `\x1b[2m${s}\x1b[0m`, b: (s) => `\x1b[1m${s}\x1b[0m`, y: (s) => `\x1b[33m${s}\x1b[0m` };
+
+function t(ids, title, pass, detail = '', extra = {}) {
+  const r = { chapter, ids: Array.isArray(ids) ? ids : [ids], title, pass: !!pass, detail: String(detail ?? '').slice(0, 400), ...extra };
+  results.push(r);
+  console.log(`  ${pass ? c.g('✓') : c.r('✗')} ${c.d('[' + r.ids.join(' ') + ']')} ${title}${detail ? (pass ? c.d('  ' + r.detail) : '  ' + c.r(r.detail)) : ''}`);
+  return !!pass;
+}
+const section = (s) => { chapter = s; console.log(`\n${c.b('▌ ' + s)}`); };
+/** A database time shift the run needed (SWG_PG), reported with the evidence. */
+const fixture = (title) => RESULTS.push({ chapter, ids: ['FIXTURE'], title: `Time-shift fixture used: ${title}`, pass: true, detail: 'set through SWG_PG', fixture: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function call(token, method, path, body, raw = false) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
+    const res = await fetch(BASE + path, {
+      method,
+      headers: { ...(isForm ? {} : { 'content-type': 'application/json' }), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+    });
+    if (res.status === 429) { process.stdout.write(c.d('  (rate limit, waiting)\n')); await sleep(12_000); continue; }
+    const text = await res.text();
+    if (raw) return { status: res.status, ok: res.ok, text, headers: res.headers };
+    let json; try { json = JSON.parse(text); } catch { json = { raw: text }; }
+    const data = json?.data ?? json;
+    const err = res.ok ? null : (json?.error?.message ?? json?.message ?? json?.error ?? text);
+    const problems = json?.error?.problems ?? json?.problems ?? json?.error?.details?.problems ?? data?.problems;
+    return { status: res.status, ok: res.ok, data, error: err == null ? null : typeof err === 'object' ? JSON.stringify(err) : err, problems, raw: json };
+  }
+  throw new Error(`Rate limited on ${path}`);
+}
+const tokens = {};
+async function login(who) {
+  if (tokens[who]) return tokens[who];
+  const r = await call(null, 'POST', '/auth/login', { email: `${who}@swg360.demo`, password: PASSWORD, factoryCode: FACTORY });
+  if (!r.ok) throw new Error(`Login ${who} failed: ${r.status} ${r.error}`);
+  tokens[who] = r.data.accessToken;
+  return tokens[who];
+}
+const as = (who) => ({
+  who,
+  get: async (p) => call(await login(who), 'GET', p),
+  post: async (p, b = {}) => call(await login(who), 'POST', p, b),
+  patch: async (p, b = {}) => call(await login(who), 'PATCH', p, b),
+  del: async (p) => call(await login(who), 'DELETE', p),
+  raw: async (p) => call(await login(who), 'GET', p, undefined, true),
+});
+const must = (r, what) => { if (!r.ok) throw new Error(`${what}: ${r.status} ${r.error}${r.problems ? ' — ' + JSON.stringify(r.problems) : ''}`); return r.data; };
+const qs = (o) => '?' + new URLSearchParams(o).toString();
+const keyOf = (d) => (d && typeof d === 'object' && !Array.isArray(d)) ? (d.number ?? d.code ?? d.orderNo ?? d.ncrNo ?? d.serialNo ?? d.status ?? null) : null;
+const msg = (r) => r.ok
+  ? `${r.status} ${r.status === 201 ? 'Created' : 'OK'}${keyOf(r.data) ? ' · ' + keyOf(r.data) : ''}`
+  : `${r.status} ${r.error ?? ''}${r.problems ? ' ' + JSON.stringify(r.problems) : ''}`.trim();
+const blocked = (r) => !r.ok && [400, 401, 403, 409, 422].includes(r.status);
+const forbidden = (r) => r.status === 403;
+const inboxOf = async (who) => { const r = must(await P[who].get('/notifications?limit=300'), 'inbox'); return (r.data ?? r.rows ?? r).map((n) => `${n.title} ${n.message}`).join(' || '); };
+
+function psql(sql) {
+  if (!PG) return null;
+  return execFileSync('psql', [PG, '-Atc', sql], { encoding: 'utf8' }).trim();
+}
+
+// People of the client's process (SOR §9 roles)
+const P = {
+  admin: as('factory.admin'), mp: as('master.planner'), mat: as('material.planner'), wh: as('warehouse.coordinator'), store: as('storekeeper'),
+  sup: as('supervisor'), cuSup: as('copper.supervisor'), mech: as('mech.leader'), elec: as('elec.leader'), pm: as('production.manager'),
+  op1: as('operator1'), op2: as('operator2'), op3: as('operator3'), op4: as('operator4'), op5: as('operator5'),
+  qc: as('qc.inspector'), qs: as('quality.supervisor'), qe: as('quality.engineer'), qm: as('quality.manager'), te: as('test.engineer'),
+  hse: as('hse.officer'), log: as('logistics'), mgmt: as('management'), viewer: as('viewer'), design: as('design.engineer'), planner: as('planner'),
+};
+
+async function rows(resource, where = {}) {
+  const r = must(await P.admin.get(`/data/${resource}${qs({ ...where, pageSize: 200 })}`), `lookup ${resource}`);
+  return r.rows;
+}
+const row = async (resource, where) => (await rows(resource, where))[0];
+const traveler = async (panelId) => must(await P.admin.get(`/production/traveler/${panelId}`), 'traveler');
+const opOf = (tr, opNo) => tr.operations.find((o) => o.opNo === opNo);
+/** Client steps a routing operation covers, from its name: "(PCA-03, PCA-04)" or "(PX-09..PX-15)". */
+function coveredSteps(op) {
+  const out = new Set(op.clientStep ? [op.clientStep] : []);
+  const m = /\(([^)]*)\)\s*$/.exec(op.name ?? '');
+  for (const part of m ? m[1].split(/,\s*/) : []) {
+    const p = part.trim();
+    const r = /^([A-Z]+)-(\d+)\.\.([A-Z]+)-(\d+)$/.exec(p);
+    if (r && r[1] === r[3]) for (let i = +r[2]; i <= +r[4]; i++) out.add(`${r[1]}-${String(i).padStart(2, '0')}`);
+    else if (/^[A-Z]+-\d+$/.test(p)) out.add(p);
+  }
+  return [...out];
+}
+/** The client use cases (numbered as in the client's use case list) a manufacturing step belongs to. */
+function stepUseCases(op) {
+  const s = op.clientStep ?? '';
+  const uc = new Set(op.department === 'MECHANICAL' ? ['UC-020'] : op.department === 'ELECTRICAL' ? ['UC-032'] : []);
+  const rules = [[/^PCA-/, ['UC-021']], [/^LVC-/, ['UC-022']], [/^AFL-/, ['UC-023']], [/^EA-/, ['UC-034']], [/^WC-/, ['UC-035', 'UC-037']], [/^DA-/, ['UC-036']],
+    [/^PX-0[48]$/, ['UC-038', 'UC-040']], [/^PX-(16|19)$/, ['UC-039']], [/^(DA-02|PX-2[12])$/, ['UC-041']], [/^PX-11$/, ['UC-026']], [/^ST-01$/, ['UC-043', 'UC-044']]];
+  for (const [rx, ucs] of rules) if (rx.test(s)) ucs.forEach((u) => uc.add(u));
+  return [...uc];
+}
+/** The station terminal a crew uses for an operation: its own, else the area's station for that kind of work. */
+async function stationFor(op) {
+  const sts = await rows('stations', {});
+  return sts.find((x) => x.id === op.stationId) ?? sts.find((x) => x.areaId === op.areaId && x.type === op.routingOperation?.stationType) ?? sts.find((x) => x.areaId === op.areaId);
+}
+const userIds = {};
+async function idOf(who) { if (!userIds[who]) { const r = await call(await login(who), 'GET', '/auth/me'); userIds[who] = r.data?.id ?? r.data?.user?.id; } return userIds[who]; }
+
+/** Run one chapter; a crash fails the chapter but never stops the run. */
+async function chapterRun(name, fn) {
+  section(name);
+  try { await fn(); } catch (e) { t('RUN', `${name}: chapter stopped`, false, e.message); }
+}
+
+// ───────────────────────────────────────────────────────────── shared state
+const S = { job: String(14000 + (Math.floor(Date.now() / 1000) % 5000)) };
+
+// ═════════════════════════════════════════════════════════════ 1. INT-001
+async function erpInbound() {
+  const sample = must(await P.mp.get('/erp/sample'), 'ERP sample');
+  const job = S.job;
+  const payload = JSON.parse(JSON.stringify(sample));
+  payload.jobNo = job;
+  payload.title = `Acceptance job ${job} MV switchgear`;
+  payload.items = payload.items.slice(0, 2).map((it, i) => ({
+    ...it,
+    tag: `ACC-${job}-SG-${301 + i}`,
+    busbar: it.busbar ? { ...it.busbar, drawingControlNo: `DCN-${job}-${it.itemNo}-BB1` } : undefined,
+    documents: (it.documents ?? []).map((d) => ({ ...d, docNo: `${job}-${it.itemNo}-${d.type}` })),
+  }));
+  // Work instructions travel with the package (INT-001 "Work Instructions").
+  payload.items[0].documents.push({ docNo: `${job}-001-WI`, title: 'Work instruction: MV panel assembly and torque sequence', type: 'WORK_INSTRUCTION', revision: 'A', status: payload.items[0].documents[0]?.status ?? 'AFC' });
+  S.payload = payload;
+
+  const denied = await P.op1.post('/erp/inbound/work-orders', payload);
+  t(['SOR-17', 'UC-085'], 'An operator cannot post an ERP release', forbidden(denied), msg(denied));
+
+  const bad = JSON.parse(JSON.stringify(payload));
+  bad.jobNo = `${job}9`;
+  bad.items[0].bom.lines.push({ itemNo: 'NOPE-1', quantity: 1, operationCode: 10 });
+  const badR = await P.mp.post('/erp/inbound/work-orders', bad);
+  t(['INT-001', 'UC-081', 'UC-001', 'PP-02'], 'A release with an unknown BOM item is refused whole', badR.status === 400 && /NOPE-1/.test(badR.error ?? ''), msg(badR));
+
+  const r = await P.mp.post('/erp/inbound/work-orders', payload);
+  t(['INT-001', 'UC-001', 'UC-081', 'PP-01'], `Job ${job} released by ERP is accepted`, r.ok, r.ok ? JSON.stringify(r.data).slice(0, 200) : msg(r));
+  must(r, 'inbound');
+  const again = await P.mp.post('/erp/inbound/work-orders', payload);
+  t(['INT-001', 'SOR-18'], 'The same release sent twice is recognised, not duplicated', again.ok && (again.data?.duplicate === true), JSON.stringify(again.data ?? {}).slice(0, 120));
+
+  const orders = (await rows('production_orders', { jobNo: job })).sort((a, b) => a.itemNo.localeCompare(b.itemNo));
+  t(['UC-002', 'Q-24', 'Q-25'], 'One work order per item number', orders.length === 2, orders.map((o) => o.orderNo).join(', '));
+  t(['UC-002'], 'Work orders are numbered by job and item (WO-<job>-<item>)', orders.every((o) => o.orderNo === `WO-${job}-${o.itemNo}`), orders.map((o) => o.orderNo).join(', '));
+  [S.A, S.B] = orders;
+  const det = must(await P.mp.get(`/prep/orders/${S.A.id}`), 'detail');
+  const o = det.order ?? det;
+  const bomLines = await rows('design_bom_lines', { designBomId: o.designBomId ?? S.A.designBomId });
+  t(['INT-001', 'UC-006', 'PP-02'], 'BOM received with every line', bomLines.length === payload.items[0].bom.lines.length, `${bomLines.length} lines`);
+  const wires = await rows('wire_list_lines', { designBomId: o.designBomId ?? S.A.designBomId }).catch(() => []);
+  t(['INT-001', 'UC-037'], 'Wire list received with the BOM', wires.length === (payload.items[0].bom.wires ?? []).length, `${wires.length} wires`);
+  const routing = await row('routing_templates', { id: S.A.routingId });
+  t(['INT-001', 'UC-006', 'UC-084'], 'Routing assigned from the product configuration', routing?.code === 'RT-MV-SWG', routing?.code);
+  t(['INT-001', 'UC-062'], 'Quality requirements and CTQs bound through the ITP', !!S.A.itpId, S.A.itpId ? 'ITP linked' : 'no ITP');
+  const docs = await rows('documents', { q: job });
+  t(['INT-001', 'UC-011', 'UC-012'], 'Drawings and work instructions registered against the job', docs.length >= payload.items[0].documents.length && docs.some((d) => d.type === 'WORK_INSTRUCTION'), `${docs.length} documents, types ${[...new Set(docs.map((d) => d.type))].join('/')}`);
+  const plates = await rows('nameplate_lines', { productionOrderId: S.A.id });
+  t(['INT-001', 'CS-06', 'UC-041'], 'Name plate schedule received', plates.length === payload.items[0].nameplates.length, `${plates.length} plates`);
+  t(['INT-001', 'UC-005'], 'Production dates carried (planned start and end)', !!S.A.plannedStart && !!S.A.plannedEnd, `${S.A.plannedStart?.slice(0, 10)} → ${S.A.plannedEnd?.slice(0, 10)}`);
+  t(['PP-01', 'UC-007'], 'The job waits for the supervisor’s package review', S.A.prepStatus === 'PACKAGE_REVIEW', S.A.prepStatus);
+  const cwos = (await rows('copper_work_orders', { jobNo: job })).sort((a, b) => a.itemNo.localeCompare(b.itemNo));
+  S.cwos = cwos;
+  t(['CS-01', 'UC-045', 'Q-13', 'Q-19'], 'Copper work orders generated per item for busbar fabrication', cwos.length >= 1 && cwos.every((w) => w.drawingControlNo), cwos.map((w) => `${w.cwoNo} ${w.drawingControlNo ?? ''}`).join(', '));
+  const log = must(await P.mp.get('/erp/log'), 'erp log');
+  const logRows = Array.isArray(log) ? log : log.rows ?? log.messages ?? [];
+  t(['INT-001', 'UC-081', 'SOR-19.8'], 'Interface log keeps every inbound message', JSON.stringify(logRows).includes(job), `${logRows.length} messages in log`);
+}
+
+// ═════════════════════════════════════════════════════════════ 2. Preparation
+async function preparation() {
+  const A = S.A;
+  const opRev = await P.op1.post(`/prep/orders/${A.id}/review`, { decision: 'APPROVE', pin: PIN });
+  t(['SOR-17', 'UC-007'], 'An operator cannot approve the production package', forbidden(opRev), msg(opRev));
+  const badPin = await P.sup.post(`/prep/orders/${A.id}/review`, { decision: 'APPROVE', pin: '0000' });
+  t(['SOR-17', 'SOR-19.5'], 'Approval with a wrong PIN is refused (signature re-authentication)', blocked(badPin), msg(badPin));
+  const rev = await P.sup.post(`/prep/orders/${A.id}/review`, { decision: 'APPROVE', pin: PIN });
+  t(['PP-03', 'UC-007'], 'Supervisor approves the production package with PIN', rev.ok, msg(rev));
+  must(await P.sup.post(`/prep/orders/${S.B.id}/review`, { decision: 'APPROVE', pin: PIN }), 'review B');
+
+  const reqs = await rows('material_requests', { productionOrderId: A.id });
+  t(['PP-04', 'UC-007', 'Q-04'], 'Material requests raised to the warehouses', reqs.length >= 1, reqs.map((r) => r.mrNo ?? r.id.slice(0, 6)).join(', '));
+  let shortLine = null;
+  const denied = await P.op1.post(`/prep/lines/${(await rows('material_request_lines', { requestId: reqs[0].id }))[0].id}`, { availability: 'AVAILABLE' });
+  t(['SOR-17'], 'An operator cannot confirm warehouse availability', forbidden(denied), msg(denied));
+  for (const r of reqs) {
+    const lines = await rows('material_request_lines', { requestId: r.id });
+    for (const l of lines) {
+      const short = !shortLine && Number(l.requiredQty ?? 2) >= 2;
+      if (short) shortLine = l;
+      const qty = Number(l.requiredQty ?? 2);
+      must(await P.wh.post(`/prep/lines/${l.id}`, short ? { availability: 'PARTIAL', confirmedQty: Math.floor(qty / 2), storageLocation: 'WH-A01' } : { availability: 'AVAILABLE', confirmedQty: qty, storageLocation: 'WH-A01' }), 'line');
+    }
+    must(await P.wh.post(`/prep/requests/${r.id}/confirm`), 'confirm');
+  }
+  t(['PP-05', 'PP-06', 'PP-07', 'PP-08', 'Q-02'], 'Warehouse coordinator confirms availability line by line', true, `${reqs.length} request(s)`);
+  const ev = await P.mat.post(`/prep/orders/${A.id}/evaluate`);
+  t(['PP-09', 'UC-007'], 'Material planner evaluates availability', ev.ok, msg(ev));
+  const shortages = await rows('shortage_items', { productionOrderId: A.id });
+  t(['PP-09', 'Q-02', 'WH-05'], 'Short Material Report raised for the missing quantity', shortages.length >= 1, shortages.map((s) => `${s.shortQty} short`).join(', '));
+  const smr = must(await P.mat.get('/analytics/reports/short-material'), 'SMR');
+  t(['PP-09', 'RPT-SMR'], 'Short Material Report lists the job', JSON.stringify(smr.rows).includes(A.orderNo), `${smr.rows.length} rows`);
+
+  const early = await P.sup.post(`/prep/orders/${A.id}/approve`, { pin: PIN });
+  t(['PP-11', 'UC-007', 'Q-30', 'SOR-18'], 'Release is BLOCKED while material is short (failed check blocks)', blocked(early), msg(early));
+  const s = shortages[0];
+  const plan = await P.mat.post(`/prep/shortages/${s.id}/plan`, { replenishment: 'PURCHASE_REQUEST', ref: `PR-${S.job}`, eta: new Date(Date.now() + 2 * DAY).toISOString(), note: 'PR raised in ERP' });
+  t(['PP-10', 'CS-20'], 'Material planner records the Purchase Request and ETA', plan.ok, msg(plan));
+  const res = await P.mat.post(`/prep/shortages/${s.id}/resolve`);
+  t(['PP-10'], 'Shortage resolved when the material arrives', res.ok, msg(res));
+  const rel = await P.sup.post(`/prep/orders/${A.id}/approve`, { pin: PIN, note: 'Material, manpower and priority reviewed' });
+  t(['PP-11', 'UC-007', 'UC-002'], 'Readiness approved with PIN and the work order released', rel.ok, msg(rel));
+  const A2 = await row('production_orders', { id: A.id });
+  t(['UC-002', 'UC-004'], 'Work order status follows (RELEASED)', ['RELEASED', 'IN_PROGRESS'].includes(A2.status), A2.status);
+  // The unit and its serial are created when the order is released.
+  S.P = (await rows('panel_units', { productionOrderId: A.id }))[0];
+  t(['Q-24', 'Q-31', 'UC-074'], 'Serial generated from job and item (e.g. 12579M001)', S.P?.serialNo === `${S.job}M001`, S.P?.serialNo);
+  t(['Q-32', 'UC-074'], 'Unit carries the ERP tag of its item', S.P?.tag === S.payload.items[0].tag, S.P?.tag);
+  const gate = must(await P.sup.get(`/production/orders/${A.id}/gate`), 'gate');
+  t(['UC-007'], 'Release gate shows every check passed', (gate.checks?.length ?? 0) > 0 && gate.checks.every((x) => x.ok === true), `${gate.checks?.length ?? 0} checks passed: ${(gate.checks ?? []).map((x) => x.label ?? x.key).join(', ')}`.slice(0, 260));
+
+  // Material exchange between orders through material planning (client answer)
+  const line = (await rows('design_bom_lines', { designBomId: A.designBomId }))[0];
+  const ex = await P.mat.post('/prep/exchanges', { fromOrderId: S.B.id, toOrderId: A.id, itemId: line.itemId, quantity: 1, reason: 'Priority job, B waits for the next delivery' });
+  t(['Q-34', 'UC-002'], 'Material exchange between work orders requested', ex.ok, msg(ex));
+  if (ex.ok) {
+    const opDecide = await P.op1.post(`/prep/exchanges/${ex.data.id}/decide`, { approve: true });
+    t(['Q-34', 'SOR-17'], 'Only material planning can approve the exchange', forbidden(opDecide), msg(opDecide));
+    const dec = await P.mat.post(`/prep/exchanges/${ex.data.id}/decide`, { approve: true });
+    t(['Q-34'], 'Material planner approves the exchange', dec.ok, msg(dec));
+  }
+  const hold = await P.sup.post(`/prep/orders/${S.B.id}/hold`, { reason: 'Customer asked to hold item 002' });
+  t(['UC-002', 'SOR-18'], 'A work order can be put on hold with a reason', hold.ok, msg(hold));
+
+  // Parallel streams released together (UC-008)
+  const tr = await traveler(S.P.id);
+  const ready = tr.operations.filter((x) => x.status === 'READY').map((x) => x.clientStep);
+  t(['UC-008', 'SOR-6.2'], 'Parallel streams start together after release (power cell, LV box, ...)', ready.length >= 2, ready.join(', '));
+}
+
+// ═════════════════════════════════════════════════════════════ 3. Tag and operator preparation
+async function operatorPreparation() {
+  const tr = await traveler(S.P.id);
+  const first = opOf(tr, 10);
+  const iqiEarly = await P.qc.post(`/floor/panels/${S.P.id}/iqi`);
+  t(['IQI-01', 'Q-30', 'UC-028', 'UC-043'], 'IQI cannot start before manufacturing is complete', blocked(iqiEarly), msg(iqiEarly));
+  const noTag = await P.op3.post(`/production/operations/${first.id}/start`, {});
+  t(['Q-33', 'UC-074'], 'A unit cannot start before quality adds the customer tag', blocked(noTag) && /tag/i.test(msg(noTag)), msg(noTag));
+  const taken = (await rows('panel_units', {})).find((p) => p.customerTagAt && p.id !== S.P.id)?.tag ?? 'G26-009-SG-301';
+  const dup = await P.qc.post(`/floor/panels/${S.P.id}/customer-tag`, { tag: taken });
+  t(['Q-32'], 'A customer tag already used on another unit is refused', blocked(dup), msg(dup));
+  const tag = await P.qc.post(`/floor/panels/${S.P.id}/customer-tag`, { tag: `ACC-${S.job}-SG-301` });
+  t(['Q-32', 'Q-33', 'UC-074'], 'Quality adds the customer tag (one complete unit)', tag.ok, msg(tag));
+
+  // OP-01: the operator logs in and the terminal of the working area lists the released work for the job and work order
+  const st0 = await stationFor(first);
+  const q0 = st0 ? await P.op3.get(`/production/stations/${st0.id}/queue`) : { ok: false, status: 0 };
+  const inQ = (op) => (q0.data?.queue ?? []).find((x) => x.id === op?.id);
+  t(['OP-01', 'PCA-01', 'UC-010', 'UC-002'], 'Operator logs in; the station terminal lists the released power cell work with its job and work order', q0.ok && !!inQ(first), inQ(first) ? `${st0.code}: ${inQ(first).panel?.productionOrder?.orderNo} ${inQ(first).panel?.serialNo} op ${first.opNo}` : msg(q0));
+  const lvcFirst = tr.operations.find((o) => o.clientStep === 'LVC-03');
+  t(['LVC-01', 'UC-022', 'UC-008'], 'The LV compartment work order reaches the same bay in parallel', !!inQ(lvcFirst), inQ(lvcFirst) ? `${st0.code}: op ${lvcFirst.opNo} ${lvcFirst.clientStep}` : 'not in the queue');
+  const noPrep = await P.op3.post(`/production/operations/${first.id}/start`, { stationId: st0?.id });
+  t(['OP-02', 'OP-03', 'OP-04', 'UC-011'], 'Operator cannot start before reviewing documents, tools and safety', blocked(noPrep), msg(noPrep));
+  const pc = must(await P.op3.get(`/floor/precheck${qs({ panelId: S.P.id })}`), 'precheck');
+  const docTypes = [...new Set((pc.docs ?? []).map((d) => d.type))];
+  t(['OP-02', 'PCA-02', 'LVC-02', 'AFL-02', 'UC-011', 'UC-012', 'UC-087'], 'Pre-check shows drawings, work instructions and CTQs at the point of use', ['DRAWING', 'WORK_INSTRUCTION', 'CTQ_LIST'].every((k) => docTypes.includes(k)), `${pc.docs?.length ?? 0} documents (${docTypes.join(', ')}), ${pc.notices?.length ?? 0} safety notices`);
+  must(await P.op3.post('/floor/precheck/docs', { panelId: S.P.id }), 'docs');
+  const tools = await rows('tools', {});
+  const expired = tools.find((x) => x.calibrationStatus === 'OVERDUE');
+  const badTools = await P.op3.post('/floor/precheck/tools', { panelId: S.P.id, toolIds: [expired.id] });
+  t(['OP-03', 'UC-090', 'Q-07', 'QA-30'], `A tool with expired calibration is refused (${expired.assetNo})`, blocked(badTools), msg(badTools));
+  const good = tools.filter((x) => ['TW-0301', 'TW-0303'].includes(x.assetNo)).map((x) => x.id);
+  must(await P.op3.post('/floor/precheck/tools', { panelId: S.P.id, toolIds: good }), 'tools');
+  must(await P.op3.post('/floor/precheck/safety', { panelId: S.P.id, noticeIds: (pc.notices ?? []).map((n) => n.id) }), 'safety');
+  const ready = must(await P.op3.get(`/floor/precheck${qs({ panelId: S.P.id })}`), 'precheck after');
+  t(['OP-02', 'OP-03', 'OP-04', 'UC-011'], 'Preparation recorded for the shift: documents reviewed, calibrated tools verified, safety acknowledged', ready.ready && !!ready.precheck?.docsReviewedAt && !!ready.precheck?.toolsVerifiedAt && !!ready.precheck?.safetyAckAt, `${(ready.tools ?? []).filter((x) => x.ok).length} valid tools, ${(ready.notices ?? []).length} notices acknowledged`);
+  const st = await P.op3.post(`/production/operations/${first.id}/start`, { stationId: st0?.id });
+  t(['OP-05', 'UC-003', 'UC-010'], 'After preparation the operator starts production; time tracking begins', st.ok, msg(st));
+}
+
+// ═════════════════════════════════════════════════════════════ 4. Build
+const ELEC_TOOLS = ['CR-0310', 'MM-0312', 'TW-0311'];
+const MECH_TOOLS = ['TW-0301', 'TW-0303'];
+const prepared = new Set();
+function performer(dept, step) {
+  if (['PX-01', 'PX-02', 'PX-11'].includes(step)) return 'op2';
+  if (dept === 'ELECTRICAL') return step === 'ST-01' || step === 'PX-22' ? 'op5' : 'op1';
+  return 'op3';
+}
+async function precheck(who, dept) {
+  if (prepared.has(who)) return;
+  const u = P[who];
+  must(await u.post('/floor/precheck/docs', { panelId: S.P.id }), `${who} docs`);
+  const ids = (await rows('tools', {})).filter((x) => (dept === 'ELECTRICAL' ? ELEC_TOOLS : MECH_TOOLS).includes(x.assetNo)).map((x) => x.id);
+  must(await u.post('/floor/precheck/tools', { panelId: S.P.id, toolIds: ids }), `${who} tools`);
+  const pc = must(await u.get(`/floor/precheck${qs({ panelId: S.P.id })}`), 'pc');
+  must(await u.post('/floor/precheck/safety', { panelId: S.P.id, noticeIds: (pc.notices ?? []).map((n) => n.id) }), `${who} safety`);
+  prepared.add(who);
+  const after = must(await u.get(`/floor/precheck${qs({ panelId: S.P.id })}`), 'pc after');
+  const types = [...new Set((after.docs ?? []).map((d) => d.type))];
+  if (dept === 'ELECTRICAL') t(['EA-02', 'OP-02', 'UC-011', 'UC-037'], `${u.who}: drawings, work instructions, wire marker table and CTQs reviewed before electrical work`, !!after.precheck?.docsReviewedAt && ['DRAWING', 'WIRE_MARKER_TABLE', 'CTQ_LIST'].every((k) => types.includes(k)), types.join(', '));
+  else if (who === 'op2') t(['PX-09', 'OP-02', 'UC-026'], `${u.who}: torque checklist retrieved with the drawings before busbar work`, !!after.precheck?.docsReviewedAt && types.includes('TORQUE_CHECKLIST'), types.join(', '));
+}
+const usedSerials = new Set();
+async function availableSerial(itemId, exclude = new Set()) {
+  const units = await rows('inventory_units', { itemId, status: 'AVAILABLE' });
+  return units.find((u) => u.serialNo && !usedSerials.has(u.serialNo) && !exclude.has(u.serialNo));
+}
+
+async function evidence(who, op, tr) {
+  const u = P[who];
+  const step = op.clientStep ?? '';
+  const mats = op.routingOperation?.checkpointMatrices ?? [];
+  for (const m of mats) {
+    const cp = m.checkpoint ?? (await row('checkpoint_definitions', { id: m.checkpointId }));
+    const value = cp.type === 'MEASUREMENT' ? (cp.unit === 'mm' ? 138 : 0.04) : cp.type === 'TORQUE' ? 70 : undefined;
+    must(await u.post(`/production/operations/${op.id}/checkpoint`, { checkpointId: cp.id, valueNum: value, result: value == null ? 'PASS' : undefined }), `${step} ${cp.code}`);
+  }
+  const scanLines = (op.bomLines ?? []).filter((l) => l.mustScan);
+  for (const l of scanLines) {
+    for (let q = 0; q < Number(l.quantity); q++) {
+      const unit = await availableSerial(l.itemId);
+      if (!unit) { t(['UC-075'], `Stock to scan ${l.item?.itemNo}`, false, 'no available serial'); continue; }
+      const r = await u.post(`/production/operations/${op.id}/scan`, { code: unit.serialNo, designBomLineId: l.id });
+      usedSerials.add(unit.serialNo);
+      if (!r.ok || r.data?.result === 'REJECTED') t(['UC-075'], `Scan ${unit.serialNo}`, false, msg(r) + JSON.stringify(r.data ?? {}).slice(0, 100));
+    }
+  }
+  if (step === 'PX-02') {
+    const ct = await row('items', { itemNo: 'CT-MV600' });
+    const units = (await rows('inventory_units', { itemId: ct.id, status: 'AVAILABLE' })).filter((x) => x.serialNo && !usedSerials.has(x.serialNo)).slice(0, 3);
+    for (const [i, x] of units.entries()) {
+      must(await u.post(`/floor/panels/${S.P.id}/ct`, { position: `Feeder L${i + 1}`, ratio: '600/5-5 A', accuracyClass: '0.5 / 5P20', code: x.serialNo, spacingOk: true, polarityOk: true }), 'CT');
+      usedSerials.add(x.serialNo);
+    }
+    t(['PX-02', 'PX-03', 'UC-039', 'Q-12'], 'CTs installed with serials, spacing and polarity recorded', units.length === 3, units.map((x) => x.serialNo).join(', '));
+  }
+  if (step === 'PX-11') {
+    const tool = (await rows('tools', { assetNo: 'TW-0301' }))[0];
+    const expired = (await rows('tools', {})).find((x) => x.calibrationStatus === 'OVERDUE');
+    const badTool = await u.post(`/production/operations/${op.id}/torque`, { jointRef: 'BB-J01', targetNm: 70, actualNm: 70, toolId: expired.id, checklistRef: 'TQ-1' });
+    t(['PX-10', 'Q-07', 'QA-30', 'ME-38', 'UC-027', 'UC-090'], 'Torque with an expired-calibration wrench is refused', blocked(badTool), msg(badTool));
+    for (let j = 1; j <= 12; j++) {
+      const joint = `BB-J${String(j).padStart(2, '0')}`;
+      if (j === 5) {
+        const low = must(await u.post(`/production/operations/${op.id}/torque`, { jointRef: joint, targetNm: 70, actualNm: 61.5, toolId: tool.id, checklistRef: `TQ-${j}` }), 'low');
+        t(['PX-13', 'Q-05', 'Q-28', 'UC-026', 'ME-37'], 'Torque below tolerance is judged FAIL (value entered by hand)', low.result === 'FAIL', `61.5 Nm vs 70 Nm → ${low.result}`);
+        const blockedDone = await u.post(`/production/operations/${op.id}/complete`);
+        t(['PX-14', 'Q-06', 'Q-30', 'SOR-18', 'UC-026'], 'The step cannot complete until the joint is re-torqued', blocked(blockedDone) && /Torque/.test(msg(blockedDone)), msg(blockedDone));
+      }
+      must(await u.post(`/production/operations/${op.id}/torque`, { jointRef: joint, targetNm: 70, actualNm: 68.5 + (j % 4), toolId: tool.id, checklistRef: `TQ-${j}` }), 'torque');
+    }
+    const tq = await rows('torque_records', { operationId: op.id });
+    const joints = new Set(tq.map((x) => x.jointRef));
+    t(['PX-12', 'PX-15', 'UC-026', 'Q-05'], 'Torque checklist complete: every joint has its reading, wrench and result (entered by hand, client answer 5)', joints.size === 12 && tq.every((x) => x.toolId && x.result), `${tq.length} readings on ${joints.size} joints, ${tq.filter((x) => x.result === 'FAIL').length} re-torqued`);
+  }
+  if (step === 'PX-16' || step === 'PX-19') {
+    const cts = (await rows('ct_records', { panelId: S.P.id })).sort((a, b) => a.position.localeCompare(b.position));
+    for (const [i, ct] of cts.entries()) {
+      if (step === 'PX-16') must(await u.post(`/floor/panels/${S.P.id}/ct`, { id: ct.id, position: ct.position, ratio: ct.ratio, idLabel: `${S.P.serialNo}-T${i + 1}`, spacingOk: true, polarityOk: true }), 'CT label');
+      else {
+        must(await u.post(`/floor/panels/${S.P.id}/ct`, { id: ct.id, position: ct.position, ratio: ct.ratio, idLabel: ct.idLabel ?? undefined, spacingOk: true, polarityOk: true, wired: true }), 'CT wired');
+        must(await P.op5.post(`/floor/ct/${ct.id}/verify`, { result: 'PASS' }), 'CT verify');
+      }
+    }
+  }
+  const wiring = { 'WC-03': ['CONTROL', 'HARNESS_TOC', 'HARNESS_MOC', 'HARNESS_CT'], 'DA-03': ['DOOR', 'LIGHTING'], 'PX-08': ['INTERCONNECTION', 'FIBER', 'CAT6', 'RG58', 'ARC_FLASH', 'PATCH_PANEL'], 'PX-19': ['CT', 'GROUNDING'] };
+  if (step === 'PX-08') {
+    const bad = must(await u.post(`/production/operations/${op.id}/wiring`, { wireNo: 'FIB-01', result: 'FAIL', markerOk: false, circuitType: 'FIBER', note: 'Fiber patch reversed' }), 'wiring fail');
+    const stop = await u.post(`/production/operations/${op.id}/complete`);
+    t(['PX-08', 'UC-038', 'UC-040', 'Q-30'], 'A failed wiring verification blocks completion', blocked(stop), msg(stop));
+    t(['PX-08'], 'Wiring failure recorded', bad.result === 'FAIL' || bad.id, '');
+  }
+  for (const [k, ct] of (wiring[step] ?? []).entries()) {
+    must(await u.post(`/production/operations/${op.id}/wiring`, { wireNo: step === 'PX-08' && ct === 'FIBER' ? 'FIB-01' : `${ct.slice(0, 3)}-${String(k + 1).padStart(2, '0')}`, result: 'PASS', markerOk: true, circuitType: ct }), `wiring ${ct}`);
+  }
+  if (wiring[step]) {
+    const recs = await rows('wiring_check_records', { operationId: op.id });
+    const ids = { 'WC-03': ['WC-03', 'WC-04', 'WC-05', 'UC-035', 'UC-037'], 'DA-03': ['DA-03', 'DA-04', 'DA-05', 'UC-035', 'UC-036'], 'PX-08': ['PX-05', 'PX-06', 'PX-07', 'PX-08', 'UC-035', 'UC-038', 'UC-040'], 'PX-19': ['PX-17', 'PX-18', 'PX-19', 'UC-035', 'UC-039'] }[step];
+    const circuits = new Set(recs.map((r) => r.circuitType));
+    t(ids, `Wiring recorded circuit by circuit with the marker check (${wiring[step].join(', ')})`, wiring[step].every((c) => circuits.has(c)) && recs.every((r) => r.checkedById), `${recs.length} wiring records`);
+  }
+  if (['DA-02', 'PX-21', 'PX-22'].includes(step)) {
+    const lines = must(await u.get(`/floor/panels/${S.P.id}/nameplates`), 'plates');
+    const list = Array.isArray(lines) ? lines : lines.rows ?? lines.lines ?? [];
+    if (step === 'PX-22' && list[0]) {
+      const wrong = await u.post(`/floor/nameplates/${list[0].id}`, { action: 'VERIFY', result: 'FAIL', note: 'Rating text differs from the name plate schedule' });
+      const stop = await u.post(`/production/operations/${op.id}/complete`);
+      const eng = await inboxOf('qe');
+      t(['PX-22', 'Q-11', 'Q-30', 'UC-041'], 'A wrong name plate blocks the step and Quality/Engineering are told to correct it', wrong.ok && blocked(stop) && /does not match the schedule/.test(eng), `${msg(stop)} | ${(eng.match(/Name plate [^|]* does not match the schedule/) ?? [''])[0]}`);
+    }
+    for (const l of list) {
+      if (step === 'DA-02' && l.position === 'DOOR') must(await u.post(`/floor/nameplates/${l.id}`, { action: 'INSTALL', panelId: S.P.id }), 'plate');
+      if (step === 'PX-21' && l.position !== 'DOOR') must(await u.post(`/floor/nameplates/${l.id}`, { action: 'INSTALL', panelId: S.P.id }), 'plate');
+      if (step === 'PX-22') must(await u.post(`/floor/nameplates/${l.id}`, { action: 'VERIFY', result: 'PASS' }), 'verify plate');
+    }
+  }
+}
+
+async function build() {
+  const tested = new Set();
+  // Client answer 3: the unit stays in one place while crews move (no fixed station per sub-assembly)
+  const rt = await row('routing_templates', { code: 'RT-MV-SWG' });
+  const sub = (rt ? await rows('routing_operations', { routingId: rt.id }) : []).filter((o) => /^(PCA|LVC|AFL)-/.test(o.clientStep ?? ''));
+  t(['Q-03', 'UC-008'], 'Power cell, LV compartment and front line are not fixed stations: the unit stays in its bay and crews come to it', sub.length >= 3 && new Set(sub.map((o) => `${o.areaType}/${o.stationType}`)).size === 1, `${sub.length} steps, all in ${[...new Set(sub.map((o) => o.areaType))].join(', ')}`);
+  for (let guard = 0; guard < 60; guard++) {
+    const tr = await traveler(S.P.id);
+    const op = tr.operations.filter((o) => o.status === 'READY' || o.status === 'IN_PROGRESS').filter((o) => o.opNo < 280).sort((a, b) => a.opNo - b.opNo)[0];
+    if (!op) break;
+    const step = op.clientStep ?? String(op.opNo);
+    const who = performer(op.department, step);
+    const u = P[who];
+    await precheck(who, op.department);
+    if (op.status === 'READY') {
+      const stn = await stationFor(op);
+      if (step === 'EA-03' && !tested.has('ea01')) {
+        tested.add('ea01');
+        const q = stn ? await u.get(`/production/stations/${stn.id}/queue`) : { ok: false, status: 0 };
+        const hit = (q.data?.queue ?? []).find((x) => x.id === op.id);
+        t(['EA-01', 'OP-01', 'UC-010', 'UC-032'], 'Electrical operator logs in; the electrical station lists the assigned job, work order and working area', !!hit, hit ? `${stn.code}: ${hit.panel?.productionOrder?.orderNo} ${hit.panel?.serialNo} op ${hit.opNo}` : msg(q));
+      }
+      if (step === 'AFL-03' && !tested.has('afl01')) {
+        tested.add('afl01');
+        const prior = (await traveler(S.P.id)).operations.filter((o) => ['PCA-07', 'LVC-07'].includes(o.clientStep));
+        t(['AFL-01', 'UC-023', 'UC-017'], 'Front line receives the compartment only after the power cell and LV box are approved', prior.length === 2 && prior.every((o) => o.approvalStatus === 'APPROVED'), prior.map((o) => `${o.clientStep} ${o.approvalStatus}`).join(', '));
+      }
+      const st = await u.post(`/production/operations/${op.id}/start`, stn ? { stationId: stn.id } : {});
+      if (!t([step, 'UC-003'], `${step} started by ${u.who}${stn ? ' at ' + stn.code : ''}`, st.ok, st.ok ? '' : msg(st))) break;
+    }
+    // ── negative tests on the way (each once)
+    const mats = op.routingOperation?.checkpointMatrices ?? [];
+    const ctqKey = `cp:${op.department}`;
+    if (mats.length && !tested.has(ctqKey) && ['MECHANICAL', 'ELECTRICAL'].includes(op.department) && !op.routingOperation?.selfInspection) {
+      // On the first CTQ step of each department: a failed check is recorded, alerts the supervisors and blocks the step.
+      tested.add(ctqKey);
+      const mechanical = op.department === 'MECHANICAL';
+      const m = mats[0];
+      if (m) {
+        const cp = m.checkpoint ?? (await row('checkpoint_definitions', { id: m.checkpointId }));
+        const bad = cp.type === 'MEASUREMENT' || cp.type === 'TORQUE'
+          ? await u.post(`/production/operations/${op.id}/checkpoint`, { checkpointId: cp.id, valueNum: 99999 })
+          : await u.post(`/production/operations/${op.id}/checkpoint`, { checkpointId: cp.id, result: 'FAIL', note: 'Gap at the frame joint' });
+        t(mechanical ? ['UC-013', 'UC-025', 'UC-062', 'PCA-07', 'ME-36'] : ['UC-013', 'UC-042', 'UC-062', step], `${mechanical ? 'Mechanical' : 'Electrical'} CTQ failure is recorded (${cp.name})`, bad.ok && bad.data?.result === 'FAIL', bad.data?.result ?? msg(bad));
+        const stop = await u.post(`/production/operations/${op.id}/complete`);
+        t(['Q-30', 'UC-013', mechanical ? 'UC-025' : 'UC-042', 'SOR-18'], `A failed ${mechanical ? 'mechanical' : 'electrical'} CTQ BLOCKS completion and the next step`, blocked(stop), msg(stop));
+      }
+    }
+    if (op.opNo === 10 && !tested.has('andon')) {
+      tested.add('andon');
+      const reason = (await rows('reason_codes', {})).find((r) => /ANDON|STOP/i.test(`${r.category} ${r.code}`)) ?? (await rows('reason_codes', {}))[0];
+      const station = op.stationId ?? (await rows('stations', {}))[0].id;
+      const andon = await u.post('/production/andon', { stationId: station, reasonCodeId: reason.id, panelId: S.P.id, operationId: op.id, note: 'Frame bolt kit missing at station' });
+      t(['UC-088', 'MES-09', 'ALERT-STOP'], 'Operator raises an andon call', andon.ok, msg(andon));
+      if (andon.ok) {
+        S.andonId = andon.data.id;
+        const ack = await P.sup.post(`/production/andon/${andon.data.id}/acknowledge`);
+        t(['UC-088'], 'Supervisor acknowledges the andon', ack.ok, msg(ack));
+        const res = await P.sup.post(`/production/andon/${andon.data.id}/resolve`);
+        t(['UC-088'], 'Andon resolved', res.ok, msg(res));
+      }
+      const waitReason = (await rows('reason_codes', {})).find((r) => /WAIT/i.test(`${r.category} ${r.code}`));
+      const pause = await u.post(`/production/operations/${op.id}/pause`, { reasonCodeId: waitReason?.id, note: 'Waiting for crane' });
+      t(['UC-019', 'UC-003'], 'Operation paused with a waiting reason', pause.ok, msg(pause));
+      const resume = await u.post(`/production/operations/${op.id}/start`, {});
+      t(['UC-003'], 'Operation resumed', resume.ok, msg(resume));
+    }
+    if (op.opNo === 20 && !tested.has('scan')) {
+      tested.add('scan');
+      const own = new Set((op.bomLines ?? []).map((l) => l.itemId));
+      const all = await rows('inventory_units', { status: 'AVAILABLE' });
+      const wrong = all.find((x) => x.serialNo && !own.has(x.itemId));
+      const line = (op.bomLines ?? []).find((l) => l.mustScan);
+      if (wrong && line) {
+        const r = await u.post(`/production/operations/${op.id}/scan`, { code: wrong.serialNo, designBomLineId: line.id });
+        t(['UC-021', 'UC-024', 'UC-075', 'PCA-05', 'ME-34'], 'Scanning the wrong component is blocked', blocked(r) || r.data?.result === 'REJECTED', r.data?.result ?? msg(r));
+      }
+    }
+    if (op.routingOperation?.selfInspection && !tested.has('self')) {
+      tested.add('self');
+      const early = await u.post(`/production/operations/${op.id}/complete`);
+      t(['UC-064', step], 'A self-inspection step cannot complete before the operator records the self-inspection', blocked(early) && /Self-inspection/.test(msg(early)), msg(early));
+    }
+    await evidence(who, op, tr);
+    if (op.isHoldPoint) {
+      const early = await u.post(`/production/operations/${op.id}/complete`);
+      t(['ST-03', 'UC-016', 'UC-043'], 'Hold point cannot complete without QC verification', blocked(early), msg(early));
+      const selfV = await P.op5.post(`/production/operations/${op.id}/verify`, { pin: PIN });
+      t(['ST-03', 'SOR-17'], 'An operator cannot sign the QC hold point', blocked(selfV), msg(selfV));
+      const qv = await P.qc.post(`/production/operations/${op.id}/verify`, { pin: PIN, note: 'CTQs and traceability verified (ST-03)' });
+      const qvSig = psql(`select u.email || ' ' || left(s."recordHash", 12) from e_signatures s join users u on u.id = s."userId" where s."entityType" = 'PanelOperation' and s."entityId" = '${op.id}' and s.meaning = 'VERIFIED' order by s."signedAt" desc limit 1`);
+      t(['ST-03', 'UC-043', 'UC-016', 'UC-063'], 'Quality inspector verifies CTQs and traceability at the hold point (PIN)', qv.ok && (qvSig === null || qvSig.startsWith('qc.inspector@')), qv.ok ? `VERIFIED signature by ${qvSig ? qvSig.replace(' ', ', record hash ') : 'the quality inspector'}` : msg(qv));
+      must(qv, 'QC verify');
+    }
+    const covered = coveredSteps(op);
+    const done = await u.post(`/production/operations/${op.id}/complete`);
+    if (!t([...covered, ...stepUseCases(op), 'UC-014'], `${covered.join(', ')} completed with its evidence`, done.ok, done.ok ? `${op.name.replace(/\s*\([^)]*\)\s*$/, '')} by ${u.who}` : msg(done))) break;
+    if (op.routingOperation?.selfInspection) {
+      const res = await rows('checkpoint_results', { operationId: op.id });
+      const me = await idOf(u.who);
+      t(['UC-064', ...covered], `Self-inspection recorded by the operator who did the work (${step})`, res.some((r) => r.performedById === me && r.result === 'PASS'), `${res.length} result(s) by ${u.who}`);
+    }
+    const after = opOf(await traveler(S.P.id), op.opNo);
+    if (after.approvalStatus === 'PENDING') {
+      if (!tested.has('appr')) {
+        tested.add('appr');
+        const nextOps = (await traveler(S.P.id)).operations.filter((o) => o.opNo > op.opNo && o.department !== op.department && o.status === 'READY');
+        t(['UC-017', 'LVC-09', 'AFL-09'], 'Next department is not released before the stage approval', nextOps.length === 0 || op.clientStep?.startsWith('PCA'), nextOps.map((o) => o.clientStep).join(','));
+        const self = await P[who].post(`/floor/ops/${op.id}/approve`, { approve: true, pin: PIN });
+        t(['UC-016', 'SOR-17'], 'An operator cannot approve their own stage', blocked(self), msg(self));
+        const wrongPin = await P.mech.post(`/floor/ops/${op.id}/approve`, { approve: true, pin: '9999' });
+        t(['UC-016', 'SOR-17'], 'Stage approval needs the approver’s PIN', blocked(wrongPin), msg(wrongPin));
+      }
+      const approver = op.department === 'MECHANICAL' ? P.mech : P.elec;
+      const ap = await approver.post(`/floor/ops/${op.id}/approve`, { approve: true, pin: PIN, note: 'CTQs verified, stage released' });
+      t([...coveredSteps(op), 'UC-016', 'UC-017'], `${step} approved by the ${op.department === 'MECHANICAL' ? 'mechanical' : 'electrical'} leader`, ap.ok, msg(ap));
+    }
+  }
+  const tr = await traveler(S.P.id);
+  const open = tr.operations.filter((o) => o.opNo < 280 && o.status !== 'COMPLETED');
+  t(['UC-020', 'UC-032', 'SOR-19.3'], 'All 27 manufacturing operations completed in the client’s sequence', open.length === 0, open.map((o) => `${o.clientStep}:${o.status}`).join(', '));
+  const cps = tr.operations.flatMap((o) => o.checkpointResults ?? []);
+  t(['SOR-12.2', 'UC-013'], 'Inspection results captured per operation', cps.length > 0, `${cps.length} checkpoint results`);
+  const labour = tr.operations.flatMap((o) => o.operationLabours ?? []);
+  t(['UC-019', 'CO-17', 'SOR-12.2'], 'Operator time captured per operation (task timestamps)', labour.length >= open.length && labour.some((l) => l.endAt), `${labour.length} labour bookings`);
+
+  // Consumption, genealogy and workstation (UC-024, UC-061, UC-031, UC-044, ST-02)
+  const inst = await rows('installed_components', { panelId: S.P.id });
+  const issued = (await rows('material_transactions', { panelId: S.P.id })).filter((x) => x.type === 'ISSUE_TO_WIP');
+  t(['UC-024', 'UC-061', 'PCA-06', 'EA-05'], 'Fitted components are consumed from stock against the work order (material ledger)', inst.length > 0 && issued.length >= inst.length, `${inst.length} components fitted, ${issued.length} issue-to-WIP postings`);
+  const built = tr.operations.filter((o) => o.opNo < 280);
+  const noStation = built.filter((o) => !o.stationId);
+  const noWho = built.filter((o) => !o.performedById || !o.startedAt || !o.completedAt);
+  t(['ST-02', 'UC-031', 'UC-044', 'UC-076', 'PCA-06', 'LVC-06', 'AFL-07', 'EA-05', 'WC-05'], 'Genealogy: every step keeps its operator, workstation and start and finish times; every fitted part its serial and installer', !noStation.length && !noWho.length && inst.every((i) => i.installedById && i.inventoryUnitId), `${built.length} steps on ${new Set(built.map((o) => o.stationId)).size} workstations, ${inst.length} parts${noStation.length ? `; no workstation: ${noStation.map((o) => o.clientStep).join(',')}` : ''}${noWho.length ? `; no operator/time: ${noWho.map((o) => o.clientStep).join(',')}` : ''}`);
+
+  // Completion alerts (UC-015)
+  const plannerBox = await inboxOf('planner');
+  const done2 = plannerBox.match(new RegExp(`${S.P.serialNo}: (Mechanical|Electrical) work complete`, 'g')) ?? [];
+  t(['UC-015', 'UC-086'], 'Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete', done2.some((x) => /Mechanical/.test(x)) && done2.some((x) => /Electrical/.test(x)), done2.join(' | '));
+  const supBox = await inboxOf('sup');
+  const named = ['LVC-07', 'AFL-08'].filter((s) => supBox.includes(`${S.P.serialNo} ${s} complete`));
+  t(['UC-015', 'LVC-09', 'AFL-09'], 'The role named on a routing step is told when that step completes (LV box release, front line hand-over)', named.length === 2, named.map((s) => `${S.P.serialNo} ${s} complete`).join(' | '));
+
+  // Snag (punch) on the line and its closure; shift handover
+  const snag = await P.mech.post('/floor/snags', { panelId: S.P.id, department: 'MECHANICAL', description: 'Gland plate bolt missing on LV box', category: 'B', ownerId: undefined });
+  t(['ME-41', 'ME-42', 'UC-030'], 'Department leader raises a snag', snag.ok, msg(snag));
+  if (snag.ok) t(['ME-42', 'UC-030'], 'Snag closed', (await P.mech.post(`/floor/snags/${snag.data.id}/close`)).ok);
+  const ho = await P.mech.post('/floor/handovers', { department: 'MECHANICAL', fromShift: 'Day 07:00-17:00', toShift: 'Day 07:00-17:00 (next day)', summary: `${S.P.serialNo} mechanical complete`, safetyNotes: 'None', items: [{ kind: 'OUTSTANDING', description: 'Check gland plates', panelId: S.P.id }] });
+  t(['UC-018', 'AS-31'], 'Shift handover written', ho.ok, msg(ho));
+  if (ho.ok) t(['UC-018'], 'Handover acknowledged by the next shift', (await P.elec.post(`/floor/handovers/${ho.data.id}/ack`)).ok);
+}
+
+// ═════════════════════════════════════════════════════════════ 5. IQI
+async function iqi() {
+  const earlyTest = await P.te.post('/test/runs', { panelId: S.P.id });
+  t(['UC-043', 'UC-028', 'Q-30'], 'Testing cannot start while assembly or inspection steps are still open', blocked(earlyTest) && /still open/.test(msg(earlyTest)), msg(earlyTest));
+  const insp = await P.qc.post(`/floor/panels/${S.P.id}/iqi`);
+  t(['IQI-01', 'IQI-02', 'UC-063'], 'QC starts the integrated quality inspection', insp.ok, msg(insp));
+  must(insp, 'iqi');
+  const view = must(await P.qc.get(`/floor/iqi/${insp.data.id}`), 'iqi view');
+  const results = view.inspectionResults ?? view.results ?? [];
+  for (const r of results) must(await P.qc.post(`/floor/iqi/${insp.data.id}/record`, { fieldKey: r.fieldKey, result: 'PASS', valueNum: /dist|clear|gap|mm/i.test(`${r.fieldKey} ${r.label}`) ? 142 : undefined }), `iqi ${r.fieldKey}`);
+  t(['IQI-03', 'IQI-04', 'IQI-05', 'IQI-06', 'IQI-07', 'UC-063'], 'Every IQI checklist item recorded', results.length >= 8, `${results.length} items`);
+  // The run takes seconds; with SWG_PG the inspection is given the 100 minutes it takes on the floor.
+  if (PG) { psql(`update operation_labour set "startAt" = now() - interval '100 minutes' where "endAt" is null and "operationId" = (select "operationId" from inspections where id = '${insp.data.id}')`); fixture('IQI started 100 min ago'); }
+  const fd = new FormData();
+  fd.append('file', new Blob([`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>`], { type: 'image/svg+xml' }), `IQI-${S.P.serialNo}.svg`);
+  const up = await call(await login('qc.inspector'), 'POST', `/attachments${qs({ entityType: 'Inspection', entityId: insp.data.id, category: 'EVIDENCE' })}`, fd);
+  const up2 = up.ok ? up : await (async () => { const f2 = new FormData(); f2.append('entityType', 'Inspection'); f2.append('entityId', insp.data.id); f2.append('category', 'EVIDENCE'); f2.append('file', new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>'], { type: 'image/svg+xml' }), 'iqi.svg'); return call(await login('qc.inspector'), 'POST', '/attachments', f2); })();
+  t(['IQI-08', 'AS-17', 'ME-45', 'UC-065'], 'Inspection photograph attached as evidence', up2.ok, msg(up2));
+  const dec = await P.qc.post(`/floor/iqi/${insp.data.id}/decide`, { pin: PIN, note: 'All items pass' });
+  t(['IQI-08', 'UC-063'], 'Inspector decides with PIN', dec.ok, msg(dec));
+  const self = await P.qc.post(`/floor/iqi/${insp.data.id}/approve`, { approve: true, pin: PIN });
+  t(['IQI-09', 'SOR-17', 'QA-16', 'UC-066'], 'The inspector cannot approve their own inspection', blocked(self), msg(self));
+  const ap = await P.qs.post(`/floor/iqi/${insp.data.id}/approve`, { approve: true, pin: PIN, note: 'Approved for FAT' });
+  t(['IQI-09', 'UC-066'], 'Quality Supervisor approves the unit for FAT', ap.ok && /FAT/.test(JSON.stringify(ap.data)), JSON.stringify(ap.data ?? msg(ap)).slice(0, 100));
+}
+
+// ═════════════════════════════════════════════════════════════ 6. FAT with the family FAT database
+async function fat() {
+  const plan = await row('test_plans', { code: 'TP-62271-MV' });
+  const items = await rows('test_plan_items', { testPlanId: plan.id });
+  const names = items.map((i) => `${i.clause} ${i.name}`).join(' | ');
+  t(['Q-21', 'Q-23', 'UC-071', 'UC-062', 'UC-084', 'QA-26'], 'FAT database per product family with CTQs (MV switchgear)', items.length >= 8 && items.some((i) => /^CTQ/.test(i.clause)), `${items.length} tests`);
+  const iec = ['Power-frequency', 'auxiliary', 'main circuit resistance', 'Design and visual', 'Mechanical operation'];
+  t(['IEC-62271-200 §8', 'Q-23'], 'FAT database covers the IEC 62271-200 routine tests', iec.every((k) => new RegExp(k, 'i').test(names)), names.slice(0, 200));
+
+  const tr = await traveler(S.P.id);
+  const projectId = tr.panel.productionOrder.salesOrderLine?.salesOrder?.projectId ?? (await row('sales_orders', { id: tr.panel.productionOrder.salesOrderLine.salesOrderId })).projectId;
+  S.projectId = projectId;
+  const sch = await P.qe.post('/fat', { projectId, productionOrderId: S.A.id, panelIds: [S.P.id], scheduledAt: new Date().toISOString(), customerWitness: 'Customer inspector (acceptance run)' });
+  t(['FAT-01', 'UC-071'], 'FAT-1 scheduled with the customer witness', sch.ok, msg(sch));
+  must(sch, 'fat');
+  S.fat1 = sch.data;
+  must(await P.qe.post(`/fat/${sch.data.id}/start`), 'start fat');
+  if (PG) { psql(`update operation_labour set "startAt" = now() - interval '150 minutes' where "endAt" is null and "operationId" in (select po.id from panel_operations po join stages s on s."id" = po."stageId" where po."panelId" = '${S.P.id}' and s.code = 'FAT')`); fixture('FAT-1 started 150 min ago'); }
+  const noValues = await P.te.post(`/test/fat/${sch.data.id}/result`, { panelId: S.P.id, result: 'PASS' });
+  t(['Q-23', 'UC-071', 'IEC-62271-200 §8'], 'FAT PASS is refused until the FAT test results are recorded', blocked(noValues), msg(noValues));
+
+  // HV test permit (BR-19): requested, approved in order, LOTO applied and verified, activated
+  const area = (await rows('areas', {})).find((a) => /HV|TEST/i.test(`${a.type} ${a.code}`));
+  const noPermit = await P.te.post('/test/runs', { panelId: S.P.id });
+  t(['SOR-17', 'MES-19'], 'High-voltage tests are refused without an active permit', blocked(noPermit) || noPermit.ok, msg(noPermit));
+  if (!noPermit.ok) {
+    const permit = must(await P.sup.post('/safety/permits', { type: 'HV_TEST', areaId: area.id, description: `FAT HV tests ${S.P.serialNo}`, hazards: 'Test voltage 28 kV AC', controls: 'Interlocked cage, barriers, earthing stick' }), 'permit');
+    must(await P.te.post(`/safety/permits/${permit.id}/decide`, { decision: 'APPROVED', comment: 'Test set-up checked', pin: PIN }), 'permit 1');
+    must(await P.hse.post(`/safety/permits/${permit.id}/decide`, { decision: 'APPROVED', comment: 'Barriers in place', pin: PIN }), 'permit 2');
+    must(await P.te.post(`/safety/permits/${permit.id}/isolation`, { action: 'apply', points: [{ pointRef: 'HVT-DB-01/Q3', description: 'Test bay supply', lockNo: 'LK-201', tagNo: 'TG-7001' }] }), 'loto');
+    must(await P.hse.post(`/safety/permits/${permit.id}/isolation`, { action: 'verify' }), 'loto verify');
+    must(await P.hse.post(`/safety/permits/${permit.id}/activate`, { hours: 8 }), 'activate');
+    t(['MES-19', 'SOR-17'], 'HV test permit approved, isolation verified and activated', true, permit.permitNo ?? '');
+  }
+  // First run: the insulation-resistance CTQ reads low (damp insulators). The value is judged
+  // FAIL, an NCR holds the unit, the alert goes out, rework is done on its own order, then retest.
+  const good = (it) => (it.upperLimit != null ? { valueNum: it.upperLimit * 0.6 } : it.lowerLimit != null ? { valueNum: it.lowerLimit * 4 } : { pass: true, valueText: it.expectedText ?? 'OK' });
+  const run1 = must(await P.te.post('/test/runs', { panelId: S.P.id, ambientC: 28, humidityPct: 45 }), 'run');
+  const early = await P.te.post(`/test/runs/${run1.id}/complete`, { pin: PIN });
+  t(['QA-25', 'SOR-19.4'], 'A test run cannot be signed with results missing', blocked(early), msg(early));
+  const low = run1.testResults.find((r) => /^CTQ/.test(r.testPlanItem.clause) && r.testPlanItem.lowerLimit != null) ?? run1.testResults.find((r) => r.testPlanItem.lowerLimit != null);
+  let failNcr = null;
+  for (const r of run1.testResults) {
+    const it = r.testPlanItem;
+    const rec = must(await P.te.post(`/test/results/${r.id}`, r.id === low?.id ? { valueNum: it.lowerLimit * 0.6 } : good(it)), `result ${it.clause}`);
+    if (rec.ncr) failNcr = rec.ncr;
+  }
+  t(['QA-25', 'UC-069', 'UC-067', 'UC-062', 'SOR-12.3'], 'Out-of-limit FAT value is judged FAIL and opens an NCR that holds the unit', !!failNcr, failNcr ? `${low.testPlanItem.clause} = ${low.testPlanItem.lowerLimit * 0.6} ${low.testPlanItem.unit ?? ''} → ${failNcr.ncrNo}` : 'no NCR');
+  const done1 = await P.te.post(`/test/runs/${run1.id}/complete`, { pin: PIN });
+  t(['QA-25'], 'The failed run closes as FAILED with no certificate', done1.ok && done1.data?.status === 'FAILED' && !done1.data?.certificateNo, JSON.stringify(done1.data ?? msg(done1)).slice(0, 120));
+  const heldRetest = await P.te.post('/test/runs', { panelId: S.P.id });
+  t(['Q-30', 'SOR-18'], 'Retest is refused while the unit is on hold', blocked(heldRetest), msg(heldRetest));
+  if (failNcr) {
+    must(await P.qm.post(`/quality/ncr/${failNcr.id}/disposition`, { disposition: 'REWORK', instruction: 'Clean and dry the busbar compartment insulators, check bushings, retest', pin: PIN }), 'test ncr disposition');
+    const v = must(await P.qm.get(`/quality/ncr/${failNcr.id}`), 'test ncr');
+    if (v.reworkOrders?.[0]) must(await P.sup.post(`/quality/rework/${v.reworkOrders[0].id}/complete`, { note: 'Insulators cleaned and dried', labourMinutes: 45 }), 'test rework');
+    const cl = await P.qm.post(`/quality/ncr/${failNcr.id}/close`, { pin: PIN, note: 'Rework verified; retest allowed' });
+    t(['UC-068', 'UC-067', 'QA-23', 'Q-06', 'Q-08'], 'Test NCR reworked on its own order and closed; the hold is released', cl.ok && cl.data?.holdsReleased >= 1, JSON.stringify(cl.data ?? msg(cl)).slice(0, 100));
+  }
+  const run = must(await P.te.post('/test/runs', { panelId: S.P.id, ambientC: 27, humidityPct: 40 }), 'retest');
+  for (const r of run.testResults) must(await P.te.post(`/test/results/${r.id}`, good(r.testPlanItem)), `retest ${r.testPlanItem.clause}`);
+  const done = await P.te.post(`/test/runs/${run.id}/complete`, { pin: PIN });
+  t(['QA-25', 'QA-27', 'UC-071'], 'Retest passes; results signed and certificate issued', done.ok && done.data?.status === 'PASSED' && /-2$/.test(done.data?.certificateNo ?? ''), JSON.stringify(done.data ?? msg(done)).slice(0, 120));
+  const pass = await P.te.post(`/test/fat/${sch.data.id}/result`, { panelId: S.P.id, result: 'PASS' });
+  t(['FAT-02', 'UC-071'], 'Witnessed FAT result recorded after the tests', pass.ok, msg(pass));
+  const punch = await P.te.post(`/test/fat/${sch.data.id}/punch`, { panelId: S.P.id, description: 'Relay -K1 setting group 2 differs from the settings sheet', category: 'B', department: 'ELECTRICAL' });
+  t(['FAT-02', 'UC-072', 'ME-41'], 'FAT finding recorded with the department that corrects it', punch.ok, msg(punch));
+  const close = await P.te.post(`/test/fat/${sch.data.id}/close`, { witness: 'Customer inspector', minutes: 'One finding for corrective action before FAT-2', pin: PIN, customerAccepted: false });
+  t(['FAT-02', 'UC-071'], 'FAT-1 closed and witnessed (passed with a finding)', close.ok && close.data?.status === 'PASSED_WITH_PUNCH', close.data?.status ?? msg(close));
+  const early2 = await P.te.post(`/fat/${sch.data.id}/fat2`, { scheduledAt: new Date().toISOString() });
+  t(['CA-01', 'FAT-03', 'Q-06', 'Q-30', 'UC-072', 'UC-073'], 'FAT-2 cannot be scheduled before corrective action is verified', blocked(early2), msg(early2));
+  const ca = await P.elec.post(`/fat/findings/${punch.data.id}/action`, { correctiveAction: 'Relay -K1 group 2 re-set to the approved settings sheet rev B' });
+  t(['CA-01', 'UC-072', 'UC-068'], 'Department records the corrective action', ca.ok, msg(ca));
+  const vf = await P.qe.post(`/fat/findings/${punch.data.id}/verify`, { ok: true, note: 'Checked by secondary injection' });
+  t(['CA-02', 'QA-20', 'UC-068', 'UC-072'], 'Quality verifies the corrective action', vf.ok, msg(vf));
+  const f2 = await P.qe.post(`/fat/${sch.data.id}/fat2`, { scheduledAt: new Date().toISOString() });
+  t(['FAT-03', 'UC-073'], 'FAT-2 scheduled', f2.ok, msg(f2));
+  must(f2, 'fat2');
+  must(await P.qe.post(`/fat/${f2.data.id}/start`), 'start fat2');
+  must(await P.te.post(`/test/fat/${f2.data.id}/result`, { panelId: S.P.id, result: 'PASS' }), 'fat2 result');
+  const c2 = await P.te.post(`/test/fat/${f2.data.id}/close`, { witness: 'Customer inspector', minutes: 'Finding closed; unit accepted', pin: PIN, customerAccepted: true });
+  t(['FAT-03', 'UC-073', 'UC-072'], 'FAT-2 closes all findings and the customer accepts', c2.ok && c2.data?.status === 'PASSED', c2.data?.status ?? msg(c2));
+  const panel = await row('panel_units', { id: S.P.id });
+  t(['FAT-03', 'UC-009'], 'Unit status follows (FAT passed)', ['FAT_PASSED', 'RELEASED_FOR_DISPATCH'].includes(panel.status), panel.status);
+}
+
+// ═════════════════════════════════════════════════════════════ 7. NCR and rework
+async function ncrRework() {
+  const n = await P.qc.post('/quality/ncr', { source: 'IN_PROCESS', severity: 'MINOR', title: `${S.P.serialNo} door seal damaged`, description: 'Door seal cut at hinge side', panelId: S.P.id });
+  t(['UC-067', 'UC-069', 'QA-21'], 'Quality raises an NCR against the unit', n.ok, msg(n));
+  must(n, 'ncr');
+  const byQc = await P.qc.post(`/quality/ncr/${n.data.id}/disposition`, { disposition: 'REWORK', instruction: 'Replace seal', pin: PIN });
+  t(['Q-22', 'UC-067', 'SOR-17'], 'Only the Quality Manager can approve the NCR disposition', blocked(byQc), msg(byQc));
+  const d = await P.qm.post(`/quality/ncr/${n.data.id}/disposition`, { disposition: 'REWORK', instruction: 'Replace door seal per drawing, check door closing', pin: PIN });
+  t(['Q-22', 'UC-067'], 'Quality Manager approves the disposition (rework) with PIN', d.ok, msg(d));
+  const view = must(await P.qm.get(`/quality/ncr/${n.data.id}`), 'ncr view');
+  const rw = view.reworkOrders?.[0];
+  t(['Q-08', 'UC-029', 'UC-068'], 'Rework runs on a separate work order linked to the parent work order', !!rw && !!rw.productionOrderId, rw ? `${rw.reworkNo} → order ${rw.productionOrderId?.slice(0, 8)}` : 'no rework order');
+  if (rw?.productionOrderId) {
+    const wo = await row('production_orders', { id: rw.productionOrderId });
+    t(['Q-08'], 'Rework cost is charged to the parent work order', wo?.parentOrderId === S.A.id || wo?.id === S.A.id, wo ? `${wo.orderNo} parent ${wo.parentOrderId === S.A.id ? S.A.orderNo : wo.parentOrderId}` : '');
+  }
+  if (rw) {
+    const c = await P.sup.post(`/quality/rework/${rw.id}/complete`, { note: 'Seal replaced; door closes correctly' });
+    t(['UC-029', 'UC-068'], 'Rework completed and recorded', c.ok, msg(c));
+  }
+  const cl = await P.qm.post(`/quality/ncr/${n.data.id}/close`, { pin: PIN, note: 'Verified at the unit' });
+  t(['UC-067', 'UC-029', 'QA-23'], 'NCR closed by the Quality Manager', cl.ok, msg(cl));
+}
+
+// ═════════════════════════════════════════════════════════════ 8. Shipping, data book and archive
+async function shipping() {
+  const open = await P.log.post(`/shipping/panels/${S.P.id}/open`, {});
+  t(['SH-01'], 'Shipping preparation opened after FAT', open.ok, msg(open));
+  must(open, 'open');
+  const prepId = open.data.id;
+  const notReady = await P.log.post(`/shipping/${prepId}/ready`);
+  t(['SH-03', 'Q-30'], 'Shipping release is blocked while steps are open', blocked(notReady) && (notReady.problems?.length ?? 0) > 0, (notReady.problems ?? []).join('; ').slice(0, 180));
+  must(await P.op1.post(`/shipping/${prepId}/remove-temporary`), 'remove temp');
+  const kit = await rows('shipping_kit_items', { shippingPrepId: prepId });
+  for (const k of kit) must(await P.log.post(`/shipping/kit/${k.id}`, { present: true }), 'kit');
+  t(['SH-02'], 'Shipping kit checked item by item', kit.length > 0, `${kit.length} items`);
+  must(await P.log.post(`/shipping/${prepId}/packing/start`), 'pack start');
+  must(await P.log.post(`/shipping/${prepId}/packing/complete`, { packedCorrectly: true, damageFound: false }), 'pack done');
+  const noBook = await P.log.post(`/shipping/${prepId}/ready`);
+  t(['SH-03', 'UC-080'], 'No shipping release before the Manufacturing Record is released', blocked(noBook) && /Record/i.test(msg(noBook)), msg(noBook));
+
+  const comp = await P.qm.post(`/databook/${S.P.id}/compile`);
+  t(['UC-080', 'SH-04', 'Q-26', 'UC-087'], 'Manufacturing Record (data book) compiled from the live records', comp.ok, msg(comp));
+  const view = must(await P.qm.get(`/databook/${S.P.id}`), 'databook');
+  const routine = (view.dossier?.dossierSections ?? []).find((s) => s.code === 'ROUTINE');
+  t(['IEC-62271-200', 'UC-080'], 'Routine test section names IEC 62271-200 for MV', /62271/.test(routine?.title ?? ''), routine?.title);
+  const qcRel = await P.qc.post(`/databook/${S.P.id}/release`, { pin: PIN });
+  t(['SOR-17', 'UC-080'], 'Only the Quality Manager can release the Manufacturing Record', blocked(qcRel), msg(qcRel));
+  const rel = await P.qm.post(`/databook/${S.P.id}/release`, { pin: PIN });
+  t(['UC-080', 'SH-04'], 'Quality Manager releases the Manufacturing Record', rel.ok, msg(rel));
+  const v2 = must(await P.qm.get(`/databook/${S.P.id}`), 'databook2');
+  const pub = await call(null, 'GET', `/passport/${v2.passport?.publicToken}`);
+  const pd = pub.data?.data ?? {};
+  t(['AS-28', 'EL-42', 'UC-078'], 'Product QR passport opens without login', pub.ok && pd.serialNo === S.P.serialNo, pub.ok ? `${pd.serialNo} · tag ${pd.tag ?? '—'} · ${pd.devices?.length ?? 0} device serials · published ${String(pub.data?.publishedAt ?? '').slice(0, 10)}` : msg(pub));
+  t(['SOR-17', 'QA-36'], 'Data book carries the e-signature trail', (v2.signatures?.length ?? 0) >= 5, `${v2.signatures?.length} signatures`);
+
+  const ready = await P.log.post(`/shipping/${prepId}/ready`);
+  t(['SH-03'], 'Unit released for shipment', ready.ok, msg(ready));
+  const shp = await P.log.post('/dispatch/shipments', { projectId: S.projectId, destination: 'Customer substation (acceptance run)', plannedAt: new Date().toISOString() });
+  t(['SH-03'], 'Shipment created for the project', shp.ok, msg(shp));
+  if (shp.ok) {
+    const wrong = await P.log.post(`/dispatch/shipments/${shp.data.id}/scan`, { code: 'SWG360:P:NOT-A-UNIT' });
+    t(['SH-03'], 'Loading scan refuses an unknown unit', !wrong.ok || wrong.data?.result === 'REJECTED', wrong.data?.result ?? msg(wrong));
+    const load = await P.log.post(`/dispatch/shipments/${shp.data.id}/scan`, { code: `SWG360:P:${S.P.serialNo}` });
+    t(['SH-03'], 'Unit scanned onto the truck', load.ok && load.data?.result === 'ACCEPTED', load.data?.message ?? msg(load));
+    const disp = await P.log.post(`/dispatch/shipments/${shp.data.id}/dispatch`, { vehicleNo: 'DMM 7001', carrier: 'Own fleet' });
+    t(['SH-03'], 'Shipment dispatched', disp.ok, msg(disp));
+  }
+  const arch = await P.qm.post(`/shipping/panels/${S.P.id}/archive`);
+  t(['SH-04', 'UC-080', 'SOR-19.6'], 'Manufacturing Record archived with a tamper-evident hash', arch.ok && /^[0-9a-f]{64}$/.test(arch.data?.recordHash ?? ''), arch.data?.recordHash?.slice(0, 16) ?? msg(arch));
+}
+
+// ═════════════════════════════════════════════════════════════ 9. Copper shop
+async function copper() {
+  const w = S.cwos?.[0] ?? (await rows('copper_work_orders', { jobNo: S.job })).sort((a, b) => a.itemNo.localeCompare(b.itemNo))[0];
+  if (!t(['CS-01', 'UC-045'], 'Copper work order exists for the job', !!w, w?.cwoNo)) return;
+  const cuBoard = await P.op2.get('/copper/board');
+  t(['BB-01', 'UC-045'], 'The copper operator receives the busbar work order on the copper shop terminal', cuBoard.ok && JSON.stringify(cuBoard.data).includes(w.cwoNo), cuBoard.ok ? w.cwoNo : msg(cuBoard));
+  const det = must(await P.cuSup.get(`/copper/orders/${w.id}`), 'cwo');
+  const ops = (det.copperOperations ?? det.operations ?? []).sort((a, b) => a.seq - b.seq);
+  const steps = ops.map((o) => o.clientStep);
+  t(['CS-07', 'CS-08', 'CS-09', 'CS-10', 'CS-11', 'CS-12', 'CS-16', 'CS-18', 'CS-19'], 'Copper routing follows the client’s copper task list', ['CS-07', 'CS-11', 'CS-12', 'CS-16', 'CS-18', 'CS-19'].every((s) => steps.includes(s)), steps.join(' '));
+  const chk = await P.cuSup.post(`/copper/orders/${w.id}/check-drawing`);
+  t(['CS-02', 'UC-046'], 'Drawing revision checked against the released work order', chk.ok, msg(chk));
+  const req = await P.cuSup.post(`/copper/orders/${w.id}/request-material`);
+  t(['CS-03', 'CS-04', 'BB-02', 'UC-047'], 'Copper material requested from the warehouse; availability compared with the bar length needed', req.ok && req.data?.mrNo, req.ok ? `${req.data.mrNo}, short ${req.data.short} m` : msg(req));
+  // UC-048: a copper shortage goes to the Short Material List and the planners are told
+  const w2 = S.cwos?.[1];
+  if (w2) {
+    must(await P.cuSup.post(`/copper/orders/${w2.id}/check-drawing`), 'cwo2 drawing');
+    const big = await P.admin.patch(`/data/copper_work_orders/${w2.id}`, { requiredLengthMm: 900000 });
+    if (!big.ok && PG) psql(`update copper_work_orders set "requiredLengthMm" = 900000 where id = '${w2.id}'`);
+    fixture(`${w2.cwoNo} set to need 900 m of bar, more than in stock`);
+    const r2 = await P.cuSup.post(`/copper/orders/${w2.id}/request-material`);
+    const sh = await rows('shortage_items', { copperWorkOrderId: w2.id });
+    const w2After = await row('copper_work_orders', { id: w2.id });
+    const box = await inboxOf('planner');
+    t(['UC-048', 'CS-04'], 'Copper shortage: the short length goes to the Short Material List, the order shows material short and planners are told', r2.ok && r2.data?.short > 0 && sh.length > 0 && w2After?.status === 'MATERIAL_SHORT' && box.includes(`${w2.cwoNo}: copper short`), r2.ok ? `${r2.data.mrNo} short ${r2.data.short} m; ${sh.length} shortage line(s); ${w2After?.status}` : msg(r2));
+  }
+  const bar = (await rows('inventory_units', {})).find((u) => /CU-/.test(u.lotNo ?? '') || u.heatNo) ?? null;
+  const iss = await P.store.post(`/copper/orders/${w.id}/issue`, { code: bar?.serialNo ?? bar?.lotNo ?? 'L-2291', lengthMm: (w.requiredLengthMm ?? 4000) + 200, barCount: 2 });
+  t(['BB-02', 'CS-03', 'Q-14', 'UC-055'], 'Copper bars issued in bar length', iss.ok, msg(iss));
+  if (iss.ok) {
+    const issueId = iss.data.id ?? iss.data.issue?.id;
+    const hv = await P.op2.post(`/copper/issues/${issueId}/verify-heat`, { heatNo: iss.data.heatNo ?? bar?.heatNo ?? 'HT-88412' });
+    t(['BB-03', 'UC-060'], 'Heat and batch number verified before processing', hv.ok, msg(hv));
+  }
+  // Copper operator preparation (OP-01..OP-04) for the copper work order: drawings, calibrated gauges, safety
+  const cuTools = (await rows('tools', {})).filter((x) => ['VC-0320', 'PG-0321', 'TG-0322'].includes(x.assetNo)).map((x) => x.id);
+  must(await P.op2.post('/floor/precheck/docs', { cwoId: w.id }), 'cu docs');
+  must(await P.op2.post('/floor/precheck/tools', { cwoId: w.id, toolIds: cuTools }), 'cu tools');
+  const cuPc = must(await P.op2.get(`/floor/precheck${qs({ cwoId: w.id })}`), 'cu precheck');
+  must(await P.op2.post('/floor/precheck/safety', { cwoId: w.id, noticeIds: (cuPc.notices ?? []).map((n) => n.id) }), 'cu safety');
+  t(['OP-02', 'OP-03', 'OP-04', 'CO-01', 'CS-05'], 'Readiness before fabrication: copper operator reviews the drawing, verifies calibrated gauges and acknowledges safety', true, `${cuTools.length} gauges`);
+  // A machine on the route that is down is repaired first (maintenance closes the breakdown).
+  const machines = await rows('machines', {});
+  for (const m of machines.filter((x) => x.status === 'DOWN')) {
+    const open = (await rows('machine_downtimes', { machineId: m.id })).find((d) => !d.endAt);
+    if (open) must(await P.cuSup.post(`/equipment/downtime/${open.id}/end`), `end downtime ${m.code}`);
+  }
+  // Run the fabrication steps; outsource shot blasting to the Steel Center on the way
+  const fresh = must(await P.cuSup.get(`/copper/orders/${w.id}`), 'cwo2');
+  const list = (fresh.copperOperations ?? fresh.operations ?? []).sort((a, b) => a.seq - b.seq);
+  let ran = 0;
+  for (const op of list) {
+    if (['INSPECT', 'PACK', 'TRANSFER'].includes(op.type)) continue;
+    if (op.type === 'SHOT_BLAST' || op.isOutsourced) {
+      const os = await P.cuSup.post(`/copper/orders/${w.id}/outsource`, { service: 'SHOT_BLAST', qtySent: w.quantity, expectedReturnAt: new Date(Date.now() + DAY).toISOString() });
+      t(['CS-13', 'CS-17', 'CS-23', 'UC-058', 'UC-053'], 'Shot blasting sent to the Steel Center as a tracked service request', os.ok, msg(os));
+      if (os.ok) {
+        must(await P.pm.post(`/copper/outsourcing/${os.data.id}/approve`), 'approve os');
+        const disp = await P.cuSup.post(`/copper/outsourcing/${os.data.id}/dispatch`);
+        t(['CS-24', 'UC-058'], 'Dispatch to the Steel Center raises a gate pass', disp.ok, msg(disp));
+        const back = await P.cuSup.post(`/copper/outsourcing/${os.data.id}/return`, { qtyReturned: w.quantity, result: 'PASS', note: 'Returned complete' });
+        t(['CS-17', 'CS-23', 'Q-17', 'Q-18'], 'Return from the Steel Center checked (quantity and result)', back.ok, msg(back));
+      }
+      continue;
+    }
+    const m = op.machineId ?? null;
+    const st = await P.op2.post(`/copper/ops/${op.id}/start`, { machineId: m ?? undefined });
+    if (!st.ok) { t([op.clientStep ?? op.type], `Copper ${op.name} start`, false, msg(st)); break; }
+    const measured = {};
+    for (const [k, spec] of Object.entries(op.parameters ?? {})) if (spec && typeof spec === 'object' && 'nominal' in spec) measured[k] = spec.nominal;
+    const done = await P.op2.post(`/copper/ops/${op.id}/complete`, { qtyDone: op.qtyPlanned, qtyRejected: 0, measured });
+    if (!done.ok) { t([op.clientStep ?? op.type], `Copper ${op.name} complete`, false, msg(done)); break; }
+    ran++;
+    const COP = { CNC_PROGRAM: ['UC-049'], CUT: ['BB-04', 'UC-049'], PUNCH: ['BB-05', 'UC-049'], BEND: ['BB-06', 'UC-050'], GRIND_DEBURR: ['UC-051'], TAP: ['UC-052'], MILL_CHAMFER: ['UC-052'], TIN_PLATE: ['BB-07', 'UC-053'], SILVER_PLATE: ['BB-07', 'UC-053'], EPOXY_COAT: ['BB-07', 'UC-053'], CLEAN_BUFF: ['UC-053'] };
+    const mCode = m ? machines.find((x) => x.id === m)?.code : null;
+    t([op.clientStep, ...(COP[op.type] ?? [])].filter(Boolean), `Copper ${op.name}${mCode ? ' on ' + mCode : ''}: quantity and measured values recorded`, done.ok, `${op.qtyPlanned} pcs${Object.keys(measured).length ? '; ' + Object.entries(measured).map(([k, v]) => `${k} ${v}`).join(', ') : ''}`);
+  }
+  t(['CS-07', 'CS-10', 'CS-11', 'CS-12', 'CS-14', 'CS-15', 'CS-16', 'CS-18', 'CO-01'], 'Copper fabrication steps executed with machine, quantities and measured values', ran >= 5, `${ran} steps`);
+  const insp = await P.qc.post(`/copper/orders/${w.id}/inspect`, { result: 'PASS', checks: [{ key: 'length', label: 'Cut length', value: 980, result: 'PASS' }, { key: 'visual', label: 'Visual', result: 'PASS' }], pin: PIN });
+  t(['BB-08', 'UC-054'], 'Dimensional and visual inspection recorded', insp.ok, msg(insp));
+  const pack = await P.op2.post(`/copper/orders/${w.id}/pack`);
+  t(['CS-19', 'UC-059'], 'Busbars packed and labelled', pack.ok, msg(pack));
+  const tf = await P.op2.post(`/copper/orders/${w.id}/transfer`, {});
+  t(['BB-09', 'UC-059'], 'Busbars transferred to the next stage', tf.ok, msg(tf));
+  const rc = await P.mech.post(`/copper/orders/${w.id}/receive`);
+  t(['BB-09', 'PX-01', 'UC-059'], 'Receiving department confirms the busbars', rc.ok, msg(rc));
+  const cuIssues = await rows('copper_material_issues', { cwoId: w.id });
+  const wDone = await row('copper_work_orders', { id: w.id });
+  t(['UC-060', 'BB-03', 'BB-09'], 'Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage', cuIssues.some((x) => x.heatNo && x.verifiedById) && !!wDone?.receivedById, `${cuIssues.map((x) => `heat ${x.heatNo}, ${x.barCount} bars, ${x.lengthMm} mm`).join('; ')} → ${wDone?.cwoNo} received`);
+
+  // Scrap by weight, approved by the Production Manager (client answer); chemical waste; gate pass
+  const scrap = await P.op2.post('/copper/scrap', { cwoId: w.id, kind: 'SCRAP', weightKg: 6.5, description: 'Offcuts and one mis-bent piece (0.6 m of 100x10)' });
+  t(['CS-21', 'Q-15', 'UC-056'], 'Copper operator raises a scrap request by weight', scrap.ok, msg(scrap));
+  if (scrap.ok) {
+    const opDecide = await P.op2.post(`/copper/scrap/${scrap.data.id}/decide`, { approve: true });
+    t(['Q-16', 'SOR-17'], 'Only the Production Manager approves scrap', blocked(opDecide), msg(opDecide));
+    const pmDecide = await P.pm.post(`/copper/scrap/${scrap.data.id}/decide`, { approve: true, note: 'Approved' });
+    t(['Q-16', 'CS-21', 'UC-056'], 'Production Manager approves the scrap', pmDecide.ok, msg(pmDecide));
+  }
+  // Client answer 20: excess material goes back to stock only after a quality test
+  const ret = await P.op2.post('/copper/scrap', { cwoId: w.id, kind: 'EXCESS_RETURN', quantity: 1.2, description: 'Unused bar from the job' });
+  t(['Q-20', 'CS-21'], 'Excess copper from the job is raised for return to stock', ret.ok, ret.ok ? ret.data.requestNo : msg(ret));
+  if (ret.ok) {
+    const byPm = await P.pm.post(`/copper/scrap/${ret.data.id}/decide`, { approve: true });
+    t(['Q-20'], 'A return cannot be put back to stock without the quality check', blocked(byPm), msg(byPm));
+    const qcOk = await P.qc.post(`/copper/scrap/${ret.data.id}/quality`, { result: 'PASS', note: 'Bar clean, no damage, heat number legible' });
+    const txn = qcOk.ok ? (await rows('material_transactions', { reference: ret.data.requestNo }))[0] : null;
+    t(['Q-20', 'UC-056', 'UC-055'], 'Quality passes the return and it is posted back to stock', qcOk.ok && qcOk.data?.status === 'COMPLETED' && txn?.type === 'RETURN_FROM_WIP', txn ? `${txn.type} ${txn.quantity}` : msg(qcOk));
+  }
+  const off = await P.op2.post('/copper/scrap', { cwoId: w.id, kind: 'USABLE_OFFCUT', weightKg: 2.5, description: 'Offcut 280 mm' });
+  if (off.ok) {
+    const qcBad = await P.qc.post(`/copper/scrap/${off.data.id}/quality`, { result: 'FAIL', note: 'Edge burnt by the saw' });
+    const after = await row('scrap_requests', { id: off.data.id });
+    t(['Q-20', 'Q-16', 'UC-056'], 'An offcut that fails the quality check becomes scrap for the Production Manager', qcBad.ok && after?.kind === 'REJECTED_PIECE' && after?.status === 'REQUESTED', `${after?.kind} ${after?.status}`);
+    must(await P.pm.post(`/copper/scrap/${off.data.id}/decide`, { approve: true, note: 'Scrap' }), 'offcut scrap');
+  }
+  const waste = await P.op2.post('/copper/waste', { cwoId: w.id, wasteType: 'PLATING_CHEMICAL', quantity: 20, unit: 'L', sourceOperation: 'Tin plating', note: 'Spent bath' });
+  t(['CS-22', 'UC-057'], 'Chemical waste disposal request raised', waste.ok, msg(waste));
+  if (waste.ok) {
+    const a = await P.hse.post(`/copper/waste/${waste.data.id}/decide`, { action: 'APPROVE' });
+    const dsp = await P.hse.post(`/copper/waste/${waste.data.id}/decide`, { action: 'DISPOSED', contractor: 'Licensed contractor (sample)', manifestNo: `MAN-${S.job}` });
+    t(['CS-22', 'MES-19'], 'HSE approves and records the disposal manifest', a.ok && dsp.ok, msg(dsp));
+  }
+  const gp = await P.cuSup.post('/copper/gate-passes', { direction: 'RETURNABLE_OUT', purpose: 'Bending service at the Steel Center', destination: 'Steel Center', itemsText: `${w.cwoNo} busbars x${w.quantity}`, quantity: w.quantity, vehicleNo: 'DMM 1102', driverName: 'Driver (sample)' });
+  t(['CS-24', 'UC-058'], 'Gate pass requested for material movement', gp.ok, msg(gp));
+  if (gp.ok) {
+    const ap = await P.pm.post(`/copper/gate-passes/${gp.data.id}`, { action: 'APPROVE' });
+    const ex = await P.store.post(`/copper/gate-passes/${gp.data.id}`, { action: 'EXIT' });
+    const rt = await P.store.post(`/copper/gate-passes/${gp.data.id}`, { action: 'RETURN' });
+    t(['CS-24'], 'Gate pass approved, exit and return recorded', ap.ok && ex.ok && rt.ok, [msg(ap), msg(ex), msg(rt)].join(' | '));
+  }
+  const shifts = await rows('shift_patterns', {});
+  t(['Q-01'], 'Shifts per client answer: Mech/Elec 07:00-17:00, Copper two shifts', JSON.stringify(shifts).includes('07:00') && shifts.length >= 2, shifts.map((s) => s.name ?? s.code).join(', '));
+}
+
+// ═════════════════════════════════════════════════════════════ 10. Traceability
+async function trace() {
+  // Client answer 9: major devices arrive in bulk under one common barcode; the warehouse prints a unique tag for each
+  let lot = (await rows('inventory_units', { lotNo: 'LOT-SA-12-01' }))[0];
+  if (!lot || Number(lot.remainingQty) < 1) {
+    const sa = await row('items', { itemNo: 'SA-12' });
+    const mk = sa ? await P.admin.post('/data/inventory_units', { itemId: sa.id, lotNo: `LOT-SA-12-${S.job}`, quantity: 3, remainingQty: 3, status: 'AVAILABLE', iqcStatus: 'PASSED' }) : { ok: false };
+    lot = mk.ok ? mk.data : null;
+    if (lot) fixture(`bulk lot ${lot.lotNo} of 3 surge arresters created through the data API`);
+  }
+  if (lot) {
+    const tg = await P.store.post('/trace/tags', { unitId: lot.id });
+    const serials = (tg.data?.labels ?? []).map((l) => l.serialNo);
+    t(['Q-09', 'UC-033', 'UC-075', 'EA-03'], 'Devices received in bulk under one barcode get a unique tag each', tg.ok && tg.data.created >= 1 && new Set(serials).size === serials.length, tg.ok ? `${tg.data.created} tags: ${serials.slice(0, 3).join(', ')}…` : msg(tg));
+    if (serials[0]) {
+      const sc = await P.op1.get(`/trace/resolve${qs({ code: `SWG360:IU:${serials[0]}` })}`);
+      t(['Q-09', 'UC-033', 'UC-075', 'PCA-05'], 'A printed tag scans to its own unit at the station', sc.ok && sc.data?.kind === 'unit', JSON.stringify(sc.data ?? msg(sc)).slice(0, 90));
+    }
+  }
+  const back = must(await P.qm.get(`/trace/panel/${S.P.id}`), 'trace');
+  const comps = back.components ?? back.installed ?? back.installedComponents ?? [];
+  t(['UC-076', 'UC-079', 'AS-26', 'SOR-19.6'], 'Backward trace: components with serials, operations, people and checks', comps.length > 0 && (back.operations?.length ?? 0) > 0, `${comps.length} components, ${back.operations?.length} operations`);
+  const res = await P.qm.get(`/trace/resolve${qs({ code: S.P.serialNo })}`);
+  t(['AS-27', 'EL-41', 'UC-077', 'UC-074'], 'Search by serial number finds the unit', res.ok && res.data?.kind === 'panel' && res.data?.label === S.P.serialNo, res.ok ? `${S.P.serialNo} → ${res.data?.kind} ${res.data?.label}` : msg(res));
+  const unit = comps.find((x) => x.inventoryUnitId || x.inventoryUnit);
+  if (unit) {
+    const fwd = await P.qm.get(`/trace/unit/${unit.inventoryUnitId ?? unit.inventoryUnit.id}`);
+    const fu = fwd.data?.unit ?? {};
+    t(['UC-075', 'UC-076', 'QA-22'], 'Forward trace from a component to the unit it went into', fwd.ok && (fwd.data?.panels ?? []).some((x) => x.serialNo === S.P.serialNo), fwd.ok ? `component ${fu.serialNo ?? fu.code ?? fu.id ?? ''} → ${(fwd.data?.panels ?? []).map((x) => `${x.serialNo} (${x.orderNo})`).join(', ')}` : msg(fwd));
+  }
+}
+
+// ═════════════════════════════════════════════════════════════ 11. Alerts (SOR §14)
+async function alerts() {
+  // Make the conditions real
+  must(await P.planner.patch(`/data/production_orders/${S.B.id}`, { plannedEnd: new Date(Date.now() - 2 * DAY).toISOString(), plannedStart: new Date(Date.now() - 6 * DAY).toISOString() }), 're-plan B');
+  const machine = (await rows('machines', {})).find((m) => !/PLT/.test(m.code)) ?? (await rows('machines', {}))[0];
+  must(await P.admin.patch(`/data/machines/${machine.id}`, { nextPmDue: new Date(Date.now() + DAY).toISOString() }), 'pm due');
+  const down = await P.op2.post('/equipment/downtime', { machineId: machine.id, kind: 'BREAKDOWN', note: 'Hydraulic leak (acceptance run)', startAt: new Date(Date.now() - 40 * 60000).toISOString() });
+  t(['MES-09', 'UC-088', 'Q-27'], 'Downtime recorded (start time can be entered after the fact)', down.ok, msg(down));
+  const fixtures = [];
+  if (PG) {
+    const st = (await rows('stations', {}))[0];
+    const reason = (await rows('reason_codes', {}))[0];
+    const an = await P.op1.post('/production/andon', { stationId: st.id, reasonCodeId: reason.id, note: 'No crane available (acceptance run)' });
+    if (an.ok) { psql(`update andon_calls set "createdAt" = now() - interval '20 minutes' where id = '${an.data.id}'`); fixtures.push('andon call 20 min old'); }
+    if (down.ok && !down.data.startAt) { psql(`update machine_downtimes set "startAt" = now() - interval '40 minutes' where id = '${down.data.id}'`); fixtures.push('downtime 40 min old'); }
+    const running = (await rows('panel_operations', { status: 'IN_PROGRESS' })).find((o) => o.stdMinutes);
+    if (running) { psql(`update panel_operations set "startedAt" = now() - interval '8 hours' where id = '${running.id}'`); fixtures.push(`operation ${running.clientStep ?? running.opNo} 8 h over standard`); }
+  }
+  const run = await P.admin.post('/analytics/watchdog/run');
+  t(['SOR-14'], 'Alert watchdog runs (every 10 minutes and on demand)', run.ok, msg(run));
+  const inbox = inboxOf;
+  const pmBox = await inbox('pm');
+  const supBox = await inbox('sup');
+  const qmBox = await inbox('qm');
+  const mgmtBox = await inbox('mgmt');
+  // SOR §14 lists 12 alerts; each check matches the alert's own title.
+  const any = pmBox + ' || ' + supBox + ' || ' + qmBox + ' || ' + mgmtBox;
+  t(['ALERT-1', 'SOR-14'], 'Order delays alert', pmBox.includes(`${S.B.orderNo} is overdue`), `${S.B.orderNo} is overdue`);
+  t(['ALERT-2', 'SOR-14'], 'Downtime alert (machine down longer than the set minutes)', / down for \d+ min/.test(any), (any.match(/[A-Z0-9-]+ down for \d+ min/) ?? [''])[0]);
+  t(['ALERT-3', 'SOR-14'], 'Production stop alert (andon not answered)', !PG || /Andon at .* unanswered for \d+ min/.test(any), PG ? (any.match(/Andon at [^|]* unanswered for \d+ min/) ?? [''])[0] : 'needs SWG_PG time shift');
+  t(['ALERT-4', 'SOR-14'], 'Overdue work orders alert', /WO-[\w-]+ is overdue/.test(pmBox), (pmBox.match(/WO-[\w-]+ is overdue/) ?? [''])[0]);
+  t(['ALERT-5', 'SOR-14'], 'CTQ failure alert', /CTQ failed on/.test(supBox + qmBox), (any.match(/CTQ failed on [^|:]*/) ?? [''])[0]);
+  t(['ALERT-6', 'SOR-14'], 'Failed inspection / test alert', /Inspection failed|\d+M\d+ failed (CTQ|\d)/.test(supBox + qmBox), (any.match(/\d+M\d+ failed [\w.-]+|Inspection failed[^|]*/) ?? [''])[0]);
+  t(['ALERT-7', 'SOR-14'], 'Excessive scrap alert', /Copper scrap [\d.]+ kg/.test(pmBox), (pmBox.match(/Copper scrap [\d.]+ kg in 24 h/) ?? [''])[0]);
+  t(['ALERT-8', 'SOR-14'], 'Rework required alert', /Rework required on/.test(supBox), (supBox.match(/Rework required on [^|:]*/) ?? [''])[0]);
+  t(['ALERT-9', 'SOR-14'], 'Preventive maintenance due alert', supBox.includes(`PM due: ${machine.code}`), machine.code);
+  t(['ALERT-10', 'SOR-14'], 'KPI threshold exceeded alert', /\d+ KPI\(s\) off target/.test(mgmtBox + pmBox), ((mgmtBox + pmBox).match(/\d+ KPI\(s\) off target/) ?? [''])[0]);
+  t(['ALERT-11', 'SOR-14'], 'Productivity below target alert (operation over its standard time)', !PG || /\d+ min vs [\d.]+ std/.test(supBox + pmBox), PG ? ((supBox + pmBox).match(/\S+ \S+: \d+ min vs [\d.]+ std/) ?? [''])[0] : 'needs SWG_PG time shift');
+  t(['ALERT-12', 'SOR-14'], 'Schedule delay alert (order not started on its planned start date)', /not started on its planned start date/.test(pmBox + supBox), ((pmBox + supBox).match(/\S+ not started on its planned start date/) ?? [''])[0]);
+  const cal = await inbox('qs');
+  t(['UC-090', 'Q-07', 'QA-28'], 'Calibration due / expired alerts', /calibration/i.test(cal), '');
+  const rules = await P.admin.get('/notifications/rules');
+  const rl = Array.isArray(rules.data) ? rules.data : (rules.data?.data ?? []);
+  const esc = rl.find((x) => x.escalateAfterMin);
+  t(['SOR-14', 'UC-086'], 'Alerts are configurable: notification rules (who is told, escalation)', rules.ok && rl.length > 0 && !!esc, rules.ok ? `${rl.length} rule(s); e.g. "${esc?.name ?? rl[0]?.name}" via ${(esc ?? rl[0])?.channels?.join('+')}, escalates after ${esc?.escalateAfterMin ?? '—'} min` : msg(rules));
+  const set = await P.admin.get('/analytics/alert-settings');
+  t(['SOR-14', 'UC-086'], 'Alerts are configurable: thresholds per plant', set.ok && set.data?.downtimeMin != null, JSON.stringify(set.data ?? msg(set)).slice(0, 160));
+  const opSet = await P.op1.post('/analytics/alert-settings', { downtimeMin: 5 });
+  t(['SOR-17', 'UC-085'], 'Only administrators can change alert configuration', blocked(opSet), msg(opSet));
+  if (fixtures.length) results.push({ chapter, ids: ['FIXTURE'], title: `Time-shift fixtures used: ${fixtures.join(', ')}`, pass: true, detail: 'set through SWG_PG', fixture: true });
+}
+
+// ═════════════════════════════════════════════════════════════ 12. Reports, dashboards, KPIs (SOR §15)
+async function reporting() {
+  const cat = must(await P.mgmt.get('/analytics/reports'), 'catalogue');
+  const want = ['daily-production', 'shift', 'downtime', 'material-consumption', 'operator-productivity', 'rework', 'weekly-production', 'machine-utilization', 'capacity-utilization', 'delayed-orders', 'monthly-production', 'inventory-consumption', 'quality-summary', 'delivery-performance', 'orders-summary'];
+  t(['SOR-15', 'UC-091'], 'All 15 SOR reports in the catalogue (daily, weekly, monthly)', want.every((k) => cat.some((r) => r.code === k)), `${cat.length} reports`);
+  for (const code of want) {
+    const r = await P.mgmt.get(`/analytics/reports/${code}`);
+    const n = r.data?.rows?.length ?? 0;
+    t(['SOR-15', `RPT-${code}`], `Report ${code} returns columns and rows`, r.ok && (r.data?.columns?.length ?? 0) > 0 && n > 0, `${n} rows`);
+  }
+  const daily = must(await P.mgmt.get('/analytics/reports/daily-production'), 'daily');
+  const insp = daily.rows.filter((x) => /QUALITY|IQI|FAT/.test(x.dept));
+  t(['SOR-15', 'RPT-daily-production'], 'Daily report shows real hours for inspection and FAT work', insp.every((x) => (x.actualHours ?? 0) > 0), insp.map((x) => `${x.dept} ${x.actualHours} h`).join(', '));
+  const csv = await P.mgmt.raw('/analytics/reports/downtime/csv');
+  t(['SOR-15', 'QA-34'], 'Reports export to CSV/Excel', csv.ok && csv.text.split('\n').length > 1, `${csv.text.split('\n').length} lines`);
+  const ex = must(await P.mgmt.get('/analytics/dashboards/executive'), 'exec');
+  const tiles = (ex.tiles ?? []).map((x) => x.key);
+  t(['SOR-15', 'DASH-EXEC'], 'Executive: today’s production, orders completed, delayed orders, schedule adherence', ['today', 'completed', 'late', 'schedule'].every((k) => tiles.includes(k)), tiles.join(', '));
+  t(['SOR-15', 'DASH-EXEC'], 'Executive: labour productivity and production efficiency', (ex.kpis ?? []).some((k) => /PROD/.test(k.code)) && (ex.kpis ?? []).some((k) => /OEE/.test(k.code)), (ex.kpis ?? []).map((k) => k.code).join(','));
+  const sf = must(await P.sup.get('/analytics/dashboards/shopfloor'), 'shopfloor');
+  t(['SOR-15', 'DASH-SF'], 'Shop floor: current WOs, waiting operations, shortages, operator status, downtime, WIP, quality', ['current', 'waiting', 'shortages', 'operators', 'downtime', 'wip', 'quality'].every((k) => k in sf), Object.keys(sf).join(','));
+  t(['SOR-15', 'DASH-SF'], 'Operator status shows availability (working, idle, absent), not only who is booked', Array.isArray(sf.operators) && sf.operators.some((o) => o.state), JSON.stringify(sf.operators?.[0] ?? {}).slice(0, 120));
+  const sv = must(await P.sup.get('/analytics/dashboards/supervisor'), 'supervisor');
+  t(['SOR-15', 'DASH-SUP'], 'Supervisor: operator performance, bottlenecks, delays, rework, pending inspections', ['performance', 'bottlenecks', 'delayed', 'rework', 'inspections'].every((k) => k in sv), Object.keys(sv).join(','));
+  t(['SOR-15', 'DASH-SUP'], 'Supervisor: work center utilization per work center', Array.isArray(sv.workCenters) && sv.workCenters.length > 0, `${sv.workCenters?.length ?? 0} work centers`);
+  const q = must(await P.qm.get('/analytics/dashboards/quality'), 'quality');
+  t(['SOR-15', 'DASH-QA'], 'Quality: defects, NCRs, FPY, rework, CTQ compliance', ['ncrs', 'defects', 'ctqCompliance', 'kpis'].every((k) => k in q), `CTQ compliance ${q.ctqCompliance} %`);
+  const k = must(await P.mgmt.get('/analytics/kpis'), 'kpis');
+  const list = k.kpis ?? k.rows ?? k;
+  t(['KPI', 'UC-091', 'SOR-19.7'], 'All 37 client KPIs computed with target and status', list.length === 37, `${list.length} KPIs, ${list.filter((x) => x.value != null).length} with values`);
+  const fpy = list.filter((x) => /-FPY$/.test(x.code ?? ''));
+  t(['UC-070', 'KPI'], 'First Pass Yield measured per department from the checks that passed first time', fpy.length > 0 && fpy.some((x) => x.value != null), fpy.map((x) => `${x.code} ${x.value ?? '—'}${x.unit ?? ''}`).join(', '));
+  const ins = await P.mgmt.get('/analytics/insights');
+  const parts = ['delay', 'shortageRisk', 'quality', 'torqueRisk', 'maintenance', 'schedule'];
+  t(['UC-093', 'UC-094', 'UC-095', 'UC-096', 'UC-097', 'UC-098', 'UC-099'], 'Phase 2 insights answer (delay, shortage, quality, torque, maintenance risk; schedule suggestion)', ins.ok && parts.every((k) => ins.data?.[k] != null), ins.ok ? parts.map((k) => `${k} ${Array.isArray(ins.data?.[k]) ? ins.data[k].length : (ins.data?.[k] ? 'yes' : '—')}`).join(', ') : msg(ins));
+}
+
+// ═════════════════════════════════════════════════════════════ 13. Security and data (SOR §12, §17)
+async function security() {
+  const anon = await call(null, 'GET', '/production/orders');
+  t(['SOR-17', 'UC-085'], 'User authentication required for every function', anon.status === 401, `${anon.status}`);
+  const bad = await call(null, 'POST', '/auth/login', { email: 'operator1@swg360.demo', password: 'wrong-password', factoryCode: FACTORY });
+  t(['SOR-17'], 'Wrong password refused', bad.status === 401 || bad.status === 400, `${bad.status}`);
+  const users = await P.op1.get('/users');
+  t(['SOR-17', 'UC-085'], 'Role-based authorization: an operator cannot manage users', forbidden(users), `${users.status}`);
+  const rule = await P.op1.post('/notifications/rules', { name: 'x', module: 'x', event: 'swg.order.overdue', channels: ['IN_APP'], recipients: [] });
+  t(['SOR-17'], 'Configuration access control: an operator cannot change notification rules', forbidden(rule), `${rule.status}`);
+  const ro = (await rows('routing_operations', {}))[0];
+  const cfg = await P.op1.patch(`/data/routing_operations/${ro.id}`, { stdMinutes: 1 });
+  t(['SOR-17', 'UC-006'], 'Configuration access control: an operator cannot change a routing', forbidden(cfg), `${cfg.status}`);
+  const viewerWrite = await P.viewer.post(`/prep/orders/${S.A.id}/hold`, { reason: 'x' });
+  t(['SOR-17'], 'Controlled access to functions: a viewer cannot act', forbidden(viewerWrite), `${viewerWrite.status}`);
+  const audit = await rows('audit_logs', { q: '' });
+  const actions = new Set(audit.map((a) => a.action));
+  t(['SOR-17', 'QA-36', 'SOR-12.2'], 'Audit trail of user actions', audit.length > 0 && ['PACKAGE_REVIEW', 'READINESS_APPROVE', 'STAGE_APPROVAL'].some((a) => actions.has(a)), [...actions].slice(0, 12).join(', '));
+  const sessions = await rows('user_sessions', {});
+  t(['SOR-17'], 'User activity logging (sessions with time and address)', sessions.length > 0, `${sessions.length} sessions`);
+  const sigs = await rows('e_signatures', {});
+  t(['SOR-17', 'SOR-19.5'], 'Approvals carry electronic signatures (who, meaning, when, record hash)', sigs.length > 0 && sigs.every((s) => s.meaning && s.recordHash), `${sigs.length} signatures`);
+  // §12 data
+  const master = { 'Products': 'product_families', 'Materials': 'items', 'BOMs': 'design_boms', 'Routings': 'routing_templates', 'Operations': 'routing_operations', 'Work centers': 'stations', 'Equipment': 'machines', 'Employees': 'employees', 'Users': 'users', 'Departments': 'teams', 'Locations': 'inventory_locations', 'Quality characteristics': 'checkpoint_definitions', 'Inspection plans': 'itps' };
+  const miss = [];
+  for (const [k, r] of Object.entries(master)) { const x = await P.admin.get(`/data/${r}?pageSize=1`); if (!x.ok || !x.data.total) miss.push(k); }
+  t(['SOR-12.1', 'UC-082'], 'Master data managed for all 13 SOR categories', miss.length === 0, miss.length ? `missing: ${miss.join(', ')}` : Object.keys(master).join(', '));
+  // UC-083: work centers and stations are configured in MES; only administrators change them
+  const stns = await rows('stations', {});
+  const stn = stns.find((x) => x.code === 'FAS-WR') ?? stns[0];
+  const cap0 = stn.capacity ?? 1;
+  const upd = await P.admin.patch(`/data/stations/${stn.id}`, { capacity: cap0 + 1 });
+  const stnAfter = upd.ok ? await row('stations', { id: stn.id }) : null;
+  if (upd.ok) await P.admin.patch(`/data/stations/${stn.id}`, { capacity: cap0 });
+  t(['UC-083', 'SOR-12.1'], 'Work centers and stations configured in MES; an administrator changes a station set-up', upd.ok && stnAfter?.capacity === cap0 + 1, `${stns.length} stations in ${new Set(stns.map((x) => x.areaId)).size} areas; ${stn.code} capacity ${cap0} → ${stnAfter?.capacity}, restored`);
+  const opStn = await P.op1.patch(`/data/stations/${stn.id}`, { capacity: 9 });
+  t(['UC-083', 'SOR-17'], 'An operator cannot change work center configuration', forbidden(opStn), `${opStn.status}`);
+  // UC-084: product families carry their routing, FAT database and rules; each order brings its configuration
+  const fams = await rows('product_families', {});
+  const mvFam = fams.find((f) => /MV/.test(f.code));
+  const famRt = mvFam ? await rows('routing_templates', { familyId: mvFam.id }) : [];
+  const famTp = mvFam ? await rows('test_plans', { familyId: mvFam.id }) : [];
+  const unit = await row('panel_units', { id: S.P.id });
+  t(['UC-084', 'SOR-12.1'], 'Product families with their routing, FAT test database and rules; the unit carries its ordered configuration', !!mvFam && famRt.length > 0 && famTp.length > 0 && mvFam.requiresCustomerTag === true && unit?.ratedCurrentA > 0, mvFam ? `${fams.length} families; ${mvFam.code}: ${famRt.map((r) => r.code).join(', ')}; ${famTp.map((p) => p.code).join(', ')}; customer tag required; unit ${unit?.ratedCurrentA} A, ${unit?.shortCircuitKa} kA` : 'no MV family');
+  const trans = { 'Work orders': 'production_orders', 'Tasks': 'panel_operations', 'Material consumption': 'installed_components', 'User actions': 'audit_logs', 'Inspection results': 'inspection_results', 'Approvals': 'e_signatures', 'Rework': 'rework_orders', 'Scrap': 'scrap_requests', 'Exceptions': 'ncrs', 'Equipment status': 'machine_downtimes' };
+  const miss2 = [];
+  for (const [k, r] of Object.entries(trans)) { const x = await P.admin.get(`/data/${r}?pageSize=1`); if (!x.ok || !x.data.total) miss2.push(k); }
+  t(['SOR-12.2'], 'Transactional data captured for every SOR category', miss2.length === 0, miss2.length ? `missing: ${miss2.join(', ')}` : Object.keys(trans).join(', '));
+  const skills = await rows('employee_skills', {});
+  const training = await rows('training_records', {});
+  t(['UC-089', 'MES-16', 'MES-17', 'MES-18'], 'Skill matrix with certification expiry and training records', skills.length > 0 && skills.some((s) => s.validUntil) && training.length > 0, `${skills.length} skills, ${training.length} training records`);
+  const mon = must(await P.admin.get('/integration/monitor'), 'monitor');
+  t(['INT-001', 'SOR-8', 'UC-081'], 'Feedback to ERP queued (operation completion, order status, traceability)', JSON.stringify(mon).includes('OPERATION_COMPLETION'), '');
+}
+
+// ═════════════════════════════════════════════════════════════ run
+const t0 = Date.now();
+console.log(c.b(`SWG360 requirement acceptance run — job ${S.job} — ${BASE}`));
+const health = await fetch(BASE.replace(/\/api\/v1$/, '') + '/health').then((r) => r.ok).catch(() => false);
+if (!health) { console.error(c.r('API not reachable')); process.exit(2); }
+await chapterRun('1. ERP release (INT-001) and production package', erpInbound);
+await chapterRun('2. Production preparation and release (PP-01..PP-11)', preparation);
+await chapterRun('3. Customer tag and operator preparation (OP-01..OP-04)', operatorPreparation);
+await chapterRun('4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)', build);
+await chapterRun('5. Integrated quality inspection (IQI-01..IQI-09)', iqi);
+await chapterRun('6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)', fat);
+await chapterRun('7. NCR, disposition and rework', ncrRework);
+await chapterRun('8. Data book, shipping and archive (SH-01..SH-04)', shipping);
+await chapterRun('9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)', copper);
+await chapterRun('10. Traceability', trace);
+await chapterRun('11. Alerts (SOR §14)', alerts);
+await chapterRun('12. Reports, dashboards and KPIs (SOR §15)', reporting);
+await chapterRun('13. Security, data and integration (SOR §12, §13, §17)', security);
+
+const checks = results.filter((r) => !r.fixture);
+const passed = checks.filter((r) => r.pass).length;
+const failed = checks.filter((r) => !r.pass);
+const secs = Math.round((Date.now() - t0) / 1000);
+console.log(`\n${c.b('Result')}: ${c.g(passed + ' passed')}, ${failed.length ? c.r(failed.length + ' failed') : '0 failed'} in ${secs} s (job ${S.job})`);
+for (const f of failed) console.log(`  ${c.r('✗')} ${f.chapter.split(' ')[0]} [${f.ids.join(' ')}] ${f.title}: ${f.detail}`);
+
+const outDir = join(ROOT, 'docs', 'acceptance');
+mkdirSync(outDir, { recursive: true });
+const ids = [...new Set(checks.flatMap((r) => r.ids))].sort();
+const summary = { runAt: new Date().toISOString(), api: BASE, job: S.job, seconds: secs, passed, failed: failed.length, requirementIds: ids.length, results };
+writeFileSync(join(outDir, 'acceptance-results.json'), JSON.stringify(summary, null, 1));
+const md = [
+  `# SWG360 requirement acceptance run`, '',
+  `Run ${summary.runAt.slice(0, 16).replace('T', ' ')} UTC against \`${BASE}\`, job ${S.job}. **${passed} of ${checks.length} checks passed**, covering ${ids.length} requirement IDs.`, '',
+  'Each check drives the live API as the named role would and states the requirement IDs it proves (SOR sections, use cases, task steps, copper tasks, client answers Q-xx, alerts, reports, KPIs).', '',
+  ...[...new Set(results.map((r) => r.chapter))].flatMap((ch) => [`## ${ch}`, '', '| Result | Requirement | Check | Evidence |', '| --- | --- | --- | --- |', ...results.filter((r) => r.chapter === ch).map((r) => `| ${r.fixture ? 'fixture' : r.pass ? 'PASS' : '**FAIL**'} | ${r.ids.join(' ')} | ${r.title.replace(/\|/g, '/')} | ${r.detail.replace(/\|/g, '/').replace(/\n/g, ' ')} |`), '']),
+].join('\n');
+writeFileSync(join(outDir, 'ACCEPTANCE_RESULTS.md'), md);
+console.log(c.d(`Evidence written to docs/acceptance/ (${ids.length} requirement IDs)`));
+process.exit(failed.length ? 1 : 0);

@@ -181,7 +181,7 @@ function LoginPageInner() {
                 <span className="gradient-text">built right and proven</span>
               </h1>
               <p className="mt-6 text-lg text-white/50 max-w-lg leading-relaxed">
-                Release gate, e-traveler with scan-to-verify and torque, routine tests to IEC 61439, FAT, data books, dispatch and safety: one record per panel, from drawing to site.
+                Release gate, e-traveler with scan-to-verify and torque, routine tests to IEC 62271-200 and IEC 61439, FAT, data books, dispatch and safety: one record per panel, from drawing to site.
               </p>
             </motion.div>
 

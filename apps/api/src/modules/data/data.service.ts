@@ -253,6 +253,7 @@ export class DataService {
     for (const [rawKey, value] of Object.entries(query)) {
       if (RESERVED.has(rawKey) || value === undefined || value === '') continue;
       const [name, op] = rawKey.split('__');
+      if (name === 'id') { where.id = op === 'in' ? { in: value.split(',') } : value; continue; }
       const f = m.fields.find((x) => x.name === name);
       if (!f) continue;
       if (op === 'null') { where[name] = value === 'true' ? null : { not: null }; continue; }

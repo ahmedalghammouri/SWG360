@@ -1,14 +1,15 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Boxes, Check, ClipboardList, PackageSearch, PauseOctagon, X } from 'lucide-react';
+import { Boxes, Check, ClipboardList, PackageSearch, PauseOctagon, Printer, X } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
 import { useAction } from '@/lib/actions';
 import { fmtDate, fmtNum, rowsOf, useTx } from '@/lib/swg';
+import { openTagWindow, printTags, type TagLabel } from '@/lib/print-tags';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -25,6 +26,11 @@ export default function MaterialsPage() {
   const stats = useQuery({ queryKey: ['inv-stats'], queryFn: () => api.get<Array<{ value: string; count: number }>>('/data/inventory-units/stats', { params: { groupBy: 'status' } }) });
   const iqc = useQuery({ queryKey: ['iqc-pending'], queryFn: () => rows('inventory-units', { iqcStatus: 'PENDING', sort: 'createdAt:desc' }) });
   const units = useQuery({ queryKey: ['inv-units', q], queryFn: () => rows('inventory-units', { sort: 'createdAt:desc', ...(q ? { q } : {}) }) });
+  const tagWin = useRef<Window | null>(null);
+  const tag = useAction((u: Any) => api.post<{ created: number; labels: TagLabel[] }>('/trace/tags', { unitId: u.id }), {
+    success: (r) => (r.created ? `${r.created} ${tx('unique tags created')}` : tx('Tag sent to print')),
+    onDone: (r) => { void printTags(tagWin.current, r.labels, `${tx('Unique device tags')} · ${r.labels[0]?.itemNo ?? ''}`).catch(() => undefined); },
+  });
   const kits = useQuery({ queryKey: ['kits'], queryFn: () => rows('kits', { sort: 'createdAt:desc' }) });
   const shorts = useQuery({ queryKey: ['kit-shorts'], queryFn: () => rows('kit-lines', { isShort: 'true' }) });
   const receipts = useQuery({ queryKey: ['grn'], queryFn: () => rows('goods-receipts', { sort: 'receivedAt:desc' }) });
@@ -83,6 +89,18 @@ export default function MaterialsPage() {
               { key: 'supplier', header: tx('Supplier'), cell: (u) => u.supplier?.name ?? '—' },
               { key: 'iqcStatus', header: 'IQC', cell: (u) => <StatusPill status={u.iqcStatus} /> },
               { key: 'status', header: tx('Status'), cell: (u) => <StatusPill status={u.status} /> },
+              { key: 'tag', header: tx('Unique tag'), align: 'end', cell: (u) => {
+                const bulk = !u.serialNo && u.item?.tracking === 'SERIAL' && Number(u.remainingQty) >= 1;
+                const printed = u.tagPrintedAt ? <span className="text-[11px] text-muted-foreground">{tx('Printed')} {fmtDate(u.tagPrintedAt)}</span> : null;
+                if (!has('materials:write') || u.status === 'CONSUMED') return printed ?? '—';
+                return (
+                  <span className="inline-flex items-center gap-2">{printed}
+                    <Button size="sm" variant={bulk ? 'default' : 'outline'} disabled={tag.isPending} onClick={(e) => { e.stopPropagation(); tagWin.current = openTagWindow(); tag.mutate(u, { onError: () => tagWin.current?.close() }); }}>
+                      <Printer className="w-4 h-4" />{bulk ? `${tx('Tag each device')} (${fmtNum(u.remainingQty, 0)})` : tx('Print tag')}
+                    </Button>
+                  </span>
+                );
+              } },
             ]} />
           </Section>
         </TabsContent>

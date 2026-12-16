@@ -270,7 +270,7 @@ Table `gate_passes`. Gate pass for material, equipment or busbars leaving or ent
 
 ## ScrapRequest
 
-Table `scrap_requests`. Scrap, offcut or rejected material by weight, approved by the Production Manager, then posted to inventory (CS-21, UC-056, Q15, Q16).
+Table `scrap_requests`. Scrap by weight approved by the Production Manager (CS-21, UC-056, Q15, Q16); excess material and usable offcuts returned to stock after a quality check (Q20).
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
@@ -293,4 +293,8 @@ Table `scrap_requests`. Scrap, offcut or rejected material by weight, approved b
 | approvedAt | DateTime |  |  |
 | decisionNote | String |  |  |
 | postedAt | DateTime |  |  |
+| qualityResult | CheckResult |  | excess and offcuts go back to stock only after a quality check (Q20) |
+| qualityById | String | FK → User |  |
+| qualityAt | DateTime |  |  |
+| qualityNote | String |  |  |
 | *unique* | | factoryId, requestNo | |

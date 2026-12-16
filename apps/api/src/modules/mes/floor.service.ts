@@ -385,7 +385,12 @@ export class FloorService {
         inspectionResults: { create: IQI_CHECKLIST.map((c) => ({ fieldKey: c.key, label: c.label })) },
       },
     });
-    if (iqiOp.status === 'READY') await this.prisma.panelOperation.update({ where: { id: iqiOp.id }, data: { status: 'IN_PROGRESS', startedAt: now, performedById: user.id } });
+    if (iqiOp.status === 'READY') {
+      await this.prisma.panelOperation.update({ where: { id: iqiOp.id }, data: { status: 'IN_PROGRESS', startedAt: now, performedById: user.id } });
+      // The inspector's time is booked on the inspection step, so reports show real inspection hours.
+      const emp = await this.core.employeeOf(user);
+      if (emp) await this.prisma.operationLabour.create({ data: { factoryId, operationId: iqiOp.id, employeeId: emp.id, type: 'DIRECT', startAt: now } });
+    }
     await this.core.recomputePanel(panelId);
     return insp;
   }
@@ -425,7 +430,17 @@ export class FloorService {
     if (photoItem?.result === 'PASS' && photos === 0) throw new ConflictException('Attach the inspection photographs (IQI-07)');
     const failed = i.inspectionResults.some((r) => r.result === 'FAIL');
     await this.core.sign(user, body.pin, failed ? 'REJECTED' : 'PERFORMED', 'Inspection', i.id, { inspection: i.inspectionNo, results: i.inspectionResults.map((r) => [r.fieldKey, r.result, r.valueNum]) }, body.note);
-    await this.prisma.inspection.update({ where: { id: i.id }, data: { result: failed ? 'FAIL' : 'PASS', completedAt: new Date(), approvalStatus: 'PENDING', note: body.note } });
+    const done = new Date();
+    await this.prisma.inspection.update({ where: { id: i.id }, data: { result: failed ? 'FAIL' : 'PASS', completedAt: done, approvalStatus: 'PENDING', note: body.note } });
+    if (i.operationId) {
+      for (const l of await this.prisma.operationLabour.findMany({ where: { operationId: i.operationId, endAt: null } })) {
+        await this.prisma.operationLabour.update({ where: { id: l.id }, data: { endAt: done, minutes: Math.round(((+done - +l.startAt) / 60000) * 10) / 10 } });
+      }
+    }
+    if (failed) {
+      const items = i.inspectionResults.filter((r) => r.result === 'FAIL').map((r) => r.label ?? r.fieldKey);
+      this.core.emit('swg.inspection.failed', { factoryId, title: `Inspection failed: ${i.inspectionNo} ${i.panel.serialNo}`, message: items.join('; '), link: `/iqi?id=${i.id}` });
+    }
     this.core.emit('swg.iqi.decided', { factoryId, title: `${i.inspectionNo} ${i.panel.serialNo}: ${failed ? 'FAILED' : 'PASSED'}`, message: 'Waiting for Quality Supervisor review', link: `/quality?iqi=${i.id}` });
     return { ok: true, result: failed ? 'FAIL' : 'PASS' };
   }

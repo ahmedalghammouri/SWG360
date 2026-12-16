@@ -206,13 +206,14 @@ export function Loading() {
 // ─────────────────────────────────────────────────────────── feedback
 
 export function Problems({ title, problems, tone = 'bad' }: { title: string; problems?: string[]; tone?: 'bad' | 'warn' | 'good' }) {
+  const { tx } = useTx();
   const Icon = tone === 'good' ? CheckCircle2 : tone === 'warn' ? AlertTriangle : XCircle;
   const cls = tone === 'good' ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-800 dark:text-emerald-200' : tone === 'warn' ? 'border-amber-500/30 bg-amber-500/5 text-amber-900 dark:text-amber-200' : 'border-rose-500/30 bg-rose-500/5 text-rose-800 dark:text-rose-200';
   return (
     <div className={cn('rounded-lg border px-3 py-2.5 text-sm', cls)}>
-      <div className="flex items-center gap-2 font-medium"><Icon className="w-4 h-4 shrink-0" />{title}</div>
+      <div className="flex items-center gap-2 font-medium"><Icon className="w-4 h-4 shrink-0" />{tx(title)}</div>
       {!!problems?.length && (
-        <ul className="mt-1.5 ms-6 list-disc space-y-0.5 text-[13px] opacity-90">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+        <ul className="mt-1.5 ms-6 list-disc space-y-0.5 text-[13px] opacity-90">{problems.map((p) => <li key={p}>{tx(p)}</li>)}</ul>
       )}
     </div>
   );

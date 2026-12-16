@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   },
   description:
     'Industry360 SWG360: execution system for switchgear panel assembly — release gate, e-traveler, scan-to-verify, torque, routine tests, FAT, data books, dispatch and safety.',
-  keywords: ['MES', 'Switchgear', 'IEC 61439', 'Traceability', 'Data book', 'FAT'],
+  keywords: ['MES', 'Switchgear', 'IEC 62271-200', 'IEC 61439', 'Traceability', 'Data book', 'FAT'],
   authors: [{ name: 'Industry360' }],
   creator: 'Industry360',
   publisher: 'Industry360',

@@ -13,6 +13,8 @@ export interface SwgEvent {
   data?: Record<string, unknown>;
   /** Extra people to tell, on top of the roles below (e.g. the operator who scanned). */
   userIds?: string[];
+  /** Extra roles to tell for this one event, e.g. the role a routing operation names in notifyOnComplete. */
+  roles?: string[];
 }
 
 interface Route {
@@ -66,6 +68,7 @@ export const EVENT_ROUTES: Record<string, Route> = {
   'swg.precheck.missing':    { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.INFO, roles: [R.DEPARTMENT_LEADER] },
   'swg.tool.invalid':        { type: T.QUALITY, category: 'QUALITY', severity: S.WARNING, roles: [R.QUALITY_SUPERVISOR, R.PRODUCTION_SUPERVISOR, R.DEPARTMENT_LEADER] },
   'swg.approval.pending':    { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.INFO, roles: [R.DEPARTMENT_LEADER, R.PRODUCTION_SUPERVISOR] },
+  'swg.stage.completed':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.SUCCESS, roles: [R.DEPARTMENT_LEADER, R.PRODUCTION_SUPERVISOR, R.PLANNER] },
   'swg.stage.released':      { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.SUCCESS, roles: [R.DEPARTMENT_LEADER, R.PRODUCTION_SUPERVISOR, R.PLANNER] },
   'swg.stage.rejected':      { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.DEPARTMENT_LEADER, R.PRODUCTION_SUPERVISOR] },
   'swg.ct.failed':           { type: T.QUALITY, category: 'QUALITY', severity: S.WARNING, roles: [R.PRODUCTION_SUPERVISOR, R.QUALITY_SUPERVISOR] },
@@ -81,6 +84,9 @@ export const EVENT_ROUTES: Record<string, Route> = {
   'swg.packing.issue':       { type: T.QUALITY, category: 'QUALITY', severity: S.WARNING, roles: [R.QUALITY_SUPERVISOR, R.WAREHOUSE_COORDINATOR] },
   'swg.shipping.ready':      { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.SUCCESS, roles: [R.LOGISTICS, R.PLANNER, R.PRODUCTION_MANAGER] },
   'swg.record.archived':     { type: T.QUALITY, category: 'QUALITY', severity: S.SUCCESS, roles: [R.QUALITY_MANAGER, R.PLANNER] },
+  'swg.copper.received':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.INFO, roles: [R.PRODUCTION_SUPERVISOR, R.MATERIAL_PLANNER] },
+  'swg.return.requested':    { type: T.QUALITY, category: 'QUALITY', severity: S.INFO, roles: [R.QC_INSPECTOR, R.QUALITY_SUPERVISOR] },
+  'swg.tags.printed':        { type: T.MATERIALS, category: 'MATERIALS', severity: S.INFO, roles: [R.STOREKEEPER, R.WAREHOUSE_COORDINATOR] },
   'swg.copper.transferred':  { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.SUCCESS, roles: [R.PRODUCTION_SUPERVISOR, R.DEPARTMENT_LEADER] },
   'swg.outsourcing.shortage':{ type: T.MATERIALS, category: 'MATERIALS', severity: S.WARNING, roles: [R.PRODUCTION_SUPERVISOR, R.MATERIAL_PLANNER] },
   'swg.scrap.requested':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.INFO, roles: [R.PRODUCTION_MANAGER] },
@@ -96,6 +102,10 @@ export const EVENT_ROUTES: Record<string, Route> = {
   'swg.op.delayed':          { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.DEPARTMENT_LEADER, R.PRODUCTION_SUPERVISOR] },
   'swg.scrap.excessive':     { type: T.QUALITY, category: 'QUALITY', severity: S.WARNING, roles: [R.PRODUCTION_MANAGER, R.QUALITY_MANAGER] },
   'swg.kpi.threshold':       { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.MANAGEMENT, R.PLANT_MANAGER, R.PRODUCTION_MANAGER, R.QUALITY_MANAGER] },
+  'swg.ctq.failed':          { type: T.QUALITY, category: 'QUALITY', severity: S.WARNING, roles: [R.PRODUCTION_SUPERVISOR, R.QUALITY_SUPERVISOR, R.QC_INSPECTOR, R.DEPARTMENT_LEADER] },
+  'swg.inspection.failed':   { type: T.QUALITY, category: 'QUALITY', severity: S.ERROR, roles: [R.QUALITY_SUPERVISOR, R.QUALITY_MANAGER, R.PRODUCTION_SUPERVISOR] },
+  'swg.rework.required':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.PRODUCTION_SUPERVISOR, R.DEPARTMENT_LEADER, R.PLANNER, R.DESIGN_ENGINEER] },
+  'swg.order.latestart':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.PRODUCTION_MANAGER, R.MASTER_PLANNER, R.PRODUCTION_SUPERVISOR] },
 
 };
 
@@ -132,7 +142,7 @@ export class NotificationsListener {
       await this.notifications.dispatch({
         factoryId: payload.factoryId,
         ...base,
-        roles: [...new Set([...this.OPS, ...route.roles])],
+        roles: [...new Set([...this.OPS, ...route.roles, ...(payload.roles ?? []).filter((r): r is UserRole => r in R)])],
         userIds: payload.userIds,
       });
     } catch (e) {

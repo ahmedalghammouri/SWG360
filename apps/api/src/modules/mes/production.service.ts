@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Prisma, ScanRejectReason, WiringCircuitType } from '@prisma/client';
+import type { Department, Prisma, ScanRejectReason, WiringCircuitType } from '@prisma/client';
 
 import { MesCore } from './core.service';
 import { FloorService } from './floor.service';
@@ -362,6 +362,11 @@ export class ProductionService {
     if (holds.length) throw new ConflictException(`On hold: ${holds.map((h) => `${h.holdNo} ${h.reason}`).join('; ')}`);
     const open = op.panelOperationDependenciesAsOperation.filter((d) => d.predecessor.status !== 'COMPLETED' && d.predecessor.status !== 'SKIPPED');
     if (open.length) throw new ConflictException(`Waiting for operation ${open.map((d) => d.predecessor.opNo).join(', ')}`);
+    // Client rule: the customer tag (one complete unit) is added by quality before the unit starts.
+    if (!op.panel.customerTagAt) {
+      const fam = await this.prisma.productFamily.findUnique({ where: { id: op.panel.productionOrder.familyId }, select: { requiresCustomerTag: true } });
+      if (fam?.requiresCustomerTag) throw new ConflictException({ message: 'Quality must add the customer tag before the unit starts', problems: [`${op.panel.serialNo}: customer tag not confirmed by quality`] });
+    }
 
     const employee = body.employeeId
       ? await this.prisma.employee.findFirst({ where: { id: body.employeeId, factoryId } })
@@ -387,7 +392,14 @@ export class ProductionService {
     if (op.department || op.routingOperation.department) await this.floor.assertReady(user, { panelId: op.panelId, operationId: op.id });
 
     const stationId = body.stationId ?? op.stationId ?? null;
-    const station = stationId ? await this.prisma.station.findFirst({ where: { id: stationId, factoryId } }) : null;
+    let station = stationId ? await this.prisma.station.findFirst({ where: { id: stationId, factoryId } }) : null;
+    // ST-02: the workstation is always recorded. Without a terminal choice, the station of
+    // the operation's area for this kind of work is used.
+    if (!station && op.areaId) {
+      const type = op.routingOperation.stationType;
+      station = (type ? await this.prisma.station.findFirst({ where: { factoryId, areaId: op.areaId, type, isActive: true }, orderBy: { code: 'asc' } }) : null)
+        ?? await this.prisma.station.findFirst({ where: { factoryId, areaId: op.areaId, isActive: true }, orderBy: { code: 'asc' } });
+    }
     await this.prisma.panelOperation.update({
       where: { id: op.id },
       data: { status: 'IN_PROGRESS', startedAt: op.startedAt ?? new Date(), performedById: user.id, stationId: station?.id ?? op.stationId, areaId: station?.areaId ?? op.areaId },
@@ -483,8 +495,12 @@ export class ProductionService {
     for (const [joint, t] of latestByJoint) if (t.result !== 'PASS') problems.push(`Torque ${joint} not in tolerance (${t.actualNm} Nm)`);
 
     if (op.clientStep) problems.push(...(await this.floor.completionProblems(op)));
-    // Self-inspection (UC-064): the operator answers the self-inspection checkpoints; the
-    // mandatory-checkpoint rule above already covers them.
+    // Self-inspection (UC-064): on a step marked for self-inspection, the operator who did
+    // the work records the self-inspection checklist before the step can close.
+    if (op.routingOperation.selfInspection) {
+      const own = await this.prisma.checkpointResult.count({ where: { operationId: op.id, performedById: op.performedById ?? user.id, result: { in: ['PASS', 'NA'] } } });
+      if (!own) problems.push('Self-inspection not recorded: the operator who did the work records the self-inspection checklist first');
+    }
 
     if (op.isHoldPoint && !op.verifiedById) {
       problems.push('Hold point: QC verification required');
@@ -520,7 +536,41 @@ export class ProductionService {
     const status = await this.core.recomputePanel(op.panelId);
     await this.rollupOrder(order.id);
     this.core.emit('swg.op.completed', { factoryId, title: `${op.panel.serialNo} op ${op.opNo} done`, message: op.name });
+    await this.notifyCompletion(factoryId, op, needsApproval);
     return { ok: true, panelStatus: status };
+  }
+
+  /**
+   * Completion alerts (UC-015): the role a routing operation names in
+   * notifyOnComplete hears when that step is done, and the department leaders,
+   * supervisors and planners hear when a department finishes its last step on a unit.
+   */
+  private async notifyCompletion(
+    factoryId: string,
+    op: { id: string; panelId: string; opNo: number; name: string; clientStep: string | null; department: Department | null; panel: { serialNo: string }; routingOperation: { notifyOnComplete: string | null } },
+    needsApproval: boolean,
+  ) {
+    const link = `/station/traveler/${op.panelId}`;
+    const step = op.clientStep ?? `op ${op.opNo}`;
+    const role = op.routingOperation.notifyOnComplete;
+    if (role) {
+      this.core.emit('swg.stage.completed', {
+        factoryId, roles: [role], link, data: { department: op.department, clientStep: op.clientStep },
+        title: `${op.panel.serialNo} ${step} complete`,
+        message: `${op.name} is complete${needsApproval ? ' and waiting for approval' : ''}`,
+      });
+    }
+    if (op.department === 'MECHANICAL' || op.department === 'ELECTRICAL') {
+      const open = await this.prisma.panelOperation.count({ where: { panelId: op.panelId, department: op.department, status: { notIn: ['COMPLETED', 'SKIPPED'] } } });
+      if (!open) {
+        const dept = op.department === 'MECHANICAL' ? 'Mechanical' : 'Electrical';
+        this.core.emit('swg.stage.completed', {
+          factoryId, link, data: { department: op.department, clientStep: op.clientStep },
+          title: `${op.panel.serialNo}: ${dept} work complete`,
+          message: `Every ${dept.toLowerCase()} step on ${op.panel.serialNo} is done (last: ${step} ${op.name})`,
+        });
+      }
+    }
   }
 
   /** Order status follows its panels. */
@@ -558,6 +608,14 @@ export class ProductionService {
         lowerLimit: cp.lowerLimit, upperLimit: cp.upperLimit, unit: cp.unit, toolId: body.toolId, performedById: user.id, note: body.note,
       },
     });
+    if (result === 'FAIL') {
+      // SOR §14: CTQ failures and failed checks are alerted at once; the step stays blocked until it passes.
+      this.core.emit('swg.ctq.failed', {
+        factoryId, title: `${cp.isCtq ? 'CTQ' : 'Check'} failed on ${op.panel.serialNo} ${op.clientStep ?? 'op ' + op.opNo}: ${cp.name}`,
+        message: body.valueNum != null ? `Measured ${body.valueNum} ${cp.unit ?? ''} (limits ${cp.lowerLimit ?? '-'} to ${cp.upperLimit ?? '-'})` : body.note ?? 'Marked FAIL',
+        link: `/station/traveler/${op.panelId}`,
+      });
+    }
     return r;
   }
 

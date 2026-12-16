@@ -249,6 +249,7 @@ Table `factories`. A plant (ISA-95 site) shown on the map; the tenant boundary.
 | oracleOrgCode | String |  | Oracle inventory organisation |
 | erpProfile | IntegrationSystem |  | ORACLE_EBS or ORACLE_FUSION (decision G-02) |
 | twinLevel | TwinLevel | default T0, required |  |
+| settings | Json | default "{}", required | plant options, e.g. alert thresholds (SOR 14) |
 | isActive | Boolean | default true, required |  |
 | metadata | Json |  |  |
 

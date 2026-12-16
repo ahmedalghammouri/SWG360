@@ -222,7 +222,7 @@ MODELS = [
         'district String?', 'country String =SA', 'address String?', 'lat Float?', 'lng Float?',
         'color String ="#0B5134"', 'glowColor String ="rgba(245,184,0,0.35)"', 'timezone String =Asia/Riyadh',
         'areaM2 Int? // built-up area', 'workWeek String ="SUN-THU"', 'oracleOrgCode String? // Oracle inventory organisation',
-        'erpProfile IntegrationSystem? // ORACLE_EBS or ORACLE_FUSION (decision G-02)', 'twinLevel TwinLevel =T0',
+        'erpProfile IntegrationSystem? // ORACLE_EBS or ORACLE_FUSION (decision G-02)', 'twinLevel TwinLevel =T0', 'settings Json ="{}" // plant options, e.g. alert thresholds (SOR 14)',
         'isActive Boolean =true', 'metadata Json?',
     ]),
     MD('Area', 'areas', 'platform', 'A bay or zone inside a factory: stores, Bay B electrical, Bay C mechanical, Bay D final, HV test, FAT, dispatch.', [
@@ -426,6 +426,7 @@ MODELS = [
     MD('ProductFamily', 'product_families', 'config', 'Panel family: LV MDB, SMDB, MCC, ATS, MV switchgear.', [
         'factoryId ref Factory', 'code String', 'name String', 'nameAr String?', 'standard String? // IEC 61439-2 / IEC 62271-200',
         'defaultRoutingId String?', 'defaultTestPlanId String?', 'isActive Boolean =true',
+        'requiresCustomerTag Boolean =false // client rule: quality adds the customer tag before the unit starts',
     ], uniques=[['factoryId', 'code']]),
     MD('Stage', 'stages', 'config', 'Stage of build used for WIP views (KITTING, MECH, BUSBAR, DEVICE, WIRING, IPQC, FINAL, TEST, FAT, PACK).', [
         'factoryId ref Factory', 'code String', 'name String', 'nameAr String?', 'sortOrder Int', 'color String?',
@@ -922,11 +923,12 @@ MODELS = [
         'itemsText String', 'quantity Float?', 'status RequestStatus =REQUESTED', 'requestedById ref? User', 'approvedById ref? User', 'approvedAt DateTime?',
         'exitedAt DateTime?', 'returnedAt DateTime?',
     ], uniques=[['factoryId', 'passNo']]),
-    MD('ScrapRequest', 'scrap_requests', 'copper', 'Scrap, offcut or rejected material by weight, approved by the Production Manager, then posted to inventory (CS-21, UC-056, Q15, Q16).', [
+    MD('ScrapRequest', 'scrap_requests', 'copper', 'Scrap by weight approved by the Production Manager (CS-21, UC-056, Q15, Q16); excess material and usable offcuts returned to stock after a quality check (Q20).', [
         'factoryId ref Factory', 'requestNo String', 'department Department =COPPER', 'cwoId ref? CopperWorkOrder', 'productionOrderId ref? ProductionOrder',
         'panelId ref? PanelUnit', 'itemId ref? Item', 'inventoryUnitId ref? InventoryUnit', 'kind ScrapKind =SCRAP', 'weightKg Float?', 'quantity Float?',
         'reasonCodeId ref? ReasonCode', 'description String?', 'status RequestStatus =REQUESTED', 'requestedById ref? User', 'approvedById ref? User', 'approvedAt DateTime?',
         'decisionNote String?', 'postedAt DateTime?',
+        'qualityResult CheckResult? // excess and offcuts go back to stock only after a quality check (Q20)', 'qualityById ref? User', 'qualityAt DateTime?', 'qualityNote String?',
     ], uniques=[['factoryId', 'requestNo']]),
 
     # ----------------------------------------------------------------------- equipment

@@ -131,7 +131,22 @@
         "shipmentDispatched": "Dispatch · Shipment dispatched",
         "ecnApproved": "Engineering · Change approved",
         "tqRaised": "Engineering · Technical query raised",
-        "integrationFailed": "Integration · Oracle message failed"
+        "integrationFailed": "Integration · Oracle message failed",
+        "downtimeLong": "Alerts · Machine downtime too long",
+        "machineBreakdown": "Alerts · Machine breakdown",
+        "opDelayed": "Alerts · Operation over its standard time",
+        "orderLateStart": "Alerts · Order not started on its planned date",
+        "shortageCritical": "Alerts · Material shortage before the start",
+        "ctqFailed": "Quality · CTQ check failed",
+        "inspectionFailed": "Quality · Inspection failed",
+        "reworkRequired": "Quality · Rework required",
+        "stageCompleted": "Production · Step or department work complete",
+        "scrapExcessive": "Alerts · Scrap above the threshold",
+        "calibrationDue": "Quality · Tool calibration due",
+        "pmDue": "Alerts · Preventive maintenance due",
+        "kpiThreshold": "Alerts · KPI off target",
+        "andonEscalated": "Alerts · Andon call escalated",
+        "copperReceived": "Copper · Copper work order received"
       }
     }
   },

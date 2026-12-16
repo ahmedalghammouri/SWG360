@@ -10,7 +10,7 @@
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, ClipboardCheck, FileStack, PackageSearch, PauseCircle, PlayCircle, Rocket, Send, Truck, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ClipboardCheck, Download, FileStack, PackageSearch, PauseCircle, PlayCircle, Rocket, Send, Truck, XCircle } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
@@ -38,13 +38,23 @@ function Preparation() {
   const shown = filter === 'ALL' ? orders : orders.filter((o) => o.prepStatus === filter);
 
   const pShown = usePaged<Any>(shown, 10);
+  // PP-01/PP-02: a released job with its engineering package from ERP (Oracle simulated until it is connected).
+  const receive = useAction(async () => api.post<Any>('/erp/inbound/work-orders', await api.get<Any>('/erp/sample')), {
+    success: (r) => tx('{{prif}}: {{n}} work order(s) received from ERP', { prif: r.prifNo, n: r.orders?.length ?? 0 }),
+    onDone: (r) => r.orders?.[0]?.id && router.replace(`/preparation?id=${r.orders[0].id}`),
+  });
   if (board.isLoading) return <Page><Loading /></Page>;
   const counts: Record<string, number> = board.data?.counts ?? {};
 
   return (
     <Page className="max-w-none">
       <PageHeader icon={PackageSearch} eyebrow={tx('Plan')} title={tx('Production preparation')}
-        subtitle={tx('From the released job to a work order that is ready for production: package review, material availability, Short Material Report and approval (PP-01..PP-11)')} />
+        subtitle={tx('From the released job to a work order that is ready for production: package review, material availability, Short Material Report and approval (PP-01..PP-11)')}
+        actions={has('master:write') ? (
+          <Button size="sm" variant="outline" disabled={receive.isPending} onClick={() => receive.mutate()}>
+            <Download className="w-4 h-4 me-1.5" />{tx('Receive job from ERP (simulated)')}
+          </Button>
+        ) : undefined} />
 
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4 xl:grid-cols-8">
         {STAGES.map((s) => (

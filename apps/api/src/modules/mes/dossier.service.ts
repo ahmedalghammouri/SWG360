@@ -40,6 +40,11 @@ export class DossierService {
     const lastTorque = new Map<string, string>();
     for (const r of t.torque) lastTorque.set(r.jointRef, r.result);
     const torqueOk = [...lastTorque.values()].every((r) => r === 'PASS');
+    // A wire that failed and was corrected counts by its latest check, as at the station gate;
+    // the failed record stays in the history of the data book.
+    const lastWire = new Map<string, string>();
+    for (const w of t.wiring) lastWire.set(`${w.circuitType}:${w.wireNo}`, w.result);
+    const wiringOk = [...lastWire.values()].every((r) => r === 'PASS');
     const lastRun = t.testRuns[t.testRuns.length - 1];
     const openNcr = t.ncrs.filter((n) => n.status !== 'CLOSED' && n.status !== 'CANCELLED');
     const fatOps = t.operations.filter((o) => o.stage.code === 'FAT');
@@ -59,7 +64,7 @@ export class DossierService {
       CERTS: { s: st(critical.length > 0 && critWithCert === critical.length, certCount > 0), n: certCount },
       INSPECTION: { s: st(checks.length > 0 && assemblyDone, checks.length > 0), n: checks.length },
       TORQUE: { s: st(t.torque.length > 0 && torqueOk, t.torque.length > 0), n: t.torque.length },
-      WIRING: { s: t.wiring.length ? st(t.wiring.every((w) => w.result === 'PASS'), true) : 'NOT_APPLICABLE', n: t.wiring.length },
+      WIRING: { s: t.wiring.length ? st(wiringOk, true) : 'NOT_APPLICABLE', n: t.wiring.length },
       ROUTINE: hasTestStage || t.testRuns.length ? { s: st(lastRun?.status === 'PASSED', t.testRuns.length > 0), n: t.testRuns.length } : { s: 'NOT_APPLICABLE', n: 0 },
       NCR: { s: openNcr.length ? 'PARTIAL' : 'COMPLETE', n: t.ncrs.length },
       FAT: { s: project.fatRequired ? st(fatPass, fat.length > 0) : 'NOT_APPLICABLE', n: fat.length },
@@ -75,7 +80,11 @@ export class DossierService {
     if (!dossier) dossier = await this.prisma.dossier.create({ data: { factoryId, panelId, templateCode: project.dossierTemplate ?? 'STD-LV' } });
     if (dossier.status === 'RELEASED') status.DOC = { s: 'COMPLETE', n: 1 };
 
-    for (const [i, sec] of DOSSIER_SECTIONS.entries()) {
+    // The routine test section names the standard of the product family (MV: IEC 62271-200, LV: IEC 61439-1 cl. 11).
+    const fam = await this.prisma.productFamily.findUnique({ where: { id: t.panel.productionOrder.familyId }, select: { standard: true } });
+    const mv = /62271/.test(fam?.standard ?? '');
+    for (const [i, base] of DOSSIER_SECTIONS.entries()) {
+      const sec = base.code === 'ROUTINE' && mv ? { ...base, title: 'Routine test report (IEC 62271-200)', titleAr: 'تقرير الاختبارات الروتينية (IEC 62271-200)' } : base;
       const v = status[sec.code];
       await this.prisma.dossierSection.upsert({
         where: { dossierId_seq: { dossierId: dossier.id, seq: i + 1 } },

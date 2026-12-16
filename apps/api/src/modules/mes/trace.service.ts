@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { MesCore } from './core.service';
-import { type Actor, factoryOf } from './common';
+import { type Actor, factoryOf, requirePermission } from './common';
 
 export interface TraceNode { id: string; type: string; label: string; sub?: string; status?: string }
 export interface TraceEdge { from: string; to: string; label: string }
@@ -15,6 +15,54 @@ export interface TraceEdge { from: string; to: string; label: string }
 export class TraceService {
   constructor(private readonly core: MesCore) {}
   private get prisma() { return this.core.prisma; }
+
+  /**
+   * Client answer 9: major devices arrive in bulk under one common barcode, so the
+   * warehouse prints a unique tag for each one before it is stored. A serial-tracked
+   * lot is split into one unit per device with its own serial; a unit that already has
+   * a serial (or a lot of a lot-tracked item) gets its tag printed again. The tag
+   * carries SWG360:IU:<serial>, which the station scanner resolves to the unit.
+   */
+  async printTags(user: Actor, body: { unitId: string }) {
+    requirePermission(user, 'materials:write');
+    const factoryId = factoryOf(user);
+    const unit = await this.prisma.inventoryUnit.findFirst({ where: { id: body?.unitId, factoryId }, include: { item: true, inventoryUnitCertificates: true } });
+    if (!unit) throw new NotFoundException('Inventory unit not found');
+    const now = new Date();
+    const label = (u: { id: string; serialNo: string | null; lotNo: string | null }) => ({
+      unitId: u.id, serialNo: u.serialNo, lotNo: u.lotNo, itemNo: unit.item.itemNo, description: unit.item.description,
+      code: `SWG360:IU:${u.serialNo ?? u.lotNo}`,
+    });
+    if (unit.serialNo || unit.item.tracking !== 'SERIAL') {
+      await this.prisma.inventoryUnit.update({ where: { id: unit.id }, data: { printedLabel: true, tagPrintedAt: now, tagPrintedById: user.id } });
+      return { created: 0, labels: [label(unit)] };
+    }
+    const n = Math.floor(Number(unit.remainingQty));
+    if (n < 1) throw new BadRequestException('Nothing left in this lot to tag');
+    if (n > 500) throw new BadRequestException('Split lots of more than 500 devices in parts');
+    const base = unit.lotNo ?? `${unit.item.itemNo}-${now.toISOString().slice(2, 10).replace(/-/g, '')}`;
+    const taken = new Set((await this.prisma.inventoryUnit.findMany({ where: { factoryId, itemId: unit.itemId, serialNo: { startsWith: `${base}-` } }, select: { serialNo: true } })).map((x) => x.serialNo));
+    const serials: string[] = [];
+    for (let i = 1; serials.length < n; i++) { const sn = `${base}-${String(i).padStart(3, '0')}`; if (!taken.has(sn)) serials.push(sn); }
+    const created = await this.prisma.$transaction(async (tx) => {
+      const out = [];
+      for (const sn of serials) {
+        out.push(await tx.inventoryUnit.create({
+          data: {
+            factoryId, itemId: unit.itemId, serialNo: sn, quantity: 1, remainingQty: 1, status: unit.status, iqcStatus: unit.iqcStatus,
+            locationId: unit.locationId, receiptLineId: unit.receiptLineId, supplierId: unit.supplierId, parentLotId: unit.id,
+            mfgDate: unit.mfgDate, expiryDate: unit.expiryDate, printedLabel: true, tagPrintedAt: now, tagPrintedById: user.id,
+            labelData: { commonBarcode: unit.lotNo, taggedFrom: unit.id },
+            inventoryUnitCertificates: { create: unit.inventoryUnitCertificates.map((c) => ({ certificateId: c.certificateId })) },
+          },
+        }));
+      }
+      await tx.inventoryUnit.update({ where: { id: unit.id }, data: { remainingQty: 0, status: 'CONSUMED', printedLabel: true, tagPrintedAt: now, tagPrintedById: user.id } });
+      return out;
+    });
+    this.core.emit('swg.tags.printed', { factoryId, title: `${created.length} unique tags printed for ${unit.lotNo ?? unit.item.itemNo}`, message: `${unit.item.itemNo} ${unit.item.description}`, link: '/materials' });
+    return { created: created.length, labels: created.map(label) };
+  }
 
   /** Identify what a scanned or typed code is. */
   async resolve(user: Actor, code: string) {
@@ -74,7 +122,7 @@ export class TraceService {
         orderBy: { opNo: 'asc' },
       }),
       this.prisma.torqueRecord.findMany({ where: { panelId }, include: { tool: true, performedBy: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }),
-      this.prisma.wiringCheckRecord.findMany({ where: { panelId }, include: { checkedBy: { select: { name: true } } } }),
+      this.prisma.wiringCheckRecord.findMany({ where: { panelId }, include: { checkedBy: { select: { name: true } } }, orderBy: { createdAt: 'asc' } }),
       this.prisma.testRun.findMany({ where: { panelId }, include: { testPlan: true, tester: { select: { name: true } }, testResults: { include: { testPlanItem: true, tool: true } } }, orderBy: { createdAt: 'asc' } }),
       this.prisma.ncr.findMany({ where: { panelId }, include: { reworkOrders: true, defectCode: true } }),
       this.prisma.hold.findMany({ where: { panelId } }),

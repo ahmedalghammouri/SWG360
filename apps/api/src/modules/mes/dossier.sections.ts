@@ -7,7 +7,7 @@ export const DOSSIER_SECTIONS: Array<{ code: string; title: string; titleAr: str
   { code: 'INSPECTION', title: 'Inspection records (ITP)', titleAr: 'سجلات الفحص حسب خطة الفحص' },
   { code: 'TORQUE', title: 'Torque records', titleAr: 'سجلات عزم الربط' },
   { code: 'WIRING', title: 'Wiring verification', titleAr: 'التحقق من التوصيلات' },
-  { code: 'ROUTINE', title: 'Routine test report (IEC 61439-1 cl. 11)', titleAr: 'تقرير الاختبارات الروتينية' },
+  { code: 'ROUTINE', title: 'Routine test report (IEC 61439-1 cl. 11)', titleAr: 'تقرير الاختبارات الروتينية (IEC 61439-1 البند 11)' },
   { code: 'NCR', title: 'Nonconformances and concessions', titleAr: 'حالات عدم المطابقة والتنازلات' },
   { code: 'FAT', title: 'Factory acceptance test', titleAr: 'اختبار القبول في المصنع' },
   { code: 'CALIBRATION', title: 'Calibration of instruments used', titleAr: 'معايرة الأدوات المستخدمة' },

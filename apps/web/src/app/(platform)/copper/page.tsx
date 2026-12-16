@@ -10,21 +10,21 @@
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRightLeft, Check, Factory, FileCheck2, Flame, PackageCheck, Play, Recycle, ScanLine, Send, Ticket, Truck, X } from 'lucide-react';
+import { Check, Factory, Flame, Plus, Recycle, Send, Ticket, Truck, X } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
 import { useAction } from '@/lib/actions';
-import { apiProblem, fmtDate, fmtNum, useTx } from '@/lib/swg';
+import { fmtDate, fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SelectMenu } from '@/components/ui/select-menu';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Bar, DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Pager, Problems, Section, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
-import { Precheck } from '@/components/swg/precheck';
+import { Bar, DataTable, Empty, Kpi, Loading, Mono, Page, PageHeader, Pager, Section, StatusPill, usePaged } from '@/components/swg/ui';
+import { CopperOrder, human, isReturn } from '@/features/copper/copper-order';
 
 type Any = Record<string, any>;
-const human = (s?: string | null) => (s ?? '').replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
 function Copper() {
   const { tx, pick } = useTx();
@@ -36,10 +36,13 @@ function Copper() {
   const id = sp.get('id') ?? orders.find((o) => o.status === 'IN_PROGRESS')?.id ?? orders[0]?.id;
 
   const decideScrap = useAction((v: { id: string; approve: boolean }) => api.post(`/copper/scrap/${v.id}/decide`, v), { success: tx('Scrap decision recorded') });
+  const checkReturn = useAction((v: { id: string; result: 'PASS' | 'FAIL' }) => api.post(`/copper/scrap/${v.id}/quality`, { result: v.result }), { success: tx('Quality check recorded') });
   const decideWaste = useAction((v: { id: string; action: string }) => api.post(`/copper/waste/${v.id}/decide`, v), { success: tx('Waste request updated') });
   const decidePass = useAction((v: { id: string; action: string }) => api.post(`/copper/gate-passes/${v.id}`, v), { success: tx('Gate pass updated') });
   const outsource = useAction((v: { id: string; step: 'approve' | 'dispatch' }) => api.post(`/copper/outsourcing/${v.id}/${v.step}`), { success: tx('Outsourcing updated') });
   const returnOut = useAction((v: { id: string; qtyReturned: number }) => api.post(`/copper/outsourcing/${v.id}/return`, { qtyReturned: v.qtyReturned, result: 'PASS' }), { success: tx('Returned material inspected') });
+  const [newWo, setNewWo] = useState({ productionOrderId: '', pieces: '24', finish: 'TIN' });
+  const generate = useAction(() => api.post<Any>('/copper/orders/generate', { productionOrderId: newWo.productionOrderId, pieces: Number(newWo.pieces) || undefined, finish: newWo.finish }), { success: (r) => `${r.cwoNo} ${tx('created')}`, onDone: (r) => { setNewWo((s) => ({ ...s, productionOrderId: '' })); router.replace(`/copper?id=${r.id}`); } });
 
   const pOrders = usePaged<Any>(orders, 10);
   if (board.isLoading) return <Page><Loading /></Page>;
@@ -56,10 +59,24 @@ function Copper() {
         <Kpi label={tx('Open copper WOs')} value={orders.length} icon={Factory} />
         <Kpi label={tx('In progress')} value={orders.filter((o) => o.status === 'IN_PROGRESS').length} tone="progress" />
         <Kpi label={tx('Machines down')} value={machines.filter((m) => m.status === 'DOWN').length} tone={machines.some((m) => m.status === 'DOWN') ? 'bad' : 'good'} href="/equipment" />
-        <Kpi label={tx('Scrap to approve')} value={(d.scrap ?? []).length} tone={(d.scrap ?? []).length ? 'warn' : 'muted'} />
+        <Kpi label={tx('Scrap to approve')} value={(d.scrap ?? []).filter((r: Any) => !isReturn(r)).length} tone={(d.scrap ?? []).some((r: Any) => !isReturn(r)) ? 'warn' : 'muted'} />
         <Kpi label={tx('At Steel Center / vendor')} value={(d.outsourcing ?? []).length} tone="info" />
         <Kpi label={tx('Gate passes open')} value={(d.passes ?? []).length} tone="info" />
       </div>
+
+      {has('copper:write') && (d.candidates ?? []).length > 0 && (
+        <Section title={tx('Raise a copper work order')} icon={Plus} subtitle={tx('One per item number, identified by job and drawing control number (CS-01). Jobs from ERP with a busbar block get theirs automatically.')}>
+          <div className="flex flex-wrap items-center gap-2">
+            <SelectMenu size="md" value={newWo.productionOrderId} onValueChange={(v) => setNewWo((s) => ({ ...s, productionOrderId: v }))} placeholder={tx('Work order')}
+              options={(d.candidates as Any[]).map((c) => ({ value: c.id, label: `${c.orderNo} · ${c.jobNo}M${c.itemNo}` }))} />
+            <Input type="number" min={1} className="w-24" value={newWo.pieces} onChange={(e) => setNewWo((s) => ({ ...s, pieces: e.target.value }))} aria-label={tx('Pieces')} />
+            <span className="text-xs text-muted-foreground">{tx('pcs')}</span>
+            <SelectMenu size="md" value={newWo.finish} onValueChange={(v) => setNewWo((s) => ({ ...s, finish: v }))}
+              options={['TIN', 'SILVER', 'EPOXY', 'TIN+EPOXY', 'SILVER+EPOXY', 'BARE'].map((f) => ({ value: f, label: tx(`Finish ${f}`) }))} />
+            <Button disabled={!newWo.productionOrderId || generate.isPending} onClick={() => generate.mutate()}><Plus className="w-4 h-4" />{tx('Create')}</Button>
+          </div>
+        </Section>
+      )}
 
       <div className="flex flex-wrap gap-2">
         {machines.map((m) => (
@@ -93,19 +110,23 @@ function Copper() {
         </TabsContent>
 
         <TabsContent value="scrap" className="space-y-4">
-          <Section title={tx('Scrap requests')} icon={Recycle} subtitle={tx('Copper scrap is recorded by weight and approved by the Production Manager')}>
-            <DataTable rows={d.scrap} empty={tx('No scrap waiting for approval')} columns={[
+          <Section title={tx('Scrap and returns to stock')} icon={Recycle} subtitle={tx('Scrap is recorded by weight and approved by the Production Manager; excess material and usable offcuts go back to stock after a quality check')}>
+            <DataTable rows={d.scrap} empty={tx('No scrap or return waiting')} columns={[
               { key: 'requestNo', header: tx('Request'), cell: (r) => <Mono>{r.requestNo}</Mono> },
               { key: 'cwo', header: tx('Copper WO'), cell: (r) => <Mono>{r.cwo?.cwoNo ?? '—'}</Mono> },
               { key: 'kind', header: tx('Kind'), cell: (r) => tx(human(r.kind)) },
               { key: 'item', header: tx('Item'), cell: (r) => <Mono>{r.item?.itemNo ?? '—'}</Mono> },
-              { key: 'weightKg', header: tx('Weight'), align: 'end', cell: (r) => (r.weightKg != null ? `${fmtNum(r.weightKg, 1)} kg` : '—') },
+              { key: 'weightKg', header: tx('Weight / quantity'), align: 'end', cell: (r) => (r.weightKg != null ? `${fmtNum(r.weightKg, 1)} kg` : r.quantity != null ? fmtNum(r.quantity, 1) : '—') },
               { key: 'description', header: tx('Reason'), cell: (r) => r.description ?? '—' },
-              { key: 'act', header: '', align: 'end', cell: (r) => canApprove && (
+              { key: 'act', header: '', align: 'end', cell: (r) => isReturn(r) ? (has('quality:write') ? (
+                <div className="flex justify-end gap-1">
+                  <Button size="sm" variant="outline" className="text-emerald-700" onClick={() => checkReturn.mutate({ id: r.id, result: 'PASS' })}><Check className="w-4 h-4" />{tx('Quality pass: back to stock')}</Button>
+                  <Button size="sm" variant="outline" className="text-rose-700" onClick={() => checkReturn.mutate({ id: r.id, result: 'FAIL' })}><X className="w-4 h-4" />{tx('Quality fail: scrap')}</Button>
+                </div>) : <span className="text-xs text-muted-foreground">{tx('Waiting for the quality check')}</span>) : canApprove ? (
                 <div className="flex justify-end gap-1">
                   <Button size="sm" variant="outline" className="text-emerald-700" onClick={() => decideScrap.mutate({ id: r.id, approve: true })}><Check className="w-4 h-4" />{tx('Approve')}</Button>
                   <Button size="sm" variant="outline" className="text-rose-700" onClick={() => decideScrap.mutate({ id: r.id, approve: false })}><X className="w-4 h-4" />{tx('Reject')}</Button>
-                </div>) },
+                </div>) : <span className="text-xs text-muted-foreground">{tx('Waiting for the Production Manager')}</span> },
             ]} />
           </Section>
           <Section title={tx('Waste disposal')} subtitle={tx('Plating chemicals, coating residue and copper dust go out through an approved contractor')}>
@@ -156,139 +177,6 @@ function Copper() {
         </TabsContent>
       </Tabs>
     </Page>
-  );
-}
-
-function CopperOrder({ id }: { id: string }) {
-  const { tx, pick } = useTx();
-  const has = useAuthStore((s) => s.hasPermission);
-  const q = useQuery({ queryKey: ['cwo', id], queryFn: () => api.get<Any>(`/copper/orders/${id}`) });
-  const [code, setCode] = useState('');
-  const [len, setLen] = useState('');
-  const [heat, setHeat] = useState<Record<string, string>>({});
-  const [meas, setMeas] = useState<Record<string, string>>({});
-  const [done, setDone] = useState<Record<string, string>>({});
-  const [problems, setProblems] = useState<string[] | null>(null);
-  const [signing, setSigning] = useState(false);
-  const [signErr, setSignErr] = useState<string | null>(null);
-
-  const fail = (e: unknown) => { const p = apiProblem(e); setProblems([p.message, ...p.problems]); };
-  const check = useAction(() => api.post(`/copper/orders/${id}/check-drawing`), { success: tx('Drawing control number verified') });
-  const request = useAction(() => api.post(`/copper/orders/${id}/request-material`), { success: tx('Copper requested from the warehouse') });
-  const issue = useAction(() => api.post(`/copper/orders/${id}/issue`, { code, lengthMm: Number(len) || undefined }), { success: tx('Copper issued'), onDone: () => { setCode(''); setLen(''); } });
-  const verify = useAction((v: { id: string; heatNo: string }) => api.post(`/copper/issues/${v.id}/verify-heat`, { heatNo: v.heatNo }), { success: tx('Heat number verified') });
-  const start = useAction((v: { id: string; machineId?: string }) => api.post(`/copper/ops/${v.id}/start`, { machineId: v.machineId }), { quiet: true, success: tx('Operation started'), onDone: () => setProblems(null) });
-  const complete = useAction((v: { id: string; qtyDone: number; measured: Record<string, number> }) => api.post(`/copper/ops/${v.id}/complete`, v), { quiet: true, success: tx('Operation completed'), onDone: () => setProblems(null) });
-  const inspect = useAction((pin: string) => api.post(`/copper/orders/${id}/inspect`, { result: 'PASS', pin }), { quiet: true, success: tx('Busbars accepted'), onDone: () => setSigning(false) });
-  const pack = useAction(() => api.post(`/copper/orders/${id}/pack`), { success: tx('Packed') });
-  const transfer = useAction(() => api.post(`/copper/orders/${id}/transfer`, {}), { success: tx('Transferred to the assembly bay') });
-  const receive = useAction(() => api.post(`/copper/orders/${id}/receive`), { success: tx('Received at the assembly bay') });
-
-  if (q.isLoading) return <Loading />;
-  const w = q.data;
-  if (!w) return <Empty>{tx('Pick a copper work order')}</Empty>;
-  const ops: Any[] = w.copperOperations ?? [];
-  const exec = has('copper:execute');
-
-  return (
-    <div className="space-y-4 min-w-0">
-      <Section title={<span className="flex items-center gap-2"><Mono>{w.cwoNo}</Mono><StatusPill status={w.status} /></span>}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {has('copper:write') && w.status === 'RECEIVED' && <Button size="sm" onClick={() => check.mutate()}><FileCheck2 className="w-4 h-4" />{tx('Check drawing')}</Button>}
-            {has('copper:write') && ['DRAWING_CHECKED', 'MATERIAL_SHORT'].includes(w.status) && !w.materialRequests?.length && <Button size="sm" variant="outline" onClick={() => request.mutate()}>{tx('Request copper')}</Button>}
-            {has('quality:write') && w.status === 'INSPECTION' && <Button size="sm" onClick={() => { setSignErr(null); setSigning(true); }}><Check className="w-4 h-4" />{tx('Accept busbars')}</Button>}
-            {exec && w.status === 'ACCEPTED' && <Button size="sm" onClick={() => pack.mutate()}><PackageCheck className="w-4 h-4" />{tx('Pack')}</Button>}
-            {exec && w.status === 'PACKED' && <Button size="sm" onClick={() => transfer.mutate()}><ArrowRightLeft className="w-4 h-4" />{tx('Transfer to assembly')}</Button>}
-            {has('production:execute') && w.status === 'TRANSFERRED' && !w.receivedBy && <Button size="sm" variant="outline" onClick={() => receive.mutate()}>{tx('Confirm receipt')}</Button>}
-          </div>
-        }>
-        <Facts cols={4} items={[
-          [tx('Job / item'), <Mono key="j">{w.jobNo} / {w.itemNo}</Mono>],
-          [tx('Drawing control no.'), <Mono key="d">{w.drawingControlNo}</Mono>],
-          [tx('Drawing'), w.drawingRevision ? `${w.drawingRevision.document?.docNo} ${tx('rev')} ${w.drawingRevision.revision}` : '—'],
-          [tx('Work order'), w.productionOrder?.orderNo ?? '—'],
-          [tx('Pieces'), w.quantity],
-          [tx('Required length'), w.requiredLengthMm ? `${fmtNum(w.requiredLengthMm)} mm` : '—'],
-          [tx('Finish'), tx(w.finish === 'TIN' ? 'Tin plated' : human(w.finish))],
-          [tx('Shift'), w.shift ?? '—'],
-          [tx('Due'), fmtDate(w.dueDate)],
-          [tx('Standard / actual'), `${fmtNum(w.stdMinutes)} / ${w.actualMinutes == null ? '—' : fmtNum(w.actualMinutes)} min`],
-          [tx('Good / rework'), `${w.goodQty ?? '—'} / ${w.reworkQty ?? 0}`],
-          [tx('Scrap'), `${fmtNum(w.scrapKg ?? 0, 1)} kg`],
-        ]} />
-      </Section>
-
-      {problems && <Problems title={problems[0]} problems={problems.slice(1)} />}
-      {exec && ['MATERIAL_READY', 'IN_PROGRESS'].includes(w.status) && <Precheck target={{ cwoId: id }} />}
-
-      <Section title={tx('Copper issued')} icon={ScanLine} subtitle={tx('Bars are issued by length; the heat number on the bar must match the mill certificate')}>
-        <DataTable dense rows={w.copperMaterialIssues} empty={tx('No copper issued yet')} columns={[
-          { key: 'item', header: tx('Item'), cell: (r) => <span><Mono>{r.item?.itemNo}</Mono> <span className="text-xs text-muted-foreground">{pick(r.item, 'description')}</span></span> },
-          { key: 'batchNo', header: tx('Lot'), cell: (r) => <Mono>{r.batchNo ?? '—'}</Mono> },
-          { key: 'heatNo', header: tx('Heat no.'), cell: (r) => <Mono>{r.heatNo ?? '—'}</Mono> },
-          { key: 'bars', header: tx('Bars × length'), align: 'end', cell: (r) => `${r.barCount ?? '—'} × ${fmtNum(r.lengthMm)} mm` },
-          { key: 'issuedBy', header: tx('Issued by'), cell: (r) => `${r.issuedBy?.name ?? '—'} · ${fmtDate(r.issuedAt)}` },
-          { key: 'verified', header: tx('Heat verified'), cell: (r) => r.verifiedAt ? <StatusPill status="PASS" label={`${r.verifiedBy?.name ?? ''}`} /> : exec ? (
-            <div className="flex gap-1"><Input className="h-8 w-28" placeholder={tx('Heat no.')} value={heat[r.id] ?? ''} onChange={(e) => setHeat({ ...heat, [r.id]: e.target.value })} /><Button size="sm" variant="outline" onClick={() => verify.mutate({ id: r.id, heatNo: heat[r.id] ?? '' })}>{tx('Verify')}</Button></div>) : <StatusPill status="PENDING" /> },
-        ]} />
-        {has('materials:write') && ['DRAWING_CHECKED', 'MATERIAL_READY', 'MATERIAL_SHORT', 'IN_PROGRESS'].includes(w.status) && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Input className="w-56" placeholder={tx('Scan lot / bar label')} value={code} onChange={(e) => setCode(e.target.value)} />
-            <Input className="w-36" type="number" placeholder={tx('Length mm')} value={len} onChange={(e) => setLen(e.target.value)} />
-            <Button disabled={!code.trim() || issue.isPending} onClick={() => issue.mutate()}>{tx('Issue copper')}</Button>
-          </div>
-        )}
-      </Section>
-
-      <Section title={tx('Operations')} icon={Play} subtitle={tx('Measured values are checked against the drawing tolerance; out of tolerance blocks the next step and raises an NCR')}>
-        <ul className="divide-y">
-          {ops.map((op) => {
-            const params = Object.entries((op.parameters ?? {}) as Record<string, Any>);
-            return (
-              <li key={op.id} className="py-3 flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 text-sm"><Mono className="text-muted-foreground">{op.seq}</Mono><span className="font-medium">{pick(op)}</span>{op.clientStep && <Mono className="text-[11px] text-muted-foreground">{op.clientStep}</Mono>}<StatusPill status={op.status} /></div>
-                  <div className="text-xs text-muted-foreground mt-0.5">
-                    {op.machine ? <><Mono>{op.machine.code}</Mono> {op.machine.status !== 'RUNNING' && op.machine.status !== 'IDLE' ? <b className="text-rose-600">{tx(human(op.machine.status))}</b> : null} · </> : null}
-                    {tx('Std')} {fmtNum(op.stdMinutes)} {tx('min')}{op.actualMinutes != null ? ` · ${tx('actual')} ${fmtNum(op.actualMinutes, 1)} ${tx('min')}` : ''}
-                    {op.operator ? ` · ${op.operator.name}` : ''}{op.qtyDone != null && op.status === 'COMPLETED' ? ` · ${op.qtyDone}/${op.qtyPlanned} ${tx('pcs')}` : ''}
-                  </div>
-                  {params.map(([k, p]) => (
-                    <div key={k} className="text-xs mt-1">{tx(p.label ?? k)}: <Mono>{p.nominal} ± {p.tol} {p.unit}</Mono>{op.measured?.[k] != null && <> → <Mono className={Math.abs(op.measured[k] - p.nominal) > p.tol ? 'text-rose-600' : 'text-emerald-700'}>{op.measured[k]}</Mono></>}</div>
-                  ))}
-                </div>
-                {exec && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {op.status === 'READY' && <Button size="sm" onClick={() => start.mutate({ id: op.id, machineId: op.machineId ?? undefined }, { onError: fail })}><Play className="w-4 h-4" />{tx('Start')}</Button>}
-                    {op.status === 'IN_PROGRESS' && (
-                      <>
-                        {params.map(([k, p]) => <Input key={k} className="h-8 w-24" type="number" placeholder={`${tx(p.label ?? k)}`} value={meas[`${op.id}.${k}`] ?? ''} onChange={(e) => setMeas({ ...meas, [`${op.id}.${k}`]: e.target.value })} />)}
-                        <Input className="h-8 w-20" type="number" placeholder={tx('Qty')} value={done[op.id] ?? String(op.qtyPlanned ?? '')} onChange={(e) => setDone({ ...done, [op.id]: e.target.value })} />
-                        <Button size="sm" onClick={() => complete.mutate({ id: op.id, qtyDone: Number(done[op.id] ?? op.qtyPlanned ?? 0), measured: Object.fromEntries(params.filter(([k]) => meas[`${op.id}.${k}`] !== undefined && meas[`${op.id}.${k}`] !== '').map(([k]) => [k, Number(meas[`${op.id}.${k}`])])) }, { onError: fail })}><Check className="w-4 h-4" />{tx('Complete')}</Button>
-                      </>
-                    )}
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </Section>
-
-      {!!w.inspections?.length && (
-        <Section title={tx('Copper inspection')}>
-          {w.inspections.map((i: Any) => (
-            <div key={i.id} className="text-sm flex flex-wrap items-center gap-2"><Mono>{i.inspectionNo}</Mono><StatusPill status={i.result} />{i.inspector?.name} · {fmtDate(i.completedAt, true)}
-              <span className="text-xs text-muted-foreground">{(i.inspectionResults ?? []).map((x: Any) => `${x.label ?? x.fieldKey}: ${x.result}`).join(' · ')}</span></div>
-          ))}
-        </Section>
-      )}
-
-      <SignDialog open={signing} onOpenChange={setSigning} title={`${tx('Accept busbars')} ${w.cwoNo}`}
-        meaning={tx('I inspected the busbars against the drawing: dimensions, holes, bends and plating are within tolerance.')}
-        busy={inspect.isPending} error={signErr} onSign={(pin) => inspect.mutate(pin, { onError: (e) => setSignErr(apiProblem(e).message) })} />
-    </div>
   );
 }
 

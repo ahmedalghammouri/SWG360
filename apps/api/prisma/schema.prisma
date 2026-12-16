@@ -174,6 +174,7 @@ model Factory {
   oracleOrgCode String? // Oracle inventory organisation
   erpProfile    IntegrationSystem? // ORACLE_EBS or ORACLE_FUSION (decision G-02)
   twinLevel     TwinLevel          @default(T0)
+  settings      Json               @default("{}") // plant options, e.g. alert thresholds (SOR 14)
   isActive      Boolean            @default(true)
   metadata      Json?
   createdAt     DateTime           @default(now())
@@ -550,6 +551,7 @@ model User {
   gatePassesAsApprovedBy                GatePass[]               @relation("GatePass_approvedBy")
   scrapRequestsAsRequestedBy            ScrapRequest[]           @relation("ScrapRequest_requestedBy")
   scrapRequestsAsApprovedBy             ScrapRequest[]           @relation("ScrapRequest_approvedBy")
+  scrapRequestsAsQualityBy              ScrapRequest[]           @relation("ScrapRequest_qualityBy")
   machineDowntimes                      MachineDowntime[]        @relation("MachineDowntime_reportedBy")
 
   @@index([enterpriseId])
@@ -1932,17 +1934,18 @@ enum CalibrationStatus {
 
 /// Panel family: LV MDB, SMDB, MCC, ATS, MV switchgear.
 model ProductFamily {
-  id                String   @id @default(uuid())
-  factoryId         String
-  code              String
-  name              String
-  nameAr            String?
-  standard          String? // IEC 61439-2 / IEC 62271-200
-  defaultRoutingId  String?
-  defaultTestPlanId String?
-  isActive          Boolean  @default(true)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  id                  String   @id @default(uuid())
+  factoryId           String
+  code                String
+  name                String
+  nameAr              String?
+  standard            String? // IEC 61439-2 / IEC 62271-200
+  defaultRoutingId    String?
+  defaultTestPlanId   String?
+  isActive            Boolean  @default(true)
+  requiresCustomerTag Boolean  @default(false) // client rule: quality adds the customer tag before the unit starts
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   factory          Factory           @relation("ProductFamily_factory", fields: [factoryId], references: [id], onDelete: Restrict)
   salesOrderLines  SalesOrderLine[]  @relation("SalesOrderLine_family")
@@ -6125,7 +6128,7 @@ model GatePass {
   @@map("gate_passes")
 }
 
-/// Scrap, offcut or rejected material by weight, approved by the Production Manager, then posted to inventory (CS-21, UC-056, Q15, Q16).
+/// Scrap by weight approved by the Production Manager (CS-21, UC-056, Q15, Q16); excess material and usable offcuts returned to stock after a quality check (Q20).
 model ScrapRequest {
   id                String        @id @default(uuid())
   factoryId         String
@@ -6147,6 +6150,10 @@ model ScrapRequest {
   approvedAt        DateTime?
   decisionNote      String?
   postedAt          DateTime?
+  qualityResult     CheckResult? // excess and offcuts go back to stock only after a quality check (Q20)
+  qualityById       String?
+  qualityAt         DateTime?
+  qualityNote       String?
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
 
@@ -6159,6 +6166,7 @@ model ScrapRequest {
   reasonCode      ReasonCode?      @relation("ScrapRequest_reasonCode", fields: [reasonCodeId], references: [id], onDelete: SetNull)
   requestedBy     User?            @relation("ScrapRequest_requestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
   approvedBy      User?            @relation("ScrapRequest_approvedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  qualityBy       User?            @relation("ScrapRequest_qualityBy", fields: [qualityById], references: [id], onDelete: SetNull)
 
   @@unique([factoryId, requestNo])
   @@index([cwoId])
@@ -6169,6 +6177,7 @@ model ScrapRequest {
   @@index([reasonCodeId])
   @@index([requestedById])
   @@index([approvedById])
+  @@index([qualityById])
   @@map("scrap_requests")
 }
 

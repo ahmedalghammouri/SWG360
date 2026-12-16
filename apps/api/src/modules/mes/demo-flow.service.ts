@@ -12,6 +12,7 @@ import { ProductionService } from './production.service';
 import { FloorService, IQI_CHECKLIST } from './floor.service';
 import { TestService } from './test.service';
 import { ShippingService } from './shipping.service';
+import { SafetyService } from './safety.service';
 
 const PIN = process.env.SEED_PIN ?? '1234';
 const DAY = 86400000;
@@ -49,6 +50,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
     private readonly floor: FloorService,
     private readonly test: TestService,
     private readonly shipping: ShippingService,
+    private readonly safety: SafetyService,
   ) {}
 
   onApplicationBootstrap() {
@@ -79,6 +81,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
     const fat = await this.step('FAT-1 schedule', () => this.test.scheduleFat(this.as('quality.engineer'), { projectId: project.productionOrder.salesOrderLine.salesOrder.projectId, panelIds: [p1, p2], scheduledAt: new Date().toISOString(), customerWitness: 'Utility inspector (sample)', leadId: this.as('quality.engineer').id }));
     if (fat) {
       await this.step('FAT-1 start', () => this.test.startFat(this.as('quality.engineer'), fat.id));
+      await this.fatTests([p1, p2]);
       await this.step('FAT-1 result 001', () => this.test.fatResult(this.as('quality.engineer'), fat.id, { panelId: p1, result: 'PASS' }));
       await this.step('FAT-1 result 002', () => this.test.fatResult(this.as('quality.engineer'), fat.id, { panelId: p2, result: 'PASS' }));
       await this.step('FAT-1 finding', () => this.test.punch(this.as('quality.engineer'), fat.id, { panelId: p2, description: 'Relay -K1 setting group 2 differs from the approved settings sheet', category: 'B', department: 'ELECTRICAL', ownerId: this.as('elec.leader').id }));
@@ -253,6 +256,31 @@ export class DemoFlowService implements OnApplicationBootstrap {
     await this.step('IQI approve', () => this.floor.approveIqi(this.as('quality.supervisor'), insp.id, { approve: true, pin: PIN, note: 'Approved for FAT' }));
   }
 
+  /** The family's FAT test database (IEC 62271-200 routine tests and CTQs), under an HV test permit (BR-19). */
+  private async fatTests(panelIds: string[]) {
+    const area = (await this.prisma.area.findFirst({ where: { type: 'HV_TEST' } })) ?? (await this.prisma.area.findFirst({ where: { type: 'FAT' } }));
+    if (!area) return;
+    const permit = await this.step('HV permit request', () => this.safety.requestPermit(this.as('supervisor'), { type: 'HV_TEST', areaId: area.id, description: 'FAT routine tests, job 12566 (power-frequency 28 kV)', hazards: 'Test voltage 28 kV AC; stored charge after the test', controls: 'Interlocked test cage, barriers and signs, earthing stick, two-person rule' }));
+    if (!permit) return;
+    await this.step('HV permit test engineer', () => this.safety.decidePermit(this.as('test.engineer'), permit.id, { decision: 'APPROVED', comment: 'Test set-up and cage interlocks checked', pin: PIN }));
+    await this.step('HV permit HSE', () => this.safety.decidePermit(this.as('hse.officer'), permit.id, { decision: 'APPROVED', comment: 'Barriers and signs in place', pin: PIN }));
+    await this.step('LOTO apply', () => this.safety.isolation(this.as('test.engineer'), permit.id, { action: 'apply', points: [{ pointRef: 'HVT-DB-01/Q3', description: 'Test bay supply', lockNo: 'LK-201', tagNo: 'TG-7001' }] }));
+    await this.step('LOTO verify', () => this.safety.isolation(this.as('hse.officer'), permit.id, { action: 'verify' }));
+    await this.step('HV permit activate', () => this.safety.activatePermit(this.as('hse.officer'), permit.id, { hours: 8 }));
+    for (const panelId of panelIds) {
+      const run = await this.step('FAT test run', () => this.test.startRun(this.as('test.engineer'), { panelId, ambientC: 29, humidityPct: 41 }));
+      if (!run) continue;
+      for (const r of run.testResults) {
+        const it = r.testPlanItem;
+        const body = it.upperLimit != null ? { valueNum: Math.round(it.upperLimit * 0.55 * 10) / 10 } : it.lowerLimit != null ? { valueNum: it.lowerLimit * 5 } : { pass: true, valueText: it.expectedText ?? 'OK' };
+        await this.step(`FAT test ${it.clause}`, () => this.test.record(this.as('test.engineer'), r.id, body));
+      }
+      await this.step('FAT test sign', () => this.test.complete(this.as('test.engineer'), run.id, { pin: PIN }));
+    }
+    await this.step('LOTO remove', () => this.safety.isolation(this.as('test.engineer'), permit.id, { action: 'remove' }));
+    await this.step('HV permit close', () => this.safety.closePermit(this.as('hse.officer'), permit.id, 'close'));
+  }
+
   private async photo(factoryId: string, inspectionId: string, panelId: string) {
     const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: panelId } });
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><rect width="640" height="420" fill="#1f2937"/><rect x="170" y="40" width="300" height="340" rx="6" fill="#9ca3af" stroke="#e5e7eb" stroke-width="4"/><rect x="200" y="70" width="240" height="90" fill="#6b7280"/><rect x="200" y="180" width="240" height="170" fill="#4b5563"/><text x="320" y="405" font-family="Arial" font-size="18" fill="#f9fafb" text-anchor="middle">IQI photo (sample) ${panel.serialNo} ${panel.tag}</text></svg>`;
@@ -274,21 +302,36 @@ export class DemoFlowService implements OnApplicationBootstrap {
    */
   private async spreadTimes(panelIds: string[]) {
     for (const [k, panelId] of panelIds.entries()) {
-      const ops = await this.prisma.panelOperation.findMany({ where: { panelId, status: 'COMPLETED', stage: { code: { notIn: ['IQI', 'FAT', 'PACK'] } } }, orderBy: { opNo: 'asc' } });
+      const ops = await this.prisma.panelOperation.findMany({ where: { panelId, status: 'COMPLETED', stage: { code: { not: 'PACK' } } }, include: { stage: { select: { code: true } } }, orderBy: { opNo: 'asc' } });
       if (!ops.length) continue;
-      const workMin = ops.reduce((a, o) => a + (o.stdMinutes ?? 30) * 1.05 + 25, 0);
+      // Inspection and FAT take the time a person spends on them, not their standard minutes.
+      const span = (o: (typeof ops)[number]) => (o.stage.code === 'IQI' ? 110 : o.stage.code === 'FAT' ? 150 : o.stdMinutes ?? 30);
+      const workMin = ops.reduce((a, o) => a + span(o) * 1.05 + 25, 0);
       const days = Math.ceil(workMin / 540) + 1;
       let t = new Date(Date.now() - (days + (panelIds.length - k - 1) * 0.5) * DAY);
       t.setHours(7, 0, 0, 0);
       for (const op of ops) {
         while (t.getDay() === 5 || t.getDay() === 6) t = new Date(+t + DAY);
-        const minutes = Math.round((op.stdMinutes ?? 30) * (0.9 + ((op.opNo * 7) % 25) / 100));
+        const minutes = Math.round(span(op) * (0.9 + ((op.opNo * 7) % 25) / 100));
         let start = t;
         if (start.getHours() * 60 + start.getMinutes() + minutes > 17 * 60) { start = new Date(+start + DAY); start.setHours(7, 0, 0, 0); while (start.getDay() === 5 || start.getDay() === 6) start = new Date(+start + DAY); }
         const end = new Date(+start + minutes * 60000);
         if (+end > Date.now()) break;
         await this.prisma.panelOperation.update({ where: { id: op.id }, data: { startedAt: start, completedAt: end, actualMinutes: minutes, ...(op.approvedAt ? { approvedAt: new Date(+end + 35 * 60000) } : {}) } });
         await this.prisma.operationLabour.updateMany({ where: { operationId: op.id, type: 'DIRECT' }, data: { startAt: start, endAt: end, minutes } });
+        if (op.stage.code === 'IQI') {
+          await this.prisma.inspection.updateMany({ where: { panelId, type: 'INTEGRATED' }, data: { startedAt: start, completedAt: end, approvedAt: new Date(+end + 40 * 60000) } });
+        }
+        if (op.stage.code === 'FAT') {
+          // The witnessed tests sit inside the FAT window of the unit.
+          const runs = await this.prisma.testRun.findMany({ where: { panelId }, orderBy: { startedAt: 'asc' } });
+          for (const [j, r] of runs.entries()) await this.prisma.testRun.update({ where: { id: r.id }, data: { startedAt: new Date(+start + (10 + j * 70) * 60000), completedAt: new Date(+start + (70 + j * 70) * 60000) } });
+          const fp = await this.prisma.fatPanel.findFirst({ where: { panelId }, orderBy: { fat: { round: 'asc' } } });
+          if (fp) {
+            const ev = await this.prisma.fatEvent.findUnique({ where: { id: fp.fatId } });
+            if (ev) await this.prisma.fatEvent.update({ where: { id: ev.id }, data: { scheduledAt: ev.startedAt && +ev.startedAt < +start ? ev.scheduledAt : start, startedAt: ev.startedAt && +ev.startedAt < +start && k > 0 ? ev.startedAt : start, completedAt: ev.completedAt ? end : null, witnessSignedAt: ev.witnessSignedAt ? end : null } });
+          }
+        }
         t = new Date(+end + 20 * 60000);
       }
       const firstStart = (await this.prisma.panelOperation.findFirst({ where: { panelId, startedAt: { not: null } }, orderBy: { startedAt: 'asc' } }))?.startedAt;

@@ -59,6 +59,7 @@ export class CopperController {
   constructor(private readonly svc: CopperService) {}
 
   @Get('board') board(@CurrentUser() u: Actor) { return this.svc.board(u); }
+  @Post('orders/generate') @AuditLog('COPPER_WO_GENERATE') generate(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.generate(u, b as never); }
   @Get('orders/:id') detail(@CurrentUser() u: Actor, @Param('id') id: string) { return this.svc.detail(u, id); }
   @Post('orders/:id/check-drawing') checkDrawing(@CurrentUser() u: Actor, @Param('id') id: string) { return this.svc.checkDrawing(u, id); }
   @Post('orders/:id/request-material') requestMaterial(@CurrentUser() u: Actor, @Param('id') id: string) { return this.svc.requestMaterial(u, id); }
@@ -79,6 +80,7 @@ export class CopperController {
   @Post('gate-passes/:id') decideGatePass(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.svc.decideGatePass(u, id, b as never); }
   @Post('scrap') scrap(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.requestScrap(u, b as never); }
   @Post('scrap/:id/decide') @AuditLog('SCRAP_DECISION') decideScrap(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.svc.decideScrap(u, id, b as never); }
+  @Post('scrap/:id/quality') @AuditLog('RETURN_QUALITY_CHECK') checkReturn(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.svc.checkReturn(u, id, b as never); }
   @Post('waste') waste(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.requestWaste(u, b as never); }
   @Post('waste/:id/decide') decideWaste(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.svc.decideWaste(u, id, b as never); }
 }
@@ -196,6 +198,9 @@ export class AnalyticsController {
   @Get('insights') @ApiOperation({ summary: 'Phase 2 (UC-093..UC-099): delay, shortage, quality, torque and maintenance risk; schedule suggestion' })
   insights(@CurrentUser() u: Actor) { return this.svc.insights(u); }
   @Post('watchdog/run') runWatchdog(@CurrentUser() u: Actor) { requirePermission(u, 'config:write'); return this.watchdog.check(factoryOf(u)); }
+  @Get('alert-settings') @ApiOperation({ summary: 'SOR §14: alert thresholds of this plant (downtime, andon, slow operation, scrap, shortage, late start, PM)' })
+  alertSettings(@CurrentUser() u: Actor) { return this.watchdog.getSettings(u); }
+  @Post('alert-settings') @AuditLog('ALERT_SETTINGS') saveAlertSettings(@CurrentUser() u: Actor, @Body() b: Body_) { return this.watchdog.saveSettings(u, b as never); }
 }
 
 // ═════════════════════════════════════════════════════════ INT-001
@@ -208,6 +213,6 @@ export class ErpController {
 
   @Post('inbound/work-orders') @AuditLog('ERP_INBOUND') @ApiOperation({ summary: 'INT-001: released job + PRIF from Oracle creates work orders and starts preparation' })
   inbound(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.inbound(u, b as never); }
-  @Get('sample') sample(@Query('project') project: string, @Query('family') family: string) { return this.svc.sample(project, family); }
+  @Get('sample') sample(@CurrentUser() u: Actor, @Query('project') project?: string, @Query('family') family?: string) { return this.svc.sample(u, project, family); }
   @Get('log') log(@CurrentUser() u: Actor) { return this.svc.log(u); }
 }

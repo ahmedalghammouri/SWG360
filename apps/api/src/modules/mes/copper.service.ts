@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { DowntimeKind, GatePassDirection, MaintenanceKind, OutsourceService, Prisma, ScrapKind, WasteType } from '@prisma/client';
+import type { Department, DowntimeKind, GatePassDirection, MaintenanceKind, OutsourceService, Prisma, ScrapKind, WasteType } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { MesCore } from './core.service';
 import { FloorService } from './floor.service';
-import { type Actor, factoryOf, minutesBetween, nextNo, requirePermission, round1 } from './common';
+import { type Actor, factoryOf, minutesBetween, nextNo, requirePermission, round1, can } from './common';
+import { copperRoute } from './copper.route';
 
 type Tol = { nominal?: number; tol?: number; unit?: string; label?: string };
 
@@ -61,7 +62,13 @@ export class CopperService {
       this.prisma.gatePass.findMany({ where: { factoryId, status: { in: ['REQUESTED', 'APPROVED'] } }, orderBy: { createdAt: 'desc' } }),
       this.prisma.machineDowntime.findMany({ where: { factoryId, endAt: null }, include: { machine: true } }),
     ]);
+    // CS-01: items still without a copper work order, for the planner.
+    const candidates = await this.prisma.productionOrder.findMany({
+      where: { factoryId, deletedAt: null, jobNo: { not: null }, itemNo: { not: null }, orderType: { not: 'REWORK' }, status: { notIn: ['COMPLETED', 'CLOSED', 'CANCELLED'] }, copperWorkOrders: { none: {} } },
+      select: { id: true, orderNo: true, jobNo: true, itemNo: true, plannedStart: true }, orderBy: { plannedStart: 'asc' }, take: 100,
+    });
     return {
+      candidates,
       orders: orders.map((o) => ({ ...o, progress: o.copperOperations.length ? Math.round((o.copperOperations.filter((x) => x.status === 'COMPLETED' || x.status === 'SKIPPED').length / o.copperOperations.length) * 100) : 0, current: o.copperOperations.find((x) => x.status === 'IN_PROGRESS' || x.status === 'READY') ?? null })),
       machines, outsourcing, scrap, waste, passes, downtime,
     };
@@ -70,6 +77,67 @@ export class CopperService {
   async detail(user: Actor, id: string) {
     requirePermission(user, 'copper:read');
     const { w } = await this.load(user, id);
+    return w;
+  }
+
+  // ═════════════════════════════════════════════════════════ CS-01: copper WO per item
+
+  /** CS-01: the planner raises the copper work order of an item (when ERP did not send a busbar block). */
+  async generate(user: Actor, body: { productionOrderId: string; pieces?: number; finish?: string; drawingControlNo?: string; lengthMm?: number; materialItemNo?: string }) {
+    requirePermission(user, 'copper:write');
+    if (!body?.productionOrderId) throw new BadRequestException('Pick the work order');
+    return this.generateForOrder(factoryOf(user), body.productionOrderId, body);
+  }
+
+  /**
+   * One copper work order per item number (client answer Q13), identified by the
+   * job and the drawing control number (Q19). The route follows the client's
+   * copper task list for the finish on the drawing; the material is the copper
+   * bar of the item master, in bar length.
+   */
+  async generateForOrder(factoryId: string, productionOrderId: string, opts: { pieces?: number; finish?: string; drawingControlNo?: string; lengthMm?: number; description?: string; materialItemNo?: string } = {}) {
+    const o = await this.prisma.productionOrder.findFirst({ where: { id: productionOrderId, factoryId }, include: { salesOrderLine: { include: { salesOrder: true } } } });
+    if (!o) throw new NotFoundException('Work order not found');
+    if (!o.jobNo || !o.itemNo) throw new BadRequestException('The work order has no ERP job and item number');
+    const cwoNo = `CWO-${o.jobNo}-${o.itemNo}`;
+    const exists = await this.prisma.copperWorkOrder.findFirst({ where: { factoryId, cwoNo } });
+    if (exists) throw new ConflictException(`${cwoNo} already exists`);
+    const drawing = o.salesOrderLineId
+      ? await this.prisma.documentRevision.findFirst({
+          where: { status: 'AFC', document: { factoryId, salesOrderLineId: o.salesOrderLineId, OR: [{ title: { contains: 'busbar', mode: 'insensitive' } }, { docNo: { endsWith: '-BB' } }] } },
+          orderBy: { createdAt: 'desc' },
+        })
+      : null;
+    // The copper bar of the drawing: named by ERP, else the bar the shop used last, else the first copper bar of the item master.
+    const named = opts.materialItemNo ? await this.prisma.item.findFirst({ where: { factoryId, itemNo: opts.materialItemNo } }) : null;
+    if (opts.materialItemNo && !named) throw new BadRequestException(`Unknown copper item ${opts.materialItemNo}`);
+    const last = named ? null : await this.prisma.copperWorkOrder.findFirst({ where: { factoryId, materialItemId: { not: null } }, orderBy: { createdAt: 'desc' }, select: { materialItemId: true } });
+    const bar = named ?? (last?.materialItemId ? await this.prisma.item.findUnique({ where: { id: last.materialItemId } }) : null) ?? (await this.prisma.item.findFirst({ where: { factoryId, itemNo: { startsWith: 'CU-' } }, orderBy: { itemNo: 'asc' } }));
+    const finish = (opts.finish ?? 'TIN').toUpperCase();
+    const pieces = Math.max(1, Math.round(opts.pieces ?? 24));
+    const pieceMm = opts.lengthMm ?? 980;
+    const route = copperRoute(finish);
+    const machines = await this.prisma.machine.findMany({ where: { factoryId, code: { in: route.map((r) => r.machine).filter((m): m is string => !!m) } }, select: { id: true, code: true } });
+    const machineId = new Map(machines.map((m) => [m.code, m.id]));
+    const start = o.plannedStart ?? new Date();
+    const w = await this.prisma.copperWorkOrder.create({
+      data: {
+        factoryId, cwoNo, productionOrderId: o.id, projectId: o.salesOrderLine?.salesOrder.projectId ?? null, jobNo: o.jobNo, itemNo: o.itemNo,
+        drawingRevisionId: drawing?.id ?? null, drawingControlNo: opts.drawingControlNo ?? `DCN-${o.jobNo}-${o.itemNo}-BB1`,
+        description: opts.description ?? `Busbar set for ${o.jobNo}M${o.itemNo}${o.salesOrderLine?.tag ? ` (${o.salesOrderLine.tag})` : ''}: main bus and droppers, ${finish.toLowerCase().replace('+', ' and ')}`,
+        quantity: pieces, materialItemId: bar?.id ?? null, requiredLengthMm: pieces * pieceMm, finish, status: 'RECEIVED', priority: o.priority,
+        shift: 'CU-1', plannedStart: new Date(+start - 7 * 86400000), dueDate: new Date(+start - 86400000),
+        stdMinutes: route.reduce((a, r) => a + (r.std * pieces) / 10, 0),
+        copperOperations: {
+          create: route.map((r, i) => ({
+            factoryId, seq: (i + 1) * 10, clientStep: r.step, type: r.type, name: r.name, nameAr: r.nameAr, machineId: r.machine ? machineId.get(r.machine) ?? null : null,
+            status: i === 0 ? 'READY' : 'WAITING', isOutsourced: !!r.outsourced, qtyPlanned: pieces, stdMinutes: (r.std * pieces) / 10,
+            parameters: r.params ? (r.params as unknown as Prisma.InputJsonValue) : undefined,
+          })),
+        },
+      },
+    });
+    this.core.emit('swg.copper.received', { factoryId, title: `${cwoNo}: copper work order received`, message: `${pieces} pcs, ${finish.toLowerCase()}, drawing ${w.drawingControlNo}${drawing ? '' : ' (drawing not yet released)'}`, link: `/copper?id=${w.id}` });
     return w;
   }
 
@@ -395,7 +463,9 @@ export class CopperService {
   }
 
   async decideGatePass(user: Actor, id: string, body: { action: 'APPROVE' | 'REJECT' | 'EXIT' | 'RETURN' }) {
-    requirePermission(user, body.action === 'APPROVE' || body.action === 'REJECT' ? 'copper:approve' : 'copper:write');
+    // Approval by the production manager; the gate (warehouse or copper shop) records exit and return.
+    if (body.action === 'APPROVE' || body.action === 'REJECT') requirePermission(user, 'copper:approve');
+    else if (!can(user, 'materials:write')) requirePermission(user, 'copper:write');
     const factoryId = factoryOf(user);
     const g = await this.prisma.gatePass.findFirst({ where: { id, factoryId } });
     if (!g) throw new NotFoundException('Gate pass not found');
@@ -411,32 +481,68 @@ export class CopperService {
 
   // ═════════════════════════════════════════════════════════ CS-21 scrap, CS-22 waste
 
-  async requestScrap(user: Actor, body: { cwoId?: string; productionOrderId?: string; panelId?: string; itemId?: string; inventoryUnitId?: string; kind: ScrapKind; weightKg?: number; quantity?: number; reasonCodeId?: string; description?: string }) {
-    requirePermission(user, 'copper:execute');
+  async requestScrap(user: Actor, body: { cwoId?: string; productionOrderId?: string; panelId?: string; itemId?: string; inventoryUnitId?: string; kind: ScrapKind; weightKg?: number; quantity?: number; reasonCodeId?: string; description?: string; department?: Department }) {
+    // Copper operators raise scrap and returns; mechanical and electrical crews return excess kit material (Q20).
+    if (!can(user, 'copper:execute') && !can(user, 'production:execute')) requirePermission(user, 'copper:execute');
     const factoryId = factoryOf(user);
-    if (body.kind !== 'EXCESS_RETURN' && !body.weightKg) throw new BadRequestException('Scrap is recorded by weight (kg)');
-    const requestNo = await nextNo(this.prisma, 'scrapRequest', 'requestNo', factoryId, 'SCR');
-    const r = await this.prisma.scrapRequest.create({ data: { factoryId, requestNo, ...body, department: body.cwoId ? 'COPPER' : 'MECHANICAL', requestedById: user.id } });
-    this.core.emit('swg.scrap.requested', { factoryId, title: `Scrap request ${requestNo}`, message: `${body.kind.replace('_', ' ').toLowerCase()} ${body.weightKg ?? body.quantity ?? ''}${body.weightKg ? ' kg' : ''}`, link: '/copper' });
+    const back = body.kind === 'USABLE_OFFCUT' || body.kind === 'EXCESS_RETURN';
+    if (!back && !body.weightKg) throw new BadRequestException('Scrap is recorded by weight (kg)');
+    if (back && !body.weightKg && !body.quantity) throw new BadRequestException('Enter the quantity or weight returned');
+    const cwo = body.cwoId ? await this.prisma.copperWorkOrder.findFirst({ where: { id: body.cwoId, factoryId } }) : null;
+    if (body.cwoId && !cwo) throw new NotFoundException('Copper work order not found');
+    const itemId = body.itemId ?? cwo?.materialItemId ?? undefined;
+    if (back && !itemId) throw new BadRequestException('Say which item is returned');
+    const requestNo = await nextNo(this.prisma, 'scrapRequest', 'requestNo', factoryId, back ? 'RTN' : 'SCR');
+    const { department, ...rest } = body;
+    const r = await this.prisma.scrapRequest.create({ data: { factoryId, requestNo, ...rest, itemId, productionOrderId: body.productionOrderId ?? cwo?.productionOrderId ?? undefined, department: cwo ? 'COPPER' : department ?? 'MECHANICAL', requestedById: user.id } });
+    if (back) {
+      this.core.emit('swg.return.requested', { factoryId, title: `Return to stock ${requestNo}: quality check needed`, message: `${body.kind.replace('_', ' ').toLowerCase()} ${body.quantity ?? body.weightKg ?? ''}${body.quantity ? '' : ' kg'}`, link: '/copper' });
+    } else {
+      this.core.emit('swg.scrap.requested', { factoryId, title: `Scrap request ${requestNo}`, message: `${body.kind.replace('_', ' ').toLowerCase()} ${body.weightKg ?? body.quantity ?? ''}${body.weightKg ? ' kg' : ''}`, link: '/copper' });
+    }
     return r;
   }
 
-  /** The Production Manager approves scrap (Q16); inventory is adjusted, usable offcuts go back to stock. */
+  /**
+   * Client answer 20: excess material and usable offcuts go back to stock only after a
+   * quality check. A pass posts the return; a fail turns it into scrap for the Production Manager.
+   */
+  async checkReturn(user: Actor, id: string, body: { result: 'PASS' | 'FAIL'; note?: string }) {
+    requirePermission(user, 'quality:write');
+    const factoryId = factoryOf(user);
+    const r = await this.prisma.scrapRequest.findFirst({ where: { id, factoryId }, include: { cwo: true } });
+    if (!r) throw new NotFoundException('Request not found');
+    if (r.kind !== 'USABLE_OFFCUT' && r.kind !== 'EXCESS_RETURN') throw new ConflictException('Only excess material and usable offcuts are checked for return to stock');
+    if (r.status !== 'REQUESTED' || r.qualityResult) throw new ConflictException(`${r.requestNo} is already decided`);
+    if (body.result !== 'PASS' && body.result !== 'FAIL') throw new BadRequestException('Mark pass or fail');
+    const now = new Date();
+    if (body.result === 'PASS') {
+      const qty = r.quantity ?? round1((r.weightKg ?? 0) / 8.9);
+      await this.core.ledger({ factoryId, type: 'RETURN_FROM_WIP', itemId: r.itemId!, quantity: qty, inventoryUnitId: r.inventoryUnitId, productionOrderId: r.productionOrderId ?? r.cwo?.productionOrderId, reference: r.requestNo, userId: user.id });
+      await this.prisma.scrapRequest.update({ where: { id }, data: { qualityResult: 'PASS', qualityById: user.id, qualityAt: now, qualityNote: body.note, status: 'COMPLETED', postedAt: now } });
+      return { ok: true, status: 'COMPLETED', returnedQty: qty };
+    }
+    await this.prisma.scrapRequest.update({ where: { id }, data: { qualityResult: 'FAIL', qualityById: user.id, qualityAt: now, qualityNote: body.note, kind: 'REJECTED_PIECE' } });
+    this.core.emit('swg.scrap.requested', { factoryId, title: `Scrap request ${r.requestNo}`, message: `Failed the return quality check${body.note ? ': ' + body.note : ''}`, link: '/copper' });
+    return { ok: true, status: 'REQUESTED', kind: 'REJECTED_PIECE' };
+  }
+
+  /** The Production Manager approves scrap (Q16); inventory is adjusted. Returns to stock go through the quality check instead (Q20). */
   async decideScrap(user: Actor, id: string, body: { approve: boolean; note?: string }) {
     requirePermission(user, 'copper:approve');
     const factoryId = factoryOf(user);
     const r = await this.prisma.scrapRequest.findFirst({ where: { id, factoryId }, include: { cwo: true } });
     if (!r) throw new NotFoundException('Scrap request not found');
     if (r.status !== 'REQUESTED') throw new ConflictException(`Request is ${r.status}`);
+    if (r.kind === 'USABLE_OFFCUT' || r.kind === 'EXCESS_RETURN') throw new ConflictException('Returned material goes back to stock after the quality check, not by scrap approval');
     const now = new Date();
     await this.prisma.scrapRequest.update({ where: { id }, data: { status: body.approve ? 'APPROVED' : 'REJECTED', approvedById: user.id, approvedAt: now, decisionNote: body.note } });
     if (body.approve && r.itemId) {
-      const back = r.kind === 'USABLE_OFFCUT' || r.kind === 'EXCESS_RETURN';
       // Copper is stocked in metres: ~ 1 m of 100x10 bar weighs 8.9 kg.
       const qty = r.quantity ?? round1((r.weightKg ?? 0) / 8.9);
-      await this.core.ledger({ factoryId, type: back ? 'RETURN_FROM_WIP' : 'SCRAP', itemId: r.itemId, quantity: qty, inventoryUnitId: r.inventoryUnitId, productionOrderId: r.productionOrderId ?? r.cwo?.productionOrderId, reference: r.requestNo, userId: user.id });
+      await this.core.ledger({ factoryId, type: 'SCRAP', itemId: r.itemId, quantity: qty, inventoryUnitId: r.inventoryUnitId, productionOrderId: r.productionOrderId ?? r.cwo?.productionOrderId, reference: r.requestNo, userId: user.id });
       await this.prisma.scrapRequest.update({ where: { id }, data: { status: 'COMPLETED', postedAt: now } });
-      if (r.cwoId && !back) await this.prisma.copperWorkOrder.update({ where: { id: r.cwoId }, data: { scrapKg: { increment: r.weightKg ?? 0 } } });
+      if (r.cwoId) await this.prisma.copperWorkOrder.update({ where: { id: r.cwoId }, data: { scrapKg: { increment: r.weightKg ?? 0 } } });
     }
     return { ok: true };
   }
@@ -484,21 +590,29 @@ export class CopperService {
     };
   }
 
-  async startDowntime(user: Actor, body: { machineId?: string; stationId?: string; kind: DowntimeKind; reasonCodeId?: string; note?: string }) {
-    requirePermission(user, 'equipment:write');
+  async startDowntime(user: Actor, body: { machineId?: string; stationId?: string; kind: DowntimeKind; reasonCodeId?: string; note?: string; startAt?: string }) {
+    // Operators report a stop at the machine; supervisors and maintenance can too.
+    if (!can(user, 'equipment:write')) requirePermission(user, 'production:execute');
     const factoryId = factoryOf(user);
     if (!body.machineId && !body.stationId) throw new BadRequestException('Pick a machine or a station');
     const m = body.machineId ? await this.prisma.machine.findFirst({ where: { id: body.machineId, factoryId } }) : null;
     const open = body.machineId ? await this.prisma.machineDowntime.findFirst({ where: { machineId: body.machineId, endAt: null } }) : null;
     if (open) throw new ConflictException('This machine already has an open downtime');
-    const d = await this.prisma.machineDowntime.create({ data: { factoryId, machineId: body.machineId, stationId: body.stationId, areaId: m?.areaId, kind: body.kind, reasonCodeId: body.reasonCodeId, startAt: new Date(), reportedById: user.id, note: body.note } });
+    // The stop may be reported after it began (up to 24 h back), e.g. when the operator was busy making the machine safe.
+    const now = new Date();
+    let startAt = now;
+    if (body.startAt) {
+      startAt = new Date(body.startAt);
+      if (Number.isNaN(+startAt) || +startAt > +now + 60000 || +now - +startAt > 24 * 3600000) throw new BadRequestException('The start time must be within the last 24 hours');
+    }
+    const d = await this.prisma.machineDowntime.create({ data: { factoryId, machineId: body.machineId, stationId: body.stationId, areaId: m?.areaId, kind: body.kind, reasonCodeId: body.reasonCodeId, startAt, reportedById: user.id, note: body.note } });
     if (m) await this.prisma.machine.update({ where: { id: m.id }, data: { status: body.kind === 'PLANNED' ? 'MAINTENANCE' : 'DOWN' } });
     this.core.emit(body.kind === 'BREAKDOWN' ? 'swg.machine.breakdown' : 'swg.downtime.started', { factoryId, title: `${m?.name ?? 'Station'}: ${body.kind.toLowerCase()} downtime`, message: body.note ?? '', link: '/equipment' });
     return d;
   }
 
   async endDowntime(user: Actor, id: string) {
-    requirePermission(user, 'equipment:write');
+    if (!can(user, 'equipment:write')) requirePermission(user, 'production:execute');
     const factoryId = factoryOf(user);
     const d = await this.prisma.machineDowntime.findFirst({ where: { id, factoryId } });
     if (!d) throw new NotFoundException('Downtime not found');

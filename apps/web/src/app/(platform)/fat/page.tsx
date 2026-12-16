@@ -10,7 +10,7 @@
 import { Suspense, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { BadgeCheck, CalendarPlus, Check, ClipboardList, FileSignature, Play, Plus, RotateCcw, Wrench, X } from 'lucide-react';
+import { BadgeCheck, CalendarPlus, Check, ClipboardList, FileSignature, Gauge, Play, Plus, RotateCcw, Wrench, X } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
@@ -129,6 +129,8 @@ function FatDetail({ fat, fat2, canRun }: { fat: Any; fat2?: Any; canRun: boolea
 
   const start = useAction(() => api.post(`/fat/${id}/start`), { success: tx('FAT started') });
   const result = useAction((v: { panelId: string; result: 'PASS' | 'FAIL' }) => api.post(`/test/fat/${id}/result`, v), { success: tx('Witnessed result recorded') });
+  // FAT tests from the family's FAT database (IEC 62271-200 routine tests and CTQs); a PASS needs a passed run.
+  const tests = useAction((panelId: string) => api.post<Any>('/test/runs', { panelId }), { success: (r) => `${r.runNo}: ${tx('enter the measured values')}`, onDone: (r) => router.push(`/test/runs/${r.id}`) });
   const addPunch = useAction(() => api.post(`/test/fat/${id}/punch`, { description: desc, category: cat, department: dept, panelId: panelId || undefined, ncr: ncr || undefined }), { success: tx('Finding added'), onDone: () => { setDesc(''); setNcr(false); } });
   const action = useAction((v: { id: string; correctiveAction: string }) => api.post(`/fat/findings/${v.id}/action`, { correctiveAction: v.correctiveAction }), { success: tx('Corrective action recorded') });
   const verify = useAction((v: { id: string; ok: boolean }) => api.post(`/fat/findings/${v.id}/verify`, { ok: v.ok, note: v.ok ? undefined : tx('Not acceptable at verification') }), { success: tx('Verification recorded') });
@@ -185,6 +187,7 @@ function FatDetail({ fat, fat2, canRun }: { fat: Any; fat2?: Any; canRun: boolea
                   {fp.result && <StatusPill status={fp.result} />}
                   {live && (
                     <>
+                      <Button size="sm" variant="outline" disabled={tests.isPending} onClick={() => tests.mutate(fp.panelId ?? fp.panel?.id)} title={tx('Record the measured values of the FAT test database')}><Gauge className="w-4 h-4" />{tx('FAT tests')}</Button>
                       <Button size="sm" variant="outline" className="text-emerald-700" onClick={() => result.mutate({ panelId: fp.panelId ?? fp.panel?.id, result: 'PASS' })}><Check className="w-4 h-4" />{tx('Pass')}</Button>
                       <Button size="sm" variant="outline" className="text-rose-700" onClick={() => result.mutate({ panelId: fp.panelId ?? fp.panel?.id, result: 'FAIL' })}><X className="w-4 h-4" />{tx('Fail')}</Button>
                     </>
