@@ -75,6 +75,7 @@ services:
       LOG_DIR: /repo/apps/api/logs
       # true = load the sample plant on the first start (empty database only).
       SEED_DEMO: ${SEED_DEMO:-true}
+      DEMO_FLOW: ${DEMO_FLOW:-on}
       # Oracle ERP target for the integration outbox: simulate until the client's
       # Oracle endpoint and credentials are agreed.
       ORACLE_MODE: ${ORACLE_MODE:-simulate}

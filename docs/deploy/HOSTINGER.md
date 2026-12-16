@@ -52,17 +52,22 @@ cd /opt/swg360
 (GitHub → Settings → Developer settings → Fine-grained tokens → صلاحية *Contents: Read* على repo واحد هو SWG360).
 
 ## الخطوة 4 — ملف الإعدادات
+الأوامر دي بتعمل الملف وبتولّد كلمات سر قوية على السيرفر نفسه. غيّر `swg360.yourdomain.com` بس:
 ```bash
 cd /opt/swg360
 cp .env.hostinger.example .env.hostinger
-nano .env.hostinger
+sed -i "s|^APP_DOMAIN=.*|APP_DOMAIN=swg360.yourdomain.com|" .env.hostinger
+sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 24)|" .env.hostinger
+sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 48)|" .env.hostinger
+sed -i "s|^JWT_REFRESH_SECRET=.*|JWT_REFRESH_SECRET=$(openssl rand -hex 48)|" .env.hostinger
+cat .env.hostinger
 ```
-- `APP_DOMAIN` = الدومين الفرعي من غير `https://`
-- غيّر كل `CHANGE_ME` بقيمة قوية. لتوليد قيمة:
-  ```bash
-  openssl rand -base64 36
-  ```
+- `APP_DOMAIN` = الدومين الفرعي من غير `https://`، ونفس الاسم اللي عليه الـ A record.
+- استخدم `openssl rand -hex` مش `-base64`: كلمة سر الداتابيز بتدخل في رابط الاتصال، والحروف `/` و `+` بتبوّظه.
 - `SEED_DEMO=true` في أول تشغيل لو عايز بيانات العرض (المستخدمين التجريبيين، أوامر MV، ورشة النحاس). خليها `false` لقاعدة بيانات إنتاج نظيفة.
+- `DEMO_FLOW=off` (اختياري): يمنع تشغيل الأوامر الحية للعرض تلقائيًا في أول تشغيل.
+
+Create the file and strong secrets on the server (replace only the domain). Use `openssl rand -hex`, not `-base64`: the database password goes into the connection URL, where `/` and `+` break it.
 
 > ملف `.env.hostinger` مش بيترفع على git (موجود في `.gitignore`). ما تحطش أسرار في أي ملف تاني.
 

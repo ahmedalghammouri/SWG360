@@ -60,6 +60,7 @@ services:
       UPLOAD_DIR: /repo/apps/api/uploads
       # Load the Dammam demo plant on the first start (empty database only).
       SEED_DEMO: ${SEED_DEMO:-true}
+      DEMO_FLOW: ${DEMO_FLOW:-on}
     volumes:
       - uploads:/repo/apps/api/uploads
     ports:
