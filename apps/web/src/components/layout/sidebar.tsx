@@ -1,0 +1,510 @@
+'use client';
+
+import React, { useState, useMemo, useEffect } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { motion } from 'framer-motion';
+import {
+  Grip, Gauge, ClipboardList, LayoutGrid, Clock, TabletSmartphone, Boxes, FlaskConical, BadgeCheck, ShieldAlert,
+  GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Users, Bell,
+  ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
+} from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { cn } from '@/lib/utils';
+import { useSidebarStore } from '@/store/ui-store';
+import { useAuthStore } from '@/store/auth-store';
+import { useFactoryStore } from '@/store/factory-store';
+import { useNotificationStore } from '@/store/notification-store';
+import { filterNavByPermission } from '@/lib/nav-permissions';
+import { api } from '@/services/api.client';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+
+interface NavItem {
+  label: string;
+  href?: string;
+  icon?: React.ElementType;
+  badge?: string | number;
+  badgeVariant?: 'default' | 'destructive' | 'secondary' | 'outline';
+  badgeDynamic?: boolean;
+  dynamicKey?: string;
+  children?: NavItem[];
+  permission?: string;
+  openNewTab?: boolean;
+  /** App landing route — renders an "open in new window" icon on the group header. */
+  appHref?: string;
+  /** When set, this entry renders as a section divider/label (not a link). */
+  section?: string;
+}
+
+/**
+ * The navigation follows the life of a switchgear panel: plan and release it,
+ * build it at the stations, prove it (test, FAT, quality, trace, data book),
+ * ship it, keep people safe while doing so, and look after the data behind it.
+ */
+const navItems: NavItem[] = [
+  { label: 'Apps', href: '/apps', icon: Grip },
+  { label: 'Cockpit', href: '/cockpit', icon: Gauge },
+  { section: 'Plan', label: 'Plan' },
+  { label: 'Orders & release gate', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
+  { label: 'WIP board', href: '/wip', icon: LayoutGrid, dynamicKey: 'wipPanels', badgeVariant: 'secondary' },
+  { label: 'Labour & capacity', href: '/labour', icon: Clock },
+  { section: 'Build', label: 'Build' },
+  { label: 'Station terminal', href: '/station', icon: TabletSmartphone, dynamicKey: 'openAndon', badgeVariant: 'destructive' },
+  { label: 'Materials & IQC', href: '/materials', icon: Boxes },
+  { section: 'Prove', label: 'Prove' },
+  { label: 'Test bay', href: '/test', icon: FlaskConical },
+  { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck },
+  { label: 'NCR & holds', href: '/quality', icon: ShieldAlert, dynamicKey: 'openNcrs', badgeVariant: 'destructive' },
+  { label: 'Traceability', href: '/trace', icon: GitBranch },
+  { label: 'Data books', href: '/databook', icon: BookOpen },
+  { section: 'Ship', label: 'Ship' },
+  { label: 'Dispatch', href: '/dispatch', icon: Truck },
+  { section: 'Safety & AI', label: 'Safety & AI' },
+  { label: 'Permits, LOTO & alerts', href: '/safety', icon: HardHat, dynamicKey: 'safetyAlerts', badgeVariant: 'destructive' },
+  { label: 'AI vision', href: '/vision', icon: ScanEye },
+  { section: 'Data', label: 'Data' },
+  { label: 'Records', href: '/data', icon: Table2 },
+  { label: 'Data model', href: '/data-model', icon: Network },
+  { label: 'Oracle integration', href: '/integration', icon: ArrowLeftRight },
+];
+
+const bottomNavItems: NavItem[] = [
+  { label: 'Notifications', href: '/notifications', icon: Bell, badgeDynamic: true, badgeVariant: 'destructive' },
+  { label: 'Users & Roles', href: '/users', icon: Users },
+];
+
+// ── Live counts — one cockpit query feeds every badge ────────────────────────
+
+function useSidebarCounts(): Record<string, number> {
+  const { data } = useQuery({
+    queryKey: ['sidebar-counts'],
+    queryFn: () => api.get<{ kpis: Record<string, number>; orders?: { blocked?: number } }>('/cockpit').catch(() => null),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+  const k = data?.kpis ?? {};
+  return {
+    blockedOrders: data?.orders?.blocked ?? 0,
+    wipPanels: k.wipPanels ?? 0,
+    openAndon: k.openAndon ?? 0,
+    openNcrs: k.openNcrs ?? 0,
+    safetyAlerts: k.safetyAlerts ?? 0,
+  };
+}
+
+// ── SidebarItem ─────────────────────────────────────────────────
+
+interface SidebarItemProps {
+  item: NavItem;
+  isCollapsed: boolean;
+  depth?: number;
+  dynamicBadge?: number;
+  countsMap?: Record<string, number>;
+}
+
+/** Every href that appears anywhere in the nav (incl. nested + bottom items). */
+function collectHrefs(items: NavItem[]): string[] {
+  const out: string[] = [];
+  for (const it of items) {
+    if (it.href) out.push(it.href);
+    if (it.children) out.push(...collectHrefs(it.children));
+  }
+  return out;
+}
+const ALL_NAV_HREFS = collectHrefs([...navItems, ...bottomNavItems]);
+
+/**
+ * The single best-matching nav href for a path. The longest prefix that matches
+ * on a path boundary wins, so a parent index route (e.g. `/maintenance`) is
+ * never left highlighted on a child page (`/maintenance/scheduling`) while a
+ * detail page (`/maintenance/work-orders/123`) still lights its list item.
+ */
+function resolveActiveHref(pathname: string): string | null {
+  let best: string | null = null;
+  for (const href of ALL_NAV_HREFS) {
+    // `/dashboard` (Home) is an index-only route — never matched as a prefix.
+    const matches = href === '/dashboard'
+      ? pathname === href
+      : pathname === href || pathname.startsWith(href + '/');
+    if (matches && (best === null || href.length > best.length)) best = href;
+  }
+  return best;
+}
+
+/** True when this item (or, for a group, any descendant) is the active href. */
+function subtreeContainsHref(item: NavItem, activeHref: string | null): boolean {
+  if (!activeHref) return false;
+  if (item.href) return item.href === activeHref;
+  return item.children?.some(c => subtreeContainsHref(c, activeHref)) ?? false;
+}
+
+/** Sum of every dynamic-count alert under an item — recurses through sub-groups so
+ *  an app/sub-group surfaces the badge of any descendant page (Change Requests,
+ *  Reschedules, open WOs/NCRs, downtime, etc.) no matter how deeply nested. */
+function subtreeAlertCount(item: NavItem, countsMap?: Record<string, number>): number {
+  let n = item.dynamicKey && countsMap ? (countsMap[item.dynamicKey] ?? 0) : 0;
+  if (item.children) for (const c of item.children) n += subtreeAlertCount(c, countsMap);
+  return n;
+}
+
+function SidebarItem({ item, isCollapsed, depth = 0, dynamicBadge, countsMap }: SidebarItemProps) {
+  const pathname = usePathname();
+  const activeHref = resolveActiveHref(pathname);
+  const { t, i18n } = useTranslation('nav');
+  // nav keys are the literal English labels → disable key/ns separators, fall back to English.
+  const label = t(item.label, { keySeparator: false, nsSeparator: false, defaultValue: item.label });
+  const isRtl = i18n.dir() === 'rtl';
+  const [isOpen, setIsOpen] = useState(() => {
+    if (!item.children) return false;
+    return subtreeContainsHref(item, resolveActiveHref(pathname));
+  });
+
+  const isActive = item.href
+    ? item.href === activeHref
+    : subtreeContainsHref(item, activeHref);
+
+  const Icon = item.icon;
+
+  // Resolve badge: static > dynamic-notification > dynamic-count
+  const resolvedBadge = (() => {
+    if (item.badge !== undefined) return item.badge;
+    if (item.badgeDynamic && dynamicBadge && dynamicBadge > 0) return dynamicBadge;
+    if (item.dynamicKey && countsMap) {
+      const n = countsMap[item.dynamicKey] ?? 0;
+      return n > 0 ? n : undefined;
+    }
+    return undefined;
+  })();
+
+  // Parent groups bubble up the combined count of every alerting descendant page.
+  const childAlertCount = item.children ? subtreeAlertCount(item, countsMap) : 0;
+  const childHasAlert = childAlertCount > 0;
+
+  if (item.children) {
+    return (
+      <div className="relative group/app">
+        <button
+          onClick={() => setIsOpen(!isOpen)}
+          className={cn(
+            'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 group',
+            isActive
+              ? 'bg-sidebar-accent text-sidebar-primary'
+              : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+            isCollapsed && 'justify-center px-2',
+          )}
+        >
+          <span className="relative shrink-0">
+            {Icon && <Icon className={cn(isActive && 'text-sidebar-primary')} size={18} />}
+            {childHasAlert && (
+              <span className="absolute -top-0.5 -end-0.5 w-2 h-2 rounded-full bg-destructive ring-2 ring-sidebar" />
+            )}
+          </span>
+          {!isCollapsed && (
+            <>
+              <span className="flex-1 text-start overflow-hidden whitespace-nowrap">
+                {label}
+              </span>
+              {/* Bubbled alert count from descendant pages (hidden while expanded
+                  so it doesn't duplicate the per-page badges shown below). */}
+              {childHasAlert && !isOpen && (
+                <span className="shrink-0 min-w-[18px] h-[18px] px-1 rounded-full bg-destructive/90 text-destructive-foreground text-[10px] font-semibold inline-flex items-center justify-center tabular-nums">
+                  {childAlertCount > 99 ? '99+' : childAlertCount}
+                </span>
+              )}
+              <ChevronDown
+                size={14}
+                className={cn('shrink-0 transition-transform duration-200', isOpen && 'rotate-180')}
+              />
+            </>
+          )}
+        </button>
+
+        {/* Open this app in a separate window (multi-app multitasking) */}
+        {item.appHref && !isCollapsed && (
+          <button
+            onClick={(e) => { e.stopPropagation(); window.open(item.appHref!, '_blank', 'noopener'); }}
+            title={`${label} — open in new window`}
+            className="absolute end-8 top-2.5 p-1 rounded text-sidebar-foreground/40 hover:text-sidebar-primary opacity-0 group-hover/app:opacity-100 transition-opacity"
+          >
+            <ExternalLink size={13} />
+          </button>
+        )}
+
+        {isOpen && !isCollapsed && (
+          <div className="overflow-hidden ms-3 mt-0.5 ps-4 border-s border-sidebar-border/50">
+            {item.children.map((child) => (
+              <SidebarItem
+                key={child.href || child.label}
+                item={child}
+                isCollapsed={false}
+                depth={depth + 1}
+                countsMap={countsMap}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const content = (
+    <Link
+      href={item.href!}
+      target={item.openNewTab ? '_blank' : undefined}
+      rel={item.openNewTab ? 'noopener noreferrer' : undefined}
+      className={cn(
+        'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 group',
+        isActive
+          ? 'bg-sidebar-primary/15 text-sidebar-primary shadow-sm'
+          : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
+        isCollapsed && 'justify-center px-2',
+        depth > 0 && 'py-2 text-xs',
+      )}
+    >
+      {Icon && (
+        <Icon
+          size={depth > 0 ? 15 : 18}
+          className={cn('shrink-0', isActive && 'text-sidebar-primary')}
+        />
+      )}
+      {!isCollapsed && (
+        <>
+          <span className="flex-1 overflow-hidden whitespace-nowrap">
+            {label}
+          </span>
+          {resolvedBadge !== undefined && (
+            <Badge
+              variant={item.badgeVariant || 'secondary'}
+              className="ms-auto text-[10px] h-4 min-w-4 px-1"
+            >
+              {typeof resolvedBadge === 'number' && resolvedBadge > 99 ? '99+' : resolvedBadge}
+            </Badge>
+          )}
+        </>
+      )}
+    </Link>
+  );
+
+  if (isCollapsed) {
+    return (
+      <TooltipProvider delayDuration={0}>
+        <Tooltip>
+          <TooltipTrigger asChild>{content}</TooltipTrigger>
+          <TooltipContent side={isRtl ? 'left' : 'right'} className="font-medium">
+            {label}
+            {resolvedBadge !== undefined && (
+              <Badge variant={item.badgeVariant || 'secondary'} className="ms-2 text-[10px]">
+                {resolvedBadge}
+              </Badge>
+            )}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  return content;
+}
+
+// ── BackToMapButton ──────────────────────────────────────────────
+
+function BackToMapButton({ isCollapsed }: { isCollapsed: boolean }) {
+  const router = useRouter();
+  const { t, i18n } = useTranslation('shell');
+  const isRtl = i18n.dir() === 'rtl';
+  const { selectedFactory, clearFactory } = useFactoryStore();
+  const { logout } = useAuthStore();
+
+  function handleBackToMap() {
+    logout();
+    clearFactory();
+    router.push('/');
+  }
+
+  const btn = (
+    <button
+      onClick={handleBackToMap}
+      className={cn(
+        'w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-semibold transition-all duration-200 group relative overflow-hidden',
+        'border border-cyan-500/30 hover:border-cyan-500/60 dark:border-cyan-500/20 dark:hover:border-cyan-500/50',
+        'bg-gradient-to-r from-cyan-500/10 to-blue-500/10 hover:from-cyan-500/20 hover:to-blue-500/15 dark:from-cyan-500/5 dark:to-blue-500/5 dark:hover:from-cyan-500/15 dark:hover:to-blue-500/10',
+        'text-cyan-700 hover:text-cyan-800 dark:text-cyan-400/70 dark:hover:text-cyan-300',
+        isCollapsed && 'justify-center px-2',
+      )}
+    >
+      <span className="absolute start-0 top-0 h-full w-0.5 bg-cyan-500/60 group-hover:bg-cyan-600 dark:bg-cyan-400/50 dark:group-hover:bg-cyan-400 transition-colors" />
+      <Map size={15} className="shrink-0 text-cyan-600 group-hover:text-cyan-700 dark:text-cyan-400 dark:group-hover:text-cyan-300 transition-colors" />
+      {!isCollapsed && (
+        <>
+          <div className="flex-1 min-w-0 overflow-hidden">
+            <div className="whitespace-nowrap leading-tight">
+              {selectedFactory ? (
+                <>
+                  <span className="text-[10px] text-cyan-700/60 dark:text-cyan-400/50 block font-mono tracking-wider uppercase">
+                    {selectedFactory.code}
+                  </span>
+                  <span className="text-[11px] truncate block">{t('switchFactory')}</span>
+                </>
+              ) : (
+                <span className="text-[11px]">{t('backToMap')}</span>
+              )}
+            </div>
+          </div>
+          <LogOut size={12} className="shrink-0 opacity-40 group-hover:opacity-80 transition-opacity" />
+        </>
+      )}
+    </button>
+  );
+
+  if (isCollapsed) {
+    return (
+      <TooltipProvider delayDuration={0}>
+        <Tooltip>
+          <TooltipTrigger asChild>{btn}</TooltipTrigger>
+          <TooltipContent side={isRtl ? 'left' : 'right'} className="font-medium text-xs">
+            {selectedFactory ? `${t('switchFactory')} (${selectedFactory.code})` : t('backToMap')}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+
+  return btn;
+}
+
+// ── Sidebar ──────────────────────────────────────────────────────
+
+export function Sidebar() {
+  const { isCollapsed, toggle } = useSidebarStore();
+  const { user, hasPermission } = useAuthStore();
+  const { unreadCount } = useNotificationStore();
+  const countsMap = useSidebarCounts();
+  const { t, i18n } = useTranslation('nav');
+  const { t: ts } = useTranslation('shell');
+  const isRtl = i18n.dir() === 'rtl';
+  const tn = (label: string) => t(label, { keySeparator: false, nsSeparator: false, defaultValue: label });
+
+  // Show only what the user's permissions allow. Recomputed when the permission
+  // set changes (login / role edit). SUPER_ADMIN sees everything (hasPermission).
+  // The permission set lives in browser storage, so the server cannot know it:
+  // render the menu after mount, or server and client HTML would disagree.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  // Station-locked roles (operators) live on the terminal only: show just that.
+  const locked = mounted && !hasPermission('platform:access');
+  const visibleNav = useMemo(
+    () => (!mounted ? [] : locked ? navItems.filter((i) => i.href?.startsWith('/station')) : filterNavByPermission(navItems, hasPermission)),
+    [mounted, locked, hasPermission, user?.permissions],
+  );
+  const visibleBottomNav = useMemo(
+    () => (mounted && !locked ? filterNavByPermission(bottomNavItems, hasPermission) : []),
+    [mounted, locked, hasPermission, user?.permissions],
+  );
+
+  return (
+    <motion.aside
+      animate={{ width: isCollapsed ? 64 : 260 }}
+      transition={{ duration: 0.3, ease: 'easeInOut' }}
+      className="fixed start-0 top-0 h-full z-50 flex flex-col bg-sidebar border-e border-sidebar-border overflow-hidden"
+    >
+      {/* Logo */}
+      <div className="flex items-center h-16 px-3 border-b border-sidebar-border shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          {/* Brand mark */}
+          <div
+            className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center font-black text-[10px] tracking-tight text-[#0B5134]"
+            style={{ background: 'linear-gradient(135deg, #FFD84D, #F5B800)' }}
+            aria-label="SWG360"
+          >
+            SWG
+          </div>
+          {!isCollapsed && (
+            <div className="overflow-hidden">
+              <div className="whitespace-nowrap leading-none">
+                <span className="font-black text-[15px] tracking-tight text-brand-700 dark:text-brand-200">SWG</span>
+                <span className="font-bold text-[15px] tracking-tight text-accent-600 dark:text-accent-400">360°</span>
+              </div>
+              <div className="text-sidebar-foreground/35 text-[9px] font-semibold tracking-[0.12em] uppercase whitespace-nowrap mt-0.5">
+                {ts('tagline')}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <button
+          onClick={toggle}
+          className={cn(
+            'ms-auto p-1.5 rounded-md text-sidebar-foreground/40 hover:text-sidebar-foreground hover:bg-sidebar-accent/50 transition-colors',
+            isCollapsed && 'mx-auto',
+          )}
+        >
+          {(isCollapsed ? !isRtl : isRtl) ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
+        </button>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 px-2 space-y-0.5 no-scrollbar">
+        {visibleNav.map((item) =>
+          item.section ? (
+            isCollapsed ? (
+              <div key={`sec:${item.section}`} className="my-2 mx-2 border-t border-sidebar-border/60" />
+            ) : (
+              <div
+                key={`sec:${item.section}`}
+                className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/35 select-none"
+              >
+                {tn(item.section!)}
+              </div>
+            )
+          ) : (
+            <SidebarItem
+              key={item.href || item.label}
+              item={item}
+              isCollapsed={isCollapsed}
+              dynamicBadge={item.badgeDynamic ? unreadCount : undefined}
+              countsMap={countsMap}
+            />
+          ),
+        )}
+      </nav>
+
+      {/* Back to Map */}
+      <div className="px-2 py-2 border-t border-sidebar-border">
+        <BackToMapButton isCollapsed={isCollapsed} />
+      </div>
+
+      {/* Bottom nav */}
+      <div className="px-2 py-2 border-t border-sidebar-border space-y-0.5">
+        {visibleBottomNav.map((item) => (
+          <SidebarItem key={item.href} item={item} isCollapsed={isCollapsed} />
+        ))}
+      </div>
+
+      {/* User profile */}
+      <div className={cn(
+        'flex items-center gap-3 p-3 border-t border-sidebar-border bg-sidebar-accent/30',
+        isCollapsed && 'justify-center',
+      )}>
+        <Avatar className="w-8 h-8 shrink-0">
+          <AvatarImage src={user?.avatarUrl} />
+          <AvatarFallback className="bg-primary/20 text-primary text-xs font-bold">
+            {user?.name?.substring(0, 2).toUpperCase() || 'US'}
+          </AvatarFallback>
+        </Avatar>
+        {!isCollapsed && (
+          <div className="flex-1 min-w-0">
+            <div className="text-sidebar-foreground text-xs font-semibold truncate">
+              {user?.name || 'User'}
+            </div>
+            <div className="text-sidebar-foreground/40 text-[10px] truncate">
+              {user?.role || 'Operator'}
+            </div>
+          </div>
+        )}
+      </div>
+    </motion.aside>
+  );
+}

@@ -1,0 +1,176 @@
+# تثبيت SWG360 على Hostinger (Docker Manager + Traefik)
+# Installing SWG360 on a Hostinger VPS (Docker Manager + Traefik)
+
+> الملفات: [`docker-compose.hostinger.yml`](../../docker-compose.hostinger.yml) و [`.env.hostinger.example`](../../.env.hostinger.example)
+> نفس طريقة MES360 على نفس الـ VPS: Traefik يملك المنفذين 80 و443، ومشروعنا بيعلن عن نفسه بالـ labels.
+
+```
+https://APP_DOMAIN/            ──►  web  (Next.js, port 4000)
+https://APP_DOMAIN/api/...     ──►  api  (NestJS,  port 3001, /api/v1)
+https://APP_DOMAIN/socket.io/  ──►  api  (live updates)
+PostgreSQL 16                  ──►  internal only (not published on the VPS)
+```
+
+---
+
+## المتطلبات / What you need
+
+| | |
+|---|---|
+| VPS | Hostinger KVM 2 or bigger (2 vCPU, 8 GB RAM recommended; the web build needs ~2–3 GB) |
+| Docker Manager | Enabled on the VPS, with the **Traefik** template deployed once |
+| Domain | A sub-domain for SWG360, e.g. `swg360.industry360.sa` |
+| Git access | The private repo `ahmedalghammouri/SWG360` (deploy key or a personal access token) |
+
+> لو MES360 شغال بالفعل على نفس الـ VPS، يبقى Traefik موجود وما تحتاجش تعيده. بس استخدم **دومين فرعي مختلف** لـ SWG360.
+
+---
+
+## الخطوة 1 — DNS
+في لوحة الدومين اعمل سجل **A**:
+
+| Type | Name | Value |
+|---|---|---|
+| A | `swg360` | عنوان IP الخاص بالـ VPS |
+
+استنى لحد ما `ping swg360.industry360.sa` يرجع IP الـ VPS.
+
+## الخطوة 2 — Traefik (مرة واحدة لكل VPS)
+**Docker Manager → Project catalog → Traefik → Deploy.**
+لو موجود من MES360 تخطّى الخطوة دي.
+
+## الخطوة 3 — نزّل الكود على الـ VPS
+ادخل على الـ VPS بـ SSH (من hPanel → VPS → Browser terminal أو `ssh root@VPS_IP`):
+
+```bash
+cd /opt
+git clone https://github.com/ahmedalghammouri/SWG360.git swg360
+cd /opt/swg360
+```
+
+الـ repo خاص (Private)، فـ git هيطلب اسم المستخدم وكلمة السر: اكتب اسم المستخدم وفي كلمة السر حط **Personal Access Token**
+(GitHub → Settings → Developer settings → Fine-grained tokens → صلاحية *Contents: Read* على repo واحد هو SWG360).
+
+## الخطوة 4 — ملف الإعدادات
+```bash
+cd /opt/swg360
+cp .env.hostinger.example .env.hostinger
+nano .env.hostinger
+```
+- `APP_DOMAIN` = الدومين الفرعي من غير `https://`
+- غيّر كل `CHANGE_ME` بقيمة قوية. لتوليد قيمة:
+  ```bash
+  openssl rand -base64 36
+  ```
+- `SEED_DEMO=true` في أول تشغيل لو عايز بيانات العرض (المستخدمين التجريبيين، أوامر MV، ورشة النحاس). خليها `false` لقاعدة بيانات إنتاج نظيفة.
+
+> ملف `.env.hostinger` مش بيترفع على git (موجود في `.gitignore`). ما تحطش أسرار في أي ملف تاني.
+
+## الخطوة 5 — البناء والتشغيل
+ابنِ خدمة خدمة (بناء الواجهة هو اللي بياخد ذاكرة):
+
+```bash
+cd /opt/swg360
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger build api
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger build web
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger up -d
+```
+
+لو بناء الـ web وقف بـ "JavaScript heap out of memory":
+```bash
+NODE_OPTIONS=--max-old-space-size=3072 \
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger build web
+```
+
+أول تشغيل للـ api بيطبّق الـ schema (168 جدول) وبعدين يحمّل بيانات العرض لو `SEED_DEMO=true` والقاعدة فاضية. تابع:
+```bash
+docker logs -f swg-api-prod
+```
+لحد ما تشوف `SWG360 API running on port 3001`.
+
+## الخطوة 6 — التأكد
+```bash
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger ps     # الكل healthy
+docker exec swg-api-prod wget -qO- http://localhost:3001/health; echo
+curl -s -o /dev/null -w '%{http_code}\n' https://$(grep ^APP_DOMAIN .env.hostinger | cut -d= -f2)/api/v1/docs   # 200
+```
+افتح `https://APP_DOMAIN` في المتصفح: خريطة المصنع ← تسجيل الدخول.
+حسابات العرض (لو `SEED_DEMO=true`): `<login>@swg360.demo` وكلمة السر `Swg360!demo` و PIN التوقيع `1234`. **غيّرها أو اعمل `SEED_DEMO=false` قبل أي استخدام حقيقي.**
+
+---
+
+## التحديث لاحقًا / Updating
+
+```bash
+cd /opt/swg360
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger exec -T postgres \
+  pg_dump -U swg_user -d swg360 | gzip > ~/swg360-$(date +%Y%m%d-%H%M).sql.gz   # نسخة احتياطية أولًا
+git pull
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger build api web
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger up -d api web
+```
+الـ api بيطبّق أي تغيير في الـ schema وهو بيبدأ. Traefik بيلقط الحاويات الجديدة لوحده.
+
+تأكد إن الحاوية شغالة على الصورة اللي اتبنت:
+```bash
+for s in api web; do
+  echo "$s image:     $(docker image inspect swg360-$s:hostinger --format '{{.Id}}')"
+  echo "$s container: $(docker inspect swg-$s-prod --format '{{.Image}}')"
+done
+```
+السطرين لكل خدمة لازم يكونوا متطابقين.
+
+## النسخ الاحتياطي والاسترجاع / Backup and restore
+```bash
+# backup
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger exec -T postgres \
+  pg_dump -U swg_user -d swg360 | gzip > ~/swg360-backup.sql.gz
+# restore (stop the api first)
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger stop api
+gunzip -c ~/swg360-backup.sql.gz | docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger exec -T postgres psql -U swg_user -d swg360
+docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger start api
+```
+الملفات المرفوعة (صور الفحص، المرفقات) في الـ volume `swg360_uploads_data`.
+
+---
+
+## حل المشاكل / Troubleshooting
+
+| المشكلة | السبب والحل |
+|---|---|
+| **404 من Traefik** | الدومين في `APP_DOMAIN` مختلف عن الـ DNS، أو Traefik مش شايف الحاويات. شوف `docker logs <traefik> --tail 100`. لو قالب Traefik عندك بيستخدم شبكة مشتركة (راجع الفقرة اللي تحت). |
+| **طلبات `/api` بترجع صفحة Next 404** | أولوية الـ router: لازم api تفضل `priority=100` و web `priority=1`. |
+| **الشهادة مش بتطلع** | سجل A لسه مش واصل للـ VPS، أو اسم الـ certresolver مش `letsencrypt`. ما تعيدش `up -d` كتير (Let's Encrypt بيعمل rate limit). |
+| **الـ api بيقفل وقت أول تشغيل** | تحميل بيانات العرض محتاج ذاكرة. زوّد `memory` في `deploy.resources` للـ api أو شغّل مرة بـ `SEED_DEMO=false`. |
+| **تعارض مع MES360** | كل مشروع لازم يكون له دومين مختلف. أسماء الـ routers هنا `swg-*` وأسماء الحاويات `swg-*-prod` فما فيش تعارض مع `mes-*`. |
+
+### Traefik network
+ملفنا زي MES360: شبكة bridge واحدة، و Traefik على Hostinger بيوصل للحاويات عن طريق Docker provider.
+لو قالب Traefik عندك بيستخدم شبكة خارجية مشتركة:
+```bash
+docker network ls | grep -i traefik      # مثلًا traefik-proxy
+```
+ضيف الشبكة دي للـ `api` و `web` في `docker-compose.hostinger.yml`:
+```yaml
+    networks: [swg-network, traefik-proxy]
+    labels:
+      - traefik.docker.network=traefik-proxy
+...
+networks:
+  swg-network: { driver: bridge }
+  traefik-proxy: { external: true }
+```
+
+---
+
+## مرجع سريع / Quick reference
+
+| | |
+|---|---|
+| Compose file | `docker-compose.hostinger.yml` |
+| Env | `.env.hostinger.example` → `.env.hostinger` (git-ignored) |
+| Containers | `swg-postgres-prod`, `swg-api-prod`, `swg-web-prod` |
+| Images | `swg360-api:hostinger`, `swg360-web:hostinger` (built on the VPS) |
+| Volumes | `postgres_data`, `uploads_data`, `api_logs` |
+| Health | `docker exec swg-api-prod wget -qO- http://localhost:3001/health` |
+| API docs (Swagger) | `https://APP_DOMAIN/api/v1/docs` |

@@ -1,0 +1,340 @@
+import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { promises as fs } from 'fs';
+import * as path from 'path';
+import { randomUUID } from 'crypto';
+import type { Department, UserRole, WiringCircuitType } from '@prisma/client';
+
+import { PrismaService } from '../../database/prisma.service';
+import { resolveRolePermissions } from '../../common/rbac/permission-cache';
+import type { Actor } from './common';
+import { PrepService } from './prep.service';
+import { ProductionService } from './production.service';
+import { FloorService, IQI_CHECKLIST } from './floor.service';
+import { TestService } from './test.service';
+import { ShippingService } from './shipping.service';
+
+const PIN = process.env.SEED_PIN ?? '1234';
+const DAY = 86400000;
+
+/**
+ * Demo flow for the MV switchgear sample plant.
+ *
+ * After the demo seed, the live jobs sit at "waiting for preparation". On the
+ * first start of the API this service moves them through the real workflows,
+ * as the people of the client's process would (material planner, warehouse,
+ * supervisors, operators, quality, FAT, shipping), so every board has live
+ * work and every rule has been exercised once:
+ *
+ * - Job 12566: both units built, inspected and through FAT-1; item 001 is in
+ *   shipping preparation, item 002 has an open FAT finding for corrective action.
+ * - Job 12579 item 001: released with customer tag G26-009-SG-301; power cell
+ *   approved, LV compartment waiting for supervisor approval, front line running.
+ * - Job 12579 item 002: Short Material Report with a Kanban action and ETA.
+ * - Job 12579 item 003: production package waiting for the supervisor's review.
+ *
+ * It runs once (it only acts on job 12566 while it still waits for preparation),
+ * and never when DEMO_FLOW=off. Timestamps of the finished work are then spread
+ * over the previous working days so the shift and KPI figures stay realistic.
+ */
+@Injectable()
+export class DemoFlowService implements OnApplicationBootstrap {
+  private readonly log = new Logger('DemoFlow');
+  private actors = new Map<string, Actor>();
+  private failures: string[] = [];
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly prep: PrepService,
+    private readonly production: ProductionService,
+    private readonly floor: FloorService,
+    private readonly test: TestService,
+    private readonly shipping: ShippingService,
+  ) {}
+
+  onApplicationBootstrap() {
+    if ((process.env.DEMO_FLOW ?? 'on').toLowerCase() === 'off') return;
+    setTimeout(() => void this.runIfPending().catch((e) => this.log.error(`Demo flow stopped: ${e?.message ?? e}`)), 1500);
+  }
+
+  async runIfPending() {
+    const first = await this.prisma.productionOrder.findFirst({ where: { orderNo: 'WO-12566-001', prepStatus: 'PENDING_PREPARATION' } });
+    if (!first) return { ran: false };
+    const t0 = Date.now();
+    this.log.log('Moving the MV demo jobs through the client workflow...');
+    await this.loadActors();
+    const factoryId = first.factoryId;
+    const o = async (no: string) => this.prisma.productionOrder.findFirstOrThrow({ where: { factoryId, orderNo: no } });
+
+    // ── Job 12566: full build, IQI, FAT-1
+    const a1 = await o('WO-12566-001');
+    const a2 = await o('WO-12566-002');
+    for (const ord of [a1, a2]) await this.prepare(ord.id, 'all');
+    const p1 = await this.panelOf(a1.id);
+    const p2 = await this.panelOf(a2.id);
+    await this.step('customer tag 12566M001', () => this.floor.customerTag(this.as('qc.inspector'), p1, { tag: 'G26-007-SG-103' }));
+    await this.step('customer tag 12566M002', () => this.floor.customerTag(this.as('qc.inspector'), p2, { tag: 'G26-007-SG-104' }));
+    for (const p of [p1, p2]) await this.build(p, 270);
+    for (const p of [p1, p2]) await this.iqi(p);
+    const project = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: p1 }, include: { productionOrder: { include: { salesOrderLine: { include: { salesOrder: true } } } } } });
+    const fat = await this.step('FAT-1 schedule', () => this.test.scheduleFat(this.as('quality.engineer'), { projectId: project.productionOrder.salesOrderLine.salesOrder.projectId, panelIds: [p1, p2], scheduledAt: new Date().toISOString(), customerWitness: 'Utility inspector (sample)', leadId: this.as('quality.engineer').id }));
+    if (fat) {
+      await this.step('FAT-1 start', () => this.test.startFat(this.as('quality.engineer'), fat.id));
+      await this.step('FAT-1 result 001', () => this.test.fatResult(this.as('quality.engineer'), fat.id, { panelId: p1, result: 'PASS' }));
+      await this.step('FAT-1 result 002', () => this.test.fatResult(this.as('quality.engineer'), fat.id, { panelId: p2, result: 'PASS' }));
+      await this.step('FAT-1 finding', () => this.test.punch(this.as('quality.engineer'), fat.id, { panelId: p2, description: 'Relay -K1 setting group 2 differs from the approved settings sheet', category: 'B', department: 'ELECTRICAL', ownerId: this.as('elec.leader').id }));
+      await this.step('FAT-1 close', () => this.test.closeFat(this.as('quality.engineer'), fat.id, { witness: 'Utility inspector (sample)', minutes: 'Unit 001 accepted. Unit 002: one finding for corrective action before FAT-2.', pin: PIN, customerAccepted: false }));
+    }
+    // SH-01..SH-03 started on the accepted unit.
+    const ship = await this.step('shipping open 12566M001', () => this.shipping.open(this.as('logistics'), p1, {}));
+    if (ship) {
+      const prep = await this.prisma.shippingPrep.findUnique({ where: { panelId: p1 }, include: { shippingKitItems: true } });
+      if (prep) {
+        await this.step('remove temporary connections', () => this.shipping.removeTemporary(this.as('operator1'), prep.id));
+        for (const k of prep.shippingKitItems.filter((x) => ['FASTENING_FORMS', 'PACKING_LIST', 'QUALITY_DOCUMENTS'].includes(x.type))) await this.step(`kit ${k.type}`, () => this.shipping.kitItem(this.as('logistics'), k.id, { present: true }));
+        await this.step('start packing', () => this.shipping.startPacking(this.as('logistics'), prep.id));
+      }
+    }
+
+    // ── Job 12579 item 001: released; PCA and LVC approved (LVC-09 released it to
+    // electrical), front line complete and waiting for approval, EA-03 running.
+    const b1 = await o('WO-12579-001');
+    await this.prepare(b1.id, 'all');
+    const q1 = await this.panelOf(b1.id);
+    await this.step('customer tag 12579M001', () => this.floor.customerTag(this.as('qc.inspector'), q1, { tag: 'G26-009-SG-301' }));
+    await this.build(q1, 90, { leavePending: [90] });
+    const ea = await this.prisma.panelOperation.findFirst({ where: { panelId: q1, opNo: 130 } });
+    if (ea?.status === 'READY') {
+      await this.precheck('operator1', q1, 'ELECTRICAL');
+      await this.step('start EA-03', () => this.production.start(this.as('operator1'), ea.id, {}));
+    }
+    await this.step('snag on 12579M001', () => this.floor.snag(this.as('mech.leader'), { panelId: q1, department: 'MECHANICAL', description: 'Gland plate bolt missing on LV box (found at LVC-05)', category: 'B', ownerId: this.as('operator3').id }));
+
+    // ── Job 12579 item 002: shortage of surge arresters; Kanban with ETA
+    const b2 = await o('WO-12579-002');
+    await this.prepare(b2.id, 'short');
+    const short = await this.prisma.shortageItem.findFirst({ where: { productionOrderId: b2.id, status: 'OPEN' } });
+    if (short) await this.step('plan shortage', () => this.prep.planShortage(this.as('material.planner'), short.id, { replenishment: 'KANBAN', ref: 'KB-2231', eta: new Date(Date.now() + 3 * DAY).toISOString(), note: 'Kanban replenishment from the regional distributor' }));
+
+    // ── Job 12579 item 003: package built, waiting for the supervisor's review
+    const b3 = await o('WO-12579-003');
+    await this.step('intake 12579-003', () => this.prep.intake(this.as('material.planner'), b3.id));
+
+    // ── shift handover from the mechanical day shift
+    await this.step('shift handover', () => this.floor.handover(this.as('mech.leader'), {
+      department: 'MECHANICAL', fromShift: 'Day 07:00-17:00', toShift: 'Day 07:00-17:00 (next day)', summary: '12579M001 front line in progress; LV compartment waiting for approval',
+      safetyNotes: 'Crane CR-BAYD-01 inspection due this week', items: [{ kind: 'OUTSTANDING', description: 'Finish AFL-03 on 12579M001', panelId: q1 }, { kind: 'ISSUE', description: 'Gland plate bolt missing (snag)', panelId: q1 }],
+    }));
+
+    await this.spreadTimes([p1, p2, q1]);
+    this.log.log(`Demo flow done in ${Math.round((Date.now() - t0) / 1000)} s${this.failures.length ? `; ${this.failures.length} step(s) failed: ${this.failures.join(' | ')}` : ''}`);
+    return { ran: true, failures: this.failures };
+  }
+
+  // ═════════════════════════════════════════════════════════ steps
+
+  /** PP-01..PP-11 for one order. */
+  private async prepare(orderId: string, mode: 'all' | 'short') {
+    const ord = await this.prisma.productionOrder.findUniqueOrThrow({ where: { id: orderId } });
+    await this.step(`intake ${ord.orderNo}`, () => this.prep.intake(this.as('material.planner'), orderId));
+    await this.step(`package review ${ord.orderNo}`, () => this.prep.reviewPackage(this.as('supervisor'), orderId, { decision: 'APPROVE', pin: PIN }));
+    const reqs = await this.prisma.materialRequest.findMany({ where: { productionOrderId: orderId }, include: { materialRequestLines: { include: { item: true } } } });
+    for (const r of reqs) {
+      for (const l of r.materialRequestLines) {
+        const shortHere = mode === 'short' && l.item.itemNo === 'SA-12';
+        await this.step(`availability ${l.item.itemNo}`, () => this.prep.updateLine(this.as('warehouse.coordinator'), l.id, shortHere ? { availability: 'PARTIAL', confirmedQty: 1, storageLocation: 'WH-A01' } : { availability: 'AVAILABLE', storageLocation: r.warehouse === 'STEEL' ? 'LS-C' : 'WH-A01' }));
+      }
+      await this.step(`confirm ${r.mrNo}`, () => this.prep.confirmRequest(this.as('warehouse.coordinator'), r.id));
+    }
+    if (mode === 'all') {
+      await this.step(`readiness approval ${ord.orderNo}`, () => this.prep.approve(this.as('supervisor'), orderId, { pin: PIN, note: 'Material, manpower and priority reviewed' }, (u, id) => this.production.release(u, id)));
+    }
+  }
+
+  /** Run the routing of one unit up to (and including) operation `until`. */
+  private async build(panelId: string, until: number, opts: { leavePending?: number[] } = {}) {
+    const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: panelId } });
+    const ready = new Set<string>();
+    for (let guard = 0; guard < 80; guard++) {
+      const op = await this.prisma.panelOperation.findFirst({ where: { panelId, status: 'READY', opNo: { lte: until } }, orderBy: { opNo: 'asc' } });
+      if (!op) break;
+      const who = this.performer(op.department, op.clientStep ?? '');
+      if (!ready.has(who)) { await this.precheck(who, panelId, op.department); ready.add(who); }
+      const started = await this.step(`${panel.serialNo} start ${op.clientStep}`, () => this.production.start(this.as(who), op.id, {}));
+      if (!started) break;
+      await this.evidence(who, panelId, op.id, op.clientStep ?? '');
+      const done = await this.step(`${panel.serialNo} complete ${op.clientStep}`, () => this.production.complete(this.as(who), op.id));
+      if (!done) break;
+      const after = await this.prisma.panelOperation.findUniqueOrThrow({ where: { id: op.id } });
+      if (after.approvalStatus === 'PENDING' && !opts.leavePending?.includes(op.opNo)) {
+        const approver = op.department === 'MECHANICAL' ? 'mech.leader' : 'supervisor';
+        await this.step(`${panel.serialNo} approve ${op.clientStep}`, () => this.floor.approve(this.as(approver), op.id, { approve: true, pin: PIN, note: 'CTQs verified, stage released' }));
+      }
+    }
+  }
+
+  /** OP-01..OP-04: documents reviewed, calibrated tools verified, safety acknowledged. */
+  private async precheck(login: string, panelId: string, dept: Department | null) {
+    const u = this.as(login);
+    await this.step(`${login} docs`, () => this.floor.reviewDocs(u, { panelId }));
+    const tools = dept === 'ELECTRICAL' ? ['CR-0310', 'MM-0312', 'TW-0311'] : ['TW-0301', 'TW-0303'];
+    const ids = (await this.prisma.tool.findMany({ where: { assetNo: { in: tools } } })).map((t) => t.id);
+    await this.step(`${login} tools`, () => this.floor.verifyTools(u, { panelId, toolIds: ids }));
+    const status = await this.floor.precheck(u, { panelId });
+    await this.step(`${login} safety`, () => this.floor.acknowledge(u, { panelId, noticeIds: status.notices.map((n) => n.id) }));
+  }
+
+  private performer(dept: Department | null, step: string) {
+    if (['PX-01', 'PX-02', 'PX-11'].includes(step)) return 'operator2';
+    if (dept === 'ELECTRICAL') return step === 'ST-01' || step === 'PX-22' ? 'operator5' : 'operator1';
+    return 'operator3';
+  }
+
+  /** What each client step needs recorded before it can be completed. */
+  private async evidence(login: string, panelId: string, opId: string, step: string) {
+    const u = this.as(login);
+    const op = await this.prisma.panelOperation.findUniqueOrThrow({ where: { id: opId }, include: { routingOperation: { include: { checkpointMatrices: { include: { checkpoint: true } } } }, panel: { include: { productionOrder: true } } } });
+    for (const m of op.routingOperation.checkpointMatrices) {
+      const c = m.checkpoint;
+      const value = c.type === 'MEASUREMENT' ? (c.unit === 'mm' ? 138 : 0.04) : c.type === 'TORQUE' ? 70 : undefined;
+      await this.step(`${step} ${c.code}`, () => this.production.recordCheckpoint(u, opId, { checkpointId: c.id, valueNum: value, result: value == null ? 'PASS' : undefined }));
+    }
+    if (step === 'PCA-05' || step === 'EA-03') {
+      const lines = await this.prisma.designBomLine.findMany({ where: { designBomId: op.panel.productionOrder.designBomId ?? '', operationCode: op.opNo, mustScan: true } });
+      for (const l of lines) {
+        const unit = await this.prisma.inventoryUnit.findFirst({ where: { itemId: l.itemId, status: 'AVAILABLE', serialNo: { not: null } }, orderBy: { serialNo: 'asc' } });
+        if (unit) await this.step(`${step} scan ${unit.serialNo}`, () => this.production.scan(u, opId, { code: unit.serialNo!, designBomLineId: l.id }));
+      }
+    }
+    if (step === 'PX-02') {
+      const cts = await this.prisma.inventoryUnit.findMany({ where: { item: { itemNo: 'CT-MV600' }, status: 'AVAILABLE' }, orderBy: { serialNo: 'asc' }, take: 3 });
+      for (const [i, ct] of cts.entries()) await this.step(`CT ${ct.serialNo}`, () => this.floor.ct(u, panelId, { position: `Feeder L${i + 1}`, ratio: '600/5-5 A', accuracyClass: '0.5 / 5P20', code: ct.serialNo!, spacingOk: true, polarityOk: true }));
+    }
+    if (step === 'PX-11') {
+      const tool = await this.prisma.tool.findFirst({ where: { assetNo: 'TW-0301' } });
+      for (let j = 1; j <= 12; j++) {
+        const joint = `BB-J${String(j).padStart(2, '0')}`;
+        // PX-13/PX-14: one joint below tolerance is corrected and re-torqued.
+        if (j === 5) await this.step(`torque ${joint} low`, () => this.production.torque(u, opId, { jointRef: joint, targetNm: 70, actualNm: 61.5, toolId: tool?.id, checklistRef: `TQ-${j}` }));
+        await this.step(`torque ${joint}`, () => this.production.torque(u, opId, { jointRef: joint, targetNm: 70, actualNm: 68.5 + (j % 4), toolId: tool?.id, checklistRef: `TQ-${j}` }));
+      }
+    }
+    if (step === 'PX-16' || step === 'PX-19') {
+      const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: panelId } });
+      for (const [i, ct] of (await this.prisma.ctRecord.findMany({ where: { panelId }, orderBy: { position: 'asc' } })).entries()) {
+        if (step === 'PX-16') await this.step(`CT label ${i + 1}`, () => this.floor.ct(u, panelId, { id: ct.id, position: ct.position, ratio: ct.ratio, idLabel: `${panel.serialNo}-T${i + 1}`, spacingOk: true, polarityOk: true }));
+        else {
+          await this.step(`CT wired ${i + 1}`, () => this.floor.ct(u, panelId, { id: ct.id, position: ct.position, ratio: ct.ratio, idLabel: ct.idLabel ?? undefined, spacingOk: true, polarityOk: true, wired: true }));
+          await this.step(`CT verified ${i + 1}`, () => this.floor.verifyCt(this.as('operator5'), ct.id, { result: 'PASS' }));
+        }
+      }
+    }
+    const wiring: Record<string, WiringCircuitType[]> = { 'WC-03': ['CONTROL', 'HARNESS_TOC', 'HARNESS_MOC', 'HARNESS_CT'], 'DA-03': ['DOOR', 'LIGHTING'], 'PX-08': ['INTERCONNECTION', 'FIBER', 'CAT6', 'RG58', 'ARC_FLASH', 'PATCH_PANEL'], 'PX-19': ['CT', 'GROUNDING'] };
+    for (const [k, ct] of (wiring[step] ?? []).entries()) {
+      await this.step(`wiring ${ct}`, () => this.production.wiringCheck(u, opId, { wireNo: `${ct.slice(0, 3)}-${String(k + 1).padStart(2, '0')}`, result: 'PASS', markerOk: true, circuitType: ct }));
+    }
+    if (step === 'DA-02' || step === 'PX-21' || step === 'PX-22') {
+      const lines = await this.prisma.nameplateLine.findMany({ where: { OR: [{ panelId }, { productionOrderId: op.panel.productionOrderId, panelId: null }] } });
+      for (const l of lines) {
+        if (step === 'DA-02' && l.position === 'DOOR') await this.step(`plate ${l.designation}`, () => this.floor.nameplate(u, l.id, { action: 'INSTALL', panelId }));
+        if (step === 'PX-21' && l.position !== 'DOOR') await this.step(`plate ${l.designation}`, () => this.floor.nameplate(u, l.id, { action: 'INSTALL', panelId }));
+        if (step === 'PX-22') await this.step(`verify ${l.designation}`, () => this.floor.nameplate(u, l.id, { action: 'VERIFY', result: 'PASS' }));
+      }
+    }
+    if (op.isHoldPoint) await this.step(`${step} QC verify`, () => this.production.verify(this.as('qc.inspector'), opId, { pin: PIN, note: 'CTQs and traceability verified (ST-03)' }));
+  }
+
+  /** IQI-01..IQI-09 with the inspection photograph. */
+  private async iqi(panelId: string) {
+    const insp = await this.step('IQI start', () => this.floor.startIqi(this.as('qc.inspector'), panelId));
+    if (!insp) return;
+    for (const c of IQI_CHECKLIST) await this.step(`IQI ${c.key}`, () => this.floor.recordIqi(this.as('qc.inspector'), insp.id, { fieldKey: c.key, result: 'PASS', valueNum: c.measure ? 142 : undefined }));
+    await this.photo(insp.factoryId, insp.id, panelId);
+    await this.step('IQI decide', () => this.floor.decideIqi(this.as('qc.inspector'), insp.id, { pin: PIN }));
+    await this.step('IQI approve', () => this.floor.approveIqi(this.as('quality.supervisor'), insp.id, { approve: true, pin: PIN, note: 'Approved for FAT' }));
+  }
+
+  private async photo(factoryId: string, inspectionId: string, panelId: string) {
+    const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: panelId } });
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><rect width="640" height="420" fill="#1f2937"/><rect x="170" y="40" width="300" height="340" rx="6" fill="#9ca3af" stroke="#e5e7eb" stroke-width="4"/><rect x="200" y="70" width="240" height="90" fill="#6b7280"/><rect x="200" y="180" width="240" height="170" fill="#4b5563"/><text x="320" y="405" font-family="Arial" font-size="18" fill="#f9fafb" text-anchor="middle">IQI photo (sample) ${panel.serialNo} ${panel.tag}</text></svg>`;
+    const root = process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads');
+    const rel = path.join(factoryId, `${randomUUID()}.svg`);
+    try {
+      await fs.mkdir(path.join(root, factoryId), { recursive: true });
+      await fs.writeFile(path.join(root, rel), svg);
+      await this.prisma.attachment.create({ data: { factoryId, entityType: 'Inspection', entityId: inspectionId, category: 'EVIDENCE', storageKey: rel.split(path.sep).join('/'), originalName: `IQI-${panel.serialNo}.svg`, mimeType: 'image/svg+xml', size: svg.length, description: 'Integrated inspection photograph (sample)', uploadedById: this.as('qc.inspector').id, uploadedByName: this.as('qc.inspector').name } });
+    } catch (e) {
+      this.failures.push(`IQI photo: ${(e as Error).message}`);
+    }
+  }
+
+  /**
+   * The flow runs in seconds; spread the finished operations over the
+   * previous working days (07:00–17:00) at a realistic pace so shift reports,
+   * cycle times and productivity stay meaningful.
+   */
+  private async spreadTimes(panelIds: string[]) {
+    for (const [k, panelId] of panelIds.entries()) {
+      const ops = await this.prisma.panelOperation.findMany({ where: { panelId, status: 'COMPLETED', stage: { code: { notIn: ['IQI', 'FAT', 'PACK'] } } }, orderBy: { opNo: 'asc' } });
+      if (!ops.length) continue;
+      const workMin = ops.reduce((a, o) => a + (o.stdMinutes ?? 30) * 1.05 + 25, 0);
+      const days = Math.ceil(workMin / 540) + 1;
+      let t = new Date(Date.now() - (days + (panelIds.length - k - 1) * 0.5) * DAY);
+      t.setHours(7, 0, 0, 0);
+      for (const op of ops) {
+        while (t.getDay() === 5 || t.getDay() === 6) t = new Date(+t + DAY);
+        const minutes = Math.round((op.stdMinutes ?? 30) * (0.9 + ((op.opNo * 7) % 25) / 100));
+        let start = t;
+        if (start.getHours() * 60 + start.getMinutes() + minutes > 17 * 60) { start = new Date(+start + DAY); start.setHours(7, 0, 0, 0); while (start.getDay() === 5 || start.getDay() === 6) start = new Date(+start + DAY); }
+        const end = new Date(+start + minutes * 60000);
+        if (+end > Date.now()) break;
+        await this.prisma.panelOperation.update({ where: { id: op.id }, data: { startedAt: start, completedAt: end, actualMinutes: minutes, ...(op.approvedAt ? { approvedAt: new Date(+end + 35 * 60000) } : {}) } });
+        await this.prisma.operationLabour.updateMany({ where: { operationId: op.id, type: 'DIRECT' }, data: { startAt: start, endAt: end, minutes } });
+        t = new Date(+end + 20 * 60000);
+      }
+      const firstStart = (await this.prisma.panelOperation.findFirst({ where: { panelId, startedAt: { not: null } }, orderBy: { startedAt: 'asc' } }))?.startedAt;
+      if (firstStart) await this.prisma.panelUnit.update({ where: { id: panelId }, data: { startedAt: firstStart } });
+    }
+    // Attendance for the days the crews booked work (07:00–17:00), as the time-attendance feed would.
+    const labour = await this.prisma.operationLabour.findMany({ where: { operation: { panelId: { in: panelIds } }, endAt: { not: null } }, select: { employeeId: true, startAt: true, factoryId: true } });
+    const seen = new Set<string>();
+    for (const l of labour) {
+      const d = new Date(l.startAt); d.setHours(0, 0, 0, 0);
+      const key = `${l.employeeId}|${+d}`;
+      if (seen.has(key) || +d >= +new Date(new Date().setHours(0, 0, 0, 0))) continue;
+      seen.add(key);
+      const exists = await this.prisma.attendance.findFirst({ where: { employeeId: l.employeeId, clockIn: { gte: d, lt: new Date(+d + DAY) } } });
+      if (!exists) await this.prisma.attendance.create({ data: { factoryId: l.factoryId, employeeId: l.employeeId, clockIn: new Date(+d + 6.95 * 3600000), clockOut: new Date(+d + 17.05 * 3600000) } });
+    }
+  }
+
+  // ═════════════════════════════════════════════════════════ helpers
+
+  private async panelOf(orderId: string) {
+    return (await this.prisma.panelUnit.findFirstOrThrow({ where: { productionOrderId: orderId } })).id;
+  }
+
+  private as(login: string): Actor {
+    const a = this.actors.get(login);
+    if (!a) throw new Error(`Demo user ${login} is not loaded`);
+    return a;
+  }
+
+  private async step<T>(label: string, fn: () => Promise<T>): Promise<T | null> {
+    if (!this.actors.size) await this.loadActors();
+    try {
+      return await fn();
+    } catch (e) {
+      const err = e as { message?: string; response?: { problems?: string[] } };
+      this.failures.push(`${label}: ${err.response?.problems?.join('; ') ?? err.message}`);
+      return null;
+    }
+  }
+
+  private async loadActors() {
+    const users = await this.prisma.user.findMany({ where: { email: { endsWith: '@swg360.demo' } } });
+    for (const u of users) {
+      const login = u.email.split('@')[0];
+      this.actors.set(login, { id: u.id, name: u.name, role: u.role, factoryId: u.factoryId, permissions: await resolveRolePermissions(this.prisma, u.role as UserRole) });
+    }
+  }
+}

@@ -1,0 +1,57 @@
+'use client';
+
+/**
+ * Central react-i18next instance for the web app.
+ *
+ * Locale is NOT routed (no /en /ar URL prefixes). The source of truth is the
+ * `locale` cookie (read by the server in app/layout.tsx to set <html lang dir>)
+ * mirrored from `user.language`. See I18N-TECHNICAL-REFERENCE.md.
+ */
+import i18n from 'i18next';
+import { initReactI18next } from 'react-i18next';
+
+import enCommon from '@/locales/en/common.json';
+import arCommon from '@/locales/ar/common.json';
+import enShell from '@/locales/en/shell.json';
+import arShell from '@/locales/ar/shell.json';
+import enApps from '@/locales/en/apps.json';
+import arApps from '@/locales/ar/apps.json';
+import enModules from '@/locales/en/modules.json';
+import arModules from '@/locales/ar/modules.json';
+import arNav from '@/locales/ar/nav.json';
+import arSwg from '@/locales/ar/swg.json';
+
+export const SUPPORTED_LOCALES = ['en', 'ar'] as const;
+export type Locale = (typeof SUPPORTED_LOCALES)[number];
+export const RTL_LOCALES: Locale[] = ['ar'];
+
+export const dirOf = (l?: string): 'rtl' | 'ltr' => (RTL_LOCALES.includes(l as Locale) ? 'rtl' : 'ltr');
+export const isSupported = (l?: string): l is Locale => SUPPORTED_LOCALES.includes(l as Locale);
+
+export const NAMESPACES = ['common', 'shell', 'apps', 'modules', 'nav', 'swg'] as const;
+
+if (!i18n.isInitialized) {
+  i18n.use(initReactI18next).init({
+    resources: {
+      en: {
+        common: enCommon, shell: enShell, apps: enApps, modules: enModules,
+        // 'swg' (product screens) uses English strings as keys, like 'nav'.
+        swg: {},
+        // 'nav' uses flat English-string keys; English IS the key → no en file needed.
+        nav: {},
+      },
+      ar: {
+        common: arCommon, shell: arShell, apps: arApps, modules: arModules, nav: arNav, swg: arSwg,
+      },
+    },
+    lng: 'en',                 // overridden by LocaleProvider on mount
+    fallbackLng: 'en',
+    defaultNS: 'common',
+    ns: NAMESPACES as unknown as string[],
+    interpolation: { escapeValue: false }, // React already escapes
+    returnEmptyString: false,
+    react: { useSuspense: false },
+  });
+}
+
+export default i18n;

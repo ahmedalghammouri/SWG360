@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.log
+logs/
+uploads/
+backups/
+.env
+.env.*
+!.env.example
+!.env.hostinger.example
+**/__pycache__/
+.DS_Store
+*.tsbuildinfo

@@ -1,0 +1,163 @@
+# ============================================================
+# SWG360 by Industry360 — Hostinger VPS + Traefik (Docker Manager)
+# ------------------------------------------------------------
+# Same app as docker-compose.yml, but:
+#   • NO nginx service and NO host ports 80/443 (Hostinger's Traefik owns them).
+#   • `api` and `web` carry Traefik labels, so Traefik routes the domain to them
+#     and issues the Let's Encrypt certificate.
+#   • One domain serves everything (same-origin, no CORS):
+#       https://APP_DOMAIN/            -> web  (Next.js, port 4000)
+#       https://APP_DOMAIN/api/...     -> api  (NestJS,  port 3001, prefix /api/v1)
+#       https://APP_DOMAIN/socket.io/  -> api  (live updates)
+#   • PostgreSQL is NOT published on the VPS; only the containers reach it.
+#
+# Prereqs (once per VPS):
+#   1. Deploy the Traefik template in Docker Manager (Project catalog -> Traefik).
+#   2. DNS: an A record  APP_DOMAIN -> the VPS IP.
+#   3. cp .env.hostinger.example .env.hostinger && nano .env.hostinger
+#
+# Deploy:
+#   docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger up -d --build
+#
+# Full steps (Arabic + English): docs/deploy/HOSTINGER.md
+# ============================================================
+
+name: swg360
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: swg-postgres-prod
+    restart: always
+    environment:
+      # Plant time zone: shift windows (07:00-17:00), working days and cron jobs
+      # are evaluated in Riyadh time. Instants are still stored in UTC.
+      TZ: Asia/Riyadh
+      POSTGRES_DB: ${POSTGRES_DB:-swg360}
+      POSTGRES_USER: ${POSTGRES_USER:-swg_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.hostinger}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - swg-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-swg_user} -d ${POSTGRES_DB:-swg360}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    # Built on the VPS from source. The entrypoint applies the Prisma schema and,
+    # when SEED_DEMO=true and the database is empty, loads the demo plant.
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: production
+    image: swg360-api:hostinger
+    container_name: swg-api-prod
+    restart: always
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Riyadh
+      API_PORT: "3001"
+      API_PREFIX: api/v1
+      DATABASE_URL: postgresql://${POSTGRES_USER:-swg_user}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-swg360}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.hostinger}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET in .env.hostinger}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-30d}
+      CORS_ORIGINS: https://${APP_DOMAIN}
+      # Inside the app folder the image creates for the runtime user, so a fresh
+      # named volume inherits that owner and uploads are writable.
+      UPLOAD_DIR: /repo/apps/api/uploads
+      LOG_DIR: /repo/apps/api/logs
+      # true = load the sample plant on the first start (empty database only).
+      SEED_DEMO: ${SEED_DEMO:-true}
+      # Oracle ERP target for the integration outbox: simulate until the client's
+      # Oracle endpoint and credentials are agreed.
+      ORACLE_MODE: ${ORACLE_MODE:-simulate}
+    volumes:
+      - uploads_data:/repo/apps/api/uploads
+      - api_logs:/repo/apps/api/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - swg-network
+    labels:
+      - traefik.enable=true
+      # API + live updates on the same domain, HIGHER priority so it wins over the
+      # web catch-all for /api/* and /socket.io/*.
+      - traefik.http.routers.swg-api.rule=Host(`${APP_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/socket.io`))
+      - traefik.http.routers.swg-api.entrypoints=websecure
+      - traefik.http.routers.swg-api.tls.certresolver=letsencrypt
+      - traefik.http.routers.swg-api.priority=100
+      - traefik.http.services.swg-api.loadbalancer.server.port=3001
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3001/health', r => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 90s
+      retries: 3
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 1536M
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      target: production
+      args:
+        # Server-side calls from Next.js go straight to the api container.
+        API_PROXY_TARGET: http://api:3001
+    image: swg360-web:hostinger
+    container_name: swg-web-prod
+    restart: always
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Riyadh
+      # Next standalone server.js honours PORT; Traefik routes to this port.
+      PORT: "4000"
+      HOSTNAME: "0.0.0.0"
+      API_PROXY_TARGET: http://api:3001
+      NEXT_PUBLIC_APP_URL: https://${APP_DOMAIN}
+    depends_on:
+      - api
+    networks:
+      - swg-network
+    labels:
+      - traefik.enable=true
+      # Front-end catch-all for the domain (LOWER priority than the api router).
+      # Hostinger's Traefik already redirects HTTP to HTTPS globally.
+      - traefik.http.routers.swg-web.rule=Host(`${APP_DOMAIN}`)
+      - traefik.http.routers.swg-web.entrypoints=websecure
+      - traefik.http.routers.swg-web.tls.certresolver=letsencrypt
+      - traefik.http.routers.swg-web.priority=1
+      - traefik.http.services.swg-web.loadbalancer.server.port=4000
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:4000/', r => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  postgres_data:
+    driver: local
+  uploads_data:
+    driver: local
+  api_logs:
+    driver: local
+
+networks:
+  # One bridge network for the stack. Hostinger's Traefik reaches these
+  # containers through its Docker provider (same as MES360 on this VPS).
+  # If your Traefik template uses a shared external network instead, see
+  # docs/deploy/HOSTINGER.md, "Traefik network".
+  swg-network:
+    driver: bridge

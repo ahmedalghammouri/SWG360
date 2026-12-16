@@ -1,0 +1,127 @@
+SWG360 end-to-end story against http://localhost:3001/api/v1
+
+▌ 1. Sign-in, factory scope and permissions
+  ✓ Factory map lists the Dammam plant  1 factory, FPY 83.3%
+  ✓ Wrong password is refused  HTTP 401
+  ✓ Planner signed in with factory scope
+  ✓ Viewer cannot write through the data API  HTTP 403
+  ✓ Hourly cost is hidden from a supervisor (HR-restricted field)
+  ✓ Plant manager sees hourly cost (workforce:cost)
+  ✓ Password and PIN hashes never leave the API
+
+▌ 2. Release gate
+  ✓ WO-26-0194 is blocked by the gate  Materials available for the first build stages: 1 item(s) short
+  ✓ Release of WO-26-0194 is refused and recorded as RELEASE_BLOCKED
+  ✓ WO-26-0201 is blocked by drawings not approved for construction  Drawings approved for construction (customer code 1 or 2): 3/4 AFC
+  ✓ WO-26-0193 passes every gate check  routing:ok bom:ok drawings:ok itp:ok testplan:ok materials:ok holds:ok ecn:ok tq:ok
+  ✓ An operator cannot release an order  HTTP 403
+  ✓ WO-26-0193 released: 2 panels with serials, QR codes and operations  2 panels
+  ✓ Serial and QR follow the YY-NNNNN format  26-04718, 26-04719
+  ✓ WO-26-0205 released by the production manager  2 panels
+
+▌ 3. Build 26-04718 (MDB-03/1)
+  ✓ Traveler opens with kit issue ready and the rest waiting
+  ✓ Mechanical assembly cannot start before the kit is issued  Operation 20 is WAITING
+  ✓ Storekeeper issued the kit (op 10)
+  ✓ Ahmed is refused at enclosure assembly: no MECH_ASSY skill (BR-05)  Ahmed Hassan is not qualified for Enclosure and mechanical assembly (level 2 needed)
+  ✓ Op 20 cannot complete without its mandatory checkpoint  Enclosure, doors, gland plates and earthing straps not recorded
+  ✓ Imran assembled the enclosure (op 20)
+  ✓ Copper lots L-2291 and L-2295 scanned into the panel
+  ✓ Torque wrench TW-0099 is refused: calibration overdue (BR-08)  TW-0099 is out of calibration (due 2026-12-10) and cannot be used
+  ✓ Joint L3-J1 at 58 Nm fails (window 63–77 Nm)  window 63–77
+  ✓ Op 30 cannot complete while L3-J1 is out of tolerance  Torque L3-J1 not in tolerance (58 Nm)
+  ✓ Re-torque of L3-J1 passes on attempt 2  71.2 Nm
+  ✓ MCCB 400 A scanned at -Q2 (250 A) is blocked: WRONG_RATING  Expected MC-88213 MCCB 250 A 3P 50 kA, thermal-magnetic at -Q2; scanned MC-90122 MCCB 400 A 3P 50 kA, electronic (400 A scanned, 250 A required)
+  ✓ Breaker from quarantine is blocked: incoming inspection pending  NSX250-880201 has not been released by incoming inspection (PENDING)
+  ✓ An unknown serial is blocked
+  ✓ MC-88213 250 A accepted at -Q2  MC-88213 fitted at -Q2
+  ✓ Op 40 cannot complete with devices not scanned in  11 problems
+  ✓ Ahmed fitted all 11 devices with serials (op 40)
+  (login rate limit, waiting)
+  (login rate limit, waiting)
+  (login rate limit, waiting)
+  (login rate limit, waiting)
+  (login rate limit, waiting)
+  ✓ AI vision flags a missing wire marker at -X1:7  model VM-WIREMARK, 93%
+  ✓ QC confirms the finding and an NCR is raised automatically
+  ✓ NCR-0022 dispositioned REWORK with a signed decision  RW-0004
+  ✓ A QC inspector cannot close an NCR (quality manager only)  HTTP 403
+  ✓ Closing an NCR with a wrong signature PIN is refused  HTTP 401
+  ✓ Rework done and NCR closed with an e-signature
+  ✓ Clearance 14.5 mm and earth continuity 0.032 Ω judged against limits
+  ✓ Hold point stops the panel until QC verifies  Clearance phase to phase (min.): needs second-person verification; Protective circuit continuity: needs second-person verification; Hold point: QC verification required
+  ✓ The person who did the work cannot verify it (four-eyes)  The person who did the work cannot verify it (four-eyes rule)
+  ✓ QC inspector Majed released the hold point with e-signatures
+  ✓ Rajesh fitted covers and doors (op 70)
+
+▌ 4. Build 26-04719 (MDB-03/2)
+  ✓ Breaker already fitted in 26-04718 is blocked  NSX250-880101 is already fitted in another panel
+  ✓ 26-04719 assembled and waiting for routine test  status IN_ASSEMBLY, next op 80
+
+▌ 5. Permit to work, LOTO and test-bay safety
+  ✓ Routine test refused: no active HV test permit  High-voltage tests need an active HV test permit (permit to work)
+  ✓ PTW-0002 requested by the production supervisor
+  ✓ Camera: person in HV cage without an active permit → CRITICAL SA-0004
+  ✓ Camera CAM-BAYC-01 events are discarded: privacy gate not passed (PDPL)  CAM-BAYC-01 has not passed the privacy gate; events are discarded
+  ✓ HSE cannot approve before the test engineer step  Step 1 needs a test engineer
+  ✓ Permit cannot go active before LOTO is verified  Isolations are not verified (LOTO)
+  ✓ The person who applied the locks cannot verify them  Verification must be done by a second person
+  ✓ PTW-0002 active for 8 hours
+  ✓ Same camera event under an active permit is logged as INFO only
+  ✓ PPE alert SA-0006 raised (left open for the HSE board)
+
+▌ 6. Routine tests IEC 61439-1 clause 11
+  ✓ 26-04718 passed first time  RV-0021, certificate TC-26-04718-1
+  ✓ 26-04719 protective circuit 11.4 = 0.18 Ω fails (≤ 0.1 Ω)
+  ✓ Failure opened an NCR and put the panel on hold automatically  NCR-0023
+  ✓ RV-0022 closed as FAILED, no certificate
+  ✓ Retest refused while the panel is on hold  Panel is on hold: HLD-0002
+  ✓ NCR-0023: rework, CAPA and signed close release the hold
+  ✓ 26-04719 passed on retest (attempt 2)  TC-26-04719-2
+
+▌ 7. Factory acceptance test
+  ✓ FAT-0021 witnessed and passed; FAT operations closed  PASSED
+  ✓ 26-04718 is FAT_PASSED
+  ✓ 26-04719 is FAT_PASSED
+
+▌ 8. Data book, release for dispatch and digital passport
+  ✓ Data book for 26-04718 compiles 100% complete  IDENTITY:COMPLETE DRAWINGS:COMPLETE ASBUILT:COMPLETE CERTS:COMPLETE INSPECTION:COMPLETE TORQUE:COMPLETE WIRING:COMPLETE ROUTINE:COMPLETE NCR:COMPLETE FAT:COMPLETE CALIBRATION:COMPLETE DOC:PARTIAL
+  ✓ Only the quality manager can release for dispatch  HTTP 403
+  ✓ 26-04718 released for dispatch
+  ✓ 26-04719 released for dispatch  null
+  ✓ Public passport opens without login from the nameplate QR  11 devices with serials, certificate TC-26-04718-1
+  ✓ Data book carries the e-signature trail  8 signatures: APPROVED, VERIFIED, PERFORMED, WITNESSED, RELEASED
+
+▌ 9. Packing and dispatch
+  ✓ Loading scan refuses a panel from another project or already shipped  26-04717 belongs to another project
+  ✓ 26-04718 loaded  26-04718 loaded as SHP-26-0311-01
+  ✓ 26-04719 loaded  26-04719 loaded as SHP-26-0311-02
+  ✓ The same panel cannot be loaded twice  26-04718 is already loaded
+  ✓ SHP-26-0311 dispatched to site
+  ✓ 26-04718 is SHIPPED
+  ✓ 26-04719 is SHIPPED
+
+▌ 10. Work in progress on WO-26-0205, andon and lot hold-trace
+  ✓ Serials continue across orders  26-04720, 26-04721
+  ✓ 26-04720: busbars in progress at BUS-01  CU-06010
+  ✓ Andon for crane raised at MEC-02 and acknowledged (left open)
+  ✓ Lot L-2295 on hold: 1 WIP panel(s) held, 17 shipped panel(s) listed for the customer  forward trace: 26-04701, 26-04702, 26-04703, 26-04704, 26-04705, 26-04706, 26-04707, 26-04708, 26-04709, 26-04710, 26-04711, 26-04712, 26-04713, 26-04714, 26-04715, 26-04718, 26-04719, 26-04720
+  ✓ 26-04720 cannot progress while the lot is on hold  On hold: HLD-0004 Supplier advised mill certificate for lot L-2295: conductivity under review (contains L-2295)
+  ✓ Lot L-2295 is ON_HOLD in stores and cannot be issued  84 left
+
+▌ 11. Traceability
+  ✓ Backward trace of 26-04718  13 components, 6 torque records, 6 people, 4 tools, graph 21 nodes
+  ✓ QR resolves to the panel
+
+▌ 12. Data API: engineering change with audit
+  ✓ Open technical queries listed through the registry-driven API  1 open
+  ✓ TQ-0057 answered by the design engineer  null
+  ✓ The change is in the audit log
+  ✓ Data model registry exposes every entity  137 models in 13 domains
+
+▌ 13. Oracle integration and the cockpit
+  ✓ Outbox messages sent to Oracle (simulated)  [{"status":"ACKNOWLEDGED","count":53}]
+  ✓ Cockpit KPIs  {"wipPanels":2,"fpy":75,"otd":71.4,"openNcrs":0,"activeHolds":2,"safetyAlerts":1,"openAndon":1,"employees":20,"activeOrders":2,"shippedPanels30d":8,"activePermits":1,"shortages":0,"calibrationDue":2}
+  ✓ Quality manager received workflow notifications  12
+
+Result: 93 passed, 0 failed

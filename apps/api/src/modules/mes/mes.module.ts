@@ -1,0 +1,40 @@
+import { Module } from '@nestjs/common';
+
+import { MesCore } from './core.service';
+import { ProductionService } from './production.service';
+import { QualityService } from './quality.service';
+import { TestService } from './test.service';
+import { TraceService } from './trace.service';
+import { DossierService } from './dossier.service';
+import { SafetyService } from './safety.service';
+import { KpiService } from './kpi.service';
+import { IntegrationService } from './integration.service';
+import { PrepService } from './prep.service';
+import { CopperService } from './copper.service';
+import { FloorService } from './floor.service';
+import { ShippingService } from './shipping.service';
+import { AnalyticsService } from './analytics.service';
+import { ErpService } from './erp.service';
+import { WatchdogService } from './watchdog.service';
+import { DemoFlowService } from './demo-flow.service';
+import {
+  PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
+} from './client.controllers';
+import {
+  CockpitController, ProductionController, QualityController, TestController, TraceController,
+  DossierController, PassportController, DispatchController, SafetyController, IntegrationController,
+} from './mes.controllers';
+
+@Module({
+  controllers: [
+    CockpitController, ProductionController, QualityController, TestController, TraceController,
+    DossierController, PassportController, DispatchController, SafetyController, IntegrationController,
+    PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
+  ],
+  providers: [
+    MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
+    PrepService, CopperService, FloorService, ShippingService, AnalyticsService, ErpService, WatchdogService, DemoFlowService,
+  ],
+  exports: [KpiService, MesCore, AnalyticsService],
+})
+export class MesModule {}

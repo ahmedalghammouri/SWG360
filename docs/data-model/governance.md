@@ -1,0 +1,214 @@
+# 13. Privacy, integration and digital twin
+
+PDPL records of processing, retention policies and legal holds, the integration outbox and inbox for Oracle and CAD, and the optional digital-twin scene.
+
+```mermaid
+erDiagram
+    RetentionPolicy |o--o{ ProcessingActivity : "retentionPolicy"
+    LegalHold ||--o{ LegalHoldItem : "legalHold"
+    IntegrationEndpoint |o--o{ IntegrationMessage : "endpoint"
+    Attachment |o--o{ TwinScene : "modelAttachment"
+    TwinScene ||--o{ TwinObject : "scene"
+    Area |o--o{ TwinObject : "area"
+    Station |o--o{ TwinObject : "station"
+    PanelUnit |o--o{ TwinObject : "panel"
+    RetentionPolicy {
+        String id PK
+        String factoryId FK
+        String code
+        String recordClass
+        Int retentionDays
+        String legalReference
+        String action
+    }
+    ProcessingActivity {
+        String id PK
+        String factoryId FK
+        String name
+        String purpose
+        LegalBasis legalBasis
+        String dataCategories
+        String dataSubjects
+        String recipients
+        Boolean transfersOutsideKsa
+        String retentionPolicyId FK
+        String ownerId FK
+        Boolean dpiaDone
+        DateTime reviewedAt
+    }
+    LegalHold {
+        String id PK
+        String factoryId FK
+        String holdNo
+        String reason
+        String placedById FK
+        DateTime releasedAt
+    }
+    LegalHoldItem {
+        String id PK
+        String legalHoldId FK
+        String entityType
+        String entityId
+    }
+    IntegrationEndpoint {
+        String id PK
+        String factoryId FK
+        IntegrationSystem system
+        String name
+        String baseUrl
+        Json config
+        Boolean isActive
+        DateTime lastSuccessAt
+    }
+    IntegrationMessage {
+        String id PK
+        String factoryId FK
+        String endpointId FK
+        MessageDirection direction
+        IntegrationSystem system
+        String messageType
+        String entityType
+        String entityId
+        Json payload
+        Json response
+        MessageStatus status
+        Int attempts
+        String lastError
+        String idempotencyKey UK
+        DateTime sentAt
+    }
+    TwinScene {
+        String id PK
+        String factoryId FK
+        String name
+        TwinLevel level
+        String modelAttachmentId FK
+        Boolean isActive
+    }
+    TwinObject {
+        String id PK
+        String sceneId FK
+        String name
+        String areaId FK
+        String stationId FK
+        String panelId FK
+        Json transform
+    }
+```
+
+## RetentionPolicy
+
+Table `retention_policies`. Retention per record class (camera footage per MOI requirement, quality records 10 years).
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| code | String | required |  |
+| recordClass | String | required |  |
+| retentionDays | Int | required |  |
+| legalReference | String |  |  |
+| action | String | default DELETE, required | DELETE, ANONYMISE, ARCHIVE |
+| *unique* | | factoryId, code | |
+
+## ProcessingActivity
+
+Table `processing_activities`. PDPL record of processing activity (kept 5 years).
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| name | String | required |  |
+| purpose | String | required |  |
+| legalBasis | LegalBasis | required |  |
+| dataCategories | String | required |  |
+| dataSubjects | String | required |  |
+| recipients | String |  |  |
+| transfersOutsideKsa | Boolean | default false, required |  |
+| retentionPolicyId | String | FK → RetentionPolicy |  |
+| ownerId | String | FK → User |  |
+| dpiaDone | Boolean | default false, required |  |
+| reviewedAt | DateTime |  |  |
+
+## LegalHold
+
+Table `legal_holds`. Freeze deletion of records under investigation.
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| holdNo | String | required |  |
+| reason | String | required |  |
+| placedById | String | FK → User |  |
+| releasedAt | DateTime |  |  |
+| *unique* | | factoryId, holdNo | |
+
+## LegalHoldItem
+
+Table `legal_hold_items`. Record covered by a legal hold.
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| legalHoldId | String | FK → LegalHold, required |  |
+| entityType | String | required |  |
+| entityId | String | required |  |
+
+## IntegrationEndpoint
+
+Table `integration_endpoints`. Configured connection to Oracle, CAD, test sets or attendance.
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| system | IntegrationSystem | required |  |
+| name | String | required |  |
+| baseUrl | String |  |  |
+| config | Json | default "{}", required |  |
+| isActive | Boolean | default true, required |  |
+| lastSuccessAt | DateTime |  |  |
+
+## IntegrationMessage
+
+Table `integration_messages`. Outbox and inbox message with idempotency and retries.
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| endpointId | String | FK → IntegrationEndpoint |  |
+| direction | MessageDirection | required |  |
+| system | IntegrationSystem | required |  |
+| messageType | String | required | e.g. WIP_COMPLETION, MATERIAL_ISSUE |
+| entityType | String |  |  |
+| entityId | String |  |  |
+| payload | Json | required |  |
+| response | Json |  |  |
+| status | MessageStatus | default PENDING, required |  |
+| attempts | Int | default 0, required |  |
+| lastError | String |  |  |
+| idempotencyKey | String | unique, required |  |
+| sentAt | DateTime |  |  |
+| ackAt | DateTime |  |  |
+
+## TwinScene
+
+Table `twin_scenes`. Digital-twin scene of a factory (option, level T0-T3).
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| name | String | required |  |
+| level | TwinLevel | default T0, required |  |
+| modelAttachmentId | String | FK → Attachment |  |
+| isActive | Boolean | default false, required |  |
+
+## TwinObject
+
+Table `twin_objects`. Object in the twin bound to exactly one MES record (area, station or panel).
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| sceneId | String | FK → TwinScene, required |  |
+| name | String | required |  |
+| areaId | String | FK → Area |  |
+| stationId | String | FK → Station |  |
+| panelId | String | FK → PanelUnit |  |
+| transform | Json |  |  |

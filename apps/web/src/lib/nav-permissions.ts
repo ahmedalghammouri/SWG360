@@ -1,0 +1,83 @@
+/**
+ * Central route → permission map for nav/route gating on the web client.
+ *
+ * A single source of truth: the sidebar filters items through `routePermission`,
+ * and any page-level guard can reuse it. Matching is longest-prefix, so
+ * `/production/oee` inherits `/production`'s permission unless a more specific
+ * entry exists. Routes with no entry are treated as "always visible" (to any
+ * signed-in platform user) — e.g. `/apps`, `/notifications`, profile pages.
+ *
+ * Keys must match the backend permission catalog (apps/api/prisma/seeds/rbac.ts).
+ * The generic /data/<resource> pages are gated by the API per domain, and the
+ * menu shows each domain only to holders of its read permission.
+ */
+
+// Longest-prefix wins. Order here is irrelevant; the matcher sorts by length.
+const ROUTE_PERMISSIONS: Record<string, string> = {
+  '/cockpit': 'cockpit:read',
+  '/wip': 'production:read',
+  '/orders': 'production:read',
+  '/labour': 'workforce:read',
+  '/station': 'station:operate',
+  '/materials': 'materials:read',
+  '/test': 'test:read',
+  '/fat': 'test:read',
+  '/quality': 'quality:read',
+  '/trace': 'trace:read',
+  '/databook': 'test:read',
+  '/dispatch': 'test:read',
+  '/safety': 'safety:read',
+  '/vision': 'vision:read',
+  '/integration': 'governance:read',
+  '/data-model': 'datamodel:read',
+  '/users': 'users:read',
+  '/notifications/rules': 'notifications:manage',
+};
+
+const SORTED_PREFIXES = Object.keys(ROUTE_PERMISSIONS).sort((a, b) => b.length - a.length);
+
+/** The permission required to view a route, or null when the route is ungated. */
+export function routePermission(href: string | undefined): string | null {
+  if (!href) return null;
+  for (const prefix of SORTED_PREFIXES) {
+    if (href === prefix || href.startsWith(`${prefix}/`)) return ROUTE_PERMISSIONS[prefix];
+  }
+  return null;
+}
+
+type NavLike = {
+  href?: string;
+  section?: string;
+  permission?: string;
+  children?: NavLike[];
+};
+
+/**
+ * Prune a nav tree to what `has(permission)` allows:
+ *  • a leaf (href, no children) is kept only if its route permission is granted;
+ *  • a group is kept only if at least one descendant survives;
+ *  • a section header is kept only if a real item follows it before the next section.
+ */
+export function filterNavByPermission<T extends NavLike>(items: T[], has: (perm: string) => boolean): T[] {
+  const pruned: T[] = [];
+  for (const item of items) {
+    if (item.section) { pruned.push(item); continue; } // decide sections in the post-pass
+
+    if (item.children?.length) {
+      const kids = filterNavByPermission(item.children as T[], has);
+      if (kids.length) pruned.push({ ...item, children: kids });
+      continue;
+    }
+
+    const required = item.permission ?? routePermission(item.href);
+    if (!required || has(required)) pruned.push(item);
+  }
+
+  // Drop section headers that ended up with no visible items beneath them
+  // (i.e. the next entry is another section header, or the list ends).
+  return pruned.filter((item, i) => {
+    if (!item.section) return true;
+    const next = pruned[i + 1];
+    return !!next && !next.section;
+  });
+}
