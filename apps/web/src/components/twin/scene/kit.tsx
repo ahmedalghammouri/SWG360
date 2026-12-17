@@ -139,6 +139,9 @@ export function StackLight({ status, p }: { status: string; p: V3 }) {
 /** The camera matrices are brought up to date once per frame (the clock reads the same for every label of a frame), by the first label that asks. */
 let labelFrame = -1;
 const camDir = new THREE.Vector3();
+/** The top band of the picture that the page's tool row lies over, in pixels: a label there would show through the gaps between the buttons, so it fades out. */
+let labelTop = 0;
+export const keepLabelsBelow = (px: number) => { labelTop = px; };
 
 /**
  * A label that follows a point of the scene and fades out when the camera is
@@ -197,7 +200,12 @@ export function Tag({ position, near = 60, always = false, z = 10, children, com
     v.setFromMatrixPosition(g.matrixWorld);
     const dist = camera.position.distanceTo(v);
     const ahead = (v.x - camera.position.x) * camDir.x + (v.y - camera.position.y) * camDir.y + (v.z - camera.position.z) * camDir.z > 0;
-    const show = ahead && (always || dist < near);
+    const inReach = ahead && (always || dist < near);
+    // hidden and already off the page: nothing to work out
+    if (!inReach && s.off) return;
+    v.project(camera);
+    const x = Math.round((v.x * 0.5 + 0.5) * size.width * 10) / 10, y = Math.round((-v.y * 0.5 + 0.5) * size.height * 10) / 10;
+    const show = inReach && y >= labelTop;
     if (!show) {
       if (s.shown) { d.style.opacity = '0'; s.shown = false; s.t = now; }
       // once it has faded (or at once when the point went behind the camera) the label leaves the page
@@ -212,8 +220,6 @@ export function Tag({ position, near = 60, always = false, z = 10, children, com
       const isFar = dist > compactBeyond;
       if (isFar !== s.far) { s.far = isFar; (d.children[0] as HTMLElement).style.display = isFar ? 'none' : ''; (d.children[1] as HTMLElement).style.display = isFar ? '' : 'none'; }
     }
-    v.project(camera);
-    const x = Math.round((v.x * 0.5 + 0.5) * size.width * 10) / 10, y = Math.round((-v.y * 0.5 + 0.5) * size.height * 10) / 10;
     if (x !== s.x || y !== s.y) { s.x = x; s.y = y; h.style.transform = `translate3d(${x}px,${y}px,0)`; }
     // nearer labels lie over the ones behind them
     const zi = Math.max(0, Math.round(z * (1 - dist / camera.far)));

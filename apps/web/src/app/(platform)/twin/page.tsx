@@ -353,7 +353,7 @@ function Twin() {
             models={models} modelPick={modelTool?.tool ?? null}
             measure={measure} onMeasurePoint={addPoint} onMeasureClose={closeShape} onMeasureHover={hoverBus.set}
             view={view} layers={layers} walk={walk} keys={keys} probe={probe} moving={replaying ? null : moving} onMove={(a, s) => moving && move.mutate({ id: moving, area: a, slot: s })}
-            onControl={() => { if (tour) setTour(false); }} insets={insets} areaMode={areaMode} quality={quality} startDetail={startDetail.current} onDetail={setDetail} />}
+            onControl={() => { if (tour) setTour(false); }} insets={insets} labelTop={tv ? 0 : 68} areaMode={areaMode} quality={quality} startDetail={startDetail.current} onDetail={setDetail} />}
 
           {/* top start: find and go */}
           {!tv && (

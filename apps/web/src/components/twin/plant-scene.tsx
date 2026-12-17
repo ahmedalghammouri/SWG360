@@ -21,7 +21,7 @@ import { Columns, Ground, Positions, Roof, Underlay, Walls } from './scene/build
 import { Fittings, Zone, ZoneMark, type ZoneHeat } from './scene/areas';
 import { Cam, Crane, Machine, Terminal } from './scene/machines';
 import { MovePads, Person, Unit } from './scene/units';
-import { bay } from './scene/kit';
+import { bay, keepLabelsBelow } from './scene/kit';
 import { Batch } from './scene/batch';
 import { Measure, type Hover, type Measurement, type Pt, type SnapTargets } from './scene/measure';
 import { ModelPick, Models, useModelStatus, type PickTool } from './scene/models';
@@ -73,6 +73,8 @@ export interface SceneProps {
   onControl?: () => void;
   /** room the page keeps free around the picture for its buttons and panels */
   insets?: Insets;
+  /** the height of the band at the top of the picture that the page's row of tools lies over: labels fade out there */
+  labelTop?: number;
   /** what the floor of the areas shows: the kind of area, how full it is, or how much of its work is held up */
   areaMode?: AreaMode;
   /** the measuring tool is on: clicks on the floor set its points instead of selecting things */
@@ -103,6 +105,9 @@ export function heatLabel(tx: (k: string, o?: Record<string, unknown>) => string
 export default function PlantScene(props: SceneProps) {
   const { data, frame, dark, layers, lang, picked, onPick } = props;
   const B = data.scene.building;
+  // labels stay clear of the tool row the page lays over the top of the picture
+  const labelTop = props.labelTop ?? 0;
+  useEffect(() => { keepLabelsBelow(labelTop); return () => keepLabelsBelow(0); }, [labelTop]);
   const allSlots = useMemo(() => Object.values(props.slots ?? {}).flat(), [props.slots]);
   const free = useMemo(() => {
     if (!props.moving || !props.slots) return [];
