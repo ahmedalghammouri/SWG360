@@ -42,7 +42,7 @@ const PLANT_LOAD: Array<{ job: string; proj: string; title: string; tag: string;
   // device mounting and wiring in Bay B
   { job: '12583', proj: 'G26-004', title: 'Job 12583: water plant feeders, phase 2', tag: 'G26-004-SG-22', startIn: -7, priority: 2, units: [{ until: 150, run: [160] }, { until: 140, run: [150] }, { until: 120, run: [130] }] },
   // mechanical assembly in Bay C; the last unit is released and waits for its crew
-  { job: '12590', proj: 'G26-002', title: 'Job 12590: industrial substation, outgoing feeders', tag: 'G26-002-SG-13', startIn: -3, priority: 3, units: [{ until: 60, run: [70], cu: { done: 7, run: true } }, { until: 30, run: [40], cu: { done: 4, run: true } }, { until: 10, run: [20], cu: { done: 3 } }, { until: 0, cu: { done: 0 } }] },
+  { job: '12590', proj: 'G26-002', title: 'Job 12590: industrial substation, outgoing feeders', tag: 'G26-002-SG-13', startIn: -3, priority: 3, units: [{ until: 60, run: [70], cu: { done: 7, run: true } }, { until: 30, run: [40], cu: { done: 4 } }, { until: 10, run: [20], cu: { done: 3 } }, { until: 0, cu: { done: 0 } }] },
 ];
 /** Who works on the plant-load units, by the skill a step needs (qualified people of the demo plant). */
 const LOAD_CREW: Record<string, string[]> = {
@@ -274,8 +274,8 @@ export class DemoFlowService implements OnApplicationBootstrap {
     const w = await this.prisma.copperWorkOrder.findFirst({ where: { factoryId, productionOrderId: orderId, status: 'RECEIVED' }, include: { copperOperations: { orderBy: { seq: 'asc' } } } });
     if (!w) return;
     const sup = this.as('copper.supervisor');
-    const who = n % 2 ? 'operator4' : 'operator2';
-    const op = this.as(who);
+    // The set left running is with the second copper operator; the first is on the punching machine.
+    const op = this.as(plan !== 'closed' && plan.run ? 'operator4' : n % 2 ? 'operator4' : 'operator2');
     const length = w.requiredLengthMm ?? w.quantity * 980;
     if (!(await this.step(`${w.cwoNo} drawing`, () => this.copper.checkDrawing(sup, w.id)))) return;
     const req = await this.step(`${w.cwoNo} material`, () => this.copper.requestMaterial(sup, w.id));
