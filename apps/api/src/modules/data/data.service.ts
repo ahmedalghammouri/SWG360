@@ -102,7 +102,7 @@ export class DataService {
       const sec = secondaryField(t);
       if (sec) select[sec] = true;
       // Arabic UI shows the Arabic name when the target has one.
-      if (sec === 'name' && t.fields.some((x) => x.name === 'nameAr')) select.nameAr = true;
+      if ((sec === 'name' || displayField(t) === 'name') && t.fields.some((x) => x.name === 'nameAr')) select.nameAr = true;
       inc[f.relField] = { select };
     }
     return inc;
@@ -159,14 +159,18 @@ export class DataService {
     }
     const select: Record<string, boolean> = { id: true, [label]: true };
     if (sec) select[sec] = true;
-    const hasAr = sec === 'name' && m.fields.some((x) => x.name === 'nameAr');
-    if (hasAr) select.nameAr = true;
+    const withAr = m.fields.some((x) => x.name === 'nameAr');
+    const hasAr = sec === 'name' && withAr;
+    // A record named by its name (a person) also carries its Arabic name for the Arabic interface.
+    const labelAr = label === 'name' && withAr;
+    if (hasAr || labelAr) select.nameAr = true;
     const rows = await this.delegate(m).findMany({ where, select, take: 50, orderBy: label === 'id' ? undefined : { [label]: 'asc' } });
     return rows.map((r) => ({
       id: r.id,
       label: String(r[label] ?? r.id),
       hint: sec && r[sec] != null ? String(r[sec]) : null,
       ...(hasAr ? { hintAr: r.nameAr != null ? String(r.nameAr) : null } : {}),
+      ...(labelAr ? { labelAr: r.nameAr ? String(r.nameAr) : null } : {}),
     }));
   }
 

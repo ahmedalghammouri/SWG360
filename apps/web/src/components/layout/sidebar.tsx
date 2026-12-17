@@ -586,7 +586,7 @@ export function Sidebar() {
         {!isCollapsed && (
           <div className="flex-1 min-w-0">
             <div className="text-sidebar-foreground text-xs font-semibold truncate">
-              {user?.name || 'User'}
+              {(isRtl && user?.nameAr) || user?.name || 'User'}
             </div>
             <div className="text-sidebar-foreground/40 text-[10px] truncate">
               {tRole(roleKey(user?.role) || 'Operator', { keySeparator: false, nsSeparator: false })}

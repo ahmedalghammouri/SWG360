@@ -36,6 +36,8 @@ export function refLabel(meta: Meta | undefined, f: RegField, row: Record<string
   const rel = f.relField ? (row[f.relField] as Record<string, unknown> | null | undefined) : null;
   if (!rel) return null;
   const target = meta?.models.find((m) => m.name === f.ref);
+  // A record named by its name (a person) reads in Arabic when it has an Arabic name.
+  if (target?.display === 'name' && (i18n.language || '').startsWith('ar') && rel.nameAr) return String(rel.nameAr);
   const v = target ? rel[target.display] : Object.values(rel).find((x, i) => i > 0 && typeof x === 'string');
   return v == null ? String(rel.id ?? '') : String(v);
 }

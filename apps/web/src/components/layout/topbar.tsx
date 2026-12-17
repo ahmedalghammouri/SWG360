@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils';
 import { api } from '@/services/api.client';
 import { useLocale } from '@/lib/use-locale';
 import { routePermission } from '@/lib/nav-permissions';
+import { roleKey } from '@/components/swg/form-bits';
 import { useWebSocketStatus } from '@/hooks/use-websocket';
 import { useBreadcrumbStore } from '@/store/breadcrumb-store';
 import { NotificationBell } from './notification-bell';
@@ -233,7 +234,10 @@ function FactoryChip() {
 
 export function Topbar() {
   const { t } = useTranslation('shell');
+  const { t: tRole, i18n: i18nRole } = useTranslation('swg');
   const { user, logout, hasPermission } = useAuthStore();
+  // A person reads their own name in the language of the interface.
+  const myName = ((i18nRole.language || '').startsWith('ar') && user?.nameAr) || user?.name;
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
   const adminNeed = routePermission('/admin');
@@ -287,7 +291,7 @@ export function Topbar() {
                 </AvatarFallback>
               </Avatar>
               <span className="text-sm font-medium hidden sm:block max-w-[120px] truncate">
-                {user?.name || t('topbar.user', { ns: 'common' })}
+                {myName || t('topbar.user', { ns: 'common' })}
               </span>
               <ChevronDown size={12} className="text-muted-foreground" />
             </button>
@@ -295,9 +299,9 @@ export function Topbar() {
           <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuLabel>
               <div>
-                <div className="font-semibold">{user?.name}</div>
+                <div className="font-semibold">{myName}</div>
                 <div className="text-xs text-muted-foreground font-normal">{user?.email}</div>
-                <Badge variant="secondary" className="mt-1 text-[10px]">{user?.role}</Badge>
+                <Badge variant="secondary" className="mt-1 text-[10px]">{tRole(roleKey(user?.role), { keySeparator: false, nsSeparator: false })}</Badge>
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

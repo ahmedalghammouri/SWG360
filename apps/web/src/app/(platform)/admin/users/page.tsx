@@ -189,7 +189,7 @@ function UsersScreen() {
                     </td>
                     <td className="px-4 py-2 align-middle">
                       <span className="block">{u.department ? tx(u.department) : '—'}</span>
-                      {u.jobTitle && <span className="block text-xs text-muted-foreground">{tx(u.jobTitle)}</span>}
+                      {u.jobTitle && <span className="block text-xs text-muted-foreground">{u.jobTitle}</span>}
                     </td>
                     <td className="px-4 py-2 align-middle whitespace-nowrap">
                       {u.employee ? <span className="font-mono text-xs">{u.employee.employeeNo}</span> : <span className="text-xs text-muted-foreground">{tx('Not linked')}</span>}
@@ -456,7 +456,7 @@ function EmployeePicker({ value, onChange }: { value: EmployeeRef | null; onChan
                   className={cn('w-full flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted', e.id === value?.id && 'bg-brand-600/10')}>
                   <span className="min-w-0">
                     <span className="block truncate"><span className="font-mono text-xs me-2">{e.employeeNo}</span>{pick(e)}</span>
-                    {(e.jobTitle || e.department) && <span className="block truncate text-[11px] text-muted-foreground">{[e.jobTitle && tx(e.jobTitle), e.department && tx(humanize(e.department))].filter(Boolean).join(' · ')}</span>}
+                    {(e.jobTitle || e.department) && <span className="block truncate text-[11px] text-muted-foreground">{[e.jobTitle, e.department && tx(humanize(e.department))].filter(Boolean).join(' · ')}</span>}
                   </span>
                   {e.id === value?.id && <Check className="w-4 h-4 text-brand-600 shrink-0" />}
                 </button>

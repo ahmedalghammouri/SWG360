@@ -19,7 +19,7 @@ import { useTx } from '@/lib/swg';
 import { roleKey } from '@/components/swg/form-bits';
 
 export default function HubLayout({ children }: { children: React.ReactNode }) {
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   const { user, logout, hasPermission } = useAuthStore();
   const clearFactory = useFactoryStore((s) => s.clearFactory);
   const factory = useFactoryStore((s) => s.selectedFactory);
@@ -72,7 +72,7 @@ export default function HubLayout({ children }: { children: React.ReactNode }) {
           <Link href="/hub/account" aria-label={tx('My account')} className="flex items-center gap-2.5 h-12 ps-1.5 pe-3 rounded-xl hover:bg-accent active:scale-95 transition">
             <span className="w-9 h-9 rounded-full bg-brand-600/15 text-brand-700 dark:text-brand-300 flex items-center justify-center shrink-0"><UserRound className="w-5 h-5" /></span>
             <span className="hidden sm:block text-start leading-tight">
-              <span className="block text-sm font-semibold">{mounted ? user?.name ?? '' : ''}</span>
+              <span className="block text-sm font-semibold">{mounted ? pick(user) : ''}</span>
               <span className="block text-[11px] text-muted-foreground">{mounted ? `${factory?.code ?? ''} · ${tx(roleKey(user?.role))}` : ''}</span>
             </span>
           </Link>

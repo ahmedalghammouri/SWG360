@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { SelectMenu } from '@/components/ui/select-menu';
 
-interface Option { id: string; label: string; hint: string | null; hintAr?: string | null }
+interface Option { id: string; label: string; labelAr?: string | null; hint: string | null; hintAr?: string | null }
 
 /** Searchable picker for a reference field, asking the data API as you type. */
 export function RefPicker({ meta, target, value, onChange, placeholder }: {
@@ -37,7 +37,8 @@ export function RefPicker({ meta, target, value, onChange, placeholder }: {
     queryKey: ['options', slug, 'id', value], enabled: !!value,
     queryFn: () => api.get<Option[]>(`/data/${slug}/options`, { params: { ids: value } }),
   });
-  const label = current.data?.[0]?.label;
+  const named = (o?: Option) => (o ? (lang === 'ar' && o.labelAr) || o.label : undefined);
+  const label = named(current.data?.[0]);
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -61,7 +62,7 @@ export function RefPicker({ meta, target, value, onChange, placeholder }: {
               : !list.data?.length ? <div className="py-4 text-center text-xs text-muted-foreground">{tx('No matches')}</div>
               : list.data.map((o) => (
                 <button key={o.id} type="button" onClick={() => { onChange(o.id); setOpen(false); }} className={cn('w-full flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted', o.id === value && 'bg-brand-500/10')}>
-                  <span className="min-w-0"><span className="block truncate">{o.label}</span>{o.hint && <span className="block truncate text-[11px] text-muted-foreground">{(lang === 'ar' && o.hintAr) || (/^[A-Z][A-Z0-9_]+$/.test(o.hint) ? tx(humanize(o.hint)) : o.hint)}</span>}</span>
+                  <span className="min-w-0"><span className="block truncate">{named(o)}</span>{o.hint && <span className="block truncate text-[11px] text-muted-foreground">{(lang === 'ar' && o.hintAr) || (/^[A-Z][A-Z0-9_]+$/.test(o.hint) ? tx(humanize(o.hint)) : o.hint)}</span>}</span>
                   {o.id === value && <Check className="w-4 h-4 text-brand-600 shrink-0" />}
                 </button>
               ))}

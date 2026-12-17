@@ -36,7 +36,7 @@ import { ConfirmDialog, Toggle } from '@/components/swg/form-bits';
 
 export type Row = Record<string, unknown> & { id: string };
 interface ListAnswer { rows: Row[]; total: number; page: number; pageSize: number }
-interface Option { id: string; label: string; hint: string | null }
+interface Option { id: string; label: string; labelAr?: string | null; hint: string | null }
 
 interface Wording {
   /** Field name → another table: a text field that holds that table's record id gets a search box. */
@@ -99,8 +99,27 @@ export function RefLabel({ slug, id }: { slug: string; id?: string | null }) {
     queryKey: ['options', slug, 'id', id], enabled: !!id,
     queryFn: () => api.get<Option[]>(`/data/${slug}/options`, { params: { ids: id } }),
   });
+  const { lang } = useTx();
   if (!id) return <span className="text-muted-foreground">—</span>;
-  return <bdi>{q.data?.[0]?.label ?? '…'}</bdi>;
+  const o = q.data?.[0];
+  return <bdi>{o ? (lang === 'ar' && o.labelAr) || o.label : '…'}</bdi>;
+}
+
+/** One value of a row, drawn the way the screen asked for it: its own drawing, the label of a picked record, the wording of a choice, else by its type. */
+function Cell({ meta, f, row, wording, twin }: { meta: Meta; f: RegField; row: Row; wording: Wording; twin?: boolean }) {
+  const { tx, lang } = useTx();
+  const n = f.name;
+  if (wording.render?.[n]) return <>{wording.render[n](row)}</>;
+  if (wording.pickers?.[n]) return <RefLabel slug={meta.models.find((m) => m.name === wording.pickers![n])?.slug ?? ''} id={row[n] as string | null} />;
+  if (wording.choices?.[n]) {
+    const v = row[n];
+    if (v == null || v === '') return <span className="text-muted-foreground">—</span>;
+    return <span>{tx(wording.choices[n].find((o) => o.value === v)?.label ?? String(v))}</span>;
+  }
+  // A text with an Arabic twin (name and nameAr) reads in the reader's language, unless the twin has its own column.
+  const ar = twin && lang === 'ar' ? row[`${n}Ar`] : null;
+  if (typeof ar === 'string' && ar.trim()) return <span className="line-clamp-2 max-w-[28ch]">{ar}</span>;
+  return <CellValue meta={meta} f={f} row={row} />;
 }
 
 /** Columns that tell rows apart when a screen does not choose them. */
@@ -170,7 +189,7 @@ function Shell({ title, hint, icon: Icon, embedded, actions, children }: Pick<Ma
 
 function ManageList(props: ManageProps & { meta: Meta; model: MetaModel }) {
   const { meta, model, embedded, fixed, children: kids } = props;
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   const has = useAuthStore((s) => s.hasPermission);
   const canRead = has(`${model.permission}:read`);
   const canWrite = !model.readOnly && has(`${model.permission}:write`);
@@ -209,8 +228,9 @@ function ManageList(props: ManageProps & { meta: Meta; model: MetaModel }) {
   });
   const rows = list.data?.rows ?? [];
   const total = list.data?.total ?? 0;
-  const label = (r: Row) => String(r[model.display] ?? r.id);
+  const label = (r: Row) => pick(r, model.display) || r.id;
   const hasActive = byName.has('isActive');
+  const twins = useMemo(() => new Set(columns.map((c) => c.name)), [columns]);
 
   const toggleActive = useAction(
     (r: Row) => api.patch(`/data/${model.slug}/${r.id}`, { isActive: !r.isActive }),
@@ -300,12 +320,9 @@ function ManageList(props: ManageProps & { meta: Meta; model: MetaModel }) {
                   onClick={() => { if (kids?.length) setOpened(r.id); else if (canWrite) setForm({ row: r }); }}>
                   {columns.map((c) => (
                     <td key={c.name} className="px-4 py-2 align-middle">
-                      {props.render?.[c.name] ? props.render[c.name](r)
-                        : props.pickers?.[c.name] ? <RefLabel slug={meta.models.find((m) => m.name === props.pickers![c.name])?.slug ?? ''} id={r[c.name] as string | null} />
-                        : props.choices?.[c.name] ? <span>{r[c.name] == null || r[c.name] === '' ? '—' : tx(props.choices[c.name].find((o) => o.value === r[c.name])?.label ?? String(r[c.name]))}</span>
-                        : c.name === 'isActive' && canWrite ? (
-                          <span onClick={(e) => e.stopPropagation()}><Toggle checked={r.isActive !== false} disabled={toggleActive.isPending} onChange={() => toggleActive.mutate(r)} label={tx('Active')} /></span>
-                        ) : <CellValue meta={meta} f={c} row={r} />}
+                      {c.name === 'isActive' && canWrite && !props.render?.isActive ? (
+                        <span onClick={(e) => e.stopPropagation()}><Toggle checked={r.isActive !== false} disabled={toggleActive.isPending} onChange={() => toggleActive.mutate(r)} label={tx('Active')} /></span>
+                      ) : <Cell meta={meta} f={c} row={r} wording={props} twin={!twins.has(`${c.name}Ar`)} />}
                     </td>
                   ))}
                   {props.extra?.map((x) => <td key={x.key} className="px-4 py-2 align-middle" onClick={(e) => e.stopPropagation()}>{x.cell(r)}</td>)}
@@ -365,7 +382,7 @@ function RecordDialog({ meta, model, row, noun, fields: only, fixed, defaults, p
   meta: Meta; model: MetaModel; row: Row | null; noun: string; fields?: string[]; fixed?: Record<string, string>; defaults?: Record<string, string>;
   friendly: (e: unknown) => { title: string; problems: string[] }; onClose: () => void;
 } & Wording) {
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   // A fixed value (the parent record, the kind of a list) is written, not asked.
   const names = useMemo(() => (only ?? editableFields(model).map((f) => f.name)).filter((n) => !(fixed && n in fixed)), [only, model, fixed]);
   const fields = useMemo(() => formFields(model, names), [model, names]);
@@ -390,7 +407,7 @@ function RecordDialog({ meta, model, row, noun, fields: only, fixed, defaults, p
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{row ? `${tx('Edit')} ${noun}` : `${tx('Add')} ${noun}`}</DialogTitle>
-          {row && <DialogDescription><bdi>{String(row[model.display] ?? '')}</bdi></DialogDescription>}
+          {row && <DialogDescription><bdi>{pick(row, model.display)}</bdi></DialogDescription>}
         </DialogHeader>
         <form onSubmit={(e) => { e.preventDefault(); if (!missing.length) save.mutate(); }} className="space-y-4">
           <RecordFields meta={meta} model={model} only={names} pickers={pickers} labels={labels} hints={hints} choices={choices} values={values} onChange={(n, v) => setValues((x) => ({ ...x, [n]: v }))} />
@@ -412,8 +429,9 @@ function RecordDialog({ meta, model, row, noun, fields: only, fixed, defaults, p
 function RecordSheet({ meta, model, row, columns, kids, noun, canWrite, wording, onEdit, onClose }: {
   meta: Meta; model: MetaModel; row: Row; columns: RegField[]; kids: ManageChild[]; noun: string; canWrite: boolean; wording: Wording; onEdit: () => void; onClose: () => void;
 }) {
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   const [tab, setTab] = useState(kids[0].resource + kids[0].parentField);
+  const shown = new Set(columns.map((c) => c.name));
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-5xl max-h-[92vh] overflow-y-auto">
@@ -421,8 +439,8 @@ function RecordSheet({ meta, model, row, columns, kids, noun, canWrite, wording,
           <div className="flex items-start justify-between gap-3 pe-8">
             <div className="min-w-0">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{noun}</div>
-              <DialogTitle className="mt-0.5"><bdi>{String(row[model.display] ?? row.id)}</bdi></DialogTitle>
-              {model.secondary && !!row[model.secondary] && <DialogDescription className="mt-0.5">{String(row[model.secondary])}</DialogDescription>}
+              <DialogTitle className="mt-0.5"><bdi>{pick(row, model.display) || row.id}</bdi></DialogTitle>
+              {model.secondary && !!row[model.secondary] && <DialogDescription className="mt-0.5">{pick(row, model.secondary)}</DialogDescription>}
             </div>
             {canWrite && <Button variant="outline" size="sm" onClick={onEdit}><Pencil className="w-4 h-4" />{tx('Edit')}</Button>}
           </div>
@@ -431,11 +449,7 @@ function RecordSheet({ meta, model, row, columns, kids, noun, canWrite, wording,
           {columns.filter((c) => c.name !== model.display && c.name !== model.secondary).slice(0, 8).map((c) => (
             <div key={c.name} className="min-w-0">
               <dt className="text-[11px] uppercase tracking-wider text-muted-foreground">{tx(wording.labels?.[c.name] ?? fieldLabel(c.name))}</dt>
-              <dd className="text-sm font-medium truncate">
-                {wording.render?.[c.name] ? wording.render[c.name](row)
-                  : wording.pickers?.[c.name] ? <RefLabel slug={meta.models.find((m) => m.name === wording.pickers![c.name])?.slug ?? ''} id={row[c.name] as string | null} />
-                  : <CellValue meta={meta} f={c} row={row} />}
-              </dd>
+              <dd className="text-sm font-medium truncate"><Cell meta={meta} f={c} row={row} wording={wording} twin={!shown.has(`${c.name}Ar`)} /></dd>
             </div>
           ))}
         </dl>
