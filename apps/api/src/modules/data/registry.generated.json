@@ -1909,6 +1909,16 @@
      "one": false
     },
     {
+     "name": "twinScenarios",
+     "model": "TwinScenario",
+     "one": false
+    },
+    {
+     "name": "forecastSnapshots",
+     "model": "ForecastSnapshot",
+     "one": false
+    },
+    {
      "name": "subAssemblies",
      "model": "SubAssembly",
      "one": false
@@ -3327,6 +3337,11 @@
     {
      "name": "legalHolds",
      "model": "LegalHold",
+     "one": false
+    },
+    {
+     "name": "twinScenarios",
+     "model": "TwinScenario",
      "one": false
     },
     {
@@ -12638,6 +12653,11 @@
     {
      "name": "twinObjects",
      "model": "TwinObject",
+     "one": false
+    },
+    {
+     "name": "forecastSnapshots",
+     "model": "ForecastSnapshot",
      "one": false
     },
     {
@@ -22794,6 +22814,247 @@
     }
    ],
    "uniques": [],
+   "back": []
+  },
+  "TwinScenario": {
+   "name": "TwinScenario",
+   "delegate": "twinScenario",
+   "table": "twin_scenarios",
+   "domain": "governance",
+   "doc": "A saved what-if scenario of the digital twin (level T2): the changes tried against the plan, such as one more crew, overtime, late material, a station down or a new order, with the key figures of the result when it was saved.",
+   "soft": false,
+   "ts": true,
+   "created": true,
+   "tenant": true,
+   "label": "name",
+   "fields": [
+    {
+     "name": "factoryId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "Factory",
+     "relField": "factory",
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "name",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "note",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "changes",
+     "kind": "scalar",
+     "type": "Json",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "the list of changes, each with its kind and figures"
+    },
+    {
+     "name": "result",
+     "kind": "scalar",
+     "type": "Json",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "key figures of the forecast when the scenario was saved"
+    },
+    {
+     "name": "createdById",
+     "kind": "ref",
+     "type": "String",
+     "ref": "User",
+     "relField": "createdBy",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "createdByName",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    }
+   ],
+   "uniques": [],
+   "back": []
+  },
+  "ForecastSnapshot": {
+   "name": "ForecastSnapshot",
+   "delegate": "forecastSnapshot",
+   "table": "forecast_snapshots",
+   "domain": "governance",
+   "doc": "The forecast finish of a unit as it stood on one day (level T3), kept so the forecast can be checked against what happened.",
+   "soft": false,
+   "ts": false,
+   "created": true,
+   "tenant": true,
+   "label": "id",
+   "fields": [
+    {
+     "name": "factoryId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "Factory",
+     "relField": "factory",
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "panelId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "PanelUnit",
+     "relField": "panel",
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "day",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "plant-local day of the forecast"
+    },
+    {
+     "name": "takenAt",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "finish",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "most likely finish"
+    },
+    {
+     "name": "safe",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "finish reached in 8 of 10 runs"
+    },
+    {
+     "name": "due",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "remainingMin",
+     "kind": "scalar",
+     "type": "Float",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "standard minutes still to do"
+    },
+    {
+     "name": "actualFinish",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "filled when the unit finishes"
+    },
+    {
+     "name": "errorDays",
+     "kind": "scalar",
+     "type": "Float",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "forecast finish minus actual finish, in days"
+    }
+   ],
+   "uniques": [
+    [
+     "panelId",
+     "day"
+    ]
+   ],
    "back": []
   },
   "SubAssembly": {

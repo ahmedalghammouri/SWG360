@@ -1,6 +1,6 @@
 # SWG360 requirement acceptance run
 
-Run 2026-12-17 10:45 UTC against `http://localhost:3001/api/v1`, job 18208. **356 of 356 checks passed**, covering 358 requirement IDs.
+Run 2026-12-17 18:02 UTC against `http://localhost:3001/api/v1`, job 14383. **374 of 374 checks passed**, covering 361 requirement IDs.
 
 Each check drives the live API as the named role would and states the requirement IDs it proves (SOR sections, use cases, task steps, copper tasks, client answers Q-xx, alerts, reports, KPIs).
 
@@ -10,10 +10,10 @@ Each check drives the live API as the named role would and states the requiremen
 | --- | --- | --- | --- |
 | PASS | SOR-17 UC-085 | An operator cannot post an ERP release | 403 Missing permission master:write |
 | PASS | INT-001 UC-081 UC-001 PP-02 | A release with an unknown BOM item is refused whole | 400 Unknown item number(s) in the BOM: NOPE-1 |
-| PASS | INT-001 UC-001 UC-081 PP-01 | Job 18208 released by ERP is accepted | {"duplicate":false,"messageId":"8a8f1b74-2f6a-4140-8097-4a7a3388698b","prifNo":"PRIF-0013","orders":[{"orderNo":"WO-18208-001","itemNo":"001","id":"d4a09836-4e83-4701-8651-f0449f0c39bb","packageComple |
-| PASS | INT-001 SOR-18 | The same release sent twice is recognised, not duplicated | {"duplicate":true,"messageId":"8a8f1b74-2f6a-4140-8097-4a7a3388698b","response":{"orders":[{"id":"d4a09836-4e83-4701-865 |
-| PASS | UC-002 Q-24 Q-25 | One work order per item number | WO-18208-001, WO-18208-002 |
-| PASS | UC-002 | Work orders are numbered by job and item (WO-<job>-<item>) | WO-18208-001, WO-18208-002 |
+| PASS | INT-001 UC-001 UC-081 PP-01 | Job 14383 released by ERP is accepted | {"duplicate":false,"messageId":"f9449cdb-7ab5-432b-a6bf-5a6a106c51e5","prifNo":"PRIF-0013","orders":[{"orderNo":"WO-14383-001","itemNo":"001","id":"9984eef4-240d-4d3d-aa66-fddc5381f69f","packageComple |
+| PASS | INT-001 SOR-18 | The same release sent twice is recognised, not duplicated | {"duplicate":true,"messageId":"f9449cdb-7ab5-432b-a6bf-5a6a106c51e5","response":{"orders":[{"id":"9984eef4-240d-4d3d-aa6 |
+| PASS | UC-002 Q-24 Q-25 | One work order per item number | WO-14383-001, WO-14383-002 |
+| PASS | UC-002 | Work orders are numbered by job and item (WO-<job>-<item>) | WO-14383-001, WO-14383-002 |
 | PASS | INT-001 UC-006 PP-02 | BOM received with every line | 25 lines |
 | PASS | INT-001 UC-037 | Wire list received with the BOM | 30 wires |
 | PASS | INT-001 UC-006 UC-084 | Routing assigned from the product configuration | RT-MV-SWG |
@@ -22,7 +22,7 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | INT-001 CS-06 UC-041 | Name plate schedule received | 6 plates |
 | PASS | INT-001 UC-005 | Production dates carried (planned start and end) | 2026-12-27 → 2027-01-21 |
 | PASS | PP-01 UC-007 | The job waits for the supervisor’s package review | PACKAGE_REVIEW |
-| PASS | CS-01 UC-045 Q-13 Q-19 | Copper work orders generated per item for busbar fabrication | CWO-18208-001 DCN-18208-001-BB1, CWO-18208-002 DCN-18208-002-BB1 |
+| PASS | CS-01 UC-045 Q-13 Q-19 | Copper work orders generated per item for busbar fabrication | CWO-14383-001 DCN-14383-001-BB1, CWO-14383-002 DCN-14383-002-BB1 |
 | PASS | INT-001 UC-081 SOR-19.8 | Interface log keeps every inbound message | 100 messages in log |
 
 ## 2. Production preparation and release (PP-01..PP-11)
@@ -43,8 +43,8 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | PP-10 | Shortage resolved when the material arrives | 201 Created |
 | PASS | PP-11 UC-007 UC-002 | Readiness approved with PIN and the work order released | 201 Created |
 | PASS | UC-002 UC-004 | Work order status follows (RELEASED) | RELEASED |
-| PASS | Q-24 Q-31 UC-074 | Serial generated from job and item (e.g. 12579M001) | 18208M001 |
-| PASS | Q-32 UC-074 | Unit carries the ERP tag of its item | ACC-18208-SG-301 |
+| PASS | Q-24 Q-31 UC-074 | Serial generated from job and item (e.g. 12579M001) | 14383M001 |
+| PASS | Q-32 UC-074 | Unit carries the ERP tag of its item | ACC-14383-SG-301 |
 | PASS | UC-007 | Release gate shows every check passed | 10 checks passed: Routing approved, Design BOM released from CAD, Drawings approved for construction (customer code 1 or 2), Inspection and test plan approved, Test plan approved, Production package approved by the Production Supervisor, Material availability  |
 | PASS | Q-34 UC-002 | Material exchange between work orders requested | 201 Created · REQUESTED |
 | PASS | Q-34 SOR-17 | Only material planning can approve the exchange | 403 Missing permission prep:approve |
@@ -57,10 +57,10 @@ Each check drives the live API as the named role would and states the requiremen
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
 | PASS | IQI-01 Q-30 UC-028 UC-043 | IQI cannot start before manufacturing is complete | 409 Manufacturing is not complete (IQI-01) ["PCA-03 Assemble power cell structure and mechanical components (PCA-03, PCA-04): ready","PCA-05 Scan traceable components and record genealogy (PCA-05, PCA-06): waiting","PCA-07 Power cell CTQ verification and approval (PCA-07, PCA-08): waiting","LVC-03 Assemble LV compartment box and structural components (LVC-03, LVC-04): ready","LVC-05 Verify LV comp |
-| PASS | Q-33 UC-074 | A unit cannot start before quality adds the customer tag | 409 Quality must add the customer tag before the unit starts ["18208M001: customer tag not confirmed by quality"] |
+| PASS | Q-33 UC-074 | A unit cannot start before quality adds the customer tag | 409 Quality must add the customer tag before the unit starts ["14383M001: customer tag not confirmed by quality"] |
 | PASS | Q-32 | A customer tag already used on another unit is refused | 409 Tag G26-002-SG-134 is already on unit 12590M004 |
-| PASS | Q-32 Q-33 UC-074 | Quality adds the customer tag (one complete unit) | 201 Created · 18208M001 |
-| PASS | OP-01 PCA-01 UC-010 UC-002 | Operator logs in; the station terminal lists the released power cell work with its job and work order | MEC-03: WO-18208-001 18208M001 op 10 |
+| PASS | Q-32 Q-33 UC-074 | Quality adds the customer tag (one complete unit) | 201 Created · 14383M001 |
+| PASS | OP-01 PCA-01 UC-010 UC-002 | Operator logs in; the station terminal lists the released power cell work with its job and work order | MEC-03: WO-14383-001 14383M001 op 10 |
 | PASS | LVC-01 UC-022 UC-008 | The LV compartment work order reaches the same bay in parallel | MEC-03: op 40 LVC-03 |
 | PASS | OP-02 OP-03 OP-04 UC-011 | Operator cannot start before reviewing documents, tools and safety | 409 Operator preparation is not complete (OP-01..OP-04) ["Review the drawings, work instructions and CTQs","Verify tools and calibration","Acknowledge safety notices and PPE"] |
 | PASS | OP-02 PCA-02 LVC-02 AFL-02 UC-011 UC-012 UC-087 | Pre-check shows drawings, work instructions and CTQs at the point of use | 6 documents (DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST), 3 safety notices |
@@ -120,7 +120,7 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | PX-12 PX-15 UC-026 Q-05 | Torque checklist complete: every joint has its reading, wrench and result (entered by hand, client answer 5) | 13 readings on 12 joints, 1 re-torqued |
 | PASS | PX-11 PX-09 PX-10 PX-12 PX-13 PX-14 PX-15 UC-020 UC-026 UC-014 | PX-11, PX-09, PX-10, PX-12, PX-13, PX-14, PX-15 completed with its evidence | Torque tightening sequence against the checklist by operator2 |
 | PASS | EA-02 OP-02 UC-011 UC-037 | operator1: drawings, work instructions, wire marker table and CTQs reviewed before electrical work | DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST |
-| PASS | EA-01 OP-01 UC-010 UC-032 | Electrical operator logs in; the electrical station lists the assigned job, work order and working area | DEV-02: WO-18208-001 18208M001 op 130 |
+| PASS | EA-01 OP-01 UC-010 UC-032 | Electrical operator logs in; the electrical station lists the assigned job, work order and working area | DEV-02: WO-14383-001 14383M001 op 130 |
 | PASS | EA-03 UC-003 | EA-03 started by operator1 at DEV-02 |  |
 | PASS | EA-03 UC-032 UC-034 UC-014 | EA-03 completed with its evidence | Verify electrical components by barcode scan by operator1 |
 | PASS | EA-04 UC-003 | EA-04 started by operator1 at DEV-02 |  |
@@ -158,20 +158,20 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | PX-21 UC-032 UC-041 UC-014 | PX-21 completed with its evidence | Install final panel name plates by operator1 |
 | PASS | EA-02 OP-02 UC-011 UC-037 | operator5: drawings, work instructions, wire marker table and CTQs reviewed before electrical work | DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST |
 | PASS | PX-22 UC-003 | PX-22 started by operator5 at FAS-WR |  |
-| PASS | PX-22 Q-11 Q-30 UC-041 | A wrong name plate blocks the step and Quality/Engineering are told to correct it | 409 Operation cannot be completed ["Name plate Breaker compartment door: accuracy not verified","Name plate LV compartment door: accuracy not verified","Name plate Unit rating plate: accuracy not verified","Name plate Earthing switch label: accuracy not verified","Name plate CT identification plate: accuracy not verified","Name plate Feeder designation: accuracy not verified"] / Name plate Feeder  |
+| PASS | PX-22 Q-11 Q-30 UC-041 | A wrong name plate blocks the step and Quality/Engineering are told to correct it | 409 Operation cannot be completed ["Name plate Unit rating plate: accuracy not verified","Name plate Earthing switch label: accuracy not verified","Name plate CT identification plate: accuracy not verified","Name plate Feeder designation: accuracy not verified","Name plate Breaker compartment door: accuracy not verified","Name plate LV compartment door: accuracy not verified"] / Name plate Feeder  |
 | PASS | PX-22 UC-032 UC-041 UC-014 | PX-22 completed with its evidence | Verify name plate accuracy by operator5 |
 | PASS | ST-01 UC-003 | ST-01 started by operator5 at FIN-01 |  |
 | PASS | ST-03 UC-016 UC-043 | Hold point cannot complete without QC verification | 409 Operation cannot be completed ["Hold point: QC verification required"] |
 | PASS | ST-03 SOR-17 | An operator cannot sign the QC hold point | 403 Missing permission quality:write |
-| PASS | ST-03 UC-043 UC-016 UC-063 | Quality inspector verifies CTQs and traceability at the hold point (PIN) | VERIFIED signature by qc.inspector@swg360.demo, record hash 2c7356c4e8fc |
+| PASS | ST-03 UC-043 UC-016 UC-063 | Quality inspector verifies CTQs and traceability at the hold point (PIN) | VERIFIED signature by qc.inspector@swg360.demo, record hash 857022d7584f |
 | PASS | ST-01 ST-02 ST-03 UC-032 UC-043 UC-044 UC-014 | ST-01, ST-02, ST-03 completed with its evidence | Scan completed assembly, verify identity, CTQs and traceability by operator5 |
 | PASS | UC-020 UC-032 SOR-19.3 | All 27 manufacturing operations completed in the client’s sequence |  |
 | PASS | SOR-12.2 UC-013 | Inspection results captured per operation | 11 checkpoint results |
 | PASS | UC-019 CO-17 SOR-12.2 | Operator time captured per operation (task timestamps) | 28 labour bookings |
 | PASS | UC-024 UC-061 PCA-06 EA-05 | Fitted components are consumed from stock against the work order (material ledger) | 4 components fitted, 4 issue-to-WIP postings |
 | PASS | ST-02 UC-031 UC-044 UC-076 PCA-06 LVC-06 AFL-07 EA-05 WC-05 | Genealogy: every step keeps its operator, workstation and start and finish times; every fitted part its serial and installer | 27 steps on 7 workstations, 4 parts |
-| PASS | UC-015 UC-086 | Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete | 18208M001: Electrical work complete / 18208M001: Mechanical work complete |
-| PASS | UC-015 LVC-09 AFL-09 | The role named on a routing step is told when that step completes (LV box release, front line hand-over) | 18208M001 LVC-07 complete / 18208M001 AFL-08 complete |
+| PASS | UC-015 UC-086 | Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete | 14383M001: Electrical work complete / 14383M001: Mechanical work complete |
+| PASS | UC-015 LVC-09 AFL-09 | The role named on a routing step is told when that step completes (LV box release, front line hand-over) | 14383M001 LVC-07 complete / 14383M001 AFL-08 complete |
 | PASS | ME-41 ME-42 UC-030 | Department leader raises a snag | 201 Created · OPEN |
 | PASS | ME-42 UC-030 | Snag closed |  |
 | PASS | UC-018 AS-31 | Shift handover written | 201 Created · OPEN |
@@ -198,7 +198,7 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | IEC-62271-200 §8 Q-23 | FAT database covers the IEC 62271-200 routine tests | CTQ-3 Insulation resistance 5 kV DC / CTQ-2 Protection relay secondary injection / CTQ-1 CT polarity and ratio / 8.101 Mechanical operation and interlocks / 8.6 Design and visual checks / 8.5 Tightnes |
 | PASS | FAT-01 UC-071 | FAT-1 scheduled with the customer witness | 201 Created · SCHEDULED |
 | fixture | FIXTURE | Time-shift fixture used: FAT-1 started 150 min ago | set through SWG_PG |
-| PASS | Q-23 UC-071 IEC-62271-200 §8 | FAT PASS is refused until the FAT test results are recorded | 409 Record the FAT test results first ["18208M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))"] |
+| PASS | Q-23 UC-071 IEC-62271-200 §8 | FAT PASS is refused until the FAT test results are recorded | 409 Record the FAT test results first ["14383M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))"] |
 | PASS | SOR-17 MES-19 | High-voltage tests are refused without an active permit | 409 High-voltage tests need an active HV test permit (permit to work) |
 | PASS | MES-19 SOR-17 | HV test permit approved, isolation verified and activated | PTW-0005 |
 | PASS | QA-25 SOR-19.4 | A test run cannot be signed with results missing | 409 Results missing ["8.2 Power-frequency withstand, main circuit 28 kV 1 min","8.3 Dielectric test on auxiliary circuits 2 kV 1 min","8.4 Measurement of main circuit resistance","8.6 Design and visual checks","8.101 Mechanical operation and interlocks","CTQ-1 CT polarity and ratio","CTQ-2 Protection relay secondary injection","CTQ-3 Insulation resistance 5 kV DC"] |
@@ -206,7 +206,7 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | QA-25 | The failed run closes as FAILED with no certificate | {"status":"FAILED","certificateNo":null,"panelStatus":"ON_HOLD"} |
 | PASS | Q-30 SOR-18 | Retest is refused while the unit is on hold | 409 Panel is on hold: HLD-0001 |
 | PASS | UC-068 UC-067 QA-23 Q-06 Q-08 | Test NCR reworked on its own order and closed; the hold is released | {"ok":true,"holdsReleased":1} |
-| PASS | QA-25 QA-27 UC-071 | Retest passes; results signed and certificate issued | {"status":"PASSED","certificateNo":"TC-18208M001-2","panelStatus":"TESTED"} |
+| PASS | QA-25 QA-27 UC-071 | Retest passes; results signed and certificate issued | {"status":"PASSED","certificateNo":"TC-14383M001-2","panelStatus":"TESTED"} |
 | PASS | FAT-02 UC-071 | Witnessed FAT result recorded after the tests | 201 Created |
 | PASS | FAT-02 UC-072 ME-41 | FAT finding recorded with the department that corrects it | 201 Created · OPEN |
 | PASS | FAT-02 UC-071 | FAT-1 closed and witnessed (passed with a finding) | PASSED_WITH_PUNCH |
@@ -224,8 +224,8 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | UC-067 UC-069 QA-21 | Quality raises an NCR against the unit | 201 Created · NCR-0025 |
 | PASS | Q-22 UC-067 SOR-17 | Only the Quality Manager can approve the NCR disposition | 403 Missing permission quality:approve |
 | PASS | Q-22 UC-067 | Quality Manager approves the disposition (rework) with PIN | 201 Created |
-| PASS | Q-08 UC-029 UC-068 | Rework runs on a separate work order linked to the parent work order | RW-0007 → order 178e4070 |
-| PASS | Q-08 | Rework cost is charged to the parent work order | WO-18208-001-RW2 parent WO-18208-001 |
+| PASS | Q-08 UC-029 UC-068 | Rework runs on a separate work order linked to the parent work order | RW-0007 → order 3e843119 |
+| PASS | Q-08 | Rework cost is charged to the parent work order | WO-14383-001-RW2 parent WO-14383-001 |
 | PASS | UC-029 UC-068 | Rework completed and recorded | 201 Created |
 | PASS | UC-067 UC-029 QA-23 | NCR closed by the Quality Manager | 201 Created |
 
@@ -241,25 +241,25 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | IEC-62271-200 UC-080 | Routine test section names IEC 62271-200 for MV | Routine test report (IEC 62271-200) |
 | PASS | SOR-17 UC-080 | Only the Quality Manager can release the Manufacturing Record | 403 Missing permission quality:approve |
 | PASS | UC-080 SH-04 | Quality Manager releases the Manufacturing Record | 201 Created |
-| PASS | AS-28 EL-42 UC-078 | Product QR passport opens without login | 18208M001 · tag ACC-18208-SG-301 · 4 device serials · published 2026-12-17 |
+| PASS | AS-28 EL-42 UC-078 | Product QR passport opens without login | 14383M001 · tag ACC-14383-SG-301 · 4 device serials · published 2026-12-17 |
 | PASS | SOR-17 QA-36 | Data book carries the e-signature trail | 13 signatures |
 | PASS | SH-03 | Unit released for shipment | 201 Created |
 | PASS | SH-03 | Shipment created for the project | 201 Created · PLANNED |
 | PASS | SH-03 | Loading scan refuses an unknown unit | REJECTED |
-| PASS | SH-03 | Unit scanned onto the truck | 18208M001 loaded as SHP-26-0013-01 |
+| PASS | SH-03 | Unit scanned onto the truck | 14383M001 loaded as SHP-26-0013-01 |
 | PASS | SH-03 | Shipment dispatched | 201 Created |
-| PASS | SH-04 UC-080 SOR-19.6 | Manufacturing Record archived with a tamper-evident hash | f1573e5f299928fc |
+| PASS | SH-04 UC-080 SOR-19.6 | Manufacturing Record archived with a tamper-evident hash | 45e244f071711740 |
 
 ## 9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)
 
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
-| PASS | CS-01 UC-045 | Copper work order exists for the job | CWO-18208-001 |
-| PASS | BB-01 UC-045 | The copper operator receives the busbar work order on the copper shop terminal | CWO-18208-001 |
+| PASS | CS-01 UC-045 | Copper work order exists for the job | CWO-14383-001 |
+| PASS | BB-01 UC-045 | The copper operator receives the busbar work order on the copper shop terminal | CWO-14383-001 |
 | PASS | CS-07 CS-08 CS-09 CS-10 CS-11 CS-12 CS-16 CS-18 CS-19 | Copper routing follows the client’s copper task list | CS-07 CS-08 CS-09 CS-10 CS-11 CS-12 CS-16 CS-13 CS-14 CS-15 CS-18 BB-08 CS-19 BB-09 |
 | PASS | CS-02 UC-046 | Drawing revision checked against the released work order | 201 Created |
 | PASS | CS-03 CS-04 BB-02 UC-047 | Copper material requested from the warehouse; availability compared with the bar length needed | MR-C-0015, short 0 m |
-| fixture | FIXTURE | Time-shift fixture used: CWO-18208-002 set to need 900 m of bar, more than in stock | set through SWG_PG |
+| fixture | FIXTURE | Time-shift fixture used: CWO-14383-002 set to need 900 m of bar, more than in stock | set through SWG_PG |
 | PASS | UC-048 CS-04 | Copper shortage: the short length goes to the Short Material List, the order shows material short and planners are told | MR-C-0016 short 678 m; 1 shortage line(s); MATERIAL_SHORT |
 | PASS | BB-02 CS-03 Q-14 UC-055 | Copper bars issued in bar length | 201 Created |
 | PASS | BB-03 UC-060 | Heat and batch number verified before processing | 201 Created |
@@ -282,7 +282,7 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | CS-19 UC-059 | Busbars packed and labelled | 201 Created |
 | PASS | BB-09 UC-059 | Busbars transferred to the next stage | 201 Created |
 | PASS | BB-09 PX-01 UC-059 | Receiving department confirms the busbars | 201 Created |
-| PASS | UC-060 BB-03 BB-09 | Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage | heat HT-88602, 2 bars, 10000 mm → CWO-18208-001 received |
+| PASS | UC-060 BB-03 BB-09 | Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage | heat HT-88602, 2 bars, 10000 mm → CWO-14383-001 received |
 | PASS | CS-21 Q-15 UC-056 | Copper operator raises a scrap request by weight | 201 Created · REQUESTED; 19.5 kg, with 534 kg of copper issued in the shop in 24 h |
 | PASS | Q-16 SOR-17 | Only the Production Manager approves scrap | 403 Missing permission copper:approve |
 | PASS | Q-16 CS-21 UC-056 | Production Manager approves the scrap | 201 Created |
@@ -301,10 +301,10 @@ Each check drives the live API as the named role would and states the requiremen
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
 | PASS | Q-09 UC-033 UC-075 EA-03 | Devices received in bulk under one barcode get a unique tag each | 9 tags: LOT-SA-12-01-001, LOT-SA-12-01-002, LOT-SA-12-01-003… |
-| PASS | Q-09 UC-033 UC-075 PCA-05 | A printed tag scans to its own unit at the station | {"kind":"unit","id":"9402cc63-6091-45af-a878-7c2ed5fd4c9f","label":"LOT-SA-12-01-001"} |
+| PASS | Q-09 UC-033 UC-075 PCA-05 | A printed tag scans to its own unit at the station | {"kind":"unit","id":"178832cd-279d-480b-817a-ff6b35d86814","label":"LOT-SA-12-01-001"} |
 | PASS | UC-076 UC-079 AS-26 SOR-19.6 | Backward trace: components with serials, operations, people and checks | 4 components, 31 operations |
-| PASS | AS-27 EL-41 UC-077 UC-074 | Search by serial number finds the unit | 18208M001 → panel 18208M001 |
-| PASS | UC-075 UC-076 QA-22 | Forward trace from a component to the unit it went into | component VD4-02018 → 18208M001 (WO-18208-001) |
+| PASS | AS-27 EL-41 UC-077 UC-074 | Search by serial number finds the unit | 14383M001 → panel 14383M001 |
+| PASS | UC-075 UC-076 QA-22 | Forward trace from a component to the unit it went into | component VD4-02018 → 14383M001 (WO-14383-001) |
 
 ## 11. Alerts (SOR §14)
 
@@ -312,18 +312,18 @@ Each check drives the live API as the named role would and states the requiremen
 | --- | --- | --- | --- |
 | PASS | MES-09 UC-088 Q-27 | Downtime recorded (start time can be entered after the fact) | 201 Created |
 | PASS | SOR-14 | Alert watchdog runs (every 10 minutes and on demand) | 201 Created |
-| PASS | ALERT-1 SOR-14 | Order delays alert | WO-18208-002 is overdue |
+| PASS | ALERT-1 SOR-14 | Order delays alert | WO-14383-002 is overdue |
 | PASS | ALERT-2 SOR-14 | Downtime alert (machine down longer than the set minutes) | CR-BAYD-01 down for 40 min |
 | PASS | ALERT-3 SOR-14 | Production stop alert (andon not answered) | Andon at FAS-ME unanswered for 20 min |
-| PASS | ALERT-4 SOR-14 | Overdue work orders alert | WO-18208-002 is overdue |
-| PASS | ALERT-5 SOR-14 | CTQ failure alert | CTQ failed on 18208M001 EA-04 |
-| PASS | ALERT-6 SOR-14 | Failed inspection / test alert | 18208M001 failed CTQ-3 |
+| PASS | ALERT-4 SOR-14 | Overdue work orders alert | WO-14383-002 is overdue |
+| PASS | ALERT-5 SOR-14 | CTQ failure alert | CTQ failed on 14383M001 EA-04 |
+| PASS | ALERT-6 SOR-14 | Failed inspection / test alert | 14383M001 failed CTQ-3 |
 | PASS | ALERT-7 SOR-14 | Excessive scrap alert | Copper scrap 22 kg in 24 h |
-| PASS | ALERT-8 SOR-14 | Rework required alert | Rework required on 18208M001 |
+| PASS | ALERT-8 SOR-14 | Rework required alert | Rework required on 14383M001 |
 | PASS | ALERT-9 SOR-14 | Preventive maintenance due alert | CR-BAYD-01 |
-| PASS | ALERT-10 SOR-14 | KPI threshold exceeded alert | 8 KPI(s) off target |
+| PASS | ALERT-10 SOR-14 | KPI threshold exceeded alert | 5 KPI(s) off target |
 | PASS | ALERT-11 SOR-14 | Productivity below target alert (operation over its standard time) | 12590M003 PCA-05: 480 min vs 20 std |
-| PASS | ALERT-12 SOR-14 | Schedule delay alert (order not started on its planned start date) | WO-18208-002 not started on its planned start date |
+| PASS | ALERT-12 SOR-14 | Schedule delay alert (order not started on its planned start date) | WO-14383-002 not started on its planned start date |
 | PASS | UC-090 Q-07 QA-28 | Calibration due / expired alerts |  |
 | PASS | SOR-14 UC-086 | Alerts are configurable: notification rules (who is told, escalation) | 1 rule(s); e.g. "Critical safety alert — escalate to plant manager after 5 min" via in_app+email, escalates after 5 min |
 | PASS | SOR-14 UC-086 | Alerts are configurable: thresholds per plant | {"downtimeMin":30,"andonMin":15,"slowFactor":1.5,"slowExtraMin":30,"scrapPct":3,"shortageLeadDays":3,"lateStartDays":1,"pmLeadDays":3} |
@@ -336,7 +336,7 @@ Each check drives the live API as the named role would and states the requiremen
 | --- | --- | --- | --- |
 | PASS | SOR-15 UC-091 | All 15 SOR reports in the catalogue (daily, weekly, monthly) | 16 reports |
 | PASS | SOR-15 RPT-daily-production | Report daily-production returns columns and rows | 4 rows |
-| PASS | SOR-15 RPT-shift | Report shift returns columns and rows | 4 rows |
+| PASS | SOR-15 RPT-shift | Report shift returns columns and rows | 5 rows |
 | PASS | SOR-15 RPT-downtime | Report downtime returns columns and rows | 2 rows |
 | PASS | SOR-15 RPT-material-consumption | Report material-consumption returns columns and rows | 5 rows |
 | PASS | SOR-15 RPT-operator-productivity | Report operator-productivity returns columns and rows | 6 rows |
@@ -355,12 +355,12 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | SOR-15 DASH-EXEC | Executive: today’s production, orders completed, delayed orders, schedule adherence | today, completed, open, late, schedule |
 | PASS | SOR-15 DASH-EXEC | Executive: labour productivity and production efficiency | MECH-PROD,ELEC-PROD,MECH-OEE,ELEC-STA,MECH-WOC,SH-OTR,QA-FPYF,QA-CA |
 | PASS | SOR-15 DASH-SF | Shop floor: current WOs, waiting operations, shortages, operator status, downtime, WIP, quality | kind,current,waiting,shortages,downtime,quality,operators,wip |
-| PASS | SOR-15 DASH-SF | Operator status shows availability (working, idle, absent), not only who is booked | {"employeeId":"03f7e427-a738-4273-b4cc-210bec8ec863","employeeNo":"E-1025","name":"Adel Al-Shammari","nameAr":"عادل الشم |
+| PASS | SOR-15 DASH-SF | Operator status shows availability (working, idle, absent), not only who is booked | {"employeeId":"6b43e874-02d9-4513-b76c-26814e4bf693","employeeNo":"E-1025","name":"Adel Al-Shammari","nameAr":"عادل الشم |
 | PASS | SOR-15 DASH-SUP | Supervisor: operator performance, bottlenecks, delays, rework, pending inspections | kind,bottlenecks,delayed,pending,rework,inspections,performance,workCenters,kpis |
 | PASS | SOR-15 DASH-SUP | Supervisor: work center utilization per work center | 7 work centers |
 | PASS | SOR-15 DASH-QA | Quality: defects, NCRs, FPY, rework, CTQ compliance | CTQ compliance 98.3 % |
 | PASS | KPI UC-091 SOR-19.7 | All 37 client KPIs computed with target and status | 37 KPIs, 37 with values |
-| PASS | UC-070 KPI | First Pass Yield measured per department from the checks that passed first time | CU-FPY 100%, MECH-FPY 92.3%, ELEC-FPY 92.3% |
+| PASS | UC-070 KPI | First Pass Yield measured per department from the checks that passed first time | CU-FPY 100%, MECH-FPY 91.7%, ELEC-FPY 91.7% |
 | PASS | UC-093 UC-094 UC-095 UC-096 UC-097 UC-098 UC-099 | Phase 2 insights answer (delay, shortage, quality, torque, maintenance risk; schedule suggestion) | delay 24, shortageRisk 2, quality 3, torqueRisk yes, maintenance 10, schedule 22 |
 
 ## 13. Security, data and integration (SOR §12, §13, §17)
@@ -381,7 +381,7 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | SOR-12.1 UC-082 | An Excel export of a table imports back with no change (round trip) | 32 rows: 32 unchanged, 0 problems |
 | PASS | SOR-12.1 SOR-18 | The import check names each problem by Excel row and column and saves nothing | row 3, uom: ref_not_found NOPE |
 | PASS | SOR-12.1 SOR-18 | A file with problems is not imported, not even its good rows | 0 rows saved |
-| PASS | SOR-12.1 UC-082 SOR-17 | A clean file is imported in one step and recorded in the audit trail | XL-18208-1 · LOT · 1 import audit entries |
+| PASS | SOR-12.1 UC-082 SOR-17 | A clean file is imported in one step and recorded in the audit trail | XL-14383-1 · LOT · 1 import audit entries |
 | PASS | SOR-17 SOR-12.1 | Only roles that maintain master data can import it | 403 |
 | PASS | UC-083 SOR-12.1 | Work centers and stations configured in MES; an administrator changes a station set-up | 24 stations in 8 areas; FAS-WR capacity 4 → 5, restored |
 | PASS | UC-083 SOR-17 | An operator cannot change work center configuration | 403 |
@@ -390,14 +390,14 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | UC-089 MES-16 MES-17 MES-18 | Skill matrix with certification expiry and training records | 49 skills, 56 training records |
 | PASS | INT-001 SOR-8 UC-081 | Feedback to ERP queued (operation completion, order status, traceability) |  |
 
-## 14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)
+## 14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)
 
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
 | PASS | TWIN-01 SOR-15 | Every unit in work stands on the plant plan, each on a position of its own | 17 units on 17 positions in 6 areas; 1 released with the kit waiting in the stores |
 | PASS | TWIN-01 UC-075 | A unit stands in the area its own record gives as its location | 12 units compared with their records |
 | PASS | TWIN-01 | Each position lies inside the area it belongs to | 17 of 17 |
-| PASS | TWIN-01 SOR-15 DASH-SF | People on shift are shown at the unit or machine they are booked on, or in their own area | 29 on shift: 12 working, 17 without a task |
+| PASS | TWIN-01 SOR-15 DASH-SF | People on shift are shown at the unit or machine they are booked on, or in their own area | 0 on shift: 0 working, 0 without a task |
 | PASS | TWIN-01 SOR-15 | Each area carries its live figures; machines and terminals stand in their areas | 10 areas, 10 machines, 24 terminals |
 | PASS | TWIN-01 SOR-14 | What needs attention is on the floor: each alert names its unit, machine, terminal or area | 9 alerts: andon, machine-down, shortage, calibration, maintenance, finding, permit |
 | PASS | TWIN-02 SOR-12.1 | The plant layout places every area, machine and terminal of the master data | 10 areas, 10 machines, 24 terminals; building 111.91 × 114 m; 364 unit positions |
@@ -413,11 +413,11 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | TWIN-04 SOR-18 | A position that is taken is refused, and the other unit stays where it was | 409 Position R19 in DSP is taken by 12552M001 |
 | PASS | TWIN-04 SOR-17 | An operator cannot move units on the plan | 403 |
 | PASS | TWIN-04 | The unit goes back to its position | 200 OK |
-| PASS | TWIN-05 UC-075 UC-079 | Today can be played back: where each unit stood, who worked on what, and the events of the day in order | 2026-12-17: 17 units, 30 people, 10 machines, 120 events (start, down, andon, done, move, fat, test, tested, ncr, hold, release, fat-closed, up); 45 earlier day(s) on record |
+| PASS | TWIN-05 UC-075 UC-079 | Today can be played back: where each unit stood, who worked on what, and the events of the day in order | 2026-12-17: 17 units, 21 people, 10 machines, 120 events (start, down, andon, done, move, fat, test, tested, ncr, hold, release, fat-closed, up); 45 earlier day(s) on record |
 | PASS | TWIN-05 SOR-18 | A day that has not started cannot be replayed | 400 That day has not started yet |
 | PASS | TWIN-01 SOR-17 | The plant view needs a signed-in user | 401 |
-| PASS | TWIN-08 UC-075 UC-079 | A whole week can be played back: seven days ending today, the working hours of every day and the events in order | 2026-12-11 to 2026-12-17: 5 working days, 18 units, 30 people, 215 events (today alone 120) |
-| PASS | TWIN-08 UC-079 | The week knows when each person was on the floor: every clocked-in stretch lies inside the week and they follow one another | 30 people, 84 stretches on the floor |
+| PASS | TWIN-08 UC-075 UC-079 | A whole week can be played back: seven days ending today, the working hours of every day and the events in order | 2026-12-11 to 2026-12-17: 5 working days, 18 units, 23 people, 255 events (today alone 120) |
+| PASS | TWIN-08 UC-079 | The week knows when each person was on the floor: every clocked-in stretch lies inside the week and they follow one another | 23 people, 77 stretches on the floor |
 | PASS | TWIN-08 SOR-18 | The replay is kept to two weeks at most, and a length that is not a number is refused | 60 days asked: 14 played; "a-week": 400 days must be a whole number from 1 to 14 |
 | PASS | TWIN-06 SOR-15 DASH-SF | Heat map by load: each area gives the units standing in it against its unit positions, or its machines running where it has no positions | BAY-C 3/106, CU 0/6, PLT 1/1, BAY-B 4/98, BAY-D 3/106, HVT 0/12, FAT 3/17, DSP 3/19 |
 | PASS | TWIN-06 SOR-14 SOR-15 | Heat map by delays: each area gives the share of its units that are late, on hold or blocked, or its machines that are down | WH 0/1, BAY-C 0/3, CU 0/6, PLT 0/1, BAY-B 0/4, BAY-D 0/3, FAT 0/3, DSP 0/3 |
@@ -433,3 +433,21 @@ Each check drives the live API as the named role would and states the requiremen
 | PASS | TWIN-09 SOR-12.1 | A new file for a machine that has a model takes its place: one model stays, with its name and its placement | Acceptance machine model: 23456 to 185452 bytes, still at 0.4 turned 90 |
 | PASS | TWIN-09 SOR-17 SOR-12.1 | An administrator removes a model with its file; a supervisor cannot, and the space on the server is given back | supervisor 403; removed 2; file now 404; 0 bytes held as before (0) |
 | PASS | TWIN-09 SOR-17 SOR-12.2 | Adding, placing and removing a model are in the audit trail with who did it and which model | 7 entries: TWIN_MODEL_UPLOAD 3, TWIN_MODEL_UPDATE 2, TWIN_MODEL_DELETE 2 |
+| PASS | TWIN-10 UC-094 SOR-15 | Every open order and every unit in work has an expected finish between an early and a safe date, and is marked late or at risk against its planned end | 24 orders and 17 units from 200 runs: 41 of 41 dated early ≤ expected ≤ safe, 41 marked rightly |
+| PASS | TWIN-10 UC-094 DASH-EXEC | The key figures of the forecast add up: orders late, at risk and on time, the days late in all, the last finish and the work left | 24 orders: 4 late (23.3 days in all), 2 at risk, 18 on time; last finish 2027-01-04; 684.1 hours of work left |
+| PASS | TWIN-10 UC-093 DASH-SUP | The forecast names the bottleneck: the stations where units will wait longest for a free crew (stations of one kind in an area share their work and count as one), with what one more crew there would give, and it says what the waiting is for | MEC-01 + MEC-02 + MEC-03 in BAY-C (3 crews): 176.7 h of waiting, loaded 41%; one more crew gives back 8.2 unit-days and 3 order(s) earlier. Waiting: queue 272.4 h, fat 64.3 h, material 10 h, busbars 4.4 h |
+| PASS | TWIN-10 UC-094 SOR-12.1 | The forecast says what it took for granted: the plant's own records behind its times, the way the plant works its day, holds, shortages and orders not yet released | history, whole-steps-run-on, through-break, learned-wait, shortage, busbars, stopped, not-released, ship; times from 818 finished steps of the last 365 days (× 1.02 of standard, 27 min between steps) |
+| PASS | TWIN-10 FAT-01 UC-071 | A FAT date booked with the customer is kept: the units it is booked for do not start their FAT before it, and the forecast says how many will be ready | FAT-0021 on 2026-12-29: 2 of 2 unit(s) ready; FAT starts 2026-12-29T07:00, 2026-12-29T09:04 |
+| PASS | TWIN-10 UC-094 SOR-15 | The days ahead play on the same floor as a replay does: each unit by position and step, the crews of the stations and machines at their work, and what is expected to happen in order | 22 days from 2026-12-17: 15 working days, 28 units (11 not yet released), 38 crews of stations and machines, 249 events (due, enter, up, finish, move, order, fat, test, leave, tested) |
+| PASS | TWIN-10 SOR-17 | The forecast and its scenarios need a signed-in user | 401, 401 |
+| PASS | TWIN-11 UC-095 UC-097 | A what-if scenario is the forecast with a change, set beside the plant as it stands: material six days late moves that order later, and nothing in the plant is changed | WO-12566-002: 2026-12-20T07:59 → 2026-12-24T05:59 (3.9 days later); late orders 4 → 4; the order itself still IN_PROGRESS |
+| PASS | TWIN-11 UC-095 UC-093 | One more crew at the bottleneck: its stations are planned with the crew added and units wait there for less time | MEC-01 + MEC-02 + MEC-03: 3 → 4 crews, waiting 176.7 → 91.9 h; all waiting for a crew 272.4 → 213.5 h; bottleneck now MEC-01 + MEC-02 + MEC-03 |
+| PASS | TWIN-11 UC-095 UC-088 | A station stopped for a week holds up the orders that need it, and its return is on the floor of the days ahead | MEC-01 stopped: 3 order(s) later, the most 1 days; back at work 2026-12-28T14:00 |
+| PASS | TWIN-11 UC-095 UC-094 | A new order can be tried before it is accepted: it is planned on the approved routing of its product family with a finish date, the work left grows, and no order is created | 2 × LV-MCC: expected 2026-12-30, safe 2027-01-04; work left 684.1 → 772 h; 45 orders in the plant before and after |
+| PASS | TWIN-11 SOR-18 | A change that cannot be is refused with the reason (a station or order that is not there, the last crew taken away, a unit that is not on hold), and a scenario holds twelve changes at most | 8 of 8 refused with their reason, e.g. "KIT-01 needs at least one crew. To close it for a time, use a station stop."; 13 changes: 400 A scenario holds at most 12 changes |
+| PASS | TWIN-11 UC-095 SOR-17 | A planner keeps a scenario under a name with the figures it gave, and so does whoever releases production; every reader of production finds it, a reader alone cannot keep one, and a scenario that cannot run is not kept | "Acceptance 14383" by Hassan Al-Jaber: late 4 → 4, days late 23.3 → 23.3; quality manager keeps: 403; no name: 400; unknown station: 400; plant manager keeps: 201 |
+| PASS | TWIN-11 UC-095 | A kept scenario runs again on the plant as it is now | 200 OK; late 4 → 4 |
+| PASS | TWIN-11 SOR-17 | A supervisor or the plant manager removes a kept scenario; an operator cannot, and one that is gone is reported as not found | operator 403; removed 2 of 2; again 404; 0 kept now |
+| PASS | TWIN-11 SOR-12.2 SOR-17 | Keeping and removing a scenario are in the audit trail with who did it and which scenario | 4 entries: TWIN_SCENARIO_SAVE 2, TWIN_SCENARIO_DELETE 2 |
+| PASS | TWIN-12 UC-094 SOR-15 | The forecast is measured against what really happened: past moments are forecast again from only what was known then and set against the real finish, beside the plan at standard times | 34 forecasts of 12 units at 17 past moments (2026-10-20 to 2026-12-07): mean error 3.2 working hours against 4.1 at standard times; right day 71% against 62%; within a day 91%; safe date kept 79% |
+| PASS | TWIN-12 UC-094 SOR-12.1 | A forecast of every unit in work is kept each day, to be set against the day the unit really finishes | 17 kept, of 17 of the 17 units in work today; 0 settled against a real finish |

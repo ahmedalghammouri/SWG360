@@ -1415,6 +1415,152 @@ async function twin() {
     // whatever a failed check left behind
     for (const id of made) await P.admin.del(`/twin/models/${id}`);
   }
+
+  // ── the days ahead: forecast (T3) and what-if scenarios (T2)
+  const ms = (x) => +new Date(x);
+  const dayMs = 86_400_000;
+  const fc = must(await P.mp.get('/twin/forecast?play=1&fresh=1'), 'forecast');
+  const dated = [...fc.orders, ...fc.units];
+  const around = dated.filter((x) => ms(x.early) <= ms(x.finish) && ms(x.finish) <= ms(x.safe));
+  const marked = dated.filter((x) => (x.due == null ? !x.late && !x.atRisk : x.late === ms(x.finish) > ms(x.due) && x.atRisk === (!x.late && ms(x.safe) > ms(x.due))) && x.risk >= 0 && x.risk <= 100);
+  t(['TWIN-10', 'UC-094', 'SOR-15'], 'Every open order and every unit in work has an expected finish between an early and a safe date, and is marked late or at risk against its planned end', fc.level === 'T3' && fc.orders.length > 0 && fc.units.length > 0 && around.length === dated.length && marked.length === dated.length && ms(fc.horizon.from) < ms(fc.horizon.to),
+    `${fc.orders.length} orders and ${fc.units.length} units from ${fc.runs} runs: ${around.length} of ${dated.length} dated early ≤ expected ≤ safe, ${marked.length} marked rightly`);
+  const k = fc.kpis;
+  const lastOf = Math.max(...fc.orders.map((o) => ms(o.finish)));
+  const lateDays = fc.orders.filter((o) => o.late).reduce((a, o) => a + (ms(o.finish) - ms(o.due)) / dayMs, 0);
+  t(['TWIN-10', 'UC-094', 'DASH-EXEC'], 'The key figures of the forecast add up: orders late, at risk and on time, the days late in all, the last finish and the work left', k.orders === fc.orders.length && k.units === fc.units.length && k.late === fc.orders.filter((o) => o.late).length && k.atRisk === fc.orders.filter((o) => o.atRisk).length
+    && k.late + k.atRisk + k.onTime === fc.orders.filter((o) => o.due).length && ms(k.lastFinish) === lastOf && Math.abs(k.lateDays - lateDays) < 0.11 && k.remainingHours > 0,
+    `${k.orders} orders: ${k.late} late (${k.lateDays} days in all), ${k.atRisk} at risk, ${k.onTime} on time; last finish ${String(k.lastFinish).slice(0, 10)}; ${k.remainingHours} hours of work left`);
+  // stations of one kind in one area share their work, so waiting is counted for the group
+  const worst = [...fc.groups].sort((a, b) => b.queueHours - a.queueHours)[0];
+  const whys = ['queue', 'hold', 'material', 'delay', 'busbars', 'fat'];
+  const sumOf = (codes, key) => fc.stations.filter((x) => codes.includes(x.code)).reduce((n, x) => n + x[key], 0);
+  const groupsOk = fc.stations.every((x) => fc.groups.filter((g) => g.stations.includes(x.code)).length === 1) && fc.groups.every((g) => g.crews === sumOf(g.stations, 'capacity') && Math.abs(g.queueHours - sumOf(g.stations, 'queueHours')) < 0.06 * g.stations.length + 0.01 && g.waiting === sumOf(g.stations, 'waiting'));
+  const areaSum = fc.areas.every((a) => Math.abs(a.queueHours - fc.stations.filter((x) => x.area === a.code).reduce((n, x) => n + x.queueHours, 0)) < 0.11);
+  t(['TWIN-10', 'UC-093', 'DASH-SUP'], 'The forecast names the bottleneck: the stations where units will wait longest for a free crew (stations of one kind in an area share their work and count as one), with what one more crew there would give, and it says what the waiting is for', !!fc.bottleneck && fc.bottleneck.stations.join() === worst.stations.join() && fc.bottleneck.station === worst.stations[0] && fc.bottleneck.queueHours === worst.queueHours && fc.bottleneck.queueHours >= 2
+    && Number.isFinite(fc.bottleneck.gain?.unitDays) && fc.bottleneck.gain.unitDays >= 0 && groupsOk && areaSum && fc.waits.length > 0 && fc.waits.every((w) => whys.includes(w.why) && w.hours > 0),
+    fc.bottleneck ? `${fc.bottleneck.stations.join(' + ')} in ${fc.bottleneck.area} (${fc.bottleneck.crews} crews): ${fc.bottleneck.queueHours} h of waiting, loaded ${fc.bottleneck.utilization}%; one more crew gives back ${fc.bottleneck.gain.unitDays} unit-days and ${fc.bottleneck.gain.orders} order(s) earlier. Waiting: ${fc.waits.map((w) => `${w.why} ${w.hours} h`).join(', ')}` : `no group of stations holds two hours of waiting (most: ${worst?.stations.join(' + ')} ${worst?.queueHours} h)`);
+  t(['TWIN-10', 'UC-094', 'SOR-12.1'], 'The forecast says what it took for granted: the plant\'s own records behind its times, the way the plant works its day, holds, shortages and orders not yet released', fc.assumptions.length > 0 && fc.assumptions.every((a) => a.code && a.values) && fc.assumptions.some((a) => a.code === 'history' || a.code === 'no-history')
+    && fc.calibration.operations > 0 && fc.calibration.factor > 0 && fc.calibration.steps.every((x) => x.n >= 5 && x.factor > 0),
+    `${[...new Set(fc.assumptions.map((a) => a.code))].join(', ')}; times from ${fc.calibration.operations} finished steps of the last ${fc.calibration.days} days (× ${fc.calibration.factor} of standard, ${fc.calibration.handoverMin} min between steps)`);
+  const pl = fc.play;
+  const fatStart = (serial) => Math.min(...pl.events.filter((e) => e.kind === 'fat' && e.subject === serial).map((e) => ms(e.t)));
+  const booked = fc.fats.filter((f) => f.serials.length > 0);
+  const tooSoon = booked.flatMap((f) => f.serials.filter((x) => fatStart(x) < ms(f.at) - 1000).map((x) => `${x} before ${f.fatNo}`));
+  t(['TWIN-10', 'FAT-01', 'UC-071'], 'A FAT date booked with the customer is kept: the units it is booked for do not start their FAT before it, and the forecast says how many will be ready', booked.length > 0 && tooSoon.length === 0 && booked.some((f) => f.serials.some((x) => Number.isFinite(fatStart(x))))
+    && booked.every((f) => f.units === f.serials.length && f.ready <= f.units && (f.atRisk ? f.lateDays > 0 : f.lateDays === 0)),
+    tooSoon.length ? tooSoon.join(', ') : booked.map((f) => `${f.fatNo} on ${f.at.slice(0, 10)}: ${f.ready} of ${f.units} unit(s) ready${f.atRisk ? `, ${f.lateDays} day(s) short` : ''}; FAT starts ${f.serials.map((x) => (Number.isFinite(fatStart(x)) ? new Date(fatStart(x)).toISOString().slice(0, 16) : 'beyond the days shown')).join(', ')}`).join(' | ') || 'no FAT is booked ahead');
+  const inOrder = pl.events.every((e, i) => i === 0 || ms(pl.events[i - 1].t) <= ms(e.t));
+  const inSpan = pl.events.every((e) => ms(e.t) >= ms(pl.from) - 1000 && ms(e.t) <= ms(pl.to) + 1000);
+  const staysOk = pl.units.every((u) => u.stays.every((x, i) => x.area && x.slot && ms(x.from) < ms(x.to) && (i === 0 || ms(u.stays[i - 1].to) <= ms(x.from) + 1000)));
+  const crewsOk = pl.people.length > 0 && pl.people.every((p) => p.crew === true && (p.station || p.machine) && p.work.every((w) => ms(w.from) < ms(w.to) && w.pos));
+  const shiftsOk = pl.shifts.length > 0 && pl.shifts.every((x, i) => ms(x.start) < ms(x.end) && (i === 0 || ms(pl.shifts[i - 1].end) <= ms(x.start)));
+  t(['TWIN-10', 'UC-094', 'SOR-15'], 'The days ahead play on the same floor as a replay does: each unit by position and step, the crews of the stations and machines at their work, and what is expected to happen in order', pl.forecast === true && pl.live === false && pl.span >= 1 && shiftsOk && pl.units.length >= fc.units.length && pl.units.some((u) => u.stays.length > 0 && u.ops.length > 0)
+    && inOrder && inSpan && staysOk && crewsOk && pl.events.length > 0 && fc.units.every((u) => pl.units.some((x) => x.id === u.id)),
+    `${pl.span} days from ${pl.first}: ${pl.shifts.length} working days, ${pl.units.length} units (${pl.units.filter((u) => u.planned).length} not yet released), ${pl.people.length} crews of stations and machines, ${pl.events.length} events (${[...new Set(pl.events.map((e) => e.kind))].join(', ')})`);
+  const noFc = await call(null, 'GET', '/twin/forecast');
+  const noSc = await call(null, 'POST', '/twin/forecast', { changes: [{ kind: 'overtime', hours: 2 }] });
+  t(['TWIN-10', 'SOR-17'], 'The forecast and its scenarios need a signed-in user', noFc.status === 401 && noSc.status === 401, `${noFc.status}, ${noSc.status}`);
+
+  // late material on an order that would otherwise move within the week
+  const soon = ms(fc.generatedAt) + 5.5 * dayMs;
+  const calm = fc.orders.filter((o) => o.released && ms(o.finish) < soon && fc.units.some((u) => u.orderId === o.id && u.steps.some((x) => !x.live))).sort((a, b) => ms(a.finish) - ms(b.finish))[0] ?? fc.orders.filter((o) => o.released)[0] ?? fc.orders[0];
+  const before = await row('production_orders', { orderNo: calm.orderNo });
+  const sc1 = await P.mp.post('/twin/forecast', { changes: [{ kind: 'delay', order: calm.orderNo, days: 6 }] });
+  const shifted = sc1.data?.orders?.find((o) => o.id === calm.id);
+  const still = must(await P.mp.get('/twin/forecast'), 'forecast');
+  const orderAfter = await row('production_orders', { orderNo: calm.orderNo });
+  t(['TWIN-11', 'UC-095', 'UC-097'], 'A what-if scenario is the forecast with a change, set beside the plant as it stands: material six days late moves that order later, and nothing in the plant is changed', sc1.ok && sc1.data.changes.length === 1 && shifted?.deltaDays > 0 && ms(shifted.finish) > ms(calm.finish)
+    && sc1.data.compare?.kpis?.orders === k.orders && sc1.data.compare.kpis.late === k.late && still.changes.length === 0 && Math.abs(ms(still.orders.find((o) => o.id === calm.id)?.finish) - ms(calm.finish)) < 3_600_000 && !!before && orderAfter?.status === before.status && orderAfter?.updatedAt === before.updatedAt,
+    sc1.ok ? `${calm.orderNo}: ${calm.finish.slice(0, 16)} → ${shifted?.finish.slice(0, 16)} (${shifted?.deltaDays} days later); late orders ${sc1.data.compare?.kpis?.late} → ${sc1.data.kpis.late}; the order itself still ${orderAfter?.status}` : msg(sc1));
+  // one more crew where units wait longest, and that station stopped
+  const bn = fc.bottleneck?.station ?? worst.stations[0];
+  const sc2 = await P.sup.post('/twin/forecast', { changes: [{ kind: 'crew', station: bn, delta: 1 }] });
+  const widened = sc2.data?.groups?.find((g) => g.stations.includes(bn));
+  t(['TWIN-11', 'UC-095', 'UC-093'], 'One more crew at the bottleneck: its stations are planned with the crew added and units wait there for less time', sc2.ok && widened?.crews === worst.crews + 1 && widened.queueHours < worst.queueHours && sc2.data.compare.bottleneck === (fc.bottleneck?.station ?? null) && sc2.data.compare.bottleneckStations.join() === (fc.bottleneck?.stations ?? []).join(),
+    sc2.ok ? `${worst.stations.join(' + ')}: ${worst.crews} → ${widened?.crews} crews, waiting ${worst.queueHours} → ${widened?.queueHours} h; all waiting for a crew ${fc.waits.find((w) => w.why === 'queue')?.hours} → ${sc2.data.waits.find((w) => w.why === 'queue')?.hours} h; bottleneck now ${sc2.data.bottleneck?.stations.join(' + ') ?? 'none'}` : msg(sc2));
+  const sc3 = await P.sup.post('/twin/forecast', { changes: [{ kind: 'down', station: bn, days: 7 }], play: true });
+  const held3 = (sc3.data?.orders ?? []).filter((o) => o.deltaDays > 0);
+  const back3 = (sc3.data?.play?.events ?? []).find((e) => e.kind === 'up' && e.subject === bn);
+  t(['TWIN-11', 'UC-095', 'UC-088'], 'A station stopped for a week holds up the orders that need it, and its return is on the floor of the days ahead', sc3.ok && held3.length > 0 && !!back3 && ms(back3.t) > ms(sc3.data.generatedAt) + 6 * dayMs,
+    sc3.ok ? `${bn} stopped: ${held3.length} order(s) later, the most ${Math.max(0, ...held3.map((o) => o.deltaDays))} days; back at work ${back3?.t.slice(0, 16) ?? '(not shown)'}` : msg(sc3));
+  // an order that is not there yet
+  const fam = fc.options.families[0];
+  const total = async () => must(await P.admin.get('/data/production_orders?pageSize=1'), 'orders').total;
+  const had = await total();
+  const sc4 = await P.mp.post('/twin/forecast', { changes: [{ kind: 'order', family: fam?.code, quantity: 2 }] });
+  const added = (sc4.data?.orders ?? []).filter((o) => o.isNew);
+  t(['TWIN-11', 'UC-095', 'UC-094'], 'A new order can be tried before it is accepted: it is planned on the approved routing of its product family with a finish date, the work left grows, and no order is created', sc4.ok && added.length === 1 && added[0].units === 2 && added[0].family === fam.code && added[0].released === false && ms(added[0].finish) > ms(sc4.data.generatedAt)
+    && sc4.data.kpis.orders === k.orders + 1 && sc4.data.kpis.remainingHours > k.remainingHours && (await total()) === had,
+    sc4.ok ? `2 × ${fam.code}: expected ${added[0]?.finish.slice(0, 10)}, safe ${added[0]?.safe.slice(0, 10)}; work left ${k.remainingHours} → ${sc4.data.kpis.remainingHours} h; ${had} orders in the plant before and after` : msg(sc4));
+  // what cannot be
+  const single = fc.stations.find((x) => x.capacity === 1);
+  const notHeld = fc.units.find((u) => !fc.options.held.includes(u.serial));
+  const cannot = [
+    [{ kind: 'crew', station: 'NO-SUCH-01', delta: 1 }, /Unknown station/],
+    [{ kind: 'crew', station: single?.code, delta: -1 }, /at least one crew/],
+    [{ kind: 'delay', order: 'WO-NO-SUCH', days: 3 }, /No open order/],
+    [{ kind: 'delay', order: calm.orderNo, days: 400 }, /from 0\.5 to 90/],
+    [{ kind: 'release', unit: notHeld?.serial }, /not on hold/],
+    [{ kind: 'overtime', hours: 0 }, /Overtime needs/],
+    [{ kind: 'order', family: 'NO-SUCH', quantity: 1 }, /Unknown product family/],
+    [{ kind: 'teleport' }, /Unknown kind of change/],
+  ];
+  const refused = [];
+  for (const [change, why] of cannot) { const r = await P.mp.post('/twin/forecast', { changes: [change] }); refused.push({ kind: change.kind, ok: r.status === 400 && why.test(r.error ?? ''), said: `${r.status} ${r.error ?? ''}`.trim() }); }
+  const many = await P.mp.post('/twin/forecast', { changes: Array.from({ length: 13 }, () => ({ kind: 'overtime', hours: 1 })) });
+  t(['TWIN-11', 'SOR-18'], 'A change that cannot be is refused with the reason (a station or order that is not there, the last crew taken away, a unit that is not on hold), and a scenario holds twelve changes at most', !!single && !!notHeld && refused.every((r) => r.ok) && many.status === 400 && /at most 12/.test(many.error ?? ''),
+    `${refused.filter((r) => r.ok).length} of ${refused.length} refused with their reason${refused.some((r) => !r.ok) ? `; wrong: ${refused.filter((r) => !r.ok).map((r) => `${r.kind} → ${r.said}`).join(' | ')}` : `, e.g. "${refused[1].said.slice(4)}"`}; 13 changes: ${msg(many)}`);
+  // kept under a name
+  const pmgr = as('plant.manager');
+  const changes = [{ kind: 'overtime', hours: 2, days: 5 }, { kind: 'crew', station: bn, delta: 1 }];
+  const name = `Acceptance ${S.job}`;
+  const keptIds = [];
+  try {
+    const noKeep = await P.qm.post('/twin/scenarios', { name, changes });
+    const noName = await P.mp.post('/twin/scenarios', { name: '  ', changes });
+    const badKeep = await P.mp.post('/twin/scenarios', { name, changes: [{ kind: 'crew', station: 'NO-SUCH-01', delta: 1 }] });
+    const kept = await P.mp.post('/twin/scenarios', { name, note: 'Acceptance run', changes });
+    if (kept.ok) keptIds.push(kept.data.id);
+    const byRelease = await pmgr.post('/twin/scenarios', { name: `${name} (plant manager)`, changes: [changes[0]] });
+    if (byRelease.ok) keptIds.push(byRelease.data.id);
+    const seen = must(await P.qm.get('/twin/scenarios'), 'scenarios');
+    const mine = seen.find((x) => x.id === kept.data?.id);
+    t(['TWIN-11', 'UC-095', 'SOR-17'], 'A planner keeps a scenario under a name with the figures it gave, and so does whoever releases production; every reader of production finds it, a reader alone cannot keep one, and a scenario that cannot run is not kept', forbidden(noKeep) && noName.status === 400 && badKeep.status === 400 && kept.ok && byRelease.ok
+      && mine?.name === name && mine.changes.length === 2 && mine.result?.kpis?.orders === k.orders && mine.result.base?.late === k.late && !!mine.createdBy && seen.some((x) => x.id === byRelease.data?.id) && !seen.some((x) => x.id !== kept.data?.id && x.name === name),
+      kept.ok ? `"${mine?.name}" by ${mine?.createdBy}: late ${mine?.result?.base?.late} → ${mine?.result?.kpis?.late}, days late ${mine?.result?.base?.lateDays} → ${mine?.result?.kpis?.lateDays}; quality manager keeps: ${noKeep.status}; no name: ${noName.status}; unknown station: ${badKeep.status}; plant manager keeps: ${byRelease.status}` : msg(kept));
+    const again = kept.ok ? await P.sup.post('/twin/forecast', { changes: mine?.changes ?? [] }) : null;
+    t(['TWIN-11', 'UC-095'], 'A kept scenario runs again on the plant as it is now', !!again?.ok && again.data.changes.length === 2 && again.data.compare?.kpis?.orders === k.orders, again ? `${msg(again)}; late ${again.data?.compare?.kpis?.late} → ${again.data?.kpis?.late}` : 'nothing kept');
+    const noDel = kept.ok ? await P.op1.del(`/twin/scenarios/${kept.data.id}`) : null;
+    const dels = [];
+    for (const [who, id] of [[P.sup, keptIds[0]], [pmgr, keptIds[1]]]) if (id) { const r = await who.del(`/twin/scenarios/${id}`); dels.push(r); }
+    const twice = keptIds[0] ? await P.sup.del(`/twin/scenarios/${keptIds[0]}`) : null;
+    const left = must(await P.mp.get('/twin/scenarios'), 'scenarios');
+    t(['TWIN-11', 'SOR-17'], 'A supervisor or the plant manager removes a kept scenario; an operator cannot, and one that is gone is reported as not found', !!noDel && forbidden(noDel) && dels.length === 2 && dels.every((r) => r.ok) && twice?.status === 404 && !left.some((x) => keptIds.includes(x.id)),
+      `operator ${noDel?.status}; removed ${dels.filter((r) => r.ok).length} of ${keptIds.length}; again ${twice?.status}; ${left.length} kept now`);
+    await sleep(600);
+    const trail2 = [];
+    for (const action of ['TWIN_SCENARIO_SAVE', 'TWIN_SCENARIO_DELETE']) for (const id of keptIds) trail2.push(...await rows('audit_logs', { action, entityId: id }));
+    const n2 = (action, id) => trail2.filter((a) => a.action === action && a.entityId === id).length;
+    t(['TWIN-11', 'SOR-12.2', 'SOR-17'], 'Keeping and removing a scenario are in the audit trail with who did it and which scenario', keptIds.length === 2 && keptIds.every((id) => n2('TWIN_SCENARIO_SAVE', id) === 1 && n2('TWIN_SCENARIO_DELETE', id) === 1) && trail2.every((a) => a.userId),
+      `${trail2.length} entries: ${['TWIN_SCENARIO_SAVE', 'TWIN_SCENARIO_DELETE'].map((a) => `${a} ${trail2.filter((x) => x.action === a).length}`).join(', ')}`);
+    if (dels.every((r) => r.ok)) keptIds.length = 0;
+  } finally {
+    // whatever a failed check left behind
+    for (const id of keptIds) await P.admin.del(`/twin/scenarios/${id}`);
+  }
+
+  // how right the forecast is
+  const acc = must(await P.mp.get('/twin/forecast/accuracy'), 'forecast accuracy');
+  const bt = acc.backtest;
+  const pct = (v) => v == null || (v >= 0 && v <= 100);
+  t(['TWIN-12', 'UC-094', 'SOR-15'], 'The forecast is measured against what really happened: past moments are forecast again from only what was known then and set against the real finish, beside the plan at standard times', bt.moments > 0 && bt.forecasts > 0 && bt.n === bt.forecasts && bt.points.length === bt.n && bt.units > 0
+    && Number.isFinite(bt.meanAbsHours) && Number.isFinite(bt.standard?.meanAbsHours) && bt.standard.n === bt.n && [bt.within1, bt.within2, bt.sameDay, bt.safeHeld, bt.standard.within1, bt.standard.sameDay].every(pct) && bt.within1 <= bt.within2 && ms(bt.from) < ms(bt.to) && bt.byHorizon.reduce((a, h) => a + h.n, 0) === bt.n,
+    `${bt.forecasts} forecasts of ${bt.units} units at ${bt.moments} past moments (${String(bt.from).slice(0, 10)} to ${String(bt.to).slice(0, 10)}): mean error ${bt.meanAbsHours} working hours against ${bt.standard?.meanAbsHours} at standard times; right day ${bt.sameDay}% against ${bt.standard?.sameDay}%; within a day ${bt.within1}%; safe date kept ${bt.safeHeld}%`);
+  const snaps = await rows('forecast_snapshots', {});
+  const today = fc.units.filter((u) => snaps.some((x) => x.panelId === u.id && x.finish && x.safe));
+  t(['TWIN-12', 'UC-094', 'SOR-12.1'], 'A forecast of every unit in work is kept each day, to be set against the day the unit really finishes', acc.record.kept >= fc.units.length && today.length === fc.units.length && snaps.every((x) => x.day && x.takenAt && (x.actualFinish == null) === (x.errorDays == null)),
+    `${acc.record.kept} kept, of ${today.length} of the ${fc.units.length} units in work today; ${acc.record.n} settled against a real finish${acc.record.n ? `, mean error ${acc.record.meanAbsDays} days` : ''}`);
 }
 
 // ═════════════════════════════════════════════════════════════ run
@@ -1435,7 +1581,7 @@ await chapterRun('10. Traceability', trace);
 await chapterRun('11. Alerts (SOR §14)', alerts);
 await chapterRun('12. Reports, dashboards and KPIs (SOR §15)', reporting);
 await chapterRun('13. Security, data and integration (SOR §12, §13, §17)', security);
-await chapterRun('14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)', twin);
+await chapterRun('14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)', twin);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;
