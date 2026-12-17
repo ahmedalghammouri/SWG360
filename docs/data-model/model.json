@@ -14957,6 +14957,22 @@
      "optional": false,
      "unique": false,
      "doc": null
+    },
+    {
+     "name": "layout",
+     "type": "Json",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "floor plan in metres: building outline and one rectangle per area, from the approved drawing (DXF import or the layout editor)"
+    },
+    {
+     "name": "settings",
+     "type": "Json",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "viewer options of the scene, e.g. the tour order"
     }
    ],
    "uniques": []
@@ -14965,7 +14981,7 @@
    "name": "TwinObject",
    "table": "twin_objects",
    "domain": "governance",
-   "doc": "Object in the twin bound to exactly one MES record (area, station or panel).",
+   "doc": "Object in the twin bound to exactly one MES record (area, station, machine or panel) with its position on the floor plan.",
    "fields": [
     {
      "name": "sceneId",
@@ -15003,6 +15019,14 @@
      "name": "panelId",
      "type": "String",
      "ref": "PanelUnit",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "machineId",
+     "type": "String",
+     "ref": "Machine",
      "optional": true,
      "unique": false,
      "doc": null

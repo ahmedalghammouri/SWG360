@@ -64,6 +64,8 @@ export class TestService {
         testResults: { create: plan.testPlanItems.map((i) => ({ testPlanItemId: i.id })) },
       },
     });
+    // The unit under test stands in the test bay (the HV cage when the plan has high-voltage tests).
+    await this.core.moveUnit({ factoryId, panelId: panel.id, areaType: 'HV_TEST', stationType: 'TEST', userId: user.id, method: 'TROLLEY' });
     await this.core.recomputePanel(panel.id);
     return this.run(user, run.id);
   }
@@ -142,6 +144,9 @@ export class TestService {
         : await this.prisma.panelOperation.findFirst({ where: { panelId: run.panelId, stage: { code: 'TEST' }, status: { in: ['READY', 'IN_PROGRESS', 'PAUSED'] } } });
       if (op) await this.core.finishOperation(op.id, user.id);
     }
+    // Witnessed tests done: a unit on a FAT goes back to the FAT area for the functional checks and the findings.
+    const onFat = await this.prisma.fatPanel.findFirst({ where: { panelId: run.panelId, fat: { status: 'IN_PROGRESS' } }, select: { id: true } });
+    if (onFat) await this.core.moveUnit({ factoryId, panelId: run.panelId, areaType: 'FAT', stationType: 'FAT', userId: user.id, method: 'TROLLEY' });
     const status = await this.core.recomputePanel(run.panelId);
     if (!failed) this.core.emit('swg.test.passed', { factoryId, title: `${run.panel.serialNo} passed routine test`, message: `${run.runNo}, certificate ${certificateNo}`, link: `/test/runs/${run.id}` });
     return { status: failed ? 'FAILED' : 'PASSED', certificateNo, panelStatus: status };
@@ -213,6 +218,10 @@ export class TestService {
         const emp = await this.core.employeeOf(user);
         if (emp) await this.prisma.operationLabour.create({ data: { factoryId, operationId: op.id, employeeId: emp.id, type: 'DIRECT', startAt: now } });
       }
+      // The line-up is presented to the customer in the FAT area. A unit already in the test bay
+      // for its witnessed tests stays there.
+      const at = await this.prisma.panelUnit.findUnique({ where: { id: fp.panelId }, select: { currentArea: { select: { type: true } } } });
+      if (at?.currentArea?.type !== 'HV_TEST') await this.core.moveUnit({ factoryId, panelId: fp.panelId, areaType: 'FAT', stationType: 'FAT', userId: user.id, method: 'TROLLEY' });
       await this.core.recomputePanel(fp.panelId);
     }
     return { ok: true };

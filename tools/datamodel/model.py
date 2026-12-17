@@ -801,9 +801,11 @@ MODELS = [
     ], indexes=[['status', 'createdAt']]),
     MD('TwinScene', 'twin_scenes', 'governance', 'Digital-twin scene of a factory (option, level T0-T3).', [
         'factoryId ref Factory', 'name String', 'level TwinLevel =T0', 'modelAttachmentId ref? Attachment', 'isActive Boolean =false',
+        'layout Json? // floor plan in metres: building outline and one rectangle per area, from the approved drawing (DXF import or the layout editor)',
+        'settings Json? // viewer options of the scene, e.g. the tour order',
     ]),
-    MD('TwinObject', 'twin_objects', 'governance', 'Object in the twin bound to exactly one MES record (area, station or panel).', [
-        'sceneId ref TwinScene cascade', 'name String', 'areaId ref? Area', 'stationId ref? Station', 'panelId ref? PanelUnit', 'transform Json?',
+    MD('TwinObject', 'twin_objects', 'governance', 'Object in the twin bound to exactly one MES record (area, station, machine or panel) with its position on the floor plan.', [
+        'sceneId ref TwinScene cascade', 'name String', 'areaId ref? Area', 'stationId ref? Station', 'panelId ref? PanelUnit', 'machineId ref? Machine', 'transform Json?',
     ]),
     # ======================================================================= client process (client)
     MD('SubAssembly', 'sub_assemblies', 'production', 'Power cell, LV compartment box, front line, busbar set or door of a unit, with its cell number and approval (PCA, LVC, AFL).', [

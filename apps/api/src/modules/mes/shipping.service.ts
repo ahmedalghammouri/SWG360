@@ -97,8 +97,10 @@ export class ShippingService {
 
   async startPacking(user: Actor, id: string) {
     requirePermission(user, 'dispatch:execute');
-    const { p } = await this.prep(user, id);
+    const { p, factoryId } = await this.prep(user, id);
     if (!p.tempRemoved) throw new ConflictException('Remove the temporary interconnections first (SH-01)');
+    // Packing is done in the dispatch area: the unit is taken there.
+    await this.core.moveUnit({ factoryId, panelId: p.panelId, areaType: 'DISPATCH', stationType: 'PACKING', userId: user.id, method: 'CRANE' });
     return this.prisma.shippingPrep.update({ where: { id: p.id }, data: { packingStartedAt: p.packingStartedAt ?? new Date() } });
   }
 
