@@ -9,18 +9,22 @@
  * state and any moment of a replayed day, from above or walked through at
  * eye height.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 
-import type { TwinPick, TwinSlot, TwinState } from './types';
-import type { Frame } from './frame';
+import { useTx } from '@/lib/swg';
+import { heatColor, type AreaMode, type AreaShare, type HeatKind, type TwinModel, type TwinPick, type TwinSlot, type TwinState } from './types';
+import { areaHeat, type Frame } from './frame';
 import { Columns, Ground, Positions, Roof, Underlay, Walls } from './scene/building';
-import { Fittings, Zone, ZoneMark } from './scene/areas';
+import { Fittings, Zone, ZoneMark, type ZoneHeat } from './scene/areas';
 import { Cam, Crane, Machine, Terminal } from './scene/machines';
 import { MovePads, Person, Unit } from './scene/units';
-import { bay } from './scene/kit';
+import { bay, keepLabelsBelow } from './scene/kit';
+import { Batch } from './scene/batch';
+import { Measure, type Hover, type Measurement, type Pt, type SnapTargets } from './scene/measure';
+import { ModelPick, Models, useModelStatus, type PickTool } from './scene/models';
 
 export type TwinView =
   | { key: number; mode: 'plant' | 'top' }
@@ -28,8 +32,21 @@ export type TwinView =
   | { key: number; mode: 'unit'; unit: string }
   | { key: number; mode: 'point'; x: number; z: number; dist?: number };
 
-export interface Layers { labels: boolean; people: boolean; cameras: boolean; positions: boolean; underlay: boolean; fittings: boolean; shell: boolean; tint: boolean }
-export const DEFAULT_LAYERS: Layers = { labels: true, people: true, cameras: false, positions: true, underlay: true, fittings: true, shell: true, tint: true };
+export interface Layers {
+  labels: boolean; people: boolean; cameras: boolean; positions: boolean; underlay: boolean; fittings: boolean; shell: boolean; tint: boolean;
+  /** real 3D models (building, equipment, objects) where the plant has them, and the scan of the site */
+  models: boolean; scan: boolean;
+}
+export const DEFAULT_LAYERS: Layers = { labels: true, people: true, cameras: false, positions: true, underlay: true, fittings: true, shell: true, tint: true, models: true, scan: true };
+
+/** What the viewer asked for: let the screen find the detail the device can draw smoothly, or fix it. */
+export type Quality = 'auto' | 'high' | 'light';
+/** The detail drawn now: full sharpness and shadows, a step lighter, or the lightest (no shadows, one picture point per screen point). */
+export type Detail = 'high' | 'medium' | 'light';
+const DETAILS: Detail[] = ['high', 'medium', 'light'];
+export const isDetail = (v: unknown): v is Detail => DETAILS.includes(v as Detail);
+
+const NO_MODELS: TwinModel[] = [];
 
 /** Where the camera is on the plan, for the small map. */
 export interface CamProbe { x: number; z: number; yaw: number; walk: boolean }
@@ -56,11 +73,41 @@ export interface SceneProps {
   onControl?: () => void;
   /** room the page keeps free around the picture for its buttons and panels */
   insets?: Insets;
+  /** the height of the band at the top of the picture that the page's row of tools lies over: labels fade out there */
+  labelTop?: number;
+  /** what the floor of the areas shows: the kind of area, how full it is, or how much of its work is held up */
+  areaMode?: AreaMode;
+  /** the measuring tool is on: clicks on the floor set its points instead of selecting things */
+  measure?: Measurement | null;
+  onMeasurePoint?: (p: Pt) => void;
+  onMeasureClose?: () => void;
+  onMeasureHover?: (h: Hover | null) => void;
+  /** picture quality: found from how fast this device draws, or fixed by the viewer */
+  quality?: Quality;
+  /** the detail an earlier visit settled on, to start from */
+  startDetail?: Detail;
+  /** the detail drawn now */
+  onDetail?: (d: Detail) => void;
+  /** the real models to show, with any placement being tried out; the plant's own when left out */
+  models?: TwinModel[];
+  /** a placement tool is on: clicks on the floor set its points instead of selecting things */
+  modelPick?: PickTool | null;
+}
+
+/** The figure of a heat map in words, in the reader's language. */
+export function heatLabel(tx: (k: string, o?: Record<string, unknown>) => string, kind: HeatKind, v: AreaShare | null | undefined): string {
+  if (!v) return kind === 'load' ? tx('No unit positions') : tx('Nothing to count');
+  const o = { n: v.n, of: v.of };
+  if (kind === 'load') return v.basis === 'machines' ? tx('{{n}} of {{of}} machines running', o) : tx('{{n}} of {{of}} positions taken', o);
+  return v.basis === 'machines' ? tx('{{n}} of {{of}} machines down', o) : tx('{{n}} of {{of}} units held up', o);
 }
 
 export default function PlantScene(props: SceneProps) {
   const { data, frame, dark, layers, lang, picked, onPick } = props;
   const B = data.scene.building;
+  // labels stay clear of the tool row the page lays over the top of the picture
+  const labelTop = props.labelTop ?? 0;
+  useEffect(() => { keepLabelsBelow(labelTop); return () => keepLabelsBelow(0); }, [labelTop]);
   const allSlots = useMemo(() => Object.values(props.slots ?? {}).flat(), [props.slots]);
   const free = useMemo(() => {
     if (!props.moving || !props.slots) return [];
@@ -81,17 +128,64 @@ export default function PlantScene(props: SceneProps) {
       };
     });
   }, [data.areas, frame]);
+  // what the measuring cursor catches on: the plan's rectangles, the unit positions, machines and terminals, the drawing's lines
+  const snaps = useMemo<SnapTargets>(() => {
+    const lines: number[][] = [];
+    for (const l of props.underlay) for (let i = 0; i + 3 < l.length; i += 2) lines.push([l[i], l[i + 1], l[i + 2], l[i + 3]]);
+    return {
+      rects: [{ x: 0, z: 0, w: B.w, d: B.d }, ...data.areas.map((a) => a.rect)],
+      points: [
+        ...allSlots.map((q) => ({ x: q.x, z: q.z, kind: 'position' as const })),
+        ...data.machines.filter((m) => m.pos).map((m) => ({ x: m.pos!.x, z: m.pos!.z, kind: 'machine' as const })),
+        ...data.stations.filter((q) => q.pos).map((q) => ({ x: q.pos!.x, z: q.pos!.z, kind: 'machine' as const })),
+      ],
+      lines,
+    };
+  }, [props.underlay, data.areas, data.machines, data.stations, allSlots, B.w, B.d]);
+  const { tx } = useTx();
+  const areaMode = props.areaMode ?? 'type';
+  const heat = useMemo(() => {
+    if (areaMode === 'type') return null;
+    const all = areaHeat(data, frame);
+    const out: Record<string, ZoneHeat> = {};
+    for (const a of data.areas) { const v = all[a.code]?.[areaMode]; out[a.code] = { color: heatColor(areaMode, v, dark), pct: v ? v.pct : null, label: heatLabel(tx, areaMode, v) }; }
+    return out;
+  }, [areaMode, data, frame, dark, tx]);
+  // picture quality: sharpness and shadows follow what the device draws smoothly
+  const quality = props.quality ?? 'auto';
+  const [found, setFound] = useState<Detail>(props.startDetail ?? 'high');
+  const detail: Detail = quality === 'auto' ? found : quality;
+  const onDetail = props.onDetail;
+  useEffect(() => { onDetail?.(detail); }, [detail, onDetail]);
+  const shadows = detail !== 'light';
+  const shadowMap = detail === 'high' ? 2048 : 1024;
+  // real models: shown where the plant has them; the scan is left out of the lightest picture, a tablet cannot carry it
+  const models = props.models ?? data.models ?? NO_MODELS;
+  const isOn = useCallback((m: TwinModel) => m.visible && (m.kind === 'scan' ? layers.scan && detail !== 'light' : layers.models), [layers.scan, layers.models, detail]);
+  const modelState = useModelStatus();
+  const { onPlan, ofMachine } = useMemo(() => {
+    const placed = new Set(data.machines.filter((m) => m.pos && m.type !== 'CRANE').map((m) => m.code));
+    const ofMachine = new Map<string, TwinModel>();
+    const onPlan: TwinModel[] = [];
+    // the model of a machine is drawn by the machine, so it follows it on the layout
+    for (const m of models) { if (m.kind === 'equipment' && m.machine && placed.has(m.machine) && !ofMachine.has(m.machine)) ofMachine.set(m.machine, m); else onPlan.push(m); }
+    return { onPlan, ofMachine };
+  }, [models, data.machines]);
+  // a real building in the picture takes the place of the walls, roof and columns the system draws
+  const realBuilding = models.some((m) => m.kind === 'building' && m.replace && isOn(m) && modelState[m.id]?.state === 'ready');
+  // splats cost several times more to draw through the smoothing of edges, so a picture that opens with a scan does without it
+  const [antialias] = useState(() => !models.some((m) => m.kind === 'scan' && isOn(m)));
   const bg = dark ? '#0b1220' : '#e8edf2';
   const is = (kind: TwinPick['kind'], id: string) => picked?.kind === kind && (picked.kind === 'area' ? picked.code === id : (picked as { id: string }).id === id);
   const areaLabels = layers.labels && !props.walk;
   return (
-    <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 42, near: 0.5, far: 1600, position: [0, 120, 130] }} onPointerMissed={() => onPick(null)}
-      onCreated={({ gl }) => { if (process.env.NODE_ENV !== 'production') (window as unknown as { __twinGl?: THREE.WebGLRenderer }).__twinGl = gl; }}>
+    <Canvas shadows={shadows} gl={{ antialias }} dpr={detail === 'high' ? [1, 1.75] : detail === 'medium' ? [1, 1.25] : 1} camera={{ fov: 42, near: 0.5, far: 1600, position: [0, 120, 130] }} onPointerMissed={() => onPick(null)}
+      onCreated={({ gl, scene, camera }) => { if (process.env.NODE_ENV !== 'production') Object.assign(window as unknown as Record<string, unknown>, { __twinGl: gl, __twinScene: scene, __twinCamera: camera }); }}>
       <color attach="background" args={[bg]} />
       <fog attach="fog" args={[bg, 260, 640]} />
       <hemisphereLight args={[dark ? '#b6c6dc' : '#ffffff', dark ? '#334155' : '#94a3b8', dark ? 0.95 : 0.85]} />
-      <directionalLight position={[-70, 130, 80]} intensity={dark ? 1.45 : 1.55} castShadow shadow-bias={-0.0004}
-        shadow-mapSize={[2048, 2048]} shadow-camera-left={-95} shadow-camera-right={95} shadow-camera-top={95} shadow-camera-bottom={-95} shadow-camera-far={420} />
+      <directionalLight key={shadowMap} position={[-70, 130, 80]} intensity={dark ? 1.45 : 1.55} castShadow={shadows} shadow-bias={-0.0004}
+        shadow-mapSize={[shadowMap, shadowMap]} shadow-camera-left={-95} shadow-camera-right={95} shadow-camera-top={95} shadow-camera-bottom={-95} shadow-camera-far={420} />
       {/* soft light boxes for the reflections on metal; nothing is downloaded */}
       <Environment resolution={64} frames={1} environmentIntensity={dark ? 0.3 : 0.4}>
         <Lightformer form="rect" intensity={2.2} position={[0, 12, 0]} rotation-x={Math.PI / 2} scale={[40, 40, 1]} color="#ffffff" />
@@ -100,15 +194,18 @@ export default function PlantScene(props: SceneProps) {
         <Lightformer form="rect" intensity={0.8} position={[0, 4, -20]} scale={[40, 8, 1]} color="#ffffff" />
       </Environment>
       <Rig {...props} />
-      <ShadowPacer />
+      {shadows && <ShadowPacer every={detail === 'high' ? 8 : 24} />}
+      {quality === 'auto' && <Pace detail={found} onChange={setFound} />}
+      <Batch>
       <group position={[-B.w / 2, 0, -B.d / 2]}>
         <Ground b={B} dark={dark} />
-        {layers.shell && <Walls b={B} dark={dark} />}
-        {layers.shell && <Roof b={B} dark={dark} />}
-        <Columns areas={data.areas} h={B.h} />
+        {layers.shell && !realBuilding && <Walls b={B} dark={dark} />}
+        {layers.shell && !realBuilding && <Roof b={B} dark={dark} />}
+        {!realBuilding && <Columns areas={data.areas} h={B.h} />}
+        <Models models={onPlan} isOn={isOn} />
         {layers.underlay && <Underlay lines={props.underlay} dark={dark} />}
         {layers.positions && <Positions slots={allSlots} dark={dark} />}
-        {zones.map((a) => <Zone key={a.code} area={a} dark={dark} selected={is('area', a.code)} onPick={onPick} lang={lang} labels={areaLabels} tint={layers.tint} signs={layers.fittings} h={B.h} />)}
+        {zones.map((a) => <Zone key={a.code} area={a} dark={dark} selected={is('area', a.code)} onPick={onPick} lang={lang} labels={areaLabels} tint={layers.tint} signs={layers.fittings} h={B.h} heat={heat?.[a.code] ?? null} />)}
         {layers.fittings && data.areas.map((a) => <Fittings key={a.code} area={a} b={B} dark={dark} energised={!!frame.energised[a.code]} lang={lang} />)}
         {data.zones.map((z) => { const a = data.areas.find((x) => x.code === z.area); return a ? <ZoneMark key={z.id} zone={z} area={a} /> : null; })}
         {data.areas.filter((a) => a.craneT).map((a) => {
@@ -117,19 +214,25 @@ export default function PlantScene(props: SceneProps) {
         })}
         {data.stations.map((s) => <Terminal key={s.id} st={s} state={frame.live ? frame.station[s.id] ?? s.state : 'idle'} selected={is('station', s.id)} onPick={onPick} labels={layers.labels} />)}
         {data.machines.filter((m) => m.type !== 'CRANE').map((m) => (
-          <Machine key={m.id} m={frame.live ? m : { ...m, job: null, queue: [], downtime: null }} status={frame.machine[m.id] ?? m.status} selected={is('machine', m.id)} onPick={onPick} labels={layers.labels} lang={lang} />
+          <Machine key={m.id} m={frame.live ? m : { ...m, job: null, queue: [], downtime: null }} status={frame.machine[m.id] ?? m.status} selected={is('machine', m.id)} onPick={onPick} labels={layers.labels} lang={lang}
+            model={ofMachine.get(m.code) ?? null} modelOn={ofMachine.has(m.code) && isOn(ofMachine.get(m.code)!)} />
         ))}
         {data.cameras.map((c) => <Cam key={c.id} cam={c} h={B.h} selected={is('camera', c.id)} cone={layers.cameras} onPick={onPick} />)}
         {frame.units.map((u) => <Unit key={u.id} u={u} selected={is('unit', u.id)} onPick={onPick} labels={layers.labels} dim={props.walk} />)}
         {layers.people && frame.people.map((p) => <Person key={p.id} p={p} selected={is('person', p.id)} onPick={onPick} labels={layers.labels} lang={lang} />)}
         {props.moving && <MovePads slots={free} onPick={props.onMove} />}
+        {props.measure && props.onMeasurePoint && props.onMeasureClose && (
+          <Measure m={props.measure} targets={snaps} building={B} onPoint={props.onMeasurePoint} onClose={props.onMeasureClose} onHover={props.onMeasureHover} />
+        )}
+        {props.modelPick && <ModelPick tool={props.modelPick} targets={snaps} building={B} />}
       </group>
+      </Batch>
     </Canvas>
   );
 }
 
 /** The plant is mostly still, so its shadows are redrawn a few times a second instead of on every frame. */
-function ShadowPacer() {
+function ShadowPacer({ every }: { every: number }) {
   const gl = useThree((s) => s.gl);
   const n = useRef(0);
   useEffect(() => {
@@ -137,7 +240,43 @@ function ShadowPacer() {
     gl.shadowMap.needsUpdate = true;
     return () => { gl.shadowMap.autoUpdate = true; };
   }, [gl]);
-  useFrame(() => { n.current = (n.current + 1) % 8; if (n.current === 0) gl.shadowMap.needsUpdate = true; });
+  useFrame(() => { n.current = (n.current + 1) % every; if (n.current === 0) gl.shadowMap.needsUpdate = true; });
+  return null;
+}
+
+/**
+ * Automatic picture quality. Counts the pictures drawn each second: three slow
+ * seconds in a row (under 24 a second) and the detail goes one step down, twelve
+ * fast ones (over 50) and it goes one step up again. A step the device has
+ * fallen out of twice is not tried a third time, so the picture does not keep
+ * changing on a device that sits on the edge.
+ */
+function Pace({ detail, onChange }: { detail: Detail; onChange: (d: Detail) => void }) {
+  const cur = useRef(detail);
+  cur.current = detail;
+  const st = useRef({ warm: 0, t: 0, n: 0, slow: 0, fast: 0, drops: { high: 0, medium: 0, light: 0 } as Record<Detail, number> });
+  useFrame((_, dt) => {
+    const s = st.current;
+    // a long gap is the tab coming back to the front: count again from there
+    if (dt > 3 || (typeof document !== 'undefined' && document.hidden)) { s.t = 0; s.n = 0; return; }
+    // loading and the first drawing of every material do not say how fast the device is
+    if (s.warm < 4) { s.warm += dt; return; }
+    s.t += dt; s.n += 1;
+    if (s.t < 1) return;
+    const fps = s.n / s.t;
+    s.t = 0; s.n = 0;
+    if (fps < 24) { s.slow += 1; s.fast = 0; } else if (fps > 50) { s.fast += 1; s.slow = 0; } else { s.slow = 0; s.fast = 0; }
+    const d = cur.current;
+    if (s.slow >= 3 && d !== 'light') {
+      s.slow = 0; s.warm = 2;
+      s.drops[d] += 1;
+      onChange(d === 'high' ? 'medium' : 'light');
+    } else if (s.fast >= 12 && d !== 'high') {
+      s.fast = 0;
+      const up: Detail = d === 'light' ? 'medium' : 'high';
+      if (s.drops[up] < 2) { s.warm = 2; onChange(up); }
+    }
+  });
   return null;
 }
 
@@ -190,6 +329,8 @@ function Rig({ data, frame, view, walk, keys, probe, picked, onControl, insets =
   const v = useMemo(() => new THREE.Vector3(), []);
   const dir = useMemo(() => new THREE.Vector3(), []);
   const world = (x: number, z: number): [number, number] => [x - B.w / 2, z - B.d / 2];
+
+  useEffect(() => { if (process.env.NODE_ENV !== 'production') (window as unknown as Record<string, unknown>).__twinControls = ref.current; }, []);
 
   // enter and leave walk mode: the same controls, turned into a first-person view
   useEffect(() => {

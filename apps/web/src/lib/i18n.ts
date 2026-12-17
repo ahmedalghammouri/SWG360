@@ -54,4 +54,7 @@ if (!i18n.isInitialized) {
   });
 }
 
+// in development the instance can be reached from the browser, so a test can ask which texts have no translation
+if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') (window as unknown as Record<string, unknown>).__i18n = i18n;
+
 export default i18n;

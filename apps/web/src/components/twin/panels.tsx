@@ -11,13 +11,13 @@ import {
   MonitorSmartphone, Move, PackageX, PauseOctagon, ShieldAlert, ShieldCheck, Siren, Users, Wrench, X, Zap,
 } from 'lucide-react';
 
-import { fmtAgo, fmtDate, humanize, useTx } from '@/lib/swg';
+import { dateLocale, fmtAgo, fmtDate, humanize, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Bar, Mono, StatusPill } from '@/components/swg/ui';
 import { Attachments } from '@/components/ui/attachments';
 import {
-  ALERT_LABEL, DEPT_COLOR, DUE_LEGEND, HOLD_COLOR, MACHINE_COLOR, PERSON_STATE, SEVERITY_COLOR, STATION_COLOR, UNIT_COLOR, jobColor, progressColor, unitColor,
-  type AlertKind, type ColorMode, type TwinAlert, type TwinArea, type TwinCamera, type TwinMachine, type TwinPerson, type TwinPick, type TwinState, type TwinStation, type TwinUnit,
+  ALERT_LABEL, DEPT_COLOR, DUE_LEGEND, HEAT_FLOOR, HEAT_LABELS, HEAT_RAMP, HOLD_COLOR, MACHINE_COLOR, PERSON_STATE, SEVERITY_COLOR, STATION_COLOR, UNIT_COLOR, jobColor, progressColor, unitColor,
+  type AlertKind, type AreaMode, type ColorMode, type TwinAlert, type TwinArea, type TwinCamera, type TwinMachine, type TwinPerson, type TwinPick, type TwinState, type TwinStation, type TwinUnit,
 } from './types';
 import type { Frame, ReplayIndex } from './frame';
 import type { TwinReplay } from './types';
@@ -28,6 +28,12 @@ let plantZone: string | undefined;
 /** Times on the twin are plant times, whatever the time zone of the browser. */
 export function setPlantZone(tz: string | undefined) { plantZone = tz; }
 export const fmtTime = (d: string | number | Date, seconds = false) => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), timeZone: plantZone });
+/** The day of a moment at the plant, short: Mon 14 Dec. */
+export const fmtDay = (d: string | number | Date) => new Date(d).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: plantZone });
+/** The day in few letters, for where there is little room: the weekday and the day of the month. */
+export const fmtDayShort = (d: string | number | Date) => new Date(d).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', timeZone: plantZone });
+/** A time of the day, with its day in front when the replay holds more than one. */
+export const fmtWhen = (d: string | number | Date, withDay: boolean) => (withDay ? `${fmtDay(d)} ${fmtTime(d)}` : fmtTime(d));
 
 // ─────────────────────────────────────────────────────────── small parts
 
@@ -320,6 +326,7 @@ export function ReplayUnitCard({ id, replay, ix, t, frame, areaName, onClose, on
   if (!u) return <Card title={tx('Unit')} onClose={onClose}><div className="text-xs text-muted-foreground">{tx('This unit was not in the plant on that day')}</div></Card>;
   const ops = u.ops.filter((o) => +new Date(o.from) <= t && t < +new Date(o.to));
   const crew = ix.people.filter((p) => p.work.some((w) => w.unitId === id && w.from <= t && t < w.to));
+  const multi = ix.span > 1;
   return (
     <Card title={<span dir="ltr" className="font-mono">{u.serial}</span>} onClose={onClose}>
       <div className="text-xs text-muted-foreground" dir="ltr">{u.tag}{u.jobNo ? ` · ${u.jobNo}` : ''}</div>
@@ -328,8 +335,8 @@ export function ReplayUnitCard({ id, replay, ix, t, frame, areaName, onClose, on
       {ops.length > 0 && <Row k={tx('In work at this time')}>{ops.map((o) => <div key={o.opNo} className="text-xs"><Mono className="text-xs">{o.opNo}</Mono> {pick(o)}</div>)}</Row>}
       {crew.length > 0 && <Row k={tx('Crew on it')}><span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" />{crew.map((p) => (lang === 'ar' && p.nameAr) || p.name).join('، ')}</span></Row>}
       {fu?.held && <div className="rounded-md border border-rose-500/40 bg-rose-500/5 p-2 text-xs"><PauseOctagon className="inline w-3.5 h-3.5 text-rose-600 me-1" />{u.holds.filter((h) => +new Date(h.from) <= t && t < +new Date(h.to)).map((h) => h.reason).join(' · ')}</div>}
-      <Row k={tx('Where it stood that day')}>
-        {u.stays.map((s) => <div key={s.from} className="text-xs"><span dir="ltr" className="font-mono">{fmtTime(s.from)}–{fmtTime(s.to)}</span> {areaName(s.area)} · <Mono className="text-xs">{s.slot.id}</Mono></div>)}
+      <Row k={multi ? tx('Where it stood that week') : tx('Where it stood that day')}>
+        {u.stays.map((s) => <div key={s.from} className="text-xs"><span dir="ltr" className="font-mono">{fmtWhen(s.from, multi)}–{fmtWhen(s.to, multi && fmtDay(s.to) !== fmtDay(s.from))}</span> {areaName(s.area)} · <Mono className="text-xs">{s.slot.id}</Mono></div>)}
       </Row>
       <div className="flex flex-wrap gap-2 pt-1">
         <LinkBtn href={`/station/traveler/${u.id}`}>{tx('Open traveler')}</LinkBtn>
@@ -344,14 +351,18 @@ export function ReplayPersonCard({ id, replay, t, onClose }: { id: string; repla
   const p = replay.people.find((x) => x.id === id);
   if (!p) return <Card title={tx('Person')} onClose={onClose}><div className="text-xs text-muted-foreground">{tx('Not on shift on that day')}</div></Card>;
   const seg = p.work.find((w) => +new Date(w.from) <= t && t < +new Date(w.to));
+  const multi = (replay.span ?? 1) > 1;
+  const present = p.present ?? (p.in ? [{ from: p.in, to: p.out ?? replay.to }] : []);
   return (
     <Card title={pick(p)} onClose={onClose} icon={HardHat}>
       <div className="text-xs"><Mono className="text-xs">{p.no}</Mono> <span className="text-muted-foreground">{p.department ? tx(humanize(p.department)) : ''}</span></div>
-      <Row k={tx('Shift')}><span dir="ltr" className="font-mono text-xs">{p.in ? fmtTime(p.in) : '—'} – {p.out ? fmtTime(p.out) : '…'}</span></Row>
+      {multi
+        ? <Row k={tx('On the floor')}><div className="space-y-0.5">{present.map((x) => <div key={x.from} dir="ltr" className="font-mono text-xs">{fmtDay(x.from)} {fmtTime(x.from)} – {fmtTime(x.to)}</div>)}{!present.length && <span className="text-xs text-muted-foreground">—</span>}</div></Row>
+        : <Row k={tx('Shift')}><span dir="ltr" className="font-mono text-xs">{p.in ? fmtTime(p.in) : '—'} – {p.out ? fmtTime(p.out) : '…'}</span></Row>}
       <Row k={tx('At this time')}>{seg ? <><Mono className="text-xs">{seg.subject}</Mono> {pick(seg, 'label')}</> : <span className="text-muted-foreground">{tx('No booking')}</span>}</Row>
-      <Row k={tx('Bookings that day')}>
+      <Row k={multi ? tx('Bookings that week') : tx('Bookings that day')}>
         <div className="max-h-48 overflow-y-auto space-y-0.5 pe-1">
-          {p.work.map((w) => <div key={w.from + w.subject} className={cn('text-xs', w === seg && 'font-semibold')}><span dir="ltr" className="font-mono">{fmtTime(w.from)}–{fmtTime(w.to)}</span> <Mono className="text-xs">{w.subject}</Mono> <span className="text-muted-foreground">{pick(w, 'label')}</span></div>)}
+          {p.work.map((w) => <div key={w.from + w.subject} className={cn('text-xs', w === seg && 'font-semibold')}><span dir="ltr" className="font-mono">{fmtWhen(w.from, multi)}–{fmtTime(w.to)}</span> <Mono className="text-xs">{w.subject}</Mono> <span className="text-muted-foreground">{pick(w, 'label')}</span></div>)}
         </div>
       </Row>
       <div className="rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground flex gap-1.5"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Position by task: the person is shown at the unit or machine of the current booking. Nobody is tracked.')}</div>
@@ -407,7 +418,7 @@ const STATUS_LEGEND: Array<[string, string]> = [
   ['RELEASED', 'Released / kitted'], ['IN_ASSEMBLY', 'In assembly'], ['INSPECTED', 'Inspected'], ['IN_TEST', 'In test'], ['TESTED', 'Tested'], ['FAT_PASSED', 'FAT passed'], ['RELEASED_FOR_DISPATCH', 'Released for dispatch'],
 ];
 
-export function Legend({ mode, jobs, replay }: { mode: ColorMode; jobs: string[]; replay: boolean }) {
+export function Legend({ mode, jobs, replay, areaMode = 'type', dark = false }: { mode: ColorMode; jobs: string[]; replay: boolean; areaMode?: AreaMode; dark?: boolean }) {
   const { tx } = useTx();
   const dot = (c: string, l: string, round = false) => <span key={l} className="inline-flex items-center gap-1"><span className={cn('w-2.5 h-2.5', round ? 'rounded-full' : 'rounded-sm')} style={{ background: c }} />{l}</span>;
   return (
@@ -420,6 +431,18 @@ export function Legend({ mode, jobs, replay }: { mode: ColorMode; jobs: string[]
       )}
       {mode === 'due' && DUE_LEGEND.map(([c, l]) => dot(c, tx(l)))}
       <span className="inline-flex items-center gap-1 font-semibold text-rose-600"><span className="w-2.5 h-2.5 rounded-full" style={{ background: HOLD_COLOR }} />{tx('On hold')}</span>
+      {areaMode !== 'type' && (
+        <div className="basis-full flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-1.5 mt-0.5">
+          <span className="font-semibold">{areaMode === 'load' ? tx('Floor: load of the area') : tx('Floor: work held up')}</span>
+          <span dir="ltr" className="inline-flex items-center">
+            <span className="inline-flex flex-col items-center"><span className="h-2.5 w-7 border border-foreground/30" style={{ background: dark ? HEAT_FLOOR.dark : HEAT_FLOOR.light }} /><span className="text-[10px] leading-tight">0</span></span>
+            {HEAT_RAMP[areaMode][dark ? 'dark' : 'light'].map((c, i) => (
+              <span key={c} className="inline-flex flex-col items-center"><span className="h-2.5 w-12 border-y border-e border-foreground/30" style={{ background: c }} /><span className="text-[10px] leading-tight">{HEAT_LABELS[areaMode][i]}</span></span>
+            ))}
+          </span>
+          <span className="text-muted-foreground">{areaMode === 'load' ? tx('units against unit positions, or machines running') : tx('units late, on hold or blocked, or machines down')}</span>
+        </div>
+      )}
     </div>
   );
 }

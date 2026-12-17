@@ -1,11 +1,11 @@
 {
- "runAt": "2026-12-17T06:58:14.055Z",
+ "runAt": "2026-12-17T10:45:54.865Z",
  "api": "http://localhost:3001/api/v1",
- "job": "14555",
- "seconds": 139,
- "passed": 339,
+ "job": "18208",
+ "seconds": 146,
+ "passed": 356,
  "failed": 0,
- "requirementIds": 354,
+ "requirementIds": 358,
  "results": [
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -37,9 +37,9 @@
     "UC-081",
     "PP-01"
    ],
-   "title": "Job 14555 released by ERP is accepted",
+   "title": "Job 18208 released by ERP is accepted",
    "pass": true,
-   "detail": "{\"duplicate\":false,\"messageId\":\"693a108d-4f63-4032-80e3-4e6275f4f1d5\",\"prifNo\":\"PRIF-0013\",\"orders\":[{\"orderNo\":\"WO-14555-001\",\"itemNo\":\"001\",\"id\":\"7761a221-3a33-4aa6-b0ca-97941e5b4f10\",\"packageComple"
+   "detail": "{\"duplicate\":false,\"messageId\":\"8a8f1b74-2f6a-4140-8097-4a7a3388698b\",\"prifNo\":\"PRIF-0013\",\"orders\":[{\"orderNo\":\"WO-18208-001\",\"itemNo\":\"001\",\"id\":\"d4a09836-4e83-4701-8651-f0449f0c39bb\",\"packageComple"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -49,7 +49,7 @@
    ],
    "title": "The same release sent twice is recognised, not duplicated",
    "pass": true,
-   "detail": "{\"duplicate\":true,\"messageId\":\"693a108d-4f63-4032-80e3-4e6275f4f1d5\",\"response\":{\"orders\":[{\"id\":\"7761a221-3a33-4aa6-b0c"
+   "detail": "{\"duplicate\":true,\"messageId\":\"8a8f1b74-2f6a-4140-8097-4a7a3388698b\",\"response\":{\"orders\":[{\"id\":\"d4a09836-4e83-4701-865"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -60,7 +60,7 @@
    ],
    "title": "One work order per item number",
    "pass": true,
-   "detail": "WO-14555-001, WO-14555-002"
+   "detail": "WO-18208-001, WO-18208-002"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -69,7 +69,7 @@
    ],
    "title": "Work orders are numbered by job and item (WO-<job>-<item>)",
    "pass": true,
-   "detail": "WO-14555-001, WO-14555-002"
+   "detail": "WO-18208-001, WO-18208-002"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -165,7 +165,7 @@
    ],
    "title": "Copper work orders generated per item for busbar fabrication",
    "pass": true,
-   "detail": "CWO-14555-001 DCN-14555-001-BB1, CWO-14555-002 DCN-14555-002-BB1"
+   "detail": "CWO-18208-001 DCN-18208-001-BB1, CWO-18208-002 DCN-18208-002-BB1"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -333,7 +333,7 @@
    ],
    "title": "Serial generated from job and item (e.g. 12579M001)",
    "pass": true,
-   "detail": "14555M001"
+   "detail": "18208M001"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -343,7 +343,7 @@
    ],
    "title": "Unit carries the ERP tag of its item",
    "pass": true,
-   "detail": "ACC-14555-SG-301"
+   "detail": "ACC-18208-SG-301"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -423,7 +423,7 @@
    ],
    "title": "A unit cannot start before quality adds the customer tag",
    "pass": true,
-   "detail": "409 Quality must add the customer tag before the unit starts [\"14555M001: customer tag not confirmed by quality\"]"
+   "detail": "409 Quality must add the customer tag before the unit starts [\"18208M001: customer tag not confirmed by quality\"]"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -443,7 +443,7 @@
    ],
    "title": "Quality adds the customer tag (one complete unit)",
    "pass": true,
-   "detail": "201 Created · 14555M001"
+   "detail": "201 Created · 18208M001"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -455,7 +455,7 @@
    ],
    "title": "Operator logs in; the station terminal lists the released power cell work with its job and work order",
    "pass": true,
-   "detail": "MEC-03: WO-14555-001 14555M001 op 10"
+   "detail": "MEC-03: WO-18208-001 18208M001 op 10"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -493,7 +493,7 @@
    ],
    "title": "Pre-check shows drawings, work instructions and CTQs at the point of use",
    "pass": true,
-   "detail": "6 documents (WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST, DRAWING), 3 safety notices"
+   "detail": "6 documents (DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST), 3 safety notices"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -935,7 +935,7 @@
    ],
    "title": "operator2: torque checklist retrieved with the drawings before busbar work",
    "pass": true,
-   "detail": "WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST, DRAWING"
+   "detail": "DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1082,7 +1082,7 @@
    ],
    "title": "operator1: drawings, work instructions, wire marker table and CTQs reviewed before electrical work",
    "pass": true,
-   "detail": "WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST, DRAWING"
+   "detail": "DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1094,7 +1094,7 @@
    ],
    "title": "Electrical operator logs in; the electrical station lists the assigned job, work order and working area",
    "pass": true,
-   "detail": "DEV-02: WO-14555-001 14555M001 op 130"
+   "detail": "DEV-02: WO-18208-001 18208M001 op 130"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1171,7 +1171,7 @@
     "WC-01",
     "UC-003"
    ],
-   "title": "WC-01 started by operator1 at WIR-03",
+   "title": "WC-01 started by operator1 at WIR-04",
    "pass": true,
    "detail": ""
   },
@@ -1195,7 +1195,7 @@
     "WC-03",
     "UC-003"
    ],
-   "title": "WC-03 started by operator1 at WIR-03",
+   "title": "WC-03 started by operator1 at WIR-04",
    "pass": true,
    "detail": ""
   },
@@ -1518,7 +1518,7 @@
    ],
    "title": "operator5: drawings, work instructions, wire marker table and CTQs reviewed before electrical work",
    "pass": true,
-   "detail": "WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST, DRAWING"
+   "detail": "DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1540,7 +1540,7 @@
    ],
    "title": "A wrong name plate blocks the step and Quality/Engineering are told to correct it",
    "pass": true,
-   "detail": "409 Operation cannot be completed [\"Name plate Unit rating plate: accuracy not verified\",\"Name plate Breaker compartment door: accuracy not verified\",\"Name plate LV compartment door: accuracy not verified\",\"Name plate Earthing switch label: accuracy not verified\",\"Name plate CT identification plate: accuracy not verified\",\"Name plate Feeder designation: accuracy not verified\"] | Name plate Feeder "
+   "detail": "409 Operation cannot be completed [\"Name plate Breaker compartment door: accuracy not verified\",\"Name plate LV compartment door: accuracy not verified\",\"Name plate Unit rating plate: accuracy not verified\",\"Name plate Earthing switch label: accuracy not verified\",\"Name plate CT identification plate: accuracy not verified\",\"Name plate Feeder designation: accuracy not verified\"] | Name plate Feeder "
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1595,7 +1595,7 @@
    ],
    "title": "Quality inspector verifies CTQs and traceability at the hold point (PIN)",
    "pass": true,
-   "detail": "VERIFIED signature by qc.inspector@swg360.demo, record hash ab810de8e975"
+   "detail": "VERIFIED signature by qc.inspector@swg360.demo, record hash 2c7356c4e8fc"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1681,7 +1681,7 @@
    ],
    "title": "Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete",
    "pass": true,
-   "detail": "14555M001: Electrical work complete | 14555M001: Mechanical work complete"
+   "detail": "18208M001: Electrical work complete | 18208M001: Mechanical work complete"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1692,7 +1692,7 @@
    ],
    "title": "The role named on a routing step is told when that step completes (LV box release, front line hand-over)",
    "pass": true,
-   "detail": "14555M001 LVC-07 complete | 14555M001 AFL-08 complete"
+   "detail": "18208M001 LVC-07 complete | 18208M001 AFL-08 complete"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1877,7 +1877,7 @@
    ],
    "title": "FAT PASS is refused until the FAT test results are recorded",
    "pass": true,
-   "detail": "409 Record the FAT test results first [\"14555M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))\"]"
+   "detail": "409 Record the FAT test results first [\"18208M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))\"]"
   },
   {
    "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
@@ -1963,7 +1963,7 @@
    ],
    "title": "Retest passes; results signed and certificate issued",
    "pass": true,
-   "detail": "{\"status\":\"PASSED\",\"certificateNo\":\"TC-14555M001-2\",\"panelStatus\":\"TESTED\"}"
+   "detail": "{\"status\":\"PASSED\",\"certificateNo\":\"TC-18208M001-2\",\"panelStatus\":\"TESTED\"}"
   },
   {
    "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
@@ -2105,7 +2105,7 @@
    ],
    "title": "Rework runs on a separate work order linked to the parent work order",
    "pass": true,
-   "detail": "RW-0007 → order 592e1c1c"
+   "detail": "RW-0007 → order 178e4070"
   },
   {
    "chapter": "7. NCR, disposition and rework",
@@ -2114,7 +2114,7 @@
    ],
    "title": "Rework cost is charged to the parent work order",
    "pass": true,
-   "detail": "WO-14555-001-RW2 parent WO-14555-001"
+   "detail": "WO-18208-001-RW2 parent WO-18208-001"
   },
   {
    "chapter": "7. NCR, disposition and rework",
@@ -2226,7 +2226,7 @@
    ],
    "title": "Product QR passport opens without login",
    "pass": true,
-   "detail": "14555M001 · tag ACC-14555-SG-301 · 4 device serials · published 2026-12-17"
+   "detail": "18208M001 · tag ACC-18208-SG-301 · 4 device serials · published 2026-12-17"
   },
   {
    "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
@@ -2272,7 +2272,7 @@
    ],
    "title": "Unit scanned onto the truck",
    "pass": true,
-   "detail": "14555M001 loaded as SHP-26-0013-01"
+   "detail": "18208M001 loaded as SHP-26-0013-01"
   },
   {
    "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
@@ -2292,7 +2292,7 @@
    ],
    "title": "Manufacturing Record archived with a tamper-evident hash",
    "pass": true,
-   "detail": "e673541da6d463e1"
+   "detail": "f1573e5f299928fc"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2302,7 +2302,7 @@
    ],
    "title": "Copper work order exists for the job",
    "pass": true,
-   "detail": "CWO-14555-001"
+   "detail": "CWO-18208-001"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2312,7 +2312,7 @@
    ],
    "title": "The copper operator receives the busbar work order on the copper shop terminal",
    "pass": true,
-   "detail": "CWO-14555-001"
+   "detail": "CWO-18208-001"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2358,7 +2358,7 @@
    "ids": [
     "FIXTURE"
    ],
-   "title": "Time-shift fixture used: CWO-14555-002 set to need 900 m of bar, more than in stock",
+   "title": "Time-shift fixture used: CWO-18208-002 set to need 900 m of bar, more than in stock",
    "pass": true,
    "detail": "set through SWG_PG",
    "fixture": true
@@ -2615,7 +2615,7 @@
    ],
    "title": "Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage",
    "pass": true,
-   "detail": "heat HT-88602, 2 bars, 10000 mm → CWO-14555-001 received"
+   "detail": "heat HT-88602, 2 bars, 10000 mm → CWO-18208-001 received"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2736,7 +2736,7 @@
    ],
    "title": "Shifts per client answer: Mech/Elec 07:00-17:00, Copper two shifts",
    "pass": true,
-   "detail": "Copper shift 1, Copper shift 2 (overtime), Mechanical and Electrical day shift, Evening shift B, Day shift A"
+   "detail": "Copper shift 2 (overtime), Copper shift 1, Mechanical and Electrical day shift, Evening shift B, Day shift A"
   },
   {
    "chapter": "10. Traceability",
@@ -2760,7 +2760,7 @@
    ],
    "title": "A printed tag scans to its own unit at the station",
    "pass": true,
-   "detail": "{\"kind\":\"unit\",\"id\":\"1e1cb760-751b-4b98-9eca-290848effab6\",\"label\":\"LOT-SA-12-01-001\"}"
+   "detail": "{\"kind\":\"unit\",\"id\":\"9402cc63-6091-45af-a878-7c2ed5fd4c9f\",\"label\":\"LOT-SA-12-01-001\"}"
   },
   {
    "chapter": "10. Traceability",
@@ -2784,7 +2784,7 @@
    ],
    "title": "Search by serial number finds the unit",
    "pass": true,
-   "detail": "14555M001 → panel 14555M001"
+   "detail": "18208M001 → panel 18208M001"
   },
   {
    "chapter": "10. Traceability",
@@ -2795,7 +2795,7 @@
    ],
    "title": "Forward trace from a component to the unit it went into",
    "pass": true,
-   "detail": "component VD4-02018 → 14555M001 (WO-14555-001)"
+   "detail": "component VD4-02018 → 18208M001 (WO-18208-001)"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2825,7 +2825,7 @@
    ],
    "title": "Order delays alert",
    "pass": true,
-   "detail": "WO-14555-002 is overdue"
+   "detail": "WO-18208-002 is overdue"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2855,7 +2855,7 @@
    ],
    "title": "Overdue work orders alert",
    "pass": true,
-   "detail": "WO-14555-002 is overdue"
+   "detail": "WO-18208-002 is overdue"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2865,7 +2865,7 @@
    ],
    "title": "CTQ failure alert",
    "pass": true,
-   "detail": "CTQ failed on 14555M001 EA-04"
+   "detail": "CTQ failed on 18208M001 EA-04"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2875,7 +2875,7 @@
    ],
    "title": "Failed inspection / test alert",
    "pass": true,
-   "detail": "14555M001 failed CTQ-3"
+   "detail": "18208M001 failed CTQ-3"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2895,7 +2895,7 @@
    ],
    "title": "Rework required alert",
    "pass": true,
-   "detail": "Rework required on 14555M001"
+   "detail": "Rework required on 18208M001"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2935,7 +2935,7 @@
    ],
    "title": "Schedule delay alert (order not started on its planned start date)",
    "pass": true,
-   "detail": "WO-26-0193 not started on its planned start date"
+   "detail": "WO-18208-002 not started on its planned start date"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -3206,7 +3206,7 @@
    ],
    "title": "Operator status shows availability (working, idle, absent), not only who is booked",
    "pass": true,
-   "detail": "{\"employeeId\":\"de7d1a89-5aa6-4ca5-8a1e-79737af4d90b\",\"employeeNo\":\"E-1025\",\"name\":\"Adel Al-Shammari\",\"nameAr\":\"عادل الشم"
+   "detail": "{\"employeeId\":\"03f7e427-a738-4273-b4cc-210bec8ec863\",\"employeeNo\":\"E-1025\",\"name\":\"Adel Al-Shammari\",\"nameAr\":\"عادل الشم"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3236,7 +3236,7 @@
    ],
    "title": "Quality: defects, NCRs, FPY, rework, CTQ compliance",
    "pass": true,
-   "detail": "CTQ compliance 98.4 %"
+   "detail": "CTQ compliance 98.3 %"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3379,7 +3379,7 @@
    ],
    "title": "Excel import template for a master-data table (column keys, explanations, drop-down lists)",
    "pass": true,
-   "detail": "200 · 13596 bytes"
+   "detail": "200 · 13593 bytes"
   },
   {
    "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
@@ -3420,7 +3420,7 @@
    ],
    "title": "A clean file is imported in one step and recorded in the audit trail",
    "pass": true,
-   "detail": "XL-14555-1 · LOT · 1 import audit entries"
+   "detail": "XL-18208-1 · LOT · 1 import audit entries"
   },
   {
    "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
@@ -3495,7 +3495,7 @@
    "detail": ""
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-01",
     "SOR-15"
@@ -3505,7 +3505,7 @@
    "detail": "17 units on 17 positions in 6 areas; 1 released with the kit waiting in the stores"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-01",
     "UC-075"
@@ -3515,7 +3515,7 @@
    "detail": "12 units compared with their records"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-01"
    ],
@@ -3524,7 +3524,7 @@
    "detail": "17 of 17"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-01",
     "SOR-15",
@@ -3532,10 +3532,10 @@
    ],
    "title": "People on shift are shown at the unit or machine they are booked on, or in their own area",
    "pass": true,
-   "detail": "14 on shift: 7 working, 7 without a task"
+   "detail": "29 on shift: 12 working, 17 without a task"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-01",
     "SOR-15"
@@ -3545,7 +3545,7 @@
    "detail": "10 areas, 10 machines, 24 terminals"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-01",
     "SOR-14"
@@ -3555,7 +3555,7 @@
    "detail": "9 alerts: andon, machine-down, shortage, calibration, maintenance, finding, permit"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-02",
     "SOR-12.1"
@@ -3565,7 +3565,7 @@
    "detail": "10 areas, 10 machines, 24 terminals; building 111.91 × 114 m; 364 unit positions"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-02"
    ],
@@ -3574,7 +3574,7 @@
    "detail": "OFF: 28 positions in one row at 43.91 m wide; saved layout unchanged"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-02",
     "SOR-18"
@@ -3584,7 +3584,7 @@
    "detail": "400 OFF must be at least 2 m by 2 m"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-02",
     "UC-083"
@@ -3594,7 +3594,7 @@
    "detail": "OFF 40.91 → 43.91 m → 40.91 m"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-02",
     "SOR-17"
@@ -3604,7 +3604,7 @@
    "detail": "403"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-03",
     "SOR-12.1"
@@ -3614,7 +3614,7 @@
    "detail": "10 areas found (0 not), 7 machines, 264 lines, units mm header, plan 132 × 112 m; nothing saved"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-03"
    ],
@@ -3623,7 +3623,7 @@
    "detail": "26564 characters; 10 areas back, none differing"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-03",
     "SOR-18"
@@ -3633,7 +3633,7 @@
    "detail": "400 The layout must be a DXF file. In AutoCAD, use Save As and pick DXF."
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-03",
     "SOR-17"
@@ -3643,7 +3643,7 @@
    "detail": "403"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-04",
     "UC-075"
@@ -3653,7 +3653,7 @@
    "detail": "12552M001: DSP R01 → R19"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-04",
     "SOR-18"
@@ -3663,7 +3663,7 @@
    "detail": "409 Position R19 in DSP is taken by 12552M001"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-04",
     "SOR-17"
@@ -3673,7 +3673,7 @@
    "detail": "403"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-04"
    ],
@@ -3682,7 +3682,7 @@
    "detail": "200 OK"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-05",
     "UC-075",
@@ -3690,10 +3690,10 @@
    ],
    "title": "Today can be played back: where each unit stood, who worked on what, and the events of the day in order",
    "pass": true,
-   "detail": "2026-12-17: 17 units, 21 people, 10 machines, 120 events (start, down, andon, done, move, fat, test, tested, ncr, hold, release, fat-closed, up); 45 earlier day(s) on record"
+   "detail": "2026-12-17: 17 units, 30 people, 10 machines, 120 events (start, down, andon, done, move, fat, test, tested, ncr, hold, release, fat-closed, up); 45 earlier day(s) on record"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-05",
     "SOR-18"
@@ -3703,7 +3703,7 @@
    "detail": "400 That day has not started yet"
   },
   {
-   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
    "ids": [
     "TWIN-01",
     "SOR-17"
@@ -3711,6 +3711,189 @@
    "title": "The plant view needs a signed-in user",
    "pass": true,
    "detail": "401"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-08",
+    "UC-075",
+    "UC-079"
+   ],
+   "title": "A whole week can be played back: seven days ending today, the working hours of every day and the events in order",
+   "pass": true,
+   "detail": "2026-12-11 to 2026-12-17: 5 working days, 18 units, 30 people, 215 events (today alone 120)"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-08",
+    "UC-079"
+   ],
+   "title": "The week knows when each person was on the floor: every clocked-in stretch lies inside the week and they follow one another",
+   "pass": true,
+   "detail": "30 people, 84 stretches on the floor"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-08",
+    "SOR-18"
+   ],
+   "title": "The replay is kept to two weeks at most, and a length that is not a number is refused",
+   "pass": true,
+   "detail": "60 days asked: 14 played; \"a-week\": 400 days must be a whole number from 1 to 14"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-06",
+    "SOR-15",
+    "DASH-SF"
+   ],
+   "title": "Heat map by load: each area gives the units standing in it against its unit positions, or its machines running where it has no positions",
+   "pass": true,
+   "detail": "BAY-C 3/106, CU 0/6, PLT 1/1, BAY-B 4/98, BAY-D 3/106, HVT 0/12, FAT 3/17, DSP 3/19"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-06",
+    "SOR-14",
+    "SOR-15"
+   ],
+   "title": "Heat map by delays: each area gives the share of its units that are late, on hold or blocked, or its machines that are down",
+   "pass": true,
+   "detail": "WH 0/1, BAY-C 0/3, CU 0/6, PLT 0/1, BAY-B 0/4, BAY-D 0/3, FAT 0/3, DSP 0/3"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-07",
+    "DASH-SF",
+    "SOR-15"
+   ],
+   "title": "The plant view of a department leader opens on the area of their own department; an administrator starts on the whole plant",
+   "pass": true,
+   "detail": "mechanical leader BAY-C (department), electrical leader BAY-B (department), copper supervisor CU (department), administrator whole plant"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-07",
+    "SOR-17",
+    "UC-083"
+   ],
+   "title": "An area that the administrator gives a user comes first, and the view goes back when it is taken away",
+   "pass": true,
+   "detail": "given DSP: opens on DSP (assigned); taken away: BAY-C (department)"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "SOR-17",
+    "SOR-18"
+   ],
+   "title": "Only an administrator adds models; a CAD file is refused with what to convert it to, and a file over the limit with the limit",
+   "pass": true,
+   "detail": "supervisor 403; .dwg: 400 A .dwg file cannot be shown as it is. Convert it to glTF binary (.glb), which every CA; 400 MB + 1 byte: 413"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "SOR-12.1",
+    "SOR-18"
+   ],
+   "title": "A model is uploaded in parts: a part sent twice is not added twice, a part out of place is refused with the byte expected, and an unfinished file cannot be completed",
+   "pass": true,
+   "detail": "23456 bytes in 3 parts; repeated part: 7819; out of place: 409 Expected the part that starts at byte 7819; early: 409 The file is not complete: 7819 of 23456 bytes arrived"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "SOR-12.1",
+    "UC-083"
+   ],
+   "title": "The GLB becomes the model of a machine: it stands in for the drawn machine at its place on the layout; a GLB is not accepted as a site scan",
+   "pass": true,
+   "detail": "Acceptance machine model for CU-BND-01: 23456 bytes, offset 0, 0; as a scan: 400 A site scan is a Gaussian splat file; add a GLB as the building, as equipmen"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "SOR-18",
+    "SOR-17"
+   ],
+   "title": "A file is judged by what is in it: text named .glb and a mesh named .ply are refused with the reason, and nothing of them is kept",
+   "pass": true,
+   "detail": "fake.glb: 400 This is not a GLB file (it does not start with \"glTF\"); mesh .ply: 400 This PLY is a point cloud or a mesh, not a Gaussian splat (its points have no scale, r"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "SOR-12.1"
+   ],
+   "title": "A scan of the site (Gaussian splats) is uploaded in parts and becomes the site scan: upright as captured scans are stored, cut open from above",
+   "pass": true,
+   "detail": "Acceptance site scan: 520885 bytes in 3 parts, turned 180 about X, cut at 3.5 m"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "SOR-15",
+    "SOR-17"
+   ],
+   "title": "The models are part of the plant view of every reader; a file is served whole or in ranges, unchanged, kept by the browser, and not without signing in",
+   "pass": true,
+   "detail": "2 models in the view; whole 200 23456 bytes, same content: true; range 206 bytes 100-299/23456; again 304; unsigned 401"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "UC-083",
+    "SOR-18"
+   ],
+   "title": "A model is placed on the plan in metres and degrees and every reader sees it there; a size of zero is refused and a supervisor cannot move it",
+   "pass": true,
+   "detail": "x 7.847, y -0.127, turned 24 degrees (384 asked); size 0: 400 scale must be a number above 0; supervisor 403"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "SOR-12.1"
+   ],
+   "title": "A new file for a machine that has a model takes its place: one model stays, with its name and its placement",
+   "pass": true,
+   "detail": "Acceptance machine model: 23456 to 185452 bytes, still at 0.4 turned 90"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "SOR-17",
+    "SOR-12.1"
+   ],
+   "title": "An administrator removes a model with its file; a supervisor cannot, and the space on the server is given back",
+   "pass": true,
+   "detail": "supervisor 403; removed 2; file now 404; 0 bytes held as before (0)"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)",
+   "ids": [
+    "TWIN-09",
+    "SOR-17",
+    "SOR-12.2"
+   ],
+   "title": "Adding, placing and removing a model are in the audit trail with who did it and which model",
+   "pass": true,
+   "detail": "7 entries: TWIN_MODEL_UPLOAD 3, TWIN_MODEL_UPDATE 2, TWIN_MODEL_DELETE 2"
   }
  ]
 }

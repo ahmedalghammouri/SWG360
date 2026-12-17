@@ -78,6 +78,8 @@ services:
       DEMO_FLOW: ${DEMO_FLOW:-on}
       # off = do not add the plant load (units in every bay, test and dispatch) to the demo plant.
       DEMO_PLANT_LOAD: ${DEMO_PLANT_LOAD:-on}
+      # Largest 3D model or site scan the digital twin accepts, in MB (kept on the uploads volume).
+      TWIN_MODEL_MAX_MB: ${TWIN_MODEL_MAX_MB:-400}
       # Oracle ERP target for the integration outbox: simulate until the client's
       # Oracle endpoint and credentials are agreed.
       ORACLE_MODE: ${ORACLE_MODE:-simulate}

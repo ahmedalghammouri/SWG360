@@ -11,6 +11,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import type { TwinRect } from '../types';
+import { Part } from './batch';
 
 export const AMBER = '#F5B800';
 
@@ -82,15 +83,19 @@ export function paint(color: string): THREE.MeshStandardMaterial {
 type V3 = [number, number, number];
 /** A box of size `s` centred at `p`. */
 export function B({ s, p, m, r, shadow = false }: { s: V3; p: V3; m: THREE.Material; r?: V3; shadow?: boolean }) {
-  return <mesh geometry={BOX} scale={s} position={p} rotation={r} material={m} castShadow={shadow} receiveShadow={shadow} />;
+  return <Part g={BOX} s={s} p={p} r={r} m={m} cast={shadow} receive={shadow} />;
 }
 /** A cylinder of diameter `d` and height `h` centred at `p`. */
 export function C({ d, h, p, m, r, shadow = false }: { d: number; h: number; p: V3; m: THREE.Material; r?: V3; shadow?: boolean }) {
-  return <mesh geometry={CYL} scale={[d, h, d]} position={p} rotation={r} material={m} castShadow={shadow} />;
+  return <Part g={CYL} s={[d, h, d]} p={p} r={r} m={m} cast={shadow} />;
 }
 /** A ball of diameter `d` centred at `p`. */
 export function S({ d, p, m }: { d: number; p: V3; m: THREE.Material }) {
-  return <mesh geometry={SPH} scale={d} position={p} material={m} />;
+  return <Part g={SPH} s={d} p={p} m={m} />;
+}
+/** The upper half of a ball of diameter `d`, its flat side at `p`. */
+export function Dome({ d, p, m }: { d: number; p: V3; m: THREE.Material }) {
+  return <Part g={DOME} s={d} p={p} m={m} />;
 }
 
 /** A light that beats: a hold, an andon call, a machine down. */
@@ -134,6 +139,9 @@ export function StackLight({ status, p }: { status: string; p: V3 }) {
 /** The camera matrices are brought up to date once per frame (the clock reads the same for every label of a frame), by the first label that asks. */
 let labelFrame = -1;
 const camDir = new THREE.Vector3();
+/** The top band of the picture that the page's tool row lies over, in pixels: a label there would show through the gaps between the buttons, so it fades out. */
+let labelTop = 0;
+export const keepLabelsBelow = (px: number) => { labelTop = px; };
 
 /**
  * A label that follows a point of the scene and fades out when the camera is
@@ -192,7 +200,12 @@ export function Tag({ position, near = 60, always = false, z = 10, children, com
     v.setFromMatrixPosition(g.matrixWorld);
     const dist = camera.position.distanceTo(v);
     const ahead = (v.x - camera.position.x) * camDir.x + (v.y - camera.position.y) * camDir.y + (v.z - camera.position.z) * camDir.z > 0;
-    const show = ahead && (always || dist < near);
+    const inReach = ahead && (always || dist < near);
+    // hidden and already off the page: nothing to work out
+    if (!inReach && s.off) return;
+    v.project(camera);
+    const x = Math.round((v.x * 0.5 + 0.5) * size.width * 10) / 10, y = Math.round((-v.y * 0.5 + 0.5) * size.height * 10) / 10;
+    const show = inReach && y >= labelTop;
     if (!show) {
       if (s.shown) { d.style.opacity = '0'; s.shown = false; s.t = now; }
       // once it has faded (or at once when the point went behind the camera) the label leaves the page
@@ -207,8 +220,6 @@ export function Tag({ position, near = 60, always = false, z = 10, children, com
       const isFar = dist > compactBeyond;
       if (isFar !== s.far) { s.far = isFar; (d.children[0] as HTMLElement).style.display = isFar ? 'none' : ''; (d.children[1] as HTMLElement).style.display = isFar ? '' : 'none'; }
     }
-    v.project(camera);
-    const x = Math.round((v.x * 0.5 + 0.5) * size.width * 10) / 10, y = Math.round((-v.y * 0.5 + 0.5) * size.height * 10) / 10;
     if (x !== s.x || y !== s.y) { s.x = x; s.y = y; h.style.transform = `translate3d(${x}px,${y}px,0)`; }
     // nearer labels lie over the ones behind them
     const zi = Math.max(0, Math.round(z * (1 - dist / camera.far)));

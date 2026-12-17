@@ -6,43 +6,51 @@
  * The plant in 3D: every area on the plant layout, every unit where it
  * stands and as what it is at that point of its route, the crews, machines
  * with their work, cranes, terminals, cameras and restricted zones. It
- * refreshes every 5 seconds. From here a reader can go to any area, find a
+ * follows the plant events as they happen (and reads every 5 seconds when the
+ * live connection is down). From here a reader can go to any area, find a
  * unit, see what needs attention, walk through the plant, run it on a wall
  * screen, replay any day, move a unit and edit the layout or import the
  * approved drawing.
  */
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import {
   ArrowBigDown, ArrowBigLeft, ArrowBigRight, ArrowBigUp, Box, Building2, Camera, Cog, Footprints, HardHat, History, Info, Layers as LayersIcon, LayoutGrid, Map as MapIcon,
-  Maximize, Minimize, MonitorSmartphone, Move, Palette, PencilRuler, Play, Radio, RotateCcw, RotateCw, Search, Square, Tag as TagIcon, X,
+  Boxes, Crosshair, Flame, Gauge, Home, Maximize, Minimize, MonitorSmartphone, Move, Palette, PencilRuler, Play, Radio, RotateCcw, RotateCw, Ruler, Search, Square, Tag as TagIcon, Undo2, X,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAction } from '@/lib/actions';
+import { useWebSocketStatus } from '@/hooks/use-websocket';
 import { fmtDate, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Empty, Loading, Mono } from '@/components/swg/ui';
 import {
-  byFlow, type ColorMode, type TwinAlert, type TwinLayout, type TwinPick, type TwinReplay, type TwinState,
+  byFlow, heatColor, heatText, type AreaMode, type ColorMode, type TwinAlert, type TwinLayout, type TwinModel, type TwinPick, type TwinReplay, type TwinState,
 } from '@/components/twin/types';
-import { indexReplay, jobsOf, liveFrame, replayFrame } from '@/components/twin/frame';
-import { DEFAULT_LAYERS, type CamProbe, type Layers, type TwinView } from '@/components/twin/plant-scene';
+import { advance, areaHeat, indexReplay, jobsOf, liveFrame, replayFrame } from '@/components/twin/frame';
+import { DEFAULT_LAYERS, heatLabel, isDetail, type CamProbe, type Detail, type Layers, type Quality, type TwinView } from '@/components/twin/plant-scene';
 import {
-  AlertsList, AreaCard, CameraCard, Legend, MachineCard, PersonCard, ReplayPersonCard, ReplayUnitCard, Stat, StationCard, UnitCard, fmtTime, setPlantZone,
+  AlertsList, AreaCard, CameraCard, Legend, MachineCard, PersonCard, ReplayPersonCard, ReplayUnitCard, Stat, StationCard, UnitCard, fmtDay, fmtTime, setPlantZone,
 } from '@/components/twin/panels';
 import { EventList, ReplayBar } from '@/components/twin/replay-bar';
 import { Minimap } from '@/components/twin/minimap';
+import { metres, pathArea, pathLength, dist as ptDist, type Hover, type Measurement } from '@/components/twin/scene/measure';
+import { ModelsPanel, type ModelDraft, type ModelTool } from '@/components/twin/models-panel';
+import type { ModelStatus } from '@/components/twin/scene/models';
 
 const PlantScene = dynamic(() => import('@/components/twin/plant-scene'), { ssr: false, loading: () => <div className="h-full grid place-items-center"><Loading /></div> });
 const LayoutEditor = dynamic(() => import('@/components/twin/layout-editor'), { ssr: false, loading: () => <div className="h-full grid place-items-center"><Loading /></div> });
 
 type Go = TwinView extends infer V ? (V extends { key: number } ? Omit<V, 'key'> : never) : never;
-type Tab = 'overview' | 'alerts' | 'selection';
+type Tab = 'overview' | 'alerts' | 'selection' | 'models';
+const NO_MODELS: TwinModel[] = [];
 const PREFS = 'swg360-twin';
+const EMPTY_LINES: number[][] = [];
+const ignore = () => undefined;
 
 export default function TwinPage() {
   return <Suspense fallback={<div className="h-[60vh] grid place-items-center"><Loading /></div>}><Twin /></Suspense>;
@@ -52,7 +60,10 @@ function Twin() {
   const { tx, pick, lang } = useTx();
   const { resolvedTheme } = useTheme();
   const sp = useSearchParams();
-  const q = useQuery({ queryKey: ['twin'], queryFn: () => api.get<TwinState>('/twin'), refetchInterval: 5_000, retry: false });
+  // Plant events arrive on the live socket and refresh the picture within a second or two; reading on a timer is the fallback
+  // when the socket is down, and keeps the clock-driven figures (shift progress, minutes on a task) moving when it is up.
+  const pushed = useWebSocketStatus();
+  const q = useQuery({ queryKey: ['twin'], queryFn: () => api.get<TwinState>('/twin'), refetchInterval: pushed ? 15_000 : 5_000, retry: false });
   const data = q.data;
   const rev = data?.scene.layout.rev;
   const lay = useQuery({ queryKey: ['twin-layout', rev], queryFn: () => api.get<TwinLayout>('/twin/layout'), enabled: !!data, staleTime: Infinity, placeholderData: keepPreviousData });
@@ -62,6 +73,25 @@ function Twin() {
   const go = useCallback((v: Go) => setView((o) => ({ ...v, key: o.key + 1 }) as TwinView), []);
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [mode, setMode] = useState<ColorMode>('status');
+  const [areaMode, setAreaMode] = useState<AreaMode>('type');
+  const [ready, setReady] = useState(false);
+  const [quality, setQuality] = useState<Quality>('auto');
+  const [startAt, setStartAt] = useState<'home' | 'plant'>('home');
+  // the measuring tool: its points on the plan, and where the cursor is (kept out of this page's state, it changes with every move of the mouse)
+  const [measure, setMeasure] = useState<Measurement | null>(null);
+  const hoverBus = useMemo(() => {
+    let v: Hover | null = null;
+    const ls = new Set<() => void>();
+    return { get: () => v, set: (h: Hover | null) => { v = h; ls.forEach((l) => l()); }, sub: (l: () => void) => { ls.add(l); return () => { ls.delete(l); }; } };
+  }, []);
+  // real 3D models: a placement being tried out on the picture, and the placement tool that takes the clicks
+  const [draft, setDraft] = useState<ModelDraft | null>(null);
+  const [modelTool, setModelTool] = useState<ModelTool | null>(null);
+  // one tool takes the clicks on the floor at a time
+  const onModelTool = useCallback((t: ModelTool | null) => { setModelTool(t); if (t) { setMeasure(null); setMoving(null); setTour(false); setWalk(false); } }, []);
+  const opened = useRef(false);
+  const [detail, setDetail] = useState<Detail>('high');
+  const startDetail = useRef<Detail>('high');
   const [tab, setTab] = useState<Tab>('overview');
   const [walk, setWalk] = useState(false);
   const [tour, setTour] = useState(false);
@@ -73,6 +103,8 @@ function Twin() {
   const [target, setTarget] = useState('');
   const [replayOn, setReplayOn] = useState(false);
   const [date, setDate] = useState<string | undefined>();
+  /** how many days the replay holds: a day, or the week that ends on it */
+  const [days, setDays] = useState<1 | 7>(1);
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState(300);
@@ -86,24 +118,37 @@ function Twin() {
   // viewer preferences stay on this browser
   useEffect(() => {
     try {
-      const p = JSON.parse(window.localStorage.getItem(PREFS) ?? 'null') as { layers?: Partial<Layers>; mode?: ColorMode } | null;
+      const p = JSON.parse(window.localStorage.getItem(PREFS) ?? 'null') as { layers?: Partial<Layers>; mode?: ColorMode; areaMode?: AreaMode; quality?: Quality; detail?: Detail; startAt?: 'home' | 'plant' } | null;
       if (p?.layers) setLayers((l) => ({ ...l, ...p.layers }));
       if (p?.mode && ['status', 'job', 'progress', 'due'].includes(p.mode)) setMode(p.mode);
+      if (p?.areaMode && ['type', 'load', 'delay'].includes(p.areaMode)) setAreaMode(p.areaMode);
+      if (p?.quality && ['auto', 'high', 'light'].includes(p.quality)) setQuality(p.quality);
+      if (p?.startAt === 'plant' || p?.startAt === 'home') setStartAt(p.startAt);
+      // the detail this device settled on last time is where the automatic quality starts
+      if (isDetail(p?.detail)) { startDetail.current = p.detail; setDetail(p.detail); }
     } catch { /* nothing kept yet */ }
     if (sp.get('tv') === '1') { setTv(true); setTour(true); }
+    setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  useEffect(() => { try { window.localStorage.setItem(PREFS, JSON.stringify({ layers, mode })); } catch { /* private window */ } }, [layers, mode]);
+  // kept only once what was stored has been read, so a first pass with the defaults cannot overwrite it
+  useEffect(() => { if (!ready) return; try { window.localStorage.setItem(PREFS, JSON.stringify({ layers, mode, areaMode, quality, detail, startAt })); } catch { /* private window */ } }, [ready, layers, mode, areaMode, quality, detail, startAt]);
 
   // ── replay
-  const rq = useQuery({ queryKey: ['twin-replay', date ?? 'today'], queryFn: () => api.get<TwinReplay>('/twin/replay', { params: date ? { date } : undefined }), enabled: replayOn, staleTime: 60_000, retry: false });
+  const rq = useQuery({ queryKey: ['twin-replay', date ?? 'today', days], queryFn: () => api.get<TwinReplay>('/twin/replay', { params: { ...(date ? { date } : {}), ...(days > 1 ? { days } : {}) } }), enabled: replayOn, staleTime: 60_000, retry: false, placeholderData: keepPreviousData });
   const ix = useMemo(() => (rq.data ? indexReplay(rq.data) : null), [rq.data]);
-  const day = ix?.from;
+  const day = ix ? `${ix.from}:${ix.span}` : undefined;
   useEffect(() => { if (ix) { setT(ix.start); setPlaying(true); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [day]);
   useEffect(() => {
     if (!replayOn || !playing || !ix) return;
+    let last = performance.now();
     const id = window.setInterval(() => {
-      const n = Math.min(ix.end, tRef.current + 100 * speed);
+      // by the clock, so a slow device plays at the chosen speed too; a tab that slept does not jump ahead
+      const now = performance.now();
+      const dt = Math.min(1000, now - last);
+      last = now;
+      // played time moves on; the nights and days off between the working hours are stepped over
+      const n = advance(ix, tRef.current, dt * speed);
       setT(n);
       if (n >= ix.end) setPlaying(false);
     }, 100);
@@ -133,6 +178,14 @@ function Twin() {
     return liveFrame(data, mode, jobs);
   }, [data, replaying, ix, t, mode, jobs]);
 
+  // the plant's real models, with the placement being tried out laid over the saved one
+  const savedModels = data?.models ?? NO_MODELS;
+  const models = useMemo(() => (draft ? savedModels.map((m) => (m.id === draft.id ? { ...m, ...draft } : m)) : savedModels), [savedModels, draft]);
+  const modelLayerOn = useCallback((m: TwinModel) => (m.kind === 'scan' ? layers.scan && detail !== 'light' : layers.models), [layers.scan, layers.models, detail]);
+
+  // the floor heat map: load or delays of each area at the moment shown
+  const heat = useMemo(() => (data && frame && areaMode !== 'type' ? areaHeat(data, frame) : null), [data, frame, areaMode]);
+
   const areaName = useCallback((code: string | null | undefined) => { const a = data?.areas.find((x) => x.code === code); return a ? pick(a) : code ?? '—'; }, [data, pick]);
 
   /** Select something and fly to it. */
@@ -152,6 +205,42 @@ function Twin() {
     if (a.target.kind === 'area') { if (a.target.area) locate({ kind: 'area', code: a.target.area }); }
     else locate({ kind: a.target.kind, id: a.target.id });
   };
+
+  // ── where the twin opens: on what a link asks for, else on the user's own area, else on the whole plant
+  const home = data?.scene.home ?? null;
+  useEffect(() => {
+    if (!ready || !data || !frame || opened.current) return;
+    opened.current = true;
+    if (sp.get('tv') === '1') return;
+    const unit = sp.get('unit'), machine = sp.get('machine'), areaCode = sp.get('area');
+    const u = unit ? data.units.find((x) => x.serial === unit || x.id === unit) : undefined;
+    const m = machine ? data.machines.find((x) => x.code === machine || x.id === machine) : undefined;
+    const a = areaCode ? data.areas.find((x) => x.code === areaCode) : undefined;
+    // the picture needs a moment to stand before the camera can fly
+    const id = window.setTimeout(() => {
+      if (u) locate({ kind: 'unit', id: u.id });
+      else if (m) locate({ kind: 'machine', id: m.id });
+      else if (a) locate({ kind: 'area', code: a.code });
+      else if (home && startAt === 'home' && data.areas.some((x) => x.code === home.area)) locate({ kind: 'area', code: home.area });
+    }, 400);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, !!data, !!frame]);
+
+  /** Fly to a model: to its machine when it stands for one, else to the middle of its footprint. */
+  const flyToModel = useCallback((m: TwinModel, st: ModelStatus | undefined) => {
+    if (!data) return;
+    setWalk(false); setTour(false);
+    const mc = m.kind === 'equipment' && m.machine ? data.machines.find((x) => x.code === m.machine && x.pos) : undefined;
+    if (mc) return go({ mode: 'point', x: mc.pos!.x, z: mc.pos!.z, dist: 17 });
+    const c = st?.centre ?? [0, 0];
+    const reach = st?.size ? Math.max(st.size[0], st.size[1]) : 12;
+    go({ mode: 'point', x: m.x + c[0], z: m.z + c[1], dist: Math.max(12, Math.min(220, reach * 1.15)) });
+  }, [data, go]);
+
+  // ── measuring
+  const addPoint = useCallback((p: [number, number]) => setMeasure((m) => (m && !m.closed ? { ...m, pts: [...m.pts, p] } : m)), []);
+  const closeShape = useCallback(() => setMeasure((m) => (m && m.pts.length > 2 ? { ...m, closed: true } : m)), []);
 
   // ── moving a unit
   const move = useAction((v: { id: string; area?: string; slot?: string }) => api.post<{ serial: string; area: string; slot: string | null }>(`/twin/units/${v.id}/move`, { area: v.area, slot: v.slot, method: method || undefined }), {
@@ -194,9 +283,16 @@ function Twin() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
-      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+      // an open menu closes first, wherever the keyboard is
+      if (e.key === 'Escape' && menu) { setMenu(null); el?.blur?.(); return; }
+      // in a field the keys belong to the field; Escape only leaves it
+      if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { if (e.key === 'Escape') el.blur(); return; }
       const k = e.key.toLowerCase();
-      if (k === 'escape') { if (moving) setMoving(null); else if (walk) setWalk(false); else if (tv) exitTv(); else setPicked(null); return; }
+      if (k === 'escape') { if (modelTool) modelTool.cancel(); else if (measure) setMeasure(null); else if (moving) setMoving(null); else if (walk) setWalk(false); else if (tv) exitTv(); else setPicked(null); return; }
+      if (measure) {
+        if (k === 'backspace' || k === 'delete') { e.preventDefault(); setMeasure((m) => (m ? { pts: m.closed ? m.pts : m.pts.slice(0, -1), closed: false } : m)); return; }
+        if (k === 'enter') { setMeasure((m) => (m && m.pts.length > 2 ? { ...m, closed: true } : m)); return; }
+      }
       if (walk) { keys.current.add(k); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); }
     };
     const up = (e: KeyboardEvent) => { keys.current.delete(e.key.toLowerCase()); };
@@ -204,7 +300,7 @@ function Twin() {
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); held.clear(); };
-  }, [walk, moving, tv, exitTv]);
+  }, [walk, moving, tv, exitTv, measure, modelTool, menu]);
 
   if (q.isLoading) return <div className="h-[60vh] grid place-items-center"><Loading /></div>;
   if (q.isError || !data || !frame) return <div className="h-[60vh] grid place-items-center"><Empty>{tx('The digital twin needs production read access')}</Empty></div>;
@@ -242,7 +338,8 @@ function Twin() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <HeadBtn active={replayOn} onClick={() => { setReplayOn((x) => !x); setMoving(null); if (replayOn) setPlaying(false); }} icon={History}>{tx('Replay a day')}</HeadBtn>
+            <HeadBtn active={replayOn} onClick={() => { setReplayOn((x) => !x); setMoving(null); setMeasure(null); if (replayOn) setPlaying(false); }} icon={History}>{tx('Replay')}</HeadBtn>
+            {data.scene.canEdit && <HeadBtn active={tab === 'models'} onClick={() => { setTab((x) => (x === 'models' ? 'overview' : 'models')); setMoving(null); setMeasure(null); }} icon={Boxes}>{tx('3D models')}</HeadBtn>}
             {data.scene.canEdit && <HeadBtn onClick={() => { setEditor(true); setWalk(false); setTour(false); setMoving(null); }} icon={PencilRuler}>{tx('Plant layout')}</HeadBtn>}
             <HeadBtn onClick={enterTv} icon={Maximize}>{tx('Wall screen')}</HeadBtn>
           </div>
@@ -252,9 +349,11 @@ function Twin() {
       <div className={cn('flex-1 min-h-0 flex flex-col lg:flex-row', tv ? '' : 'gap-3 px-5 pb-5')}>
         {/* the buttons and panels on the picture stay above the labels drawn in it */}
         <div className={cn('relative isolate flex-1 min-h-[420px] overflow-hidden bg-muted/30 [&>div.absolute]:z-[60]', !tv && 'rounded-xl border')}>
-          <PlantScene data={data} frame={frame} slots={lay.data?.slots ?? null} underlay={lay.data?.layout.underlay ?? []} dark={dark} lang={lang} picked={picked} onPick={select}
+          {ready && <PlantScene data={data} frame={frame} slots={lay.data?.slots ?? null} underlay={lay.data?.layout.underlay ?? EMPTY_LINES} dark={dark} lang={lang} picked={picked} onPick={measure || modelTool ? ignore : select}
+            models={models} modelPick={modelTool?.tool ?? null}
+            measure={measure} onMeasurePoint={addPoint} onMeasureClose={closeShape} onMeasureHover={hoverBus.set}
             view={view} layers={layers} walk={walk} keys={keys} probe={probe} moving={replaying ? null : moving} onMove={(a, s) => moving && move.mutate({ id: moving, area: a, slot: s })}
-            onControl={() => { if (tour) setTour(false); }} insets={insets} />
+            onControl={() => { if (tour) setTour(false); }} insets={insets} labelTop={tv ? 0 : 68} areaMode={areaMode} quality={quality} startDetail={startDetail.current} onDetail={setDetail} />}
 
           {/* top start: find and go */}
           {!tv && (
@@ -262,10 +361,11 @@ function Twin() {
               <SearchBox data={data} onPick={locate} />
               <ViewBtn active={view.mode === 'plant' && !walk} onClick={() => { setWalk(false); go({ mode: 'plant' }); }} icon={Building2}>{tx('Whole plant')}</ViewBtn>
               <ViewBtn active={view.mode === 'top' && !walk} onClick={() => { setWalk(false); go({ mode: 'top' }); }} icon={MapIcon}>{tx('Plan view')}</ViewBtn>
+              {home && <ViewBtn active={view.mode === 'area' && view.area === home.area && !walk} onClick={() => { setWalk(false); locate({ kind: 'area', code: home.area }); }} icon={Home}>{tx('My area')}</ViewBtn>}
               <select value={view.mode === 'area' ? view.area : ''} onChange={(e) => { if (e.target.value) { setWalk(false); locate({ kind: 'area', code: e.target.value }); } }}
                 className={cn('h-8 max-w-[12rem] rounded-lg border bg-background/90 py-0 pl-2 pr-7 text-xs font-medium shadow-sm backdrop-blur-sm', view.mode === 'area' && 'border-brand-700 text-brand-700 dark:text-brand-300')} aria-label={tx('Go to an area')}>
                 <option value="">{tx('Go to an area')}</option>
-                {byFlow(data.areas).map((a) => <option key={a.code} value={a.code}>{pick(a)}{a.units ? ` (${a.units})` : ''}</option>)}
+                {byFlow(data.areas).map((a) => <option key={a.code} value={a.code}>{home?.area === a.code ? '⌂ ' : ''}{pick(a)}{a.units ? ` (${a.units})` : ''}</option>)}
               </select>
             </div>
           )}
@@ -275,8 +375,8 @@ function Twin() {
             {!tv && (
               <div className="pointer-events-none rounded-lg bg-background/85 px-2.5 py-1.5 text-[11px] text-muted-foreground shadow backdrop-blur-sm">
                 {replaying
-                  ? <><span className="inline-block w-2 h-2 rounded-full me-1.5 align-middle bg-amber-500" />{tx('Replay')} · {fmtDate(`${rq.data!.date}T12:00:00Z`)} <span dir="ltr" className="font-mono">{fmtTime(t)}</span></>
-                  : <><span className={cn('inline-block w-2 h-2 rounded-full me-1.5 align-middle', q.isFetching ? 'bg-amber-500' : 'bg-emerald-500')} />{tx('Live, every 5 s')} · <span dir="ltr" className="font-mono">{fmtTime(data.generatedAt, true)}</span></>}
+                  ? <><span className="inline-block w-2 h-2 rounded-full me-1.5 align-middle bg-amber-500" />{tx('Replay')} · {fmtDay(t)} <span dir="ltr" className="font-mono">{fmtTime(t)}</span></>
+                  : <><span className={cn('inline-block w-2 h-2 rounded-full me-1.5 align-middle', q.isFetching ? 'bg-amber-500' : 'bg-emerald-500')} /><span title={pushed ? tx('Changes on the floor arrive as they happen') : tx('The live connection is down: reading every 5 seconds')}>{pushed ? tx('Live') : tx('Live, every 5 s')}</span> · <span dir="ltr" className="font-mono">{fmtTime(data.generatedAt, true)}</span></>}
               </div>
             )}
             {/* the bar for moving a unit takes this row while it is open */}
@@ -285,23 +385,53 @@ function Twin() {
               <div className="relative">
                 <Tool active={menu === 'layers'} onClick={() => setMenu((m) => (m === 'layers' ? null : 'layers'))} icon={LayersIcon} title={tx('Layers')} />
                 {menu === 'layers' && (
-                  <div className="absolute end-0 top-9 z-20 w-56 rounded-lg border bg-background p-2 text-xs shadow-lg space-y-1">
-                    {([['people', 'People'], ['cameras', 'Camera views'], ['positions', 'Unit positions'], ['fittings', 'Fittings and signs'], ['shell', 'Walls and roof'], ['tint', 'Area colours'], ['underlay', 'Drawing lines']] as Array<[keyof Layers, string]>).map(([k, l]) => (
-                      <label key={k} className={cn('flex items-center gap-2 rounded px-1.5 py-1 hover:bg-muted/60 cursor-pointer', k === 'underlay' && !src.underlay && 'opacity-50')}>
-                        <input type="checkbox" className="rounded" checked={layers[k]} onChange={() => setLayers((x) => ({ ...x, [k]: !x[k] }))} />{tx(l)}
-                      </label>
-                    ))}
+                  <div className="absolute end-0 top-9 z-20 w-56 max-h-[min(72vh,42rem)] overflow-y-auto rounded-lg border bg-background p-2 text-xs shadow-lg space-y-1">
+                    {([['people', 'People'], ['cameras', 'Camera views'], ['positions', 'Unit positions'], ['fittings', 'Fittings and signs'], ['shell', 'Walls and roof'], ['tint', 'Area colours'], ['underlay', 'Drawing lines'], ['models', '3D models'], ['scan', 'Site scan']] as Array<[keyof Layers, string]>).map(([k, l]) => {
+                      // a layer with nothing on it is shown faint: the drawing has no lines, or the plant has no models or no scan yet
+                      const empty = (k === 'underlay' && !src.underlay) || (k === 'models' && !savedModels.some((m) => m.kind !== 'scan')) || (k === 'scan' && !savedModels.some((m) => m.kind === 'scan'));
+                      return (
+                        <label key={k} className={cn('flex items-center gap-2 rounded px-1.5 py-1 hover:bg-muted/60 cursor-pointer', empty && 'opacity-50')} title={k === 'scan' && detail === 'light' ? tx('Left out of the lightest picture') : undefined}>
+                          <input type="checkbox" className="rounded" checked={layers[k]} onChange={() => setLayers((x) => ({ ...x, [k]: !x[k] }))} data-testid={`layer-${k}`} />{tx(l)}
+                        </label>
+                      );
+                    })}
+                    <div className="border-t pt-1.5 mt-1">
+                      <div className="px-1.5 pb-1 text-[11px] text-muted-foreground inline-flex items-center gap-1"><Flame className="w-3 h-3" />{tx('Colour the areas by')}</div>
+                      {([['type', 'Kind of area'], ['load', 'Load'], ['delay', 'Delays']] as Array<[AreaMode, string]>).map(([k, l]) => (
+                        <label key={k} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-muted/60 cursor-pointer"><input type="radio" name="twin-area-colour" checked={areaMode === k} onChange={() => setAreaMode(k)} />{tx(l)}</label>
+                      ))}
+                    </div>
                     <div className="border-t pt-1.5 mt-1">
                       <div className="px-1.5 pb-1 text-[11px] text-muted-foreground inline-flex items-center gap-1"><Palette className="w-3 h-3" />{tx('Colour the units by')}</div>
                       {([['status', 'Status'], ['job', 'Job'], ['progress', 'Progress'], ['due', 'Due date']] as Array<[ColorMode, string]>).map(([k, l]) => (
                         <label key={k} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-muted/60 cursor-pointer"><input type="radio" name="twin-colour" checked={mode === k} onChange={() => setMode(k)} />{tx(l)}</label>
                       ))}
                     </div>
+                    {home && (
+                      <div className="border-t pt-1.5 mt-1">
+                        <div className="px-1.5 pb-1 text-[11px] text-muted-foreground inline-flex items-center gap-1"><Home className="w-3 h-3" />{tx('My area')}: {areaName(home.area)}</div>
+                        <label className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-muted/60 cursor-pointer" title={tx(home.by === 'assigned' ? 'The area given to you by the administrator' : home.by === 'team' ? 'The area of your team' : 'The area of your department')}>
+                          <input type="checkbox" className="rounded" checked={startAt === 'home'} onChange={() => setStartAt((x) => (x === 'home' ? 'plant' : 'home'))} />{tx('Open the twin on my area')}
+                        </label>
+                      </div>
+                    )}
+                    <div className="border-t pt-1.5 mt-1">
+                      <div className="px-1.5 pb-1 text-[11px] text-muted-foreground inline-flex items-center gap-1"><Gauge className="w-3 h-3" />{tx('Picture quality')}</div>
+                      {([['auto', 'Automatic'], ['high', 'Full detail'], ['light', 'Light, for tablets']] as Array<[Quality, string]>).map(([k, l]) => (
+                        <label key={k} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-muted/60 cursor-pointer">
+                          <input type="radio" name="twin-quality" checked={quality === k} onChange={() => setQuality(k)} />{tx(l)}
+                          {k === 'auto' && quality === 'auto' && <span className="ms-auto text-[10px] text-muted-foreground" data-testid="twin-detail">{tx(detail === 'high' ? 'now: full' : detail === 'medium' ? 'now: medium' : 'now: light')}</span>}
+                        </label>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
-              <Tool active={walk} onClick={() => { setTour(false); setWalk((w) => !w); }} icon={Footprints} title={tx('Walk through the plant')} />
-              <Tool active={tour} onClick={() => { setWalk(false); setTour((x) => !x); }} icon={tour ? Square : Play} title={tour ? tx('Stop the tour') : tx('Guided tour')} />
+              <Tool active={areaMode !== 'type'} onClick={() => setAreaMode((m) => (m === 'type' ? 'load' : m === 'load' ? 'delay' : 'type'))} icon={Flame}
+                title={areaMode === 'type' ? tx('Heat map: load of each area') : areaMode === 'load' ? tx('Heat map: delays in each area') : tx('Back to the area colours')} />
+              <Tool active={!!measure} onClick={() => { modelTool?.cancel(); setWalk(false); setTour(false); setMoving(null); setMeasure((m) => (m ? null : { pts: [], closed: false })); }} icon={Ruler} title={tx('Measure distances and areas')} />
+              <Tool active={walk} onClick={() => { modelTool?.cancel(); setTour(false); setMeasure(null); setWalk((w) => !w); }} icon={Footprints} title={tx('Walk through the plant')} />
+              <Tool active={tour} onClick={() => { setWalk(false); setMeasure(null); setTour((x) => !x); }} icon={tour ? Square : Play} title={tour ? tx('Stop the tour') : tx('Guided tour')} />
               {tv && <Tool onClick={exitTv} icon={Minimize} title={tx('Leave the wall screen')} />}
             </div>
           </div>
@@ -359,21 +489,31 @@ function Twin() {
 
           {/* bottom: legend, replay or walking controls, small plan */}
           <div className="pointer-events-none absolute bottom-3 inset-x-3 flex items-end justify-between gap-3">
-            <div className={cn('min-w-0 max-w-[38%] hidden', !replayOn && 'md:block')}>{!(tv && tourArea) && <Legend mode={mode} jobs={jobs} replay={replaying} />}</div>
-            <div className={cn('pointer-events-auto flex min-w-0 flex-col items-center gap-2', replayOn && 'flex-1 max-w-[780px]')}>
+            <div className={cn('min-w-0 max-w-[38%] hidden', !replayOn && !measure && !modelTool && 'md:block')}>{!(tv && tourArea) && <Legend mode={mode} jobs={jobs} replay={replaying} areaMode={areaMode} dark={dark} />}</div>
+            <div className={cn('pointer-events-auto flex min-w-0 flex-col items-center gap-2', (replayOn || measure || modelTool) && 'flex-1 max-w-[780px]', measure && !replayOn && 'items-start')}>
               {walk && <WalkPad keys={keys} />}
+              {/* a placement tool of the 3D models is taking the clicks: what to click next stands below the plan, clear of it */}
+              {modelTool && (
+                <div className="flex w-full items-center gap-2 rounded-xl border border-cyan-600/60 bg-background/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm" data-testid="model-hint">
+                  <Crosshair className="h-4 w-4 shrink-0 text-cyan-600" />
+                  <span className="min-w-0 flex-1">{modelTool.hint}</span>
+                  <button onClick={modelTool.cancel} className="h-7 shrink-0 rounded-md border px-2 hover:bg-muted">{tx('Cancel')}</button>
+                </div>
+              )}
+              {measure && !replayOn && <MeasureBar m={measure} bus={hoverBus} onUndo={() => setMeasure((m) => (m ? { pts: m.closed ? m.pts : m.pts.slice(0, -1), closed: false } : m))} onClose={closeShape} onClear={() => setMeasure({ pts: [], closed: false })} onDone={() => setMeasure(null)} />}
               {replayOn && <ReplayBar replay={rq.data} ix={ix} t={t} setT={(v) => { setT(v); }} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} setDate={(d) => { setPlaying(false); setDate(d); }}
+                days={days} setDays={(n) => { setPlaying(false); setDays(n); setSpeed(n > 1 ? 3600 : 300); }}
                 onLive={() => { setReplayOn(false); setPlaying(false); }} areaName={areaName} loading={rq.isLoading} onEvent={(e) => { setPlaying(false); setT(+new Date(e.t) + 1000); if (e.unitId) locate({ kind: 'unit', id: e.unitId }); else if (e.machineId) locate({ kind: 'machine', id: e.machineId }); else if (e.area) locate({ kind: 'area', code: e.area }); }} />}
               {replayOn && rq.isError && <div className="rounded-md bg-rose-600 px-2 py-1 text-xs text-white">{tx('That day cannot be replayed')}</div>}
             </div>
-            <div className="pointer-events-auto hidden sm:block"><Minimap data={data} frame={frame} probe={probe} picked={picked} people={layers.people} onGo={(x, z) => { setWalk(false); go({ mode: 'point', x, z, dist: 34 }); }} /></div>
+            <div className="pointer-events-auto hidden sm:block"><Minimap data={data} frame={frame} probe={probe} picked={picked} people={layers.people} heat={heat && areaMode !== 'type' ? Object.fromEntries(Object.entries(heat).map(([c, v]) => [c, heatColor(areaMode, v[areaMode], dark)])) : null} onGo={(x, z) => { setWalk(false); go({ mode: 'point', x, z, dist: 34 }); }} /></div>
           </div>
         </div>
 
         {!tv && (
           <aside className="lg:w-[360px] shrink-0 rounded-xl border bg-card flex flex-col min-h-0 max-h-[50vh] lg:max-h-none">
             <div className="flex border-b text-xs font-medium">
-              {([['overview', tx('Overview')], ['alerts', replaying ? tx('Events') : tx('Alerts')], ['selection', tx('Selection')]] as Array<[Tab, string]>).map(([k, l]) => (
+              {([['overview', tx('Overview')], ['alerts', replaying ? tx('Events') : tx('Alerts')], ['selection', tx('Selection')], ...(data.scene.canEdit || savedModels.length ? [['models', tx('Models')]] : [])] as Array<[Tab, string]>).map(([k, l]) => (
                 <button key={k} onClick={() => setTab(k)} className={cn('flex-1 px-2 py-2.5 border-b-2 -mb-px transition', tab === k ? 'border-brand-700 text-brand-700 dark:text-brand-300' : 'border-transparent text-muted-foreground hover:text-foreground')}>
                   {l}{k === 'alerts' && !replaying && alerts.length > 0 && <span className={cn('ms-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white', hot.length ? 'bg-rose-600' : 'bg-amber-500')}>{alerts.length}</span>}
                   {k === 'alerts' && replaying && ix && <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">{ix.events.length}</span>}
@@ -416,8 +556,13 @@ function Twin() {
                       const n = frame.units.filter((u) => u.area === a.code).length;
                       return (
                         <button key={a.code} onClick={() => locate({ kind: 'area', code: a.code })} className={cn('w-full flex items-center justify-between rounded-md border px-2.5 py-1.5 text-start hover:bg-muted/50', !replaying && a.attention > 0 && 'border-rose-500/40')}>
-                          <span className="truncate">{pick(a)}</span>
+                          <span className="truncate">{home?.area === a.code && <Home className="inline w-3.5 h-3.5 me-1.5 -mt-0.5 text-brand-700 dark:text-brand-300" aria-label={tx('My area')} />}{pick(a)}</span>
                           <span className="flex items-center gap-2 text-xs shrink-0">
+                            {heat && areaMode !== 'type' && (
+                              <span className="inline-flex items-center gap-1 font-mono" title={heatLabel(tx, areaMode, heat[a.code]?.[areaMode])} dir="ltr">
+                                <span className="h-2.5 w-2.5 rounded-sm border border-foreground/30" style={{ background: heatColor(areaMode, heat[a.code]?.[areaMode], dark) }} />{heatText(heat[a.code]?.[areaMode])}
+                              </span>
+                            )}
                             {n > 0 && <span className="font-mono">{n} ▣</span>}
                             {!replaying && a.people > 0 && <span className="font-mono text-muted-foreground inline-flex items-center gap-0.5">{a.people}<HardHat className="w-3 h-3" /></span>}
                             {!replaying && a.energised && <span className="rounded bg-amber-500 px-1 text-black font-semibold">HV</span>}
@@ -431,7 +576,9 @@ function Twin() {
                     <Info className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <span>
                       {src.source === 'dxf' ? tx('Layout from the imported drawing {{file}}.', { file: src.file ?? '' }) : src.source === 'editor' ? tx('Layout as set in the layout editor.') : tx('Default layout: the bay order of the client layout, each bay sized by its m². Import the approved drawing (DXF) to place every area where it really is.')}
-                      {' '}{tx('The look of the building and equipment is drawn by the system; a site scan can replace it later.')}
+                      {' '}{savedModels.length
+                        ? (savedModels.length === 1 ? tx('One real 3D model is in the picture; the rest of the building and equipment is drawn by the system.') : tx('{{n}} real 3D models are in the picture; the rest of the building and equipment is drawn by the system.', { n: savedModels.length }))
+                        : tx('The look of the building and equipment is drawn by the system; real 3D models and a scan of the site can be added under Models.')}
                     </span>
                   </div>
                 </>
@@ -440,6 +587,8 @@ function Twin() {
               {tab === 'alerts' && (replaying && ix
                 ? <EventList ix={ix} t={t} areaName={areaName} onEvent={(e) => { setPlaying(false); setT(+new Date(e.t) + 1000); if (e.unitId) locate({ kind: 'unit', id: e.unitId }); else if (e.machineId) locate({ kind: 'machine', id: e.machineId }); else if (e.area) locate({ kind: 'area', code: e.area }); }} />
                 : <AlertsList alerts={data.alerts} onLocate={locateAlert} />)}
+
+              {tab === 'models' && <ModelsPanel data={data} models={models} draft={draft} setDraft={setDraft} onTool={onModelTool} onFly={flyToModel} layerOn={modelLayerOn} light={detail === 'light'} />}
 
               {tab === 'selection' && (
                 picked?.kind === 'unit' && replaying && ix ? <ReplayUnitCard id={picked.id} replay={rq.data!} ix={ix} t={t} frame={frame} areaName={areaName} onClose={() => setPicked(null)} onZoom={() => go({ mode: 'unit', unit: picked.id })} />
@@ -528,6 +677,58 @@ function SearchBox({ data, onPick }: { data: TwinState; onPick: (p: TwinPick) =>
           )) : <div className="px-2 py-2 text-muted-foreground">{tx('Nothing on the floor matches')}</div>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** How far the model may differ from the approved drawing and still pass (the acceptance gate of the layout). */
+const TOLERANCE_M = 0.5;
+const SNAP_LABEL: Record<string, string> = { corner: 'corner', edge: 'edge', position: 'unit position', machine: 'machine', drawing: 'drawing line', point: 'first point' };
+
+/** The measuring tool's read-out: the points set, the lengths, the area, where the cursor is, and the check against a dimension of the drawing. */
+function MeasureBar({ m, bus, onUndo, onClose, onClear, onDone }: {
+  m: Measurement; bus: { get: () => Hover | null; sub: (l: () => void) => () => void };
+  onUndo: () => void; onClose: () => void; onClear: () => void; onDone: () => void;
+}) {
+  const { tx } = useTx();
+  const hover = useSyncExternalStore(bus.sub, bus.get, () => null);
+  const [drawing, setDrawing] = useState('');
+  const n = m.pts.length;
+  const total = pathLength(m);
+  const last = m.closed && n > 2 ? ptDist(m.pts[n - 1], m.pts[0]) : n > 1 ? ptDist(m.pts[n - 2], m.pts[n - 1]) : 0;
+  const want = Number(drawing.replace(',', '.'));
+  const has = drawing.trim() !== '' && Number.isFinite(want) && want > 0 && n > 1;
+  const diff = has ? total - want : 0;
+  const ok = Math.abs(diff) <= TOLERANCE_M;
+  const btn = 'inline-flex h-7 items-center gap-1 rounded-md border bg-background px-2 text-xs hover:bg-muted disabled:opacity-40';
+  return (
+    <div className="w-full rounded-xl border border-amber-500/60 bg-background/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm" data-testid="twin-measure">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <span className="inline-flex items-center gap-1.5 font-semibold"><Ruler className="h-4 w-4 text-amber-600" />{tx('Measure')}</span>
+        <span>{tx('Points')} <b className="font-mono" data-testid="measure-points">{n}</b></span>
+        {n > 2 && <span>{tx('Last side')} <b className="font-mono" dir="ltr">{metres(last)}</b></span>}
+        <span>{tx('Total')} <b className="font-mono" dir="ltr" data-testid="measure-total">{metres(total)}</b></span>
+        {m.closed && <span>{tx('Enclosed area')} <b className="font-mono" dir="ltr" data-testid="measure-area">{pathArea(m.pts).toFixed(1)} m²</b></span>}
+        <span className="ms-auto flex items-center gap-1">
+          <button className={btn} onClick={onUndo} disabled={!n}><Undo2 className="h-3.5 w-3.5" />{tx('Undo')}</button>
+          <button className={btn} onClick={onClose} disabled={n < 3 || m.closed}>{tx('Close the shape')}</button>
+          <button className={btn} onClick={onClear} disabled={!n}>{tx('Clear')}</button>
+          <button className="inline-flex h-7 items-center rounded-md bg-brand-700 px-2.5 text-xs font-medium text-white" onClick={onDone}>{tx('Done')}</button>
+        </span>
+      </div>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-muted-foreground">
+        <span dir="ltr" className="font-mono" data-testid="measure-cursor">{hover ? `X ${hover.x.toFixed(2)} · Y ${hover.z.toFixed(2)} m` : 'X – · Y –'}</span>
+        {hover?.snap && <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 text-cyan-700 dark:text-cyan-300">{tx('on')}: {tx(SNAP_LABEL[hover.snap])}</span>}
+        <label className="inline-flex items-center gap-1.5">{tx('The drawing says')}
+          <input value={drawing} onChange={(e) => setDrawing(e.target.value)} inputMode="decimal" placeholder="0.00" dir="ltr" aria-label={tx('The drawing says')} className="h-6 w-20 rounded border bg-background px-1.5 py-0 font-mono text-xs text-foreground" /> m
+        </label>
+        {has && (
+          <span className={cn('rounded px-1.5 py-0.5 font-semibold', ok ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white')} data-testid="measure-check" dir="ltr">
+            {diff >= 0 ? '+' : '−'}{Math.abs(diff).toFixed(2)} m · {ok ? tx('within {{t}} m', { t: TOLERANCE_M }) : tx('more than {{t}} m off', { t: TOLERANCE_M })}
+          </span>
+        )}
+        {!n && <span>{tx('Click points on the floor. The cursor catches on corners, edges, unit positions and drawing lines; hold Alt to place a point freely.')}</span>}
+      </div>
     </div>
   );
 }

@@ -15,8 +15,11 @@ import * as THREE from 'three';
 import { ZONE_COLOR, type TwinArea, type TwinPick, type TwinRect, type TwinZone } from '../types';
 import { floorTextTexture, hatchTexture, hazardTexture, signTexture } from '../textures';
 import { AMBER, B, BOX, C, Instances, M, PLANE, Pulse, S, Tag, bay, glow, paint, spaced } from './kit';
+import { Part } from './batch';
 
 type V3 = [number, number, number];
+/** A plane laid on the floor, facing up. */
+const FLAT: V3 = [-Math.PI / 2, 0, 0];
 type Item = { p: V3; s: V3; ry?: number };
 type Pick = (p: TwinPick | null) => void;
 
@@ -34,14 +37,14 @@ function Outline({ r, color, width, y = 0.03 }: { r: TwinRect; color: string; wi
     [r.x + width / 2, r.z + r.d / 2, width, r.d], [r.x + r.w - width / 2, r.z + r.d / 2, width, r.d],
   ];
   const m = paint(color);
-  return <group>{bars.map(([x, z, w, d], i) => <mesh key={i} geometry={PLANE} rotation-x={-Math.PI / 2} position={[x, y, z]} scale={[w, d, 1]} material={m} />)}</group>;
+  return <group>{bars.map(([x, z, w, d], i) => <Part key={i} g={PLANE} r={FLAT} p={[x, y, z]} s={[w, d, 1]} m={m} />)}</group>;
 }
 
 /** A painted strip on the floor between two points of the plan. */
 function Strip({ a, b, width, color, y = 0.026 }: { a: [number, number]; b: [number, number]; width: number; color: string; y?: number }) {
   const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const alongX = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]);
-  return <mesh geometry={PLANE} rotation-x={-Math.PI / 2} position={[(a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2]} scale={alongX ? [len, width, 1] : [width, len, 1]} material={paint(color)} />;
+  return <Part g={PLANE} r={FLAT} p={[(a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2]} s={alongX ? [len, width, 1] : [width, len, 1]} m={paint(color)} />;
 }
 
 function Sign({ area, lang, h }: { area: TwinArea; lang: 'en' | 'ar'; h: number }) {
@@ -61,8 +64,11 @@ function Sign({ area, lang, h }: { area: TwinArea; lang: 'en' | 'ar'; h: number 
   );
 }
 
-export function Zone({ area, dark, selected, onPick, lang, labels, tint, signs, h }: {
-  area: TwinArea; dark: boolean; selected: boolean; onPick: Pick; lang: 'en' | 'ar'; labels: boolean; tint: boolean; signs: boolean; h: number;
+/** What the floor of an area shows in a heat map: its colour on the ramp and the figure in words. */
+export interface ZoneHeat { color: string; pct: number | null; label: string }
+
+export function Zone({ area, dark, selected, onPick, lang, labels, tint, signs, h, heat }: {
+  area: TwinArea; dark: boolean; selected: boolean; onPick: Pick; lang: 'en' | 'ar'; labels: boolean; tint: boolean; signs: boolean; h: number; heat?: ZoneHeat | null;
 }) {
   const r = area.rect;
   const color = ZONE_COLOR[area.type] ?? '#64748b';
@@ -76,7 +82,10 @@ export function Zone({ area, dark, selected, onPick, lang, labels, tint, signs, 
     <group>
       <mesh geometry={PLANE} rotation-x={-Math.PI / 2} position={[r.x + r.w / 2, 0.012, r.z + r.d / 2]} scale={[r.w - 0.3, r.d - 0.3, 1]} receiveShadow onClick={click}
         onPointerOver={(e) => { e.stopPropagation(); setHover(true); }} onPointerOut={() => setHover(false)}>
-        <meshStandardMaterial color={color} transparent opacity={fill} roughness={0.9} depthWrite={false} />
+        {/* a heat map is read against its legend, so its colours are not shaded by the lights */}
+        {heat
+          ? <meshBasicMaterial color={heat.color} transparent opacity={selected || hover ? 1 : 0.93} depthWrite={false} toneMapped={false} />
+          : <meshStandardMaterial color={color} transparent opacity={fill} roughness={0.9} depthWrite={false} />}
       </mesh>
       <Outline r={r} color={area.restricted ? '#e11d48' : AMBER} width={0.2} />
       {selected && <Outline r={{ x: r.x - 0.35, z: r.z - 0.35, w: r.w + 0.7, d: r.d + 0.7 }} color="#fde047" width={0.55} y={0.036} />}
@@ -97,6 +106,7 @@ export function Zone({ area, dark, selected, onPick, lang, labels, tint, signs, 
             <div dir="ltr" className="whitespace-nowrap rounded-md border border-white/20 bg-slate-900/80 px-1.5 py-0.5 text-[11px] leading-tight text-white shadow-lg backdrop-blur-sm">
               <span className="font-mono font-semibold">{area.code}</span>
               {area.units ? <span className="opacity-85"> · {area.units} ▣</span> : null}
+              {heat && heat.pct != null ? <span className="ms-1 inline-flex items-center gap-1"><span className="inline-block h-2 w-2 rounded-sm border border-white/50" style={{ background: heat.color }} />{heat.pct}%</span> : null}
               {area.energised ? <span className="ms-1 rounded bg-amber-500 px-1 font-semibold text-black">HV</span> : null}
               {area.attention ? <span className="ms-1 rounded bg-rose-600 px-1 font-semibold">{area.attention} !</span> : null}
             </div>
@@ -109,6 +119,12 @@ export function Zone({ area, dark, selected, onPick, lang, labels, tint, signs, 
               {area.energised ? <span className="ms-1 rounded bg-amber-500 px-1 font-semibold text-black">HV</span> : null}
               {area.attention ? <span className="ms-1 rounded bg-rose-600 px-1 font-semibold">{area.attention} !</span> : null}
             </div>
+            {heat && (
+              <div className="mt-0.5 flex items-center gap-1.5">
+                <span className="inline-block h-2.5 w-2.5 shrink-0 rounded-sm border border-white/50" style={{ background: heat.color }} />
+                <span>{heat.label}</span>{heat.pct != null && <span dir="ltr" className="font-mono font-semibold">{heat.pct}%</span>}
+              </div>
+            )}
           </div>
         </Tag>
       )}

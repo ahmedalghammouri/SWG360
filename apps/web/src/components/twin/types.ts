@@ -14,12 +14,18 @@ export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
 export type AlertKind = 'hold' | 'lot-hold' | 'andon' | 'machine-down' | 'blocked' | 'shortage' | 'safety' | 'permit' | 'ncr' | 'late' | 'finding' | 'calibration' | 'maintenance';
 
 export interface TwinFact { k: string; v: number | string; tone?: FactTone }
+/** A share of an area for the floor heat map: n of `of` as a whole percentage, and what is counted. */
+export interface AreaShare { n: number; of: number; pct: number; basis: 'positions' | 'machines' | 'units' }
 export interface TwinInfoRow { code: string; text: string; textAr?: string | null; status?: string | null; link?: string | null }
 
 export interface TwinArea {
   id: string; code: string; name: string; nameAr: string | null; type: string; areaM2: number | null; craneT: number | null; restricted: boolean;
   rect: TwinRect; slotKind: SlotKind; positions: number;
   units: number; held: number; people: number; running: number; attention: number; energised: boolean;
+  /** How full the area is: units against unit positions, or running machines against machines. */
+  load: AreaShare | null;
+  /** Share of its units that are late, on hold or blocked, or of its machines that are down. */
+  delay: AreaShare | null;
   tools: Array<{ assetNo: string; name: string; status: string; due: string | null }>;
   facts: TwinFact[]; rows: TwinInfoRow[];
 }
@@ -79,6 +85,8 @@ export interface TwinState {
     building: { w: number; d: number; h: number };
     layout: { source: 'default' | 'editor' | 'dxf'; rev: string; file: string | null; underlay: number };
     canEdit: boolean; canMove: boolean;
+    /** the area this user's twin opens on, and where that comes from; null for whoever looks after the whole plant */
+    home?: { area: string; by: 'assigned' | 'team' | 'department' } | null;
   };
   shift: { start: string; end: string; working: boolean; elapsedPct: number; timeZone?: string };
   kpis: {
@@ -93,7 +101,47 @@ export interface TwinState {
   cameras: TwinCamera[];
   zones: TwinZone[];
   alerts: TwinAlert[];
+  /** real 3D models and the site scan, each with its placement on the plan */
+  models?: TwinModel[];
 }
+
+// ─────────────────────────────────────────────────────────── real 3D models
+
+/** What a model stands for: the building, a machine, any other object, or a scan of the site. */
+export type ModelKind = 'building' | 'equipment' | 'object' | 'scan';
+/** GLB for models; Gaussian splat files for the scan. */
+export type ModelFormat = 'glb' | 'ply' | 'spz' | 'splat' | 'ksplat' | 'sog';
+export interface TwinModel {
+  id: string; name: string; kind: ModelKind; format: ModelFormat;
+  /** code of the machine the model stands for, and of the area it is in */
+  machine: string | null; area: string | null;
+  file: string; size: number;
+  /** changes when the file changes */
+  rev: string;
+  /**
+   * Placement on the plan in metres: x to the east, z to the south from the
+   * north-west corner, y up. For equipment that stands for a machine these are
+   * measured from the machine's own place on the layout.
+   */
+  x: number; y: number; z: number;
+  /** degrees: ry turns the model on the plan, clockwise seen from above; rx and rz set which way is up in the file */
+  rx: number; ry: number; rz: number;
+  /** 1 for a file in metres, 0.001 for millimetres */
+  scale: number;
+  visible: boolean;
+  /** shown in place of what the system draws there */
+  replace: boolean;
+  /** how solid a scan is drawn, 0.1 to 1 */
+  opacity: number;
+  /** seen from above, the model is cut open at this height in metres; null shows it whole */
+  cut: number | null;
+  note: string | null;
+  uploadedAt: string; uploadedBy: string | null;
+}
+/** The list of models with what the server accepts. */
+export interface TwinModels { models: TwinModel[]; maxBytes: number; partBytes: number; usedBytes: number; freeBytes: number | null; canEdit: boolean }
+/** The part of a model's record that says where it stands. */
+export type ModelPlace = Pick<TwinModel, 'x' | 'y' | 'z' | 'rx' | 'ry' | 'rz' | 'scale'>;
 
 // ─────────────────────────────────────────────────────────── layout
 
@@ -134,8 +182,13 @@ export interface DxfImport {
 
 export interface ReplaySpan { from: string; to: string }
 export interface TwinReplay {
+  /** the day replayed, or the last day of several */
   date: string; timeZone: string; from: string; to: string; live: boolean;
+  /** first day of the window and how many days it holds (1 for a day, 7 for a week) */
+  first?: string; span?: number;
   shift: { start: string; end: string } | null;
+  /** working hours of each day of the window */
+  shifts?: Array<{ date: string; start: string; end: string }>;
   days: string[];
   units: Array<{
     id: string; serial: string; tag: string; jobNo: string | null; total: number; done0: number;
@@ -146,6 +199,8 @@ export interface TwinReplay {
   people: Array<{
     id: string; no: string; name: string; nameAr: string | null; department: string | null; home: string | null; homePos: { x: number; z: number } | null;
     in: string | null; out: string | null;
+    /** when the person was on the floor during the window */
+    present?: ReplaySpan[];
     work: Array<ReplaySpan & { unitId: string | null; machineId: string | null; label: string; labelAr: string | null; subject: string; type: string; pos: { x: number; z: number } | null }>;
   }>;
   machines: Array<{ id: string; code: string; runs: Array<ReplaySpan & { cwoNo: string; step: string; stepAr: string | null }>; down: Array<ReplaySpan & { reason: string | null; reasonAr: string | null }> }>;
@@ -184,6 +239,38 @@ export const ZONE_COLOR: Record<string, string> = {
   STORES: '#64748b', MECHANICAL: '#0ea5e9', ELECTRICAL: '#22c55e', FINAL_ASSEMBLY: '#0B5134', BUSBAR: '#b45309', COPPER: '#b45309', PLATING: '#a855f7',
   HV_TEST: '#e11d48', FAT: '#6366f1', DISPATCH: '#0891b2', OFFICE: '#94a3b8', UTILITY: '#78716c',
 };
+
+// ── floor heat map
+/** What the floor of the areas shows: what kind of area it is, how full it is, or how much of its work is held up. */
+export type AreaMode = 'type' | 'load' | 'delay';
+export type HeatKind = Exclude<AreaMode, 'type'>;
+/**
+ * Five steps of one hue per figure, light to dark on the light floor and dark
+ * to light on the dark one, so the order reads without telling hues apart.
+ * Each ramp passes the ordinal checks (one hue, even lightness steps, the first
+ * step clear of the floor it lies on) on HEAT_FLOOR.
+ */
+export const HEAT_RAMP: Record<HeatKind, { light: string[]; dark: string[] }> = {
+  load: { light: ['#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'], dark: ['#1757ac', '#2370cd', '#338ced', '#84b9f3', '#cce3fd'] },
+  delay: { light: ['#ee955c', '#dc701c', '#b85902', '#8d4302', '#622b00'], dark: ['#924500', '#bc5b03', '#e37725', '#fca169', '#fed4bb'] },
+};
+/** The floor an area shows in a heat map when there is nothing to colour. */
+export const HEAT_FLOOR = { light: '#f8fafc', dark: '#1b2029' };
+/** Upper edge of each step, in per cent; the last step is everything above. */
+export const HEAT_EDGES: Record<HeatKind, number[]> = { load: [25, 50, 75, 100], delay: [10, 25, 50, 75] };
+export const HEAT_LABELS: Record<HeatKind, string[]> = { load: ['1–25%', '26–50%', '51–75%', '76–100%', '> 100%'], delay: ['1–10%', '11–25%', '26–50%', '51–75%', '> 75%'] };
+/** Step of a share on its ramp, or -1 when it is nothing (no positions, nothing standing, nothing held up). */
+export function heatStep(kind: HeatKind, v: AreaShare | null | undefined): number {
+  if (!v || v.n <= 0) return -1;
+  const i = HEAT_EDGES[kind].findIndex((e) => v.pct <= e);
+  return i < 0 ? HEAT_EDGES[kind].length : i;
+}
+export function heatColor(kind: HeatKind, v: AreaShare | null | undefined, dark: boolean): string {
+  const i = heatStep(kind, v);
+  return i < 0 ? (dark ? HEAT_FLOOR.dark : HEAT_FLOOR.light) : HEAT_RAMP[kind][dark ? 'dark' : 'light'][i];
+}
+/** The figure in a few characters, for a label on the floor: "4/6" positions taken, "2/5" held up. */
+export const heatText = (v: AreaShare | null | undefined) => (v ? `${v.n}/${v.of}` : '—');
 
 /** Vest colour of each department, so crews read at a glance. */
 export const DEPT_COLOR: Record<string, string> = {
