@@ -1,7 +1,7 @@
 # Checks every push to main and every pull request:
 #   1. the data model files match tools/datamodel/model.py, both apps type-check and build;
 #   2. on a fresh demo database, the demo story (93 checks) and the requirement
-#      acceptance suite (339 checks in the client's numbering) pass.
+#      acceptance suite (356 checks in the client's numbering) pass.
 name: CI
 
 on:
@@ -42,6 +42,10 @@ jobs:
         run: |
           python3 tools/datamodel/gen.py
           git diff --exit-code
+      - name: Twin sample files and decoders match the scripts that make them
+        run: |
+          node scripts/twin-samples.mjs --check
+          node scripts/twin-decoders.mjs --check
       - name: Type check API
         working-directory: apps/api
         run: pnpm exec tsc --noEmit -p tsconfig.json

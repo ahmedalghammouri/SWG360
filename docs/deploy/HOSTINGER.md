@@ -67,6 +67,7 @@ cat .env.hostinger
 - `SEED_DEMO=true` في أول تشغيل لو عايز بيانات العرض (المستخدمين التجريبيين، أوامر MV، ورشة النحاس). خليها `false` لقاعدة بيانات إنتاج نظيفة.
 - `DEMO_FLOW=off` (اختياري): يمنع تشغيل الأوامر الحية للعرض تلقائيًا في أول تشغيل.
 - `DEMO_PLANT_LOAD=off` (اختياري): يمنع إضافة «حِمل المصنع» لبيانات العرض (وحدات في كل العنابر والاختبار والشحن عشان التوأم الرقمي يظهر شغّال). بيتضاف مرة واحدة، وكمان على قاعدة عرض اتعملت بنسخة أقدم، ومن غير مسح أي حاجة.
+- `TWIN_MODEL_MAX_MB=400` (اختياري): أكبر حجم بالميجابايت لملف نموذج 3D أو مسح للموقع يرفعه مدير المصنع للتوأم الرقمي. الملفات بتتحفظ على نفس volume الملفات المرفوعة (`uploads_data`)، والخادم بيسيب دايمًا 512 ميجابايت فاضية على القرص.
 
 Create the file and strong secrets on the server (replace only the domain). Use `openssl rand -hex`, not `-base64`: the database password goes into the connection URL, where `/` and `+` break it.
 
