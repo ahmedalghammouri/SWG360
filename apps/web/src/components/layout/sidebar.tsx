@@ -9,6 +9,7 @@ import {
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Users, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
+  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -41,46 +42,98 @@ interface NavItem {
 }
 
 /**
- * The navigation follows the life of a switchgear panel: plan and release it,
- * build it at the stations, prove it (test, FAT, quality, trace, data book),
- * ship it, keep people safe while doing so, and look after the data behind it.
+ * The navigation follows the life of a switchgear panel: watch the floor now,
+ * plan and release the work, build it at the stations, prove it (inspection,
+ * test, FAT, NCR, genealogy, data book), ship it, then analyse how it went.
+ * Pages sit in small collapsible groups under each section, as in MES360, so
+ * the menu stays short and every label fits.
  */
 const navItems: NavItem[] = [
   { label: 'Apps', href: '/apps', icon: Grip },
-  { label: 'Cockpit', href: '/cockpit', icon: Gauge },
-  { section: 'Plan', label: 'Plan' },
-  { label: 'Production preparation', href: '/preparation', icon: PackageSearch },
-  { label: 'Orders & release gate', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
+  { section: 'Monitor', label: 'Monitor' },
+  { label: 'Main dashboard', href: '/cockpit', icon: Gauge, badge: 'Live', badgeVariant: 'default' },
+  { label: 'Shop floor', href: '/shop-floor', icon: Factory, badge: 'Live', badgeVariant: 'default' },
   { label: 'WIP board', href: '/wip', icon: LayoutGrid, dynamicKey: 'wipPanels', badgeVariant: 'secondary' },
-  { label: 'Labour & capacity', href: '/labour', icon: Clock },
+  { section: 'Plan', label: 'Plan' },
+  {
+    label: 'Planning and scheduling', icon: CalendarRange, appHref: '/schedule',
+    children: [
+      { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },
+      { label: 'Production preparation', href: '/preparation', icon: PackageSearch },
+      { label: 'Orders & release gate', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
+      { label: 'Labour tracking', href: '/labour', icon: Clock },
+    ],
+  },
   { section: 'Build', label: 'Build' },
-  { label: 'Station terminal', href: '/station', icon: TabletSmartphone, dynamicKey: 'openAndon', badgeVariant: 'destructive' },
-  { label: 'Copper and busbar shop', href: '/copper', icon: Flame },
-  { label: 'Approvals and shift handover', href: '/approvals', icon: ClipboardSignature },
-  { label: 'Equipment and calibration', href: '/equipment', icon: Cog },
-  { label: 'Materials & IQC', href: '/materials', icon: Boxes },
-  { section: 'Prove', label: 'Prove' },
-  { label: 'Integrated quality inspection', href: '/iqi', icon: ScanSearch },
-  { label: 'Test bay', href: '/test', icon: FlaskConical },
-  { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck },
-  { label: 'NCR & holds', href: '/quality', icon: ShieldAlert, dynamicKey: 'openNcrs', badgeVariant: 'destructive' },
-  { label: 'Traceability', href: '/trace', icon: GitBranch },
-  { label: 'Data books', href: '/databook', icon: BookOpen },
+  {
+    label: 'Execution', icon: Hammer, appHref: '/hub',
+    children: [
+      { label: 'Operator tablet', href: '/hub', icon: Tablet, badge: 'Tablet', badgeVariant: 'outline' },
+      { label: 'Station terminal', href: '/station', icon: TabletSmartphone, dynamicKey: 'openAndon', badgeVariant: 'destructive' },
+      { label: 'Copper and busbar shop', href: '/copper', icon: Flame },
+      { label: 'Approvals and handover', href: '/approvals', icon: ClipboardSignature },
+    ],
+  },
+  {
+    label: 'Materials and tools', icon: Boxes,
+    children: [
+      { label: 'Materials & IQC', href: '/materials', icon: Boxes },
+      { label: 'Equipment and calibration', href: '/equipment', icon: Cog },
+    ],
+  },
+  { section: 'Quality & trace', label: 'Quality & trace' },
+  {
+    label: 'Quality', icon: BadgeCheck,
+    children: [
+      { label: 'Integrated quality inspection', href: '/iqi', icon: ScanSearch },
+      { label: 'Test bay', href: '/test', icon: FlaskConical },
+      { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck },
+      { label: 'NCR & holds', href: '/quality', icon: ShieldAlert, dynamicKey: 'openNcrs', badgeVariant: 'destructive' },
+    ],
+  },
+  {
+    label: 'Traceability', icon: GitBranch, appHref: '/genealogy',
+    children: [
+      { label: 'Genealogy', href: '/genealogy', icon: Workflow, badge: 'New', badgeVariant: 'default' },
+      { label: 'Trace search', href: '/trace', icon: GitBranch },
+      { label: 'Data books', href: '/databook', icon: BookOpen },
+    ],
+  },
   { section: 'Ship', label: 'Ship' },
   { label: 'Shipping preparation', href: '/shipping', icon: PackageCheck },
   { label: 'Dispatch', href: '/dispatch', icon: Truck },
-  { section: 'Performance', label: 'Performance' },
-  { label: 'Dashboards', href: '/dashboards', icon: BarChart3 },
-  { label: 'KPIs', href: '/kpis', icon: Target },
-  { label: 'Reports', href: '/reports', icon: FileBarChart },
-  { label: 'Insights', href: '/insights', icon: Brain },
-  { section: 'Safety & AI', label: 'Safety & AI' },
-  { label: 'Permits, LOTO & alerts', href: '/safety', icon: HardHat, dynamicKey: 'safetyAlerts', badgeVariant: 'destructive' },
-  { label: 'AI vision', href: '/vision', icon: ScanEye },
+  { section: 'Analyze', label: 'Analyze' },
+  {
+    label: 'Performance', icon: BarChart3, appHref: '/dashboards',
+    children: [
+      { label: 'Department dashboards', href: '/dashboards', icon: BarChart3 },
+      { label: 'KPIs', href: '/kpis', icon: Target },
+      { label: 'Reports', href: '/reports', icon: FileBarChart },
+      { label: 'Insights', href: '/insights', icon: Brain },
+    ],
+  },
+  {
+    label: 'Safety & AI', icon: HardHat,
+    children: [
+      { label: 'Permits, LOTO & alerts', href: '/safety', icon: HardHat, dynamicKey: 'safetyAlerts', badgeVariant: 'destructive' },
+      { label: 'AI vision', href: '/vision', icon: ScanEye },
+    ],
+  },
   { section: 'Data', label: 'Data' },
-  { label: 'Records', href: '/data', icon: Table2 },
-  { label: 'Data model', href: '/data-model', icon: Network },
-  { label: 'Oracle integration', href: '/integration', icon: ArrowLeftRight },
+  {
+    label: 'Data and integration', icon: Database,
+    children: [
+      { label: 'Records', href: '/data', icon: Table2 },
+      { label: 'Data model', href: '/data-model', icon: Network },
+      { label: 'Oracle integration', href: '/integration', icon: ArrowLeftRight },
+    ],
+  },
+];
+
+/** Operators are locked to the floor: the tablet home and the station terminal. */
+const lockedNavItems: NavItem[] = [
+  { label: 'Operator tablet', href: '/hub', icon: Tablet },
+  { label: 'Station terminal', href: '/station', icon: TabletSmartphone, dynamicKey: 'openAndon', badgeVariant: 'destructive' },
 ];
 
 const bottomNavItems: NavItem[] = [
@@ -126,7 +179,7 @@ function collectHrefs(items: NavItem[]): string[] {
   }
   return out;
 }
-const ALL_NAV_HREFS = collectHrefs([...navItems, ...bottomNavItems]);
+const ALL_NAV_HREFS = collectHrefs([...navItems, ...lockedNavItems, ...bottomNavItems]);
 
 /**
  * The single best-matching nav href for a path. The longest prefix that matches
@@ -178,6 +231,12 @@ function SidebarItem({ item, isCollapsed, depth = 0, dynamicBadge, countsMap }: 
     ? item.href === activeHref
     : subtreeContainsHref(item, activeHref);
 
+  // Open the group that holds the page you navigate to (it may start closed).
+  useEffect(() => {
+    if (item.children && isActive) setIsOpen(true);
+  }, [item.children, isActive]);
+  const expandSidebar = useSidebarStore((st) => st.expand);
+
   const Icon = item.icon;
 
   // Resolve badge: static > dynamic-notification > dynamic-count
@@ -199,11 +258,12 @@ function SidebarItem({ item, isCollapsed, depth = 0, dynamicBadge, countsMap }: 
     return (
       <div className="relative group/app">
         <button
-          onClick={() => setIsOpen(!isOpen)}
+          onClick={() => { if (isCollapsed) { expandSidebar(); setIsOpen(true); } else setIsOpen(!isOpen); }}
+          title={isCollapsed ? label : undefined}
           className={cn(
             'w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 group',
             isActive
-              ? 'bg-sidebar-accent text-sidebar-primary'
+              ? 'bg-sidebar-accent/70 text-sidebar-foreground'
               : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
             isCollapsed && 'justify-center px-2',
           )}
@@ -216,7 +276,7 @@ function SidebarItem({ item, isCollapsed, depth = 0, dynamicBadge, countsMap }: 
           </span>
           {!isCollapsed && (
             <>
-              <span className="flex-1 text-start overflow-hidden whitespace-nowrap">
+              <span className="flex-1 text-start truncate">
                 {label}
               </span>
               {/* Bubbled alert count from descendant pages (hidden while expanded
@@ -246,7 +306,7 @@ function SidebarItem({ item, isCollapsed, depth = 0, dynamicBadge, countsMap }: 
         )}
 
         {isOpen && !isCollapsed && (
-          <div className="overflow-hidden ms-3 mt-0.5 ps-4 border-s border-sidebar-border/50">
+          <div className="overflow-hidden ms-[21px] mt-0.5 mb-1 ps-2 border-s border-sidebar-border/70 space-y-0.5">
             {item.children.map((child) => (
               <SidebarItem
                 key={child.href || child.label}
@@ -273,8 +333,9 @@ function SidebarItem({ item, isCollapsed, depth = 0, dynamicBadge, countsMap }: 
           ? 'bg-sidebar-primary/15 text-sidebar-primary shadow-sm'
           : 'text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground',
         isCollapsed && 'justify-center px-2',
-        depth > 0 && 'py-2 text-xs',
+        depth > 0 && 'py-1.5 px-2.5 text-[13px] gap-2.5',
       )}
+      title={label}
     >
       {Icon && (
         <Icon
@@ -284,17 +345,28 @@ function SidebarItem({ item, isCollapsed, depth = 0, dynamicBadge, countsMap }: 
       )}
       {!isCollapsed && (
         <>
-          <span className="flex-1 overflow-hidden whitespace-nowrap">
+          <span className="flex-1 truncate">
             {label}
           </span>
-          {resolvedBadge !== undefined && (
+          {resolvedBadge !== undefined && (typeof resolvedBadge === 'string' ? (
+            // A word badge (Live, Gantt, Tablet, New) tags the kind of page.
+            <span className={cn(
+              'ms-auto shrink-0 inline-flex items-center gap-1 rounded-full px-1.5 h-4 text-[9px] font-semibold uppercase tracking-wide',
+              resolvedBadge === 'Live' ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                : resolvedBadge === 'New' ? 'bg-accent-500/15 text-accent-700 dark:text-accent-400'
+                : 'bg-sidebar-accent text-sidebar-foreground/60',
+            )}>
+              {resolvedBadge === 'Live' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
+              {t(resolvedBadge, { keySeparator: false, nsSeparator: false, defaultValue: resolvedBadge })}
+            </span>
+          ) : (
             <Badge
               variant={item.badgeVariant || 'secondary'}
               className="ms-auto text-[10px] h-4 min-w-4 px-1"
             >
-              {typeof resolvedBadge === 'number' && resolvedBadge > 99 ? '99+' : resolvedBadge}
+              {resolvedBadge > 99 ? '99+' : resolvedBadge}
             </Badge>
-          )}
+          ))}
         </>
       )}
     </Link>
@@ -408,7 +480,7 @@ export function Sidebar() {
   // Station-locked roles (operators) live on the terminal only: show just that.
   const locked = mounted && !hasPermission('platform:access');
   const visibleNav = useMemo(
-    () => (!mounted ? [] : locked ? navItems.filter((i) => i.href?.startsWith('/station')) : filterNavByPermission(navItems, hasPermission)),
+    () => (!mounted ? [] : locked ? lockedNavItems : filterNavByPermission(navItems, hasPermission)),
     [mounted, locked, hasPermission, user?.permissions],
   );
   const visibleBottomNav = useMemo(

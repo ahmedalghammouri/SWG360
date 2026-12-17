@@ -7661,7 +7661,7 @@
    "name": "TaskAssignment",
    "table": "task_assignments",
    "domain": "production",
-   "doc": "Dispatch: who works on which operation, assigned by the supervisor.",
+   "doc": "Dispatch and schedule: who works on which operation, where and when; a pinned row is a planner's manual move that the scheduler keeps.",
    "fields": [
     {
      "name": "factoryId",
@@ -7732,6 +7732,30 @@
      "type": "Boolean",
      "ref": null,
      "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "stationId",
+     "type": "String",
+     "ref": "Station",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "pinned",
+     "type": "Boolean",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "note",
+     "type": "String",
+     "ref": null,
+     "optional": true,
      "unique": false,
      "doc": null
     }

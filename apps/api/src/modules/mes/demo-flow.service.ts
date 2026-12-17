@@ -1,8 +1,9 @@
 import { Injectable, Logger, type OnApplicationBootstrap } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { randomUUID } from 'crypto';
-import type { Department, UserRole, WiringCircuitType } from '@prisma/client';
+import type { Department, Prisma, UserRole, WiringCircuitType } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { resolveRolePermissions } from '../../common/rbac/permission-cache';
@@ -13,9 +14,12 @@ import { FloorService, IQI_CHECKLIST } from './floor.service';
 import { TestService } from './test.service';
 import { ShippingService } from './shipping.service';
 import { SafetyService } from './safety.service';
+import { ScheduleService } from './schedule.service';
 
 const PIN = process.env.SEED_PIN ?? '1234';
 const DAY = 86400000;
+
+type CompletedOp = Prisma.PanelOperationGetPayload<{ include: { stage: { select: { code: true } }; operationLabours: { select: { employeeId: true } } } }>;
 
 /**
  * Demo flow for the MV switchgear sample plant.
@@ -51,6 +55,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
     private readonly test: TestService,
     private readonly shipping: ShippingService,
     private readonly safety: SafetyService,
+    private readonly schedule: ScheduleService,
   ) {}
 
   onApplicationBootstrap() {
@@ -129,6 +134,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
     }));
 
     await this.spreadTimes([p1, p2, q1]);
+    await this.giveNextTasks(factoryId);
     this.log.log(`Demo flow done in ${Math.round((Date.now() - t0) / 1000)} s${this.failures.length ? `; ${this.failures.length} step(s) failed: ${this.failures.join(' | ')}` : ''}`);
     return { ran: true, failures: this.failures };
   }
@@ -301,22 +307,56 @@ export class DemoFlowService implements OnApplicationBootstrap {
    * cycle times and productivity stay meaningful.
    */
   private async spreadTimes(panelIds: string[]) {
-    for (const [k, panelId] of panelIds.entries()) {
-      const ops = await this.prisma.panelOperation.findMany({ where: { panelId, status: 'COMPLETED', stage: { code: { not: 'PACK' } } }, include: { stage: { select: { code: true } } }, orderBy: { opNo: 'asc' } });
-      if (!ops.length) continue;
-      // Inspection and FAT take the time a person spends on them, not their standard minutes.
-      const span = (o: (typeof ops)[number]) => (o.stage.code === 'IQI' ? 110 : o.stage.code === 'FAT' ? 150 : o.stdMinutes ?? 30);
-      const workMin = ops.reduce((a, o) => a + span(o) * 1.05 + 25, 0);
-      const days = Math.ceil(workMin / 540) + 1;
-      let t = new Date(Date.now() - (days + (panelIds.length - k - 1) * 0.5) * DAY);
-      t.setHours(7, 0, 0, 0);
+    // Inspection and FAT take the time a person spends on them, not their standard minutes.
+    const span = (o: { stdMinutes: number | null; stage: { code: string } }) => (o.stage.code === 'IQI' ? 110 : o.stage.code === 'FAT' ? 150 : o.stdMinutes ?? 30);
+    const plans: Array<{ panelId: string; ops: CompletedOp[] }> = [];
+    for (const panelId of panelIds) {
+      const ops = await this.completedOps(panelId);
+      if (ops.length) plans.push({ panelId, ops });
+    }
+    // A person works on one step at a time: place every step after the unit's
+    // previous step and after the person's previous step, inside 07:00-17:00 on
+    // working days, then move the whole plan back until it ends before now.
+    const workDay = (d: Date) => { let x = d; while (x.getDay() === 5 || x.getDay() === 6) x = new Date(+x + DAY); return x; };
+    const simulate = (t0: Date) => {
+      const busy = new Map<string, number>();
+      const placed = new Map<string, { start: Date; end: Date; minutes: number }>();
+      let last = 0;
+      for (const [k, { ops }] of plans.entries()) {
+        let t = new Date(+workDay(t0) + k * 40 * 60000);
+        for (const op of ops) {
+          const minutes = Math.round(span(op) * (0.9 + ((op.opNo * 7) % 25) / 100));
+          const people = [...new Set(op.operationLabours.map((l) => l.employeeId))];
+          let start = workDay(new Date(Math.max(+t, ...people.map((e) => busy.get(e) ?? 0))));
+          if (start.getHours() < 7) start.setHours(7, 0, 0, 0);
+          if (start.getHours() * 60 + start.getMinutes() + minutes > 17 * 60) { start = new Date(+start + DAY); start.setHours(7, 0, 0, 0); start = workDay(start); }
+          const end = new Date(+start + minutes * 60000);
+          placed.set(op.id, { start, end, minutes });
+          for (const e of people) busy.set(e, +end + 10 * 60000);
+          t = new Date(+end + 20 * 60000);
+          last = Math.max(last, +end);
+        }
+      }
+      return { placed, last };
+    };
+    const totalMin = plans.reduce((a, p) => a + p.ops.reduce((b, o) => b + span(o) * 1.05 + 25, 0), 0);
+    let back = Math.ceil((totalMin / 540) * 1.4) + 2;
+    let plan = simulate(new Date(new Date(Date.now() - back * DAY).setHours(7, 0, 0, 0)));
+    const at = (n: number) => simulate(new Date(new Date(Date.now() - n * DAY).setHours(7, 0, 0, 0)));
+    const cutoff = Date.now() - 2 * 3600000;
+    for (let i = 0; i < 8; i++) {
+      const gap = cutoff - plan.last;
+      if (gap < 0) back += Math.ceil(-gap / DAY) + 1;
+      else if (gap > 2 * DAY && back > 2) back -= Math.max(1, Math.floor(gap / DAY) - 1);
+      else break;
+      plan = at(back);
+    }
+    for (let i = 0; i < 10 && plan.last > cutoff; i++) plan = at(++back);
+    for (const [k, { panelId, ops }] of plans.entries()) {
       for (const op of ops) {
-        while (t.getDay() === 5 || t.getDay() === 6) t = new Date(+t + DAY);
-        const minutes = Math.round(span(op) * (0.9 + ((op.opNo * 7) % 25) / 100));
-        let start = t;
-        if (start.getHours() * 60 + start.getMinutes() + minutes > 17 * 60) { start = new Date(+start + DAY); start.setHours(7, 0, 0, 0); while (start.getDay() === 5 || start.getDay() === 6) start = new Date(+start + DAY); }
-        const end = new Date(+start + minutes * 60000);
-        if (+end > Date.now()) break;
+        const slot = plan.placed.get(op.id);
+        if (!slot || +slot.end > Date.now()) break;
+        const { start, end, minutes } = slot;
         await this.prisma.panelOperation.update({ where: { id: op.id }, data: { startedAt: start, completedAt: end, actualMinutes: minutes, ...(op.approvedAt ? { approvedAt: new Date(+end + 35 * 60000) } : {}) } });
         await this.prisma.operationLabour.updateMany({ where: { operationId: op.id, type: 'DIRECT' }, data: { startAt: start, endAt: end, minutes } });
         if (op.stage.code === 'IQI') {
@@ -332,7 +372,6 @@ export class DemoFlowService implements OnApplicationBootstrap {
             if (ev) await this.prisma.fatEvent.update({ where: { id: ev.id }, data: { scheduledAt: ev.startedAt && +ev.startedAt < +start ? ev.scheduledAt : start, startedAt: ev.startedAt && +ev.startedAt < +start && k > 0 ? ev.startedAt : start, completedAt: ev.completedAt ? end : null, witnessSignedAt: ev.witnessSignedAt ? end : null } });
           }
         }
-        t = new Date(+end + 20 * 60000);
       }
       const firstStart = (await this.prisma.panelOperation.findFirst({ where: { panelId, startedAt: { not: null } }, orderBy: { startedAt: 'asc' } }))?.startedAt;
       if (firstStart) await this.prisma.panelUnit.update({ where: { id: panelId }, data: { startedAt: firstStart } });
@@ -348,6 +387,98 @@ export class DemoFlowService implements OnApplicationBootstrap {
       const exists = await this.prisma.attendance.findFirst({ where: { employeeId: l.employeeId, clockIn: { gte: d, lt: new Date(+d + DAY) } } });
       if (!exists) await this.prisma.attendance.create({ data: { factoryId: l.factoryId, employeeId: l.employeeId, clockIn: new Date(+d + 6.95 * 3600000), clockOut: new Date(+d + 17.05 * 3600000) } });
     }
+  }
+
+  // ═════════════════════════════════════════════════════════ daily pulse
+
+  /**
+   * While the demo plant is loaded (and DEMO_FLOW is not off), the crews clock in
+   * at the start of each working day and out at its end, as the time-attendance
+   * feed would, and the next steps of every unit in work are given to a person,
+   * as a supervisor does on the shop floor page. A real plant runs with
+   * DEMO_FLOW=off and gets both from its own people and systems.
+   */
+  @Cron('*/5 * * * *')
+  async shiftPulse() {
+    if ((process.env.DEMO_FLOW ?? 'on').toLowerCase() === 'off') return;
+    const demo = await this.prisma.productionOrder.findFirst({ where: { orderNo: 'WO-12566-001' }, select: { factoryId: true, prepStatus: true } });
+    if (!demo || demo.prepStatus === 'PENDING_PREPARATION') return;
+    const factoryId = demo.factoryId;
+    const now = Date.now();
+    const { cal } = await this.schedule.calendar(factoryId);
+    const day = cal.dayIndex(now);
+    const windows = cal.windows(day);
+    if (!windows.length) return;
+    const start = windows[0][0];
+    const end = windows[windows.length - 1][1];
+    if (now < start - 20 * 60000) return;
+    const dayStart = day * DAY - cal.offset(now);
+    const today = await this.prisma.attendance.findMany({ where: { factoryId, clockIn: { gte: new Date(dayStart), lt: new Date(dayStart + DAY) } }, select: { id: true, employeeId: true, clockOut: true } });
+    if (now < end) {
+      const present = new Set(today.map((a) => a.employeeId));
+      const crew = await this.prisma.employee.findMany({ where: { factoryId, isActive: true }, select: { id: true, employeeNo: true } });
+      const rows = crew.flatMap((e) => {
+        if (present.has(e.id)) return [];
+        const h = hashOf(`${e.employeeNo}:${day}`);
+        if (h % 23 === 0) return []; // off today
+        const clockIn = start - (3 + (h % 14)) * 60000 + (h % 13 === 0 ? 14 * 60000 : 0);
+        return clockIn <= now ? [{ factoryId, employeeId: e.id, clockIn: new Date(clockIn) }] : [];
+      });
+      if (rows.length) await this.prisma.attendance.createMany({ data: rows });
+      await this.giveNextTasks(factoryId);
+    } else {
+      for (const a of today.filter((x) => !x.clockOut)) {
+        await this.prisma.attendance.update({ where: { id: a.id }, data: { clockOut: new Date(end + (2 + (hashOf(a.id) % 9)) * 60000) } });
+      }
+    }
+  }
+
+  /**
+   * The next three open steps of each department on every unit in work go to a person: the one
+   * working on the unit now when the step is in the same department, else the
+   * department's crew in turn. Steps someone already has are left alone.
+   */
+  private async giveNextTasks(factoryId: string) {
+    const CREW: Record<string, string[]> = { ELECTRICAL: ['E-1002', 'E-1022', 'E-1030'], MECHANICAL: ['E-1004', 'E-1028', 'E-1029'], COPPER: ['E-1021', 'E-1026', 'E-1027'], QUALITY: ['E-1005', 'E-1032'] };
+    const people = await this.prisma.employee.findMany({ where: { factoryId, isActive: true, employeeNo: { in: Object.values(CREW).flat() } }, select: { id: true, employeeNo: true, department: true } });
+    const idOf = new Map(people.map((p) => [p.employeeNo, p.id]));
+    const supervisor = await this.prisma.user.findFirst({ where: { factoryId, email: { startsWith: 'supervisor@' } }, select: { id: true } });
+    const units = await this.prisma.panelUnit.findMany({
+      where: { factoryId, archivedAt: null, status: { in: ['RELEASED', 'KITTED', 'IN_ASSEMBLY'] } },
+      select: {
+        id: true,
+        panelOperations: {
+          where: { status: { in: ['WAITING', 'READY', 'IN_PROGRESS', 'PAUSED'] } },
+          orderBy: { opNo: 'asc' },
+          select: { id: true, status: true, department: true, stdMinutes: true, taskAssignments: { where: { isActive: true }, select: { id: true, employeeId: true } }, operationLabours: { where: { endAt: null, type: 'DIRECT' }, select: { employee: { select: { id: true, department: true } } } } },
+        },
+      },
+    });
+    let turn = 0;
+    for (const u of units) {
+      const working = u.panelOperations.flatMap((o) => o.operationLabours.map((l) => l.employee))[0] ?? null;
+      const todo = u.panelOperations.filter((o) => o.status === 'WAITING' || o.status === 'READY');
+      const seen = new Map<string, number>();
+      const next = todo.filter((o) => { const k = o.department ?? '-'; const n = seen.get(k) ?? 0; seen.set(k, n + 1); return n < 3; });
+      for (const op of next) {
+        if (op.taskAssignments.some((a) => a.employeeId) || !op.department) continue;
+        const crew = CREW[op.department];
+        if (!crew) continue;
+        const employeeId = working && working.department === op.department ? working.id : idOf.get(crew[turn++ % crew.length]);
+        if (!employeeId) continue;
+        const open = op.taskAssignments[0];
+        if (open) await this.prisma.taskAssignment.update({ where: { id: open.id }, data: { employeeId, assignedById: supervisor?.id ?? null } });
+        else await this.prisma.taskAssignment.create({ data: { factoryId, operationId: op.id, employeeId, assignedById: supervisor?.id ?? null, plannedMinutes: op.stdMinutes } });
+      }
+    }
+  }
+
+  private completedOps(panelId: string): Promise<CompletedOp[]> {
+    return this.prisma.panelOperation.findMany({
+      where: { panelId, status: 'COMPLETED', stage: { code: { not: 'PACK' } } },
+      include: { stage: { select: { code: true } }, operationLabours: { where: { type: 'DIRECT' }, select: { employeeId: true } } },
+      orderBy: { opNo: 'asc' },
+    });
   }
 
   // ═════════════════════════════════════════════════════════ helpers
@@ -380,4 +511,11 @@ export class DemoFlowService implements OnApplicationBootstrap {
       this.actors.set(login, { id: u.id, name: u.name, role: u.role, factoryId: u.factoryId, permissions: await resolveRolePermissions(this.prisma, u.role as UserRole) });
     }
   }
+}
+
+/** A small stable number from a string, for repeatable demo variation. */
+function hashOf(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return Math.abs(h);
 }

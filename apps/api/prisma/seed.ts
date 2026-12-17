@@ -167,7 +167,11 @@ async function main() {
     const dt = ago(d, 0); if ([5, 6].includes(dt.getDay())) continue;
     const sA = await prisma.shift.create({ data: { factoryId: F, patternId: spA.id, date: dt, startsAt: ago(d, 6), endsAt: ago(d, 14, 30), supervisorId: emps['E-1001'] } });
     await prisma.shift.create({ data: { factoryId: F, patternId: spB.id, date: dt, startsAt: ago(d, 14, 30), endsAt: ago(d, 23), supervisorId: emps['E-1009'] } });
-    if (d <= 2) for (const no of Object.keys(emps).slice(0, 14)) await prisma.attendance.create({ data: { factoryId: F, employeeId: emps[no], shiftId: sA.id, clockIn: ago(d, 5, 50 + Math.floor(rand() * 9)), clockOut: d ? ago(d, 14, 35) : null } });
+    // Clock-in around the day shift (07:00-17:00); today's only once it has happened.
+    if (d <= 2) for (const no of Object.keys(emps).slice(0, 14)) {
+      const clockIn = ago(d, 6, 45 + Math.floor(rand() * 12));
+      if (+clockIn <= Date.now()) await prisma.attendance.create({ data: { factoryId: F, employeeId: emps[no], shiftId: sA.id, clockIn, clockOut: d ? ago(d, 17, 5) : null } });
+    }
   }
 
   // ════════════════════════════════════════════════════════════ master data

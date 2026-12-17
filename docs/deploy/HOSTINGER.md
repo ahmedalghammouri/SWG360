@@ -132,15 +132,26 @@ done
 
 ## النسخ الاحتياطي والاسترجاع / Backup and restore
 ```bash
-# backup
-docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger exec -T postgres \
-  pg_dump -U swg_user -d swg360 | gzip > ~/swg360-backup.sql.gz
-# restore (stop the api first)
-docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger stop api
-gunzip -c ~/swg360-backup.sql.gz | docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger exec -T postgres psql -U swg_user -d swg360
-docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger start api
+# نسخة احتياطية دلوقتي: قاعدة البيانات + الملفات المرفوعة / back up now: database + uploaded files
+/opt/swg360/scripts/backup.sh
+# كل يوم الساعة 2 الفجر، ويحتفظ بآخر 14 يوم / every day at 02:00, keeps 14 days (root crontab)
+( crontab -l 2>/dev/null; echo '0 2 * * * /opt/swg360/scripts/backup.sh >> /var/log/swg360-backup.log 2>&1' ) | crontab -
+ls -lh /opt/swg360-backups/ && tail -3 /var/log/swg360-backup.log 2>/dev/null
 ```
-الملفات المرفوعة (صور الفحص، المرفقات) في الـ volume `swg360_uploads_data`.
+السكربت بيتأكد إن الـ dump كامل قبل ما يحفظه، ولو فشل مش بيسيب ملف ناقص.
+خلي نسخة برّه السيرفر كمان (مرة في الأسبوع على الأقل)، من جهازك: `scp root@<VPS_IP>:/opt/swg360-backups/swg360-db-*.sql.gz .`
+أو فعّل الـ snapshots من لوحة Hostinger.
+
+```bash
+# الاسترجاع / restore (<stamp> = تاريخ النسخة)
+cd /opt/swg360
+DC="docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger"
+$DC stop api
+gunzip -c /opt/swg360-backups/swg360-db-<stamp>.sql.gz | $DC exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+$DC start api
+$DC exec -T api tar -C /repo/apps/api/uploads -xzf - < /opt/swg360-backups/swg360-uploads-<stamp>.tar.gz
+```
+الـ dump بيمسح الجداول ويرجعها، فالاسترجاع بيشتغل على قاعدة فيها بيانات. الملفات المرفوعة (صور الفحص، المرفقات) في الـ volume `swg360_uploads_data`.
 
 ---
 

@@ -370,6 +370,7 @@ model Station {
   tools               Tool[]               @relation("Tool_station")
   panelUnits          PanelUnit[]          @relation("PanelUnit_currentStation")
   panelOperations     PanelOperation[]     @relation("PanelOperation_station")
+  taskAssignments     TaskAssignment[]     @relation("TaskAssignment_station")
   andonCalls          AndonCall[]          @relation("AndonCall_station")
   panelLocationEvents PanelLocationEvent[] @relation("PanelLocationEvent_station")
   scanEvents          ScanEvent[]          @relation("ScanEvent_station")
@@ -2739,7 +2740,7 @@ model PanelOperationDependency {
   @@map("panel_operation_dependencies")
 }
 
-/// Dispatch: who works on which operation, assigned by the supervisor.
+/// Dispatch and schedule: who works on which operation, where and when; a pinned row is a planner's manual move that the scheduler keeps.
 model TaskAssignment {
   id             String    @id @default(uuid())
   factoryId      String
@@ -2751,6 +2752,9 @@ model TaskAssignment {
   plannedMinutes Float?
   sequence       Int       @default(0)
   isActive       Boolean   @default(true)
+  stationId      String?
+  pinned         Boolean   @default(false)
+  note           String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
@@ -2759,12 +2763,14 @@ model TaskAssignment {
   employee   Employee?      @relation("TaskAssignment_employee", fields: [employeeId], references: [id], onDelete: SetNull)
   team       Team?          @relation("TaskAssignment_team", fields: [teamId], references: [id], onDelete: SetNull)
   assignedBy User?          @relation("TaskAssignment_assignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  station    Station?       @relation("TaskAssignment_station", fields: [stationId], references: [id], onDelete: SetNull)
 
+  @@index([operationId, isActive])
   @@index([factoryId])
-  @@index([operationId])
   @@index([employeeId])
   @@index([teamId])
   @@index([assignedById])
+  @@index([stationId])
   @@map("task_assignments")
 }
 

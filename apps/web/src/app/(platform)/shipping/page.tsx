@@ -125,7 +125,7 @@ function UnitPrep({ u }: { u: Any }) {
         <Section title={tx('Open shipping preparation')} icon={PackageOpen}>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />{tx('Split shipment (components shipped loose)')}</label>
-            {has('dispatch:execute') && <Button onClick={() => open.mutate()} disabled={open.isPending}><PackageOpen className="w-4 h-4" />{tx('Open')}</Button>}
+            {has('dispatch:execute') && <Button onClick={() => open.mutate()} disabled={open.isPending}><PackageOpen className="w-4 h-4" />{tx('Open', { context: 'action' })}</Button>}
           </div>
         </Section>
       ) : (
@@ -179,7 +179,7 @@ function UnitPrep({ u }: { u: Any }) {
             { key: 'status', header: tx('Status'), cell: (d) => <StatusPill status={d.status} /> },
             { key: 'completeness', header: tx('Complete'), align: 'end', cell: (d) => `${d.completeness ?? 0}%` },
             { key: 'recordHash', header: tx('Record hash'), cell: (d) => <Mono className="text-xs">{d.recordHash ?? '—'}</Mono> },
-            { key: 'open', header: '', align: 'end', cell: () => <a className="text-sm text-brand-700 dark:text-brand-300" href={`/databook/${u.id}`}>{tx('Open')}</a> },
+            { key: 'open', header: '', align: 'end', cell: () => <a className="text-sm text-brand-700 dark:text-brand-300" href={`/databook/${u.id}`}>{tx('Open', { context: 'action' })}</a> },
           ]} />
         </Section>
       )}

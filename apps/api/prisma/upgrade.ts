@@ -12,6 +12,7 @@
  * Run: npx ts-node --transpile-only prisma/upgrade.ts   (safe to run any number of times)
  */
 import { PrismaClient, type CheckpointType, type StationType } from '@prisma/client';
+import { EMPLOYEE_NAME_AR } from './seeds/names-ar';
 
 const prisma = new PrismaClient();
 
@@ -63,6 +64,9 @@ async function main() {
       }
     }
   }
+  let named = 0;
+  for (const [name, nameAr] of Object.entries(EMPLOYEE_NAME_AR)) named += (await prisma.employee.updateMany({ where: { name, nameAr: null }, data: { nameAr } })).count;
+  if (named) changes.push(`${named} Arabic crew names`);
   console.log(changes.length ? `Demo plant upgraded: ${changes.join(', ')}` : 'Demo plant already up to date.');
 }
 

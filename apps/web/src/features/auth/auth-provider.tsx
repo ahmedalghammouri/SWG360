@@ -12,10 +12,10 @@ const isPublicRoute = (pathname: string) =>
   pathname.startsWith('/forgot-password') ||
   pathname.startsWith('/reset-password');
 
-// The station terminal — the ONLY surface station-locked roles (no platform:access)
-// may reach. Everything else on the desktop platform redirects them back here.
-const HUB_ROUTE = '/station';
-const isHubRoute = (pathname: string) => pathname.startsWith(HUB_ROUTE);
+// The operator tablet and the station terminal: the ONLY surfaces station-locked
+// roles (no platform:access) may reach. Everything else redirects them to the tablet.
+const HUB_ROUTE = '/hub';
+const isHubRoute = (pathname: string) => pathname.startsWith('/hub') || pathname.startsWith('/station');
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, accessToken, refreshToken, setAuth, setUser, logout, hasPermission } = useAuthStore();

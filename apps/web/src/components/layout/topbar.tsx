@@ -44,7 +44,7 @@ import { useBreadcrumbStore } from '@/store/breadcrumb-store';
 import { NotificationBell } from './notification-bell';
 
 const breadcrumbLabels: Record<string, string> = {
-  apps: 'Apps', cockpit: 'Cockpit', orders: 'Orders & release gate', wip: 'WIP board', labour: 'Labour & capacity',
+  apps: 'Apps', cockpit: 'Main dashboard', 'shop-floor': 'Shop floor', schedule: 'Production schedule', genealogy: 'Genealogy', hub: 'Operator tablet', orders: 'Orders & release gate', wip: 'WIP board', labour: 'Labour tracking',
   station: 'Station terminal', traveler: 'E-traveler', materials: 'Materials & IQC', test: 'Test bay', runs: 'Test runs',
   fat: 'Factory acceptance', quality: 'NCR & holds', ncr: 'NCR', trace: 'Traceability', databook: 'Data books',
   dispatch: 'Dispatch', safety: 'Permits, LOTO & alerts', vision: 'AI vision', data: 'Records', 'data-model': 'Data model',
@@ -52,7 +52,7 @@ const breadcrumbLabels: Record<string, string> = {
   users: 'Users & Roles', panel: 'Panel',
   preparation: 'Production preparation', copper: 'Copper and busbar shop', approvals: 'Approvals and shift handover',
   equipment: 'Equipment and calibration', iqi: 'Integrated quality inspection', shipping: 'Shipping preparation',
-  dashboards: 'Dashboards', kpis: 'KPIs', reports: 'Reports', insights: 'Insights',
+  dashboards: 'Department dashboards', kpis: 'KPIs', reports: 'Reports', insights: 'Insights',
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

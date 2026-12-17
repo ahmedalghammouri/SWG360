@@ -68,5 +68,12 @@
   "Dashboards": "لوحات المتابعة",
   "KPIs": "مؤشرات الأداء",
   "Reports": "التقارير",
-  "Insights": "التحليلات الذكية"
+  "Insights": "التحليلات الذكية",
+  "Main dashboard": "اللوحة الرئيسية",
+  "Shop floor": "أرضية المصنع",
+  "Production schedule": "جدول الإنتاج",
+  "Operator tablet": "تابلت المشغل",
+  "Genealogy": "شجرة المكونات",
+  "Department dashboards": "لوحات الأقسام",
+  "Labour tracking": "متابعة العمالة"
 }

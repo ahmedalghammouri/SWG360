@@ -17,6 +17,11 @@ import { AnalyticsService } from './analytics.service';
 import { ErpService } from './erp.service';
 import { WatchdogService } from './watchdog.service';
 import { DemoFlowService } from './demo-flow.service';
+import { ScheduleService } from './schedule.service';
+import { ShopFloorService } from './shop-floor.service';
+import { GenealogyService } from './genealogy.service';
+import { DashboardService } from './dashboard.service';
+import { DashboardController, GenealogyController, ScheduleController, ShopFloorController } from './plan.controllers';
 import {
   PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
 } from './client.controllers';
@@ -30,11 +35,13 @@ import {
     CockpitController, ProductionController, QualityController, TestController, TraceController,
     DossierController, PassportController, DispatchController, SafetyController, IntegrationController,
     PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
+    ScheduleController, ShopFloorController, GenealogyController, DashboardController,
   ],
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, ErpService, WatchdogService, DemoFlowService,
+    ScheduleService, ShopFloorService, GenealogyService, DashboardService,
   ],
-  exports: [KpiService, MesCore, AnalyticsService],
+  exports: [KpiService, MesCore, AnalyticsService, ScheduleService],
 })
 export class MesModule {}

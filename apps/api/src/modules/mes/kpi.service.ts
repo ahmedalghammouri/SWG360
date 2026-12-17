@@ -163,28 +163,46 @@ export class KpiService {
     });
   }
 
-  /** Labour: hours by person and type, earned standard hours, efficiency. */
+  /**
+   * Labour: hours by person and type, earned standard hours, efficiency.
+   * A finished step's standard time is shared between the people who booked
+   * direct time on it, in proportion to their minutes, so crews are not double counted.
+   */
   async labour(factoryId: string, from: Date, to: Date) {
     const rows = await this.prisma.operationLabour.findMany({
       where: { factoryId, startAt: { gte: from, lt: to } },
-      include: { employee: { select: { employeeNo: true, name: true } }, operation: { select: { stdMinutes: true, status: true, opNo: true } }, reasonCode: true },
+      include: { employee: { select: { employeeNo: true, name: true, nameAr: true } }, operation: { select: { stdMinutes: true, status: true, opNo: true } }, reasonCode: true },
     });
-    const by = new Map<string, { employeeNo: string; name: string; direct: number; rework: number; waiting: number; earned: number; ops: Set<string> }>();
-    const waiting = new Map<string, number>();
+    const opDirect = new Map<string, number>();
+    for (const r of rows) if (r.type === 'DIRECT') opDirect.set(r.operationId, (opDirect.get(r.operationId) ?? 0) + (r.minutes ?? 0));
+    const by = new Map<string, { employeeNo: string; name: string; nameAr: string | null; direct: number; rework: number; waiting: number; indirect: number; earned: number; ops: Set<string> }>();
+    const waiting = new Map<string, { nameAr: string | null; m: number }>();
     for (const r of rows) {
-      const e = by.get(r.employeeId) ?? { employeeNo: r.employee.employeeNo, name: r.employee.name, direct: 0, rework: 0, waiting: 0, earned: 0, ops: new Set<string>() };
+      const e = by.get(r.employeeId) ?? { employeeNo: r.employee.employeeNo, name: r.employee.name, nameAr: r.employee.nameAr, direct: 0, rework: 0, waiting: 0, indirect: 0, earned: 0, ops: new Set<string>() };
       const m = r.minutes ?? 0;
       if (r.type === 'DIRECT') e.direct += m;
       if (r.type === 'REWORK') e.rework += m;
-      if (r.type === 'WAITING') { e.waiting += m; const k = r.reasonCode?.name ?? 'Unspecified'; waiting.set(k, (waiting.get(k) ?? 0) + m); }
-      if (r.type === 'DIRECT' && r.operation.status === 'COMPLETED' && !e.ops.has(r.operationId)) { e.earned += r.operation.stdMinutes ?? 0; e.ops.add(r.operationId); }
+      if (r.type === 'INDIRECT') e.indirect += m;
+      if (r.type === 'WAITING') {
+        e.waiting += m;
+        const k = r.reasonCode?.name ?? 'Unspecified';
+        const w = waiting.get(k) ?? { nameAr: r.reasonCode?.nameAr ?? null, m: 0 };
+        w.m += m; waiting.set(k, w);
+      }
+      if (r.type === 'DIRECT' && r.operation.status === 'COMPLETED') {
+        const total = opDirect.get(r.operationId) ?? 0;
+        e.earned += total ? (r.operation.stdMinutes ?? 0) * (m / total) : 0;
+        e.ops.add(r.operationId);
+      }
       by.set(r.employeeId, e);
     }
     const people = [...by.values()].map((e) => ({
-      employeeNo: e.employeeNo, name: e.name, directH: round1(e.direct / 60), reworkH: round1(e.rework / 60), waitingH: round1(e.waiting / 60), earnedH: round1(e.earned / 60),
+      employeeNo: e.employeeNo, name: e.name, nameAr: e.nameAr,
+      directH: round1(e.direct / 60), reworkH: round1(e.rework / 60), waitingH: round1(e.waiting / 60), indirectH: round1(e.indirect / 60), earnedH: round1(e.earned / 60),
+      steps: e.ops.size,
       efficiency: e.direct ? round1((e.earned / e.direct) * 100) : null,
-    }));
-    return { people, waitingByReason: [...waiting.entries()].map(([reason, m]) => ({ reason, hours: round1(m / 60) })).sort((a, b) => b.hours - a.hours) };
+    })).sort((a, b) => b.directH - a.directH);
+    return { people, waitingByReason: [...waiting.entries()].map(([reason, w]) => ({ reason, reasonAr: w.nameAr, hours: round1(w.m / 60) })).sort((a, b) => b.hours - a.hours) };
   }
 
   /** Load vs capacity by area, next weeks, from open operations' standard time. */

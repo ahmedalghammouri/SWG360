@@ -15,6 +15,10 @@
 // Longest-prefix wins. Order here is irrelevant; the matcher sorts by length.
 const ROUTE_PERMISSIONS: Record<string, string> = {
   '/cockpit': 'cockpit:read',
+  '/shop-floor': 'production:read',
+  '/schedule': 'production:read',
+  '/genealogy': 'trace:read',
+  '/hub': 'station:operate',
   '/preparation': 'prep:read',
   '/copper': 'copper:read',
   '/approvals': 'production:read',

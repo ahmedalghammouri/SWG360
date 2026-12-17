@@ -2484,6 +2484,11 @@
      "one": false
     },
     {
+     "name": "taskAssignments",
+     "model": "TaskAssignment",
+     "one": false
+    },
+    {
      "name": "andonCalls",
      "model": "AndonCall",
      "one": false
@@ -13185,7 +13190,7 @@
    "delegate": "taskAssignment",
    "table": "task_assignments",
    "domain": "production",
-   "doc": "Dispatch: who works on which operation, assigned by the supervisor.",
+   "doc": "Dispatch and schedule: who works on which operation, where and when; a pinned row is a planner's manual move that the scheduler keeps.",
    "soft": false,
    "ts": true,
    "created": true,
@@ -13298,6 +13303,42 @@
      "list": false,
      "unique": false,
      "default": "true",
+     "doc": null
+    },
+    {
+     "name": "stationId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "Station",
+     "relField": "station",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "pinned",
+     "kind": "scalar",
+     "type": "Boolean",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": "false",
+     "doc": null
+    },
+    {
+     "name": "note",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
      "doc": null
     }
    ],

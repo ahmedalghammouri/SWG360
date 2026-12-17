@@ -25,6 +25,9 @@ export function Chart({ option, height = 240 }: { option: EChartsOption; height?
     tooltip: { trigger: 'axis', backgroundColor: dark ? '#0f1d17' : '#fff', borderColor: grid, textStyle: { color: dark ? '#e2e8f0' : '#0f172a', fontSize: 12 } },
     legend: { textStyle: { color: text, fontSize: 11 }, top: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10 },
     ...option,
+    // Partial legend/tooltip/grid settings keep the theme defaults they do not name.
+    ...(option.legend && !Array.isArray(option.legend) ? { legend: { textStyle: { color: text, fontSize: 11 }, top: 0, icon: 'roundRect', itemWidth: 10, itemHeight: 10, ...(option.legend as object) } } : {}),
+    ...(option.tooltip && !Array.isArray(option.tooltip) ? { tooltip: { trigger: 'axis', backgroundColor: dark ? '#0f1d17' : '#fff', borderColor: grid, textStyle: { color: dark ? '#e2e8f0' : '#0f172a', fontSize: 12 }, ...(option.tooltip as object) } } : {}),
     xAxis: Array.isArray(option.xAxis) ? option.xAxis : option.xAxis ? { ...axis, ...(option.xAxis as object) } : undefined,
     yAxis: Array.isArray(option.yAxis) ? option.yAxis : option.yAxis ? { ...axis, ...(option.yAxis as object) } : undefined,
   } as EChartsOption;

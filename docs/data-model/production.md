@@ -28,6 +28,7 @@ erDiagram
     PanelOperation ||--o{ TaskAssignment : "operation"
     Employee |o--o{ TaskAssignment : "employee"
     Team |o--o{ TaskAssignment : "team"
+    Station |o--o{ TaskAssignment : "station"
     PanelOperation ||--o{ OperationLabour : "operation"
     Employee ||--o{ OperationLabour : "employee"
     ReasonCode |o--o{ OperationLabour : "reasonCode"
@@ -128,6 +129,9 @@ erDiagram
         Float plannedMinutes
         Int sequence
         Boolean isActive
+        String stationId FK
+        Boolean pinned
+        String note
     }
     OperationLabour {
         String id PK
@@ -385,7 +389,7 @@ Table `panel_operation_dependencies`. Instantiated precedence between traveler o
 
 ## TaskAssignment
 
-Table `task_assignments`. Dispatch: who works on which operation, assigned by the supervisor.
+Table `task_assignments`. Dispatch and schedule: who works on which operation, where and when; a pinned row is a planner's manual move that the scheduler keeps.
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
@@ -398,6 +402,9 @@ Table `task_assignments`. Dispatch: who works on which operation, assigned by th
 | plannedMinutes | Float |  |  |
 | sequence | Int | default 0, required |  |
 | isActive | Boolean | default true, required |  |
+| stationId | String | FK → Station |  |
+| pinned | Boolean | default false, required |  |
+| note | String |  |  |
 
 ## OperationLabour
 

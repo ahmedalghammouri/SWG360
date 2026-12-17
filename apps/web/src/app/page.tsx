@@ -13,7 +13,7 @@ export default function RootPage() {
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    router.replace(hasPermission('platform:access') ? '/cockpit' : '/station');
+    router.replace(hasPermission('platform:access') ? '/cockpit' : '/hub');
   }, [isAuthenticated, hasPermission, router]);
 
   if (isAuthenticated) return null;

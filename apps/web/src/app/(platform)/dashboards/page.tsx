@@ -5,6 +5,7 @@
  * supervisor and quality. Each one answers its audience's question in one screen
  * and refreshes every minute.
  */
+import Link from 'next/link';
 import { Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -13,6 +14,7 @@ import { Activity, AlertTriangle, BarChart3, Briefcase, HardHat, ShieldCheck, Us
 import { api } from '@/services/api.client';
 import { fmtAgo, fmtDate, fmtNum, useTx } from '@/lib/swg';
 import { Chart, PALETTE } from '@/components/swg/chart';
+import { BAD, GOOD, INFO, Stagger, TrendCard, WARN } from '@/components/swg/dash';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Bar, DataTable, Empty, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
 
@@ -25,15 +27,82 @@ const KINDS = [
 ];
 const human = (s?: string | null) => (s ?? '').replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
 
+/** ">95%", "<3", "≥ 98" → the number and whether lower is better. */
+function parseTarget(t: unknown): { n: number; lower: boolean } | null {
+  const str = String(t ?? '');
+  const m = str.match(/-?\d+(\.\d+)?/);
+  if (!m) return null;
+  return { n: Number(m[0]), lower: /[<≤↓]/.test(str) };
+}
+
+/** The client's KPIs as cards with a bar against the target, coloured by status. */
 function KpiStrip({ kpis }: { kpis?: Any[] }) {
   const { tx, pick } = useTx();
   if (!kpis?.length) return null;
   return (
-    <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-      {kpis.map((k) => (
-        <Kpi key={k.code} label={pick(k)} value={k.value == null ? '—' : fmtNum(k.value, 1)} unit={k.unit}
-          hint={`${tx('Target')} ${k.target ?? '—'}`} tone={k.status === 'ON_TARGET' ? 'good' : k.status === 'OFF_TARGET' ? 'bad' : 'muted'} href="/kpis" />
-      ))}
+    <Stagger className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      {kpis.map((k) => {
+        const t = parseTarget(k.target);
+        const v = k.value == null ? null : Number(k.value);
+        const pct = t && v != null ? (t.lower ? (v <= 0 ? 100 : Math.min(100, (t.n / v) * 100)) : Math.min(100, t.n ? (v / t.n) * 100 : 100)) : null;
+        const color = k.status === 'ON_TARGET' ? GOOD : k.status === 'OFF_TARGET' ? (pct != null && pct >= 85 ? WARN : BAD) : '#94a3b8';
+        return (
+          <Link key={k.code} href="/kpis" className="block">
+            <div className="relative h-full overflow-hidden rounded-xl border bg-card px-4 py-3.5 shadow-sm hover:shadow-md hover:border-brand-500/40 transition">
+              <div className="absolute inset-x-0 top-0 h-0.5" style={{ background: color }} />
+              <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground truncate" title={pick(k)}>{pick(k)}</div>
+              <div className="mt-1 flex items-baseline gap-1.5">
+                <span className="text-[26px] leading-none font-bold tabular-nums" style={{ color }}>{v == null ? '—' : fmtNum(v, 1)}</span>
+                {k.unit && <span className="text-sm text-muted-foreground">{k.unit}</span>}
+              </div>
+              <div className="mt-2.5 h-1.5 rounded-full bg-muted overflow-hidden">
+                <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct ?? 0}%`, background: color }} />
+              </div>
+              <div className="mt-1.5 flex justify-between text-[11px] text-muted-foreground">
+                <span>{tx('Target')} {k.target ?? '—'}</span>
+                <span className="font-medium" style={{ color }}>{k.status === 'ON_TARGET' ? tx('On target') : k.status === 'OFF_TARGET' ? tx('Off target') : tx('No data')}</span>
+              </div>
+            </div>
+          </Link>
+        );
+      })}
+    </Stagger>
+  );
+}
+
+/** Daily output and efficiency, and units tested and shipped, from the dashboard trends. */
+function OutputCharts({ days }: { days: number }) {
+  const { tx, lang } = useTx();
+  const q = useQuery({ queryKey: ['dashboard-trends', days], queryFn: () => api.get<Any>('/dashboard/trends', { params: { days } }), refetchInterval: 120_000 });
+  const t = q.data;
+  if (!t) return <Loading />;
+  const label = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-GB', { day: '2-digit', month: 'short' });
+  const x = t.series.map((s: Any) => label(s.date));
+  return (
+    <div className="grid gap-4 xl:grid-cols-3">
+      <Section title={tx('Output and efficiency')} subtitle={tx('Standard hours earned, direct hours booked and efficiency per day')} className="xl:col-span-2" icon={Activity}>
+        <Chart height={280} option={{
+          tooltip: { trigger: 'axis' }, legend: { top: 0 }, grid: { left: 8, right: 12, top: 32, bottom: 4, containLabel: true },
+          xAxis: { type: 'category', data: x, axisTick: { show: false } },
+          yAxis: [{ type: 'value', name: 'h' }, { type: 'value', min: 0, max: 150, axisLabel: { formatter: '{value}%' }, splitLine: { show: false } }],
+          series: [
+            { name: tx('Earned hours'), type: 'bar', data: t.series.map((s: Any) => s.earnedH), barMaxWidth: 14, itemStyle: { color: GOOD, borderRadius: [3, 3, 0, 0] } },
+            { name: tx('Direct hours'), type: 'bar', data: t.series.map((s: Any) => s.directH), barMaxWidth: 14, itemStyle: { color: '#64748b', opacity: 0.55, borderRadius: [3, 3, 0, 0] } },
+            { name: tx('Efficiency %'), type: 'line', yAxisIndex: 1, smooth: true, connectNulls: true, data: t.series.map((s: Any) => s.efficiency), lineStyle: { color: WARN, width: 2.5 }, itemStyle: { color: WARN } },
+          ],
+        } as never} />
+      </Section>
+      <Section title={tx('Units tested and shipped')} subtitle={`${days} ${tx('days')}`} icon={BarChart3}>
+        <Chart height={280} option={{
+          tooltip: { trigger: 'axis' }, legend: { top: 0 }, grid: { left: 8, right: 8, top: 32, bottom: 4, containLabel: true },
+          xAxis: { type: 'category', data: x, axisTick: { show: false } }, yAxis: { type: 'value', minInterval: 1 },
+          series: [
+            { name: tx('Tested'), type: 'bar', stack: 'u', data: t.series.map((s: Any) => s.tested), itemStyle: { color: INFO } },
+            { name: tx('Shipped'), type: 'bar', stack: 'u', data: t.series.map((s: Any) => s.shipped), itemStyle: { color: WARN, borderRadius: [3, 3, 0, 0] } },
+            { name: tx('NCRs raised'), type: 'line', data: t.series.map((s: Any) => s.ncrs), smooth: false, symbolSize: 4, lineStyle: { color: BAD, width: 2 }, itemStyle: { color: BAD } },
+          ],
+        } as never} />
+      </Section>
     </div>
   );
 }
@@ -48,17 +117,21 @@ function Dashboards() {
 
   return (
     <Page>
-      <PageHeader icon={BarChart3} eyebrow={tx('Performance')} title={tx('Dashboards')} subtitle={tx('Executive, shop floor, supervisor and quality views, refreshed every minute')} />
+      <PageHeader icon={BarChart3} eyebrow={tx('Performance')} title={tx('Department dashboards')} subtitle={tx('Executive, shop floor, supervisor and quality views, refreshed every minute')} />
       <Tabs value={kind} onValueChange={(v) => router.replace(`/dashboards?kind=${v}`)}>
         <TabsList>{KINDS.map((k) => <TabsTrigger key={k.key} value={k.key}><k.icon className="w-4 h-4 me-1.5" />{tx(k.label)}</TabsTrigger>)}</TabsList>
       </Tabs>
 
       {q.isLoading || !d ? <Loading /> : kind === 'executive' ? (
         <>
-          <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
-            {(d.tiles ?? []).map((t: Any) => <Kpi key={t.key} label={tx(t.label)} value={t.value} hint={t.sub ? tx(t.sub, t.subVars) : undefined} tone={t.tone ?? 'neutral'} />)}
-          </div>
+          <Stagger className="grid gap-3 grid-cols-2 md:grid-cols-5">
+            {(d.tiles ?? []).map((t: Any) => (
+              <TrendCard key={t.key} label={tx(t.label)} value={t.value} hint={t.sub ? tx(t.sub, t.subVars) : undefined}
+                color={t.tone === 'bad' ? BAD : t.tone === 'warn' ? WARN : t.tone === 'good' ? GOOD : INFO} />
+            ))}
+          </Stagger>
           <KpiStrip kpis={d.kpis} />
+          <OutputCharts days={30} />
           <Section title={tx('Delayed orders')} icon={AlertTriangle}>
             <DataTable rows={d.lists?.delayed} empty={tx('No order is past its planned end')} columns={[
               { key: 'orderNo', header: tx('Order'), cell: (r) => <Mono>{r.orderNo}</Mono> },

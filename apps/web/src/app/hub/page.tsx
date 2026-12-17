@@ -1,0 +1,222 @@
+'use client';
+
+/**
+ * Operator tablet home. Scan a unit, cell or part to open its traveler; see the
+ * step you are on now and the tasks the supervisor gave you today; and open
+ * the floor apps your role may use, as big touch tiles.
+ */
+import Link from 'next/link';
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import {
+  BadgeCheck, CalendarRange, ClipboardSignature, Cog, Factory, Flame, Gauge, Loader2, Megaphone, PlayCircle, ScanLine, ScanSearch,
+  TabletSmartphone, Timer, Workflow, ListChecks, Clock, Award,
+} from 'lucide-react';
+
+import { api } from '@/services/api.client';
+import { useAuthStore } from '@/store/auth-store';
+import { routePermission } from '@/lib/nav-permissions';
+import { apiProblem, fmtNum, useTx } from '@/lib/swg';
+import { cn } from '@/lib/utils';
+
+interface Me {
+  employee: null | { id: string; employeeNo: string; name: string; nameAr: string | null; jobTitle: string | null; team: { code: string; name: string; area: { code: string; name: string; nameAr: string | null } | null } | null; skills: Array<{ code: string; name: string; nameAr: string | null; level: number; validUntil: string | null }> };
+  shift: { start: string; end: string; working: boolean; timeZone: string };
+  current: Array<{ labourType: string; since: string; operationId: string; opNo: number; name: string; nameAr: string | null; clientStep: string | null; std: number | null; elapsed: number; station: string | null; unitId: string; serial: string; tag: string; status: string }>;
+  tasks: Array<{ operationId: string; unitId: string | null; serial: string; orderNo: string; opNo: number; name: string; nameAr: string | null; station: string; start: string; end: string; minutes: number; status: string; color: string }>;
+  hours: { direct: number; rework: number; waiting: number };
+  attendance: { clockIn: string; clockOut: string | null } | null;
+}
+
+const TILES = [
+  { href: '/station', label: 'Station terminal', sub: 'Start, pause and finish steps; checks, torque and scans', icon: TabletSmartphone, color: '#1f8a5c' },
+  { href: '/station?andon=1', label: 'Call for help (andon)', sub: 'Material, quality, tool or power problem at your station', icon: Megaphone, color: '#e11d48', perm: '/station' },
+  { href: '/copper', label: 'Copper and busbar shop', sub: 'Copper work orders, heat numbers, CNC steps', icon: Flame, color: '#b45309' },
+  { href: '/iqi', label: 'Quality inspection', sub: 'In-process and integrated inspection', icon: ScanSearch, color: '#0891b2' },
+  { href: '/approvals', label: 'Approvals and handover', sub: 'Stage approvals and the shift handover', icon: ClipboardSignature, color: '#6366f1' },
+  { href: '/equipment', label: 'Tools and calibration', sub: 'Is my tool in calibration?', icon: Cog, color: '#475569' },
+  { href: '/shop-floor', label: 'Shop floor', sub: 'Stations, crew and today’s dispatch list', icon: Factory, color: '#0f766e' },
+  { href: '/schedule', label: 'Production schedule', sub: 'Gantt of stations and crews', icon: CalendarRange, color: '#2a78d6' },
+  { href: '/genealogy', label: 'Genealogy', sub: 'Unit, cells, devices and lots', icon: Workflow, color: '#7c3aed' },
+  { href: '/cockpit', label: 'Main dashboard', sub: 'Output, quality and delivery', icon: Gauge, color: '#d99a00' },
+];
+
+export default function HubHome() {
+  const { tx, pick, lang } = useTx();
+  const router = useRouter();
+  const hasPermission = useAuthStore((s) => s.hasPermission);
+  const user = useAuthStore((s) => s.user);
+  const locked = !hasPermission('platform:access');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const me = useQuery({ queryKey: ['hub-me'], queryFn: () => api.get<Me>('/shop-floor/me'), refetchInterval: 30_000, retry: false, enabled: hasPermission('station:operate') });
+  const m = me.data;
+  const tz = m?.shift.timeZone ?? 'Asia/Riyadh';
+  const hm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
+
+  // Locked operators reach only the station terminal; others by their route permission.
+  const allowed = (href: string, perm?: string) => {
+    const path = (perm ?? href).split('?')[0];
+    if (locked) return path.startsWith('/station');
+    const need = routePermission(path);
+    return !need || hasPermission(need);
+  };
+  const tiles = TILES.filter((t) => allowed(t.href, t.perm));
+
+  const scan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const c = code.trim();
+    if (!c) return;
+    setBusy(true); setErr('');
+    try {
+      const r = await api.get<{ kind: string; id: string; label: string }>('/trace/resolve', { params: { code: c } });
+      if (r.kind === 'panel') router.push(`/station/traveler/${r.id}`);
+      else if (!locked) router.push(`/genealogy?code=${encodeURIComponent(c)}`);
+      else setErr(tx('{{c}} is a part or lot, not a unit. Scan the unit label.', { c: r.label ?? c }));
+    } catch (x) {
+      setErr(apiProblem(x).message);
+    } finally { setBusy(false); setCode(''); }
+  };
+
+  const shiftLeft = m ? Math.max(0, Math.round((new Date(m.shift.end).getTime() - Date.now()) / 60000)) : 0;
+
+  return (
+    <div className="mx-auto max-w-6xl p-4 sm:p-6 space-y-5">
+      {/* Greeting and shift */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="text-sm text-muted-foreground">{tx('Welcome')}</div>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{m?.employee ? pick(m.employee) : user?.name}</h1>
+          {m?.employee && <div className="text-sm text-muted-foreground mt-0.5">{m.employee.employeeNo}{m.employee.jobTitle ? ` · ${tx(m.employee.jobTitle)}` : ''}{m.employee.team ? ` · ${tx(m.employee.team.name)}` : ''}</div>}
+        </div>
+        {m && (
+          <div className={cn('rounded-2xl border px-4 py-2.5 flex items-center gap-3', m.shift.working ? 'border-emerald-500/40 bg-emerald-500/10' : 'bg-muted/40')}>
+            <Clock className={cn('w-6 h-6', m.shift.working ? 'text-emerald-600' : 'text-muted-foreground')} />
+            <div className="leading-tight">
+              <div className="text-sm font-semibold">{tx('Shift')} {hm(m.shift.start)} – {hm(m.shift.end)}</div>
+              <div className="text-xs text-muted-foreground">{m.shift.working ? `${Math.floor(shiftLeft / 60)} ${tx('h')} ${shiftLeft % 60} ${tx('min left')}` : tx('Outside shift hours')}{m.attendance ? ` · ${tx('Clocked in')} ${hm(m.attendance.clockIn)}` : ''}</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Scan */}
+      <form onSubmit={scan} className="rounded-2xl border-2 border-brand-500/40 bg-card p-3 sm:p-4 flex gap-3 items-center shadow-sm">
+        <ScanLine className="w-8 h-8 text-brand-600 shrink-0" />
+        <input
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          autoFocus
+          placeholder={tx('Scan or type the unit, cell or customer tag')}
+          className="flex-1 h-14 bg-transparent text-xl font-mono placeholder:font-sans placeholder:text-base outline-none"
+        />
+        <button type="submit" disabled={busy || !code.trim()} className="h-14 px-6 rounded-xl bg-brand-600 text-white text-lg font-semibold disabled:opacity-50 active:scale-95 transition">
+          {busy ? <Loader2 className="w-6 h-6 animate-spin" /> : tx('Open', { context: 'action' })}
+        </button>
+      </form>
+      {err && <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-rose-700 dark:text-rose-300">{err}</div>}
+
+      {/* My work */}
+      <div className="grid gap-4 lg:grid-cols-5">
+        <div className="lg:col-span-2 space-y-4">
+          <div className="rounded-2xl border bg-card p-4 shadow-sm">
+            <div className="flex items-center gap-2 text-sm font-semibold"><PlayCircle className="w-5 h-5 text-emerald-600" />{tx('My work now')}</div>
+            {me.isLoading ? <div className="py-6 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div> : m?.current.length ? (
+              <div className="mt-3 space-y-3">
+                {m.current.map((c) => {
+                  const pct = c.std ? Math.min(100, Math.round((c.elapsed / c.std) * 100)) : null;
+                  return (
+                    <Link key={c.operationId} href={`/station/traveler/${c.unitId}`} className="block rounded-xl border p-3 hover:bg-muted/40 active:scale-[0.99] transition">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-lg font-bold">{c.serial}</span>
+                        <span className="text-xs text-muted-foreground">{c.station ?? ''}</span>
+                      </div>
+                      <div className="text-sm mt-0.5"><span className="font-mono text-muted-foreground">{c.opNo}</span> {lang === 'ar' && c.nameAr ? c.nameAr : c.name}</div>
+                      {pct != null && (
+                        <div className="mt-2">
+                          <div className="h-2 rounded-full bg-muted overflow-hidden"><div className={cn('h-full rounded-full', pct >= 100 ? 'bg-rose-500' : pct >= 80 ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${pct}%` }} /></div>
+                          <div className="mt-1 text-xs text-muted-foreground">{c.elapsed} / {fmtNum(c.std)} {tx('min')}{c.labourType !== 'DIRECT' ? ` · ${tx(c.labourType === 'WAITING' ? 'Waiting' : 'Rework')}` : ''}</div>
+                        </div>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="mt-3 rounded-xl border border-dashed p-5 text-center text-muted-foreground">
+                {m?.employee === null ? tx('Your sign-in is not linked to an employee record yet') : tx('No step running. Scan a unit or open the station terminal to start.')}
+              </div>
+            )}
+          </div>
+
+          {m?.employee && (
+            <div className="rounded-2xl border bg-card p-4 shadow-sm">
+              <div className="flex items-center gap-2 text-sm font-semibold"><Timer className="w-5 h-5 text-sky-600" />{tx('My hours today')}</div>
+              <div className="mt-3 grid grid-cols-3 gap-2">
+                {([['Direct', m.hours.direct, 'text-emerald-600'], ['Rework', m.hours.rework, 'text-amber-600'], ['Waiting', m.hours.waiting, 'text-rose-600']] as const).map(([l, v, c]) => (
+                  <div key={l} className="rounded-xl border px-3 py-2"><div className="text-xs text-muted-foreground">{tx(l)}</div><div className={cn('text-2xl font-bold tabular-nums', c)}>{fmtNum(v, 1)}</div></div>
+                ))}
+              </div>
+              {m.employee.skills.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {m.employee.skills.map((k) => {
+                    const exp = k.validUntil && new Date(k.validUntil).getTime() - Date.now() < 30 * 86_400_000;
+                    return <span key={k.code} className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs', exp && 'border-amber-500/50 text-amber-700 dark:text-amber-300')}><Award className="w-3.5 h-3.5" />{pick(k)} L{k.level}</span>;
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="lg:col-span-3 rounded-2xl border bg-card p-4 shadow-sm">
+          <div className="flex items-center gap-2 text-sm font-semibold"><ListChecks className="w-5 h-5 text-brand-600" />{tx('My tasks')}<span className="text-xs font-normal text-muted-foreground">· {tx('given to you from the production schedule')}</span></div>
+          {m?.tasks.length ? (
+            <ul className="mt-3 space-y-2">
+              {m.tasks.map((t) => (
+                <li key={t.operationId}>
+                  <Link href={t.unitId ? `/station/traveler/${t.unitId}` : '/station'} className="flex items-center gap-3 rounded-xl border p-3 hover:bg-muted/40 active:scale-[0.99] transition">
+                    <span className="w-1.5 self-stretch rounded-full" style={{ background: t.color }} />
+                    <div className="w-24 shrink-0 tabular-nums">
+                      <div className="text-base font-semibold">{hm(t.start)}</div>
+                      <div className="text-xs text-muted-foreground">{new Date(t.start).toLocaleDateString(lang === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-GB', { timeZone: tz, weekday: 'short', day: 'numeric' })}</div>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2"><span className="font-mono font-bold">{t.serial}</span><span className="text-xs text-muted-foreground font-mono">{t.station}</span></div>
+                      <div className="text-sm truncate"><span className="font-mono text-muted-foreground">{t.opNo}</span> {lang === 'ar' && t.nameAr ? t.nameAr : t.name}</div>
+                    </div>
+                    <div className="text-end shrink-0">
+                      <div className="text-sm tabular-nums">{fmtNum(t.minutes)} {tx('min')}</div>
+                      <div className={cn('text-xs', t.status === 'running' ? 'text-emerald-600' : t.status === 'blocked' ? 'text-rose-600' : 'text-muted-foreground')}>{tx(t.status === 'running' ? 'Running' : t.status === 'blocked' ? 'Blocked' : t.status === 'paused' ? 'Paused' : 'Planned')}</div>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="mt-3 rounded-xl border border-dashed p-6 text-center text-muted-foreground">{tx('No task given to you yet. Your supervisor gives tasks on the shop floor page.')}</div>
+          )}
+        </div>
+      </div>
+
+      {/* Apps */}
+      <div>
+        <div className="text-sm font-semibold mb-2.5">{tx('Floor apps')}</div>
+        <div className="grid gap-3 grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+          {tiles.map((t) => (
+            <Link key={t.href} href={t.href} className="group rounded-2xl border bg-card p-4 min-h-[132px] flex flex-col justify-between shadow-sm hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] transition">
+              <span className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ background: `${t.color}1a`, color: t.color }}><t.icon className="w-6 h-6" /></span>
+              <div>
+                <div className="text-base font-semibold leading-tight">{tx(t.label)}</div>
+                <div className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{tx(t.sub)}</div>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+      <div className="text-center text-[11px] text-muted-foreground pb-2 flex items-center justify-center gap-1.5"><BadgeCheck className="w-3.5 h-3.5" />{tx('Every action is recorded with your name and time')}</div>
+    </div>
+  );
+}

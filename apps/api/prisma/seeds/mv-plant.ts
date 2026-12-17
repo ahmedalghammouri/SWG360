@@ -16,6 +16,7 @@ import { AnalyticsService, kpiStatus } from '../../src/modules/mes/analytics.ser
 import { DOSSIER_SECTIONS } from '../../src/modules/mes/dossier.sections';
 import { IQI_CHECKLIST } from '../../src/modules/mes/floor.service';
 import { copperRoute } from '../../src/modules/mes/copper.route';
+import { EMPLOYEE_NAME_AR } from './names-ar';
 
 export interface MvContext {
   prisma: PrismaClient;
@@ -139,6 +140,8 @@ export async function seedMvPlant(c: MvContext) {
       await prisma.employeeSkill.create({ data: { employeeId: e.id, skillId: skills[code], level: Number(lvl), certifiedAt: ago(150), validUntil: ['BUSBAR_TORQUE', 'IPQC', 'HV_TEST_AUTH'].includes(code) ? ahead(500) : null, assessedById: users['production.manager'] } });
     }
   }
+  // Arabic names for the Arabic floor screens.
+  for (const [name, nameAr] of Object.entries(EMPLOYEE_NAME_AR)) await prisma.employee.updateMany({ where: { factoryId: F, name, nameAr: null }, data: { nameAr } });
   // Training and certification records (MES-17, MES-18): induction for everyone, then the courses behind each certified skill.
   const course: Record<string, [string, string, number]> = {
     BUSBAR_TORQUE: ['Busbar joint preparation and torque procedure', 'In-house (Quality)', 24],
@@ -513,6 +516,8 @@ export async function seedMvPlant(c: MvContext) {
   };
   const userOfDept: Record<string, string> = { MECHANICAL: 'operator3', ELECTRICAL: 'operator1', QUALITY: 'qc.inspector', SHIPPING: 'logistics' };
 
+  // A person works on one step at a time: a step waits for its person's previous step.
+  const busy = new Map<string, number>();
   for (const h of histJobs) {
     jobNo++;
     const prif = await prisma.prif.create({ data: { factoryId: F, prifNo: `PRIF-${h.job}`, projectId: proj[h.proj], jobNo: h.job, title: `Job ${h.job} — ${h.items} unit(s) 11 kV`, masterPlannerId: users['master.planner'], scheduledAt: ago(h.startAgo + 6), edcSteelParts: ago(h.startAgo + 1), etaPurchased: ago(h.startAgo + 2), requiredDate: ago(h.startAgo - 16), status: 'CLOSED', oracleRef: h.job } });
@@ -536,8 +541,13 @@ export async function seedMvPlant(c: MvContext) {
       let fat1At = new Date();
       for (const [opNo, step, name, nameAr, st, dept, , , , std, , fl] of MV_OPS) {
         const actual = Math.round(std * (0.82 + rand() * 0.45));
-        let s = new Date(t);
+        // The crew member free first takes the step (the usual one on a tie).
+        const pair = crewOf(dept, step);
+        const usual = pick(pair, opNo / 10);
+        const crewWho = dept === 'SHIPPING' ? null : pair.reduce((a, b) => ((busy.get(b) ?? 0) < (busy.get(a) ?? 0) ? b : a), usual);
+        let s = new Date(Math.max(t, crewWho ? busy.get(crewWho) ?? 0 : 0));
         if (s.getHours() >= 17) { s = new Date(+s + 14 * 3600000); s.setHours(7, 0, 0, 0); }
+        if (s.getHours() < 7) s.setHours(7, 0, 0, 0);
         if (s.getDay() === 5) s = new Date(+s + 2 * day); else if (s.getDay() === 6) s = new Date(+s + day);
         const e = new Date(+s + actual * 60000);
         if (step === 'FAT-01') fat1At = s;
@@ -554,11 +564,13 @@ export async function seedMvPlant(c: MvContext) {
         });
         opIds[opNo] = op.id;
         if (!skippedFat2 && dept !== 'SHIPPING') {
-          const who = pick(crewOf(dept, step), opNo / 10);
+          const who = crewWho ?? pick(crewOf(dept, step), opNo / 10);
           await prisma.operationLabour.create({ data: { factoryId: F, operationId: op.id, employeeId: emps[who], type: 'DIRECT', startAt: s, endAt: e, minutes: actual } });
+          busy.set(who, +e + 10 * 60000);
           if (rand() < 0.18) {
             const [code, note] = pick([['W-MAT', 'Waiting for material'], ['W-CRANE', 'Waiting for crane'], ['W-QC', 'Waiting for QC'], ['W-TOOL', 'Waiting for a calibrated tool'], ['W-DRW', 'Waiting for a drawing answer']] as const, opNo / 10 + Math.floor(rand() * 5));
             await prisma.operationLabour.create({ data: { factoryId: F, operationId: op.id, employeeId: emps[who], type: 'WAITING', reasonCodeId: waitCode[code] ?? null, startAt: e, endAt: new Date(+e + 25 * 60000), minutes: 15 + Math.round(rand() * 30), note } });
+            busy.set(who, +e + 35 * 60000);
           }
         }
         t = +e + (10 + rand() * 50) * 60000;
