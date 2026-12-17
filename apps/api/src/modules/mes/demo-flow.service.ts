@@ -16,6 +16,7 @@ import { ShippingService } from './shipping.service';
 import { SafetyService } from './safety.service';
 import { ScheduleService } from './schedule.service';
 import { ErpService, type ErpWorkOrderFeed } from './erp.service';
+import { CopperService } from './copper.service';
 
 const PIN = process.env.SEED_PIN ?? '1234';
 const DAY = 86400000;
@@ -26,7 +27,11 @@ const DAY = 86400000;
  * work. `until` is the last finished routing operation of a unit, `run` the
  * operations left running with a person booked on them, `then` what follows.
  */
-type LoadUnit = { until: number; run?: number[]; then?: 'iqi' | 'fat' | 'packed' | 'packing' };
+type LoadUnit = {
+  until: number; run?: number[]; then?: 'iqi' | 'fat' | 'packed' | 'packing';
+  /** Busbar set of a unit that has not reached busbar installation (PX-01) yet: fabrication steps finished in the copper shop, and whether the next one is running. */
+  cu?: { done: number; run?: boolean };
+};
 const PLANT_LOAD: Array<{ job: string; proj: string; title: string; tag: string; startIn: number; priority: number; units: LoadUnit[] }> = [
   // FAT passed, in packing at dispatch
   { job: '12552', proj: 'G26-007', title: 'Job 12552: ring main substation, feeder sections', tag: 'G26-007-SG-11', startIn: -19, priority: 1, units: [{ until: 270, then: 'packed' }, { until: 270, then: 'packing' }] },
@@ -37,7 +42,7 @@ const PLANT_LOAD: Array<{ job: string; proj: string; title: string; tag: string;
   // device mounting and wiring in Bay B
   { job: '12583', proj: 'G26-004', title: 'Job 12583: water plant feeders, phase 2', tag: 'G26-004-SG-22', startIn: -7, priority: 2, units: [{ until: 150, run: [160] }, { until: 140, run: [150] }, { until: 120, run: [130] }] },
   // mechanical assembly in Bay C; the last unit is released and waits for its crew
-  { job: '12590', proj: 'G26-002', title: 'Job 12590: industrial substation, outgoing feeders', tag: 'G26-002-SG-13', startIn: -3, priority: 3, units: [{ until: 60, run: [70] }, { until: 30, run: [40] }, { until: 10, run: [20] }, { until: 0 }] },
+  { job: '12590', proj: 'G26-002', title: 'Job 12590: industrial substation, outgoing feeders', tag: 'G26-002-SG-13', startIn: -3, priority: 3, units: [{ until: 60, run: [70], cu: { done: 7, run: true } }, { until: 30, run: [40], cu: { done: 4, run: true } }, { until: 10, run: [20], cu: { done: 3 } }, { until: 0, cu: { done: 0 } }] },
 ];
 /** Who works on the plant-load units, by the skill a step needs (qualified people of the demo plant). */
 const LOAD_CREW: Record<string, string[]> = {
@@ -46,6 +51,10 @@ const LOAD_CREW: Record<string, string[]> = {
   DEVICE_MOUNT: ['E-1009', 'E-1022', 'E-1002'],
   LV_WIRING: ['E-1011', 'E-1030', 'E-1008', 'E-1010', 'E-1009'],
 };
+/** The copper bar delivery the plant-load busbar sets are cut from (100 x 10 mm bars, with the mill's heat number). */
+const LOAD_COPPER = { itemNo: 'CU-10010', lotNo: 'L-2317', heatNo: 'HT-88602', metres: 200, location: 'WH-B01' };
+/** PX-01, busbar installation: a unit past this step has its busbar set from the copper shop. */
+const BUSBAR_INSTALL_OP = 100;
 
 type CompletedOp = Prisma.PanelOperationGetPayload<{ include: { stage: { select: { code: true } }; operationLabours: { select: { employeeId: true } } } }>;
 
@@ -74,6 +83,8 @@ export class DemoFlowService implements OnApplicationBootstrap {
   private readonly log = new Logger('DemoFlow');
   private actors = new Map<string, Actor>();
   private failures: string[] = [];
+  /** Copper work orders the plant load took through the copper shop, with the unit each set is for. */
+  private cuSets: Array<{ cwoId: string; panelId: string }> = [];
 
   constructor(
     private readonly prisma: PrismaService,
@@ -85,6 +96,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
     private readonly safety: SafetyService,
     private readonly schedule: ScheduleService,
     private readonly erp: ErpService,
+    private readonly copper: CopperService,
   ) {}
 
   onApplicationBootstrap() {
@@ -113,6 +125,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
       panels.push(...await this.plantLoad(factoryId));
     }
     await this.spreadTimes(panels);
+    await this.retimeCopper();
     await this.giveNextTasks(factoryId);
     this.log.log(`Demo flow done in ${Math.round((Date.now() - t0) / 1000)} s${this.failures.length ? `; ${this.failures.length} step(s) failed: ${this.failures.join(' | ')}` : ''}`);
     return { ran: true, failures: this.failures };
@@ -211,6 +224,9 @@ export class DemoFlowService implements OnApplicationBootstrap {
       if (free) busy.add(free);
       return free;
     };
+    // The busbar sets below were made on earlier days: a machine that is down today was running then.
+    const stopped = await this.prisma.machine.findMany({ where: { factoryId, department: 'COPPER', status: { in: ['DOWN', 'MAINTENANCE'] } }, select: { id: true, status: true } });
+    if (stopped.length) await this.prisma.machine.updateMany({ where: { id: { in: stopped.map((m) => m.id) } }, data: { status: 'IDLE' } });
     const panels: string[] = [];
     for (const j of PLANT_LOAD) {
       const feed = await this.step(`ERP feed ${j.job}`, () => this.loadFeed(j));
@@ -226,6 +242,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
         if (!panel) continue;
         const crew = crewFor(turn++);
         await this.step(`customer tag ${panel.serialNo}`, () => this.floor.customerTag(this.as('qc.inspector'), panel.id, { tag: feed.items[k].tag }));
+        await this.copperSet(factoryId, order.id, panel.id, turn, u.until >= BUSBAR_INSTALL_OP ? 'closed' : u.cu ?? { done: 0 });
         if (u.until > 0) await this.build(panel.id, u.until, { crew: (skill) => crew(skill, false) });
         for (const opNo of u.run ?? []) await this.startOnly(panel.id, opNo, (skill) => crew(skill, true));
         if (u.then) await this.iqi(panel.id);
@@ -236,7 +253,65 @@ export class DemoFlowService implements OnApplicationBootstrap {
       if (then === 'fat') await this.fatRunning(j.job, mine);
       if (then === 'packed' || then === 'packing') await this.fatPassedAndPacking(j.job, mine, j.units.map((u) => u.then === 'packed'));
     }
+    // Machine states as they are now: stopped machines stay stopped, a machine with a step in work is running.
+    const running = new Set((await this.prisma.copperOperation.findMany({ where: { factoryId, status: 'IN_PROGRESS', machineId: { not: null } }, select: { machineId: true } })).map((o) => o.machineId!));
+    for (const m of await this.prisma.machine.findMany({ where: { factoryId, department: 'COPPER', status: { in: ['RUNNING', 'IDLE'] } }, select: { id: true, status: true } })) {
+      const was = stopped.find((x) => x.id === m.id)?.status;
+      const status = was ?? (running.has(m.id) ? 'RUNNING' : 'IDLE');
+      if (status !== m.status) await this.prisma.machine.update({ where: { id: m.id }, data: { status } });
+    }
     return panels;
+  }
+
+  /**
+   * The busbar set of one unit in the copper shop (CS-02..CS-19, BB-01..BB-09):
+   * drawing checked, bars issued in bar length and the heat number verified,
+   * then the fabrication steps with their measured values. A set a unit already
+   * has installed goes on through inspection, packing and the hand-over to the
+   * bay; a set still in work stops at its point of the route.
+   */
+  private async copperSet(factoryId: string, orderId: string, panelId: string, n: number, plan: 'closed' | { done: number; run?: boolean }) {
+    const w = await this.prisma.copperWorkOrder.findFirst({ where: { factoryId, productionOrderId: orderId, status: 'RECEIVED' }, include: { copperOperations: { orderBy: { seq: 'asc' } } } });
+    if (!w) return;
+    const sup = this.as('copper.supervisor');
+    const who = n % 2 ? 'operator4' : 'operator2';
+    const op = this.as(who);
+    const length = w.requiredLengthMm ?? w.quantity * 980;
+    if (!(await this.step(`${w.cwoNo} drawing`, () => this.copper.checkDrawing(sup, w.id)))) return;
+    const req = await this.step(`${w.cwoNo} material`, () => this.copper.requestMaterial(sup, w.id));
+    if (!req || req.short) return;
+    this.cuSets.push({ cwoId: w.id, panelId });
+    const issue = await this.step(`${w.cwoNo} issue`, () => this.copper.issueMaterial(this.as('storekeeper'), w.id, { code: LOAD_COPPER.lotNo, lengthMm: length + 200, barCount: Math.ceil(length / 4000) }));
+    if (!issue) return;
+    if (!(await this.step(`${w.cwoNo} heat number`, () => this.copper.verifyHeat(op, issue.id, { heatNo: LOAD_COPPER.heatNo })))) return;
+    // CO-01, OP-02..OP-04: drawing reviewed, calibrated gauges verified, safety acknowledged.
+    await this.step(`${w.cwoNo} drawing review`, () => this.floor.reviewDocs(op, { cwoId: w.id }));
+    const gauges = (await this.prisma.tool.findMany({ where: { factoryId, assetNo: { in: ['VC-0320', 'PG-0321', 'TG-0322'] } }, select: { id: true } })).map((t) => t.id);
+    await this.step(`${w.cwoNo} gauges`, () => this.floor.verifyTools(op, { cwoId: w.id, toolIds: gauges }));
+    const ready = await this.step(`${w.cwoNo} precheck`, () => this.floor.precheck(op, { cwoId: w.id }));
+    await this.step(`${w.cwoNo} safety`, () => this.floor.acknowledge(op, { cwoId: w.id, noticeIds: (ready?.notices ?? []).map((x) => x.id) }));
+    const fab = w.copperOperations.filter((o) => !['INSPECT', 'PACK', 'TRANSFER'].includes(o.type));
+    const closed = plan === 'closed';
+    const finish = closed ? fab.length : Math.min(plan.done, fab.length);
+    for (const [i, o] of fab.entries()) {
+      const run = i === finish && !closed && !!plan.run;
+      if (i >= finish && !run) break;
+      if (!(await this.step(`${w.cwoNo} start ${o.clientStep}`, () => this.copper.startOp(op, o.id, {})))) return;
+      if (run) return;
+      // Measured against the drawing: inside the tolerance, not on the nominal value every time.
+      const measured: Record<string, number> = {};
+      for (const [k, spec] of Object.entries((o.parameters ?? {}) as Record<string, { nominal?: number; tol?: number }>)) {
+        if (spec?.nominal != null) measured[k] = Math.round((spec.nominal + (spec.tol ?? 0) * (((n + i) % 5) - 2) * 0.2) * 10) / 10;
+      }
+      if (!(await this.step(`${w.cwoNo} complete ${o.clientStep}`, () => this.copper.completeOp(op, o.id, { qtyDone: o.qtyPlanned, qtyRejected: 0, measured })))) return;
+    }
+    if (!closed) return;
+    const checks = [['DIM', 'Dimensions against drawing'], ['HOLES', 'Hole pattern'], ['BEND', 'Bend angles'], ['PLATING', 'Plating thickness and finish'], ['VISUAL', 'Visual: burrs, scratches']].map(([key, label]) => ({ key, label, result: 'PASS' as const }));
+    if (!(await this.step(`${w.cwoNo} inspection`, () => this.copper.inspect(this.as('qc.inspector'), w.id, { result: 'PASS', checks, pin: PIN })))) return;
+    await this.step(`${w.cwoNo} pack`, () => this.copper.pack(op, w.id));
+    const bay = await this.prisma.area.findFirst({ where: { factoryId, type: 'FINAL_ASSEMBLY' }, select: { id: true } });
+    if (!(await this.step(`${w.cwoNo} transfer`, () => this.copper.transfer(op, w.id, bay ? { toAreaId: bay.id } : {})))) return;
+    await this.step(`${w.cwoNo} received in the bay`, () => this.copper.receive(this.as('mech.leader'), w.id));
   }
 
   /** The ERP message of a plant-load job: the engineering package of the product family, one item per unit. */
@@ -280,6 +355,12 @@ export class DemoFlowService implements OnApplicationBootstrap {
         const unit = await this.prisma.inventoryUnit.create({ data: { factoryId, itemId: item.id, serialNo: `${prefix}${String(2000 + i).padStart(5, '0')}`, quantity: '1', remainingQty: '1', status: 'AVAILABLE', iqcStatus: 'PASSED', locationId: loc.get(location) ?? null, supplierId, tagPrintedAt: ct ? new Date(Date.now() - 4 * DAY) : null, tagPrintedById: ct ? tagger : null } });
         await this.prisma.inventoryUnitCertificate.create({ data: { inventoryUnitId: unit.id, certificateId: coc.id } });
       }
+    }
+    const bar = await this.prisma.item.findFirst({ where: { factoryId, itemNo: LOAD_COPPER.itemNo }, select: { id: true } });
+    if (bar && !(await this.prisma.inventoryUnit.findFirst({ where: { factoryId, lotNo: LOAD_COPPER.lotNo }, select: { id: true } }))) {
+      const mill = await this.prisma.certificate.create({ data: { factoryId, type: 'MILL_CERT', certNo: `MTC-${LOAD_COPPER.heatNo}`, issuer: 'Copper mill QA', issuedAt: new Date(Date.now() - 20 * DAY) } });
+      const lot = await this.prisma.inventoryUnit.create({ data: { factoryId, itemId: bar.id, lotNo: LOAD_COPPER.lotNo, heatNo: LOAD_COPPER.heatNo, quantity: String(LOAD_COPPER.metres), remainingQty: String(LOAD_COPPER.metres), status: 'AVAILABLE', iqcStatus: 'PASSED', locationId: loc.get(LOAD_COPPER.location) ?? null } });
+      await this.prisma.inventoryUnitCertificate.create({ data: { inventoryUnitId: lot.id, certificateId: mill.id } });
     }
     for (const [itemNo, perUnit, location] of [['ST-PC-800', 1, 'LS-C'], ['ST-LV-800', 1, 'LS-C'], ['ST-FL-800', 1, 'LS-C'], ['ST-DR-800', 1, 'LS-C'], ['INS-12', 9, 'WH-C01'], ['PP-24', 1, 'WH-C01'], ['NP-SET', 1, 'WH-C01']] as Array<[string, number, string]>) {
       const item = await this.prisma.item.findFirst({ where: { factoryId, itemNo }, select: { id: true } });
@@ -578,6 +659,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
       }
       const firstStart = (await this.prisma.panelOperation.findFirst({ where: { panelId, startedAt: { not: null } }, orderBy: { startedAt: 'asc' } }))?.startedAt;
       if (firstStart) await this.prisma.panelUnit.update({ where: { id: panelId }, data: { startedAt: firstStart } });
+      await this.retimeMoves(panelId);
     }
     // Attendance for the days the crews booked work (07:00–17:00), as the time-attendance feed would.
     const labour = await this.prisma.operationLabour.findMany({ where: { operation: { panelId: { in: panelIds } }, endAt: { not: null } }, select: { employeeId: true, startAt: true, factoryId: true } });
@@ -589,6 +671,85 @@ export class DemoFlowService implements OnApplicationBootstrap {
       seen.add(key);
       const exists = await this.prisma.attendance.findFirst({ where: { employeeId: l.employeeId, clockIn: { gte: d, lt: new Date(+d + DAY) } } });
       if (!exists) await this.prisma.attendance.create({ data: { factoryId: l.factoryId, employeeId: l.employeeId, clockIn: new Date(+d + 6.95 * 3600000), clockOut: new Date(+d + 17.05 * 3600000) } });
+    }
+  }
+
+  /**
+   * The unit's moves between areas happened when its first step in each area
+   * started (or its test run started and ended), not when the flow ran: give
+   * the location history those times, so the day replay of the twin is right.
+   */
+  private async retimeMoves(panelId: string) {
+    const [events, ops, runs] = await Promise.all([
+      this.prisma.panelLocationEvent.findMany({ where: { panelId }, include: { area: { select: { type: true } } }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.panelOperation.findMany({ where: { panelId, startedAt: { not: null }, areaId: { not: null } }, select: { areaId: true, startedAt: true }, orderBy: { startedAt: 'asc' } }),
+      this.prisma.testRun.findMany({ where: { panelId }, select: { startedAt: true, completedAt: true }, orderBy: { startedAt: 'asc' } }),
+    ]);
+    let cursor = 0;
+    let prevType: string | null = null;
+    for (const e of events) {
+      let t: Date | null | undefined;
+      if (e.area.type === 'HV_TEST') t = runs.find((r) => r.startedAt && +r.startedAt >= cursor)?.startedAt;
+      else if (e.area.type === 'FAT' && prevType === 'HV_TEST') t = runs.find((r) => r.completedAt && +r.completedAt >= cursor)?.completedAt;
+      else t = ops.find((o) => o.areaId === e.areaId && +o.startedAt! >= cursor)?.startedAt;
+      prevType = e.area.type;
+      if (t && +t <= Date.now() && +t !== +e.createdAt) await this.prisma.panelLocationEvent.update({ where: { id: e.id }, data: { createdAt: t } });
+      cursor = Math.max(cursor, +(t && +t <= Date.now() ? t : e.createdAt));
+    }
+  }
+
+  /**
+   * The busbar sets of the plant load were made on the days before each unit
+   * needed them, not in the seconds the flow took. Their steps are placed
+   * backwards from that day (from now for the sets still in work), inside
+   * 07:00-17:00 on working days, one step at a time per operator and machine.
+   */
+  private async retimeCopper() {
+    if (!this.cuSets.length) return;
+    const now = Date.now();
+    const sets: Array<{ w: Prisma.CopperWorkOrderGetPayload<{ include: { copperOperations: true } }>; panelId: string; anchor: number }> = [];
+    for (const [k, s] of this.cuSets.entries()) {
+      const w = await this.prisma.copperWorkOrder.findUnique({ where: { id: s.cwoId }, include: { copperOperations: { orderBy: { seq: 'desc' } } } });
+      if (!w) continue;
+      const install = await this.prisma.panelOperation.findFirst({ where: { panelId: s.panelId, opNo: BUSBAR_INSTALL_OP }, select: { startedAt: true } });
+      const closed = w.status === 'CLOSED' || w.status === 'TRANSFERRED';
+      // A finished set reached the bay the afternoon before its busbars went in; a set in work was last touched minutes ago.
+      const before = new Date(Math.min(+(install?.startedAt ?? now), now) - DAY);
+      before.setHours(15, 20 + (k % 4) * 10, 0, 0);
+      sets.push({ w, panelId: s.panelId, anchor: closed ? +before : now - (9 + (k % 4) * 6) * 60000 });
+    }
+    sets.sort((a, b) => b.anchor - a.anchor);
+    const free = new Map<string, number>();
+    for (const { w, panelId, anchor } of sets) {
+      let cursor = anchor;
+      const at = new Map<string, { start: Date; end: Date }>();
+      let total = 0;
+      for (const o of w.copperOperations) {
+        if (o.status !== 'COMPLETED') continue;
+        const minutes = Math.max(4, Math.round((o.stdMinutes ?? 10) * (0.88 + (hashOf(o.id) % 30) / 100)));
+        const keys = [o.machineId, o.operatorId].filter((x): x is string => !!x);
+        const slot = shiftSlotBefore(Math.min(cursor, ...keys.map((x) => free.get(x) ?? cursor)), minutes);
+        for (const x of keys) free.set(x, +slot.start - 2 * 60000);
+        cursor = +slot.start - (4 + (hashOf(o.id) % 9)) * 60000;
+        total += minutes;
+        at.set(o.type, slot);
+        await this.prisma.copperOperation.update({ where: { id: o.id }, data: { startedAt: slot.start, completedAt: slot.end, actualMinutes: minutes } });
+      }
+      const first = [...at.values()].reduce<Date | null>((a, x) => (!a || +x.start < +a ? x.start : a), null);
+      if (!first) continue;
+      const end = at.get('TRANSFER')?.end ?? null;
+      await this.prisma.copperWorkOrder.update({
+        where: { id: w.id },
+        data: {
+          startedAt: first, drawingCheckedAt: new Date(+first - 55 * 60000), actualMinutes: end ? total : w.actualMinutes,
+          ...(at.get('INSPECT') ? { inspectedAt: at.get('INSPECT')!.end } : {}), ...(at.get('PACK') ? { packedAt: at.get('PACK')!.end } : {}), ...(end ? { transferredAt: end, completedAt: end } : {}),
+        },
+      });
+      await this.prisma.copperMaterialIssue.updateMany({ where: { cwoId: w.id }, data: { issuedAt: new Date(+first - 40 * 60000), verifiedAt: new Date(+first - 12 * 60000) } });
+      await this.prisma.materialRequest.updateMany({ where: { copperWorkOrderId: w.id }, data: { confirmedAt: new Date(+first - 50 * 60000) } });
+      const insp = at.get('INSPECT');
+      if (insp) await this.prisma.inspection.updateMany({ where: { copperWorkOrderId: w.id, type: 'COPPER' }, data: { startedAt: insp.start, completedAt: insp.end, createdAt: insp.end } });
+      if (end) await this.prisma.subAssembly.updateMany({ where: { panelId, kind: 'BUSBAR_SET', serialNo: { startsWith: `${w.cwoNo}/` } }, data: { completedAt: end } });
     }
   }
 
@@ -714,6 +875,20 @@ export class DemoFlowService implements OnApplicationBootstrap {
       this.actors.set(login, { id: u.id, name: u.name, role: u.role, factoryId: u.factoryId, permissions: await resolveRolePermissions(this.prisma, u.role as UserRole) });
     }
   }
+}
+
+/** The latest slot of `minutes` that ends at or before `t`, inside 07:00-17:00 on a working day (Friday and Saturday are off). */
+function shiftSlotBefore(t: number, minutes: number) {
+  let end = new Date(t);
+  for (let i = 0; i < 14; i++) {
+    const open = new Date(end); open.setHours(7, 0, 0, 0);
+    const close = new Date(end); close.setHours(17, 0, 0, 0);
+    if (+end > +close) end = new Date(+close - 10 * 60000);
+    if (end.getDay() !== 5 && end.getDay() !== 6 && +end - minutes * 60000 >= +open) break;
+    end = new Date(+open - DAY);
+    end.setHours(16, 50, 0, 0);
+  }
+  return { start: new Date(+end - minutes * 60000), end };
 }
 
 /** A small stable number from a string, for repeatable demo variation. */
