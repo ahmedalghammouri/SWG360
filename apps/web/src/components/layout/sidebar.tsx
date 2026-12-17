@@ -9,8 +9,7 @@ import {
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Users, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database,
-} from 'lucide-react';
+  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -53,6 +52,7 @@ const navItems: NavItem[] = [
   { section: 'Monitor', label: 'Monitor' },
   { label: 'Main dashboard', href: '/cockpit', icon: Gauge, badge: 'Live', badgeVariant: 'default' },
   { label: 'Shop floor', href: '/shop-floor', icon: Factory, badge: 'Live', badgeVariant: 'default' },
+  { label: 'Digital twin', href: '/twin', icon: Box, badge: '3D', badgeVariant: 'outline' },
   { label: 'WIP board', href: '/wip', icon: LayoutGrid, dynamicKey: 'wipPanels', badgeVariant: 'secondary' },
   { section: 'Plan', label: 'Plan' },
   {

@@ -7,6 +7,7 @@ import { ScheduleService } from './schedule.service';
 import { ShopFloorService } from './shop-floor.service';
 import { GenealogyService } from './genealogy.service';
 import { DashboardService } from './dashboard.service';
+import { TwinService } from './twin.service';
 
 type Body_ = Record<string, unknown>;
 
@@ -76,4 +77,15 @@ export class DashboardController {
   @Get('trends')
   @ApiOperation({ summary: 'Daily output, earned hours, efficiency, first-pass yield, NCRs and andon for the main dashboard, with the change against the previous period' })
   trends(@CurrentUser() u: Actor, @Query('days') days?: string) { return this.svc.trends(u, days ? Number(days) : undefined); }
+}
+
+@ApiTags('Digital twin')
+@ApiBearerAuth('JWT-auth')
+@Controller('twin')
+export class TwinController {
+  constructor(private readonly svc: TwinService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Live digital twin (T1): plant layout in metres, units in their positions with status, holds and crews, stations, machines and cranes' })
+  state(@CurrentUser() u: Actor) { return this.svc.state(u); }
 }
