@@ -22,6 +22,7 @@
  * marked as such in the report.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -1183,6 +1184,35 @@ async function sendDrawing(who, path, buf, name) {
   return call(await login(who), 'POST', path, fd);
 }
 
+/** A file route read as bytes, with the status and the headers of the answer. */
+async function bytesOf(who, path, headers = {}) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const res = await fetch(BASE + path, { headers: { ...(who ? { authorization: `Bearer ${await login(who)}` } : {}), ...headers } });
+    if (res.status === 429) { await sleep(12_000); continue; }
+    return { status: res.status, ok: res.ok, headers: res.headers, body: Buffer.from(await res.arrayBuffer()) };
+  }
+  throw new Error(`Rate limited on ${path}`);
+}
+const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+/** One part of a model file, starting at `offset`. */
+async function sendPart(who, upload, offset, buf) {
+  const fd = new FormData();
+  fd.append('chunk', new Blob([buf]), 'part');
+  return call(await login(who), 'POST', `/twin/models/uploads/${upload}/parts?offset=${offset}`, fd);
+}
+/** A model file sent the way the screen sends it: announced, then in parts, each from the byte the server has reached. */
+async function sendModel(who, buf, name, partSize) {
+  const begin = await call(await login(who), 'POST', '/twin/models/uploads', { name, size: buf.length });
+  if (!begin.ok) return { begin, parts: 0 };
+  let offset = 0; let parts = 0; let part = null;
+  while (offset < buf.length) {
+    part = await sendPart(who, begin.data.id, offset, buf.subarray(offset, offset + partSize));
+    if (!part.ok) return { begin, part, parts, id: begin.data.id };
+    offset = part.data.received; parts += 1;
+  }
+  return { begin, part, parts, id: begin.data.id };
+}
+
 /**
  * The plant in 3D is drawn from the same records as every other screen: where
  * each unit stands, who works on it, what needs attention. Its layout is the
@@ -1266,6 +1296,125 @@ async function twin() {
   t(['TWIN-05', 'SOR-18'], 'A day that has not started cannot be replayed', blocked(future), msg(future));
   const noView = await call(null, 'GET', '/twin');
   t(['TWIN-01', 'SOR-17'], 'The plant view needs a signed-in user', noView.status === 401, `${noView.status}`);
+
+  // a week played back
+  const wk = await P.sup.get('/twin/replay?days=7');
+  const w = wk.data ?? {};
+  const inWeek = (x) => +new Date(x) >= +new Date(w.from) && +new Date(x) <= +new Date(w.to);
+  const wTimes = (w.events ?? []).map((e) => +new Date(e.t));
+  const dayGap = wk.ok ? Math.round((Date.parse(`${w.date}T00:00:00Z`) - Date.parse(`${w.first}T00:00:00Z`)) / 86_400_000) : null;
+  t(['TWIN-08', 'UC-075', 'UC-079'], 'A whole week can be played back: seven days ending today, the working hours of every day and the events in order', wk.ok && w.span === 7 && dayGap === 6 && w.shifts.length >= 1 && w.shifts.every((x) => x.start < x.end && inWeek(x.start) && inWeek(x.end)) && w.shifts.every((x, i) => i === 0 || w.shifts[i - 1].end <= x.start) && wTimes.every((x, i) => (i === 0 || wTimes[i - 1] <= x) && inWeek(x)) && w.units.length >= d.units.length && w.events.length >= d.events.length, wk.ok ? `${w.first} to ${w.date}: ${w.shifts.length} working days, ${w.units.length} units, ${w.people.length} people, ${w.events.length} events (today alone ${d.events?.length ?? 0})` : msg(wk));
+  const onFloor = (w.people ?? []).filter((x) => (x.present ?? []).length > 0);
+  t(['TWIN-08', 'UC-079'], 'The week knows when each person was on the floor: every clocked-in stretch lies inside the week and they follow one another', wk.ok && onFloor.length > 0 && onFloor.every((x) => x.present.every((y, i) => y.from < y.to && inWeek(y.from) && inWeek(y.to) && (i === 0 || x.present[i - 1].to <= y.from))), `${onFloor.length} people, ${onFloor.reduce((n, x) => n + x.present.length, 0)} stretches on the floor`);
+  const long = await P.sup.get('/twin/replay?days=60');
+  const odd = await P.sup.get('/twin/replay?days=a-week');
+  t(['TWIN-08', 'SOR-18'], 'The replay is kept to two weeks at most, and a length that is not a number is refused', long.ok && long.data.span === 14 && blocked(odd) && /whole number/.test(odd.error ?? ''), `60 days asked: ${long.data?.span} played; "a-week": ${msg(odd)}`);
+
+  // the floor heat map
+  const hs = must(await P.sup.get('/twin'), 'twin state');
+  // a unit released with its kit still waiting stands in the stores: it counts there, by the position it has
+  const inArea = (code, f = () => true) => hs.units.filter((u) => u.slot?.area === code && f(u)).length;
+  const heldUp = (u) => u.late || u.holds.length > 0 || u.current?.status === 'BLOCKED' || !!u.current?.blockedReason;
+  const pctOk = (x) => x.of > 0 && x.n >= 0 && x.n <= Math.max(x.of, x.n) && x.pct === Math.round((x.n / x.of) * 100);
+  const loadBad = hs.areas.filter((a) => (a.positions > 0 ? !(a.load?.basis === 'positions' && a.load.of === a.positions && a.load.n === inArea(a.code, (u) => !u.staged) && pctOk(a.load)) : !(a.load == null || (a.load.basis === 'machines' && pctOk(a.load))))).map((a) => a.code);
+  t(['TWIN-06', 'SOR-15', 'DASH-SF'], 'Heat map by load: each area gives the units standing in it against its unit positions, or its machines running where it has no positions', hs.areas.some((a) => a.load) && loadBad.length === 0, loadBad.length ? `wrong: ${loadBad.join(', ')}` : hs.areas.filter((a) => a.load).map((a) => `${a.code} ${a.load.n}/${a.load.of}`).join(', '));
+  const delayBad = hs.areas.filter((a) => (inArea(a.code) > 0 ? !(a.delay?.basis === 'units' && a.delay.of === inArea(a.code) && a.delay.n === inArea(a.code, heldUp) && pctOk(a.delay)) : !(a.delay == null || (a.delay.basis === 'machines' && pctOk(a.delay))))).map((a) => a.code);
+  t(['TWIN-06', 'SOR-14', 'SOR-15'], 'Heat map by delays: each area gives the share of its units that are late, on hold or blocked, or its machines that are down', hs.areas.some((a) => a.delay) && delayBad.length === 0, delayBad.length ? `wrong: ${delayBad.join(', ')}` : hs.areas.filter((a) => a.delay).map((a) => `${a.code} ${a.delay.n}/${a.delay.of}`).join(', '));
+
+  // where each user's plant view opens
+  const homeOf = async (who) => must(await who.get('/twin'), 'twin state').scene.home;
+  const typeOf = (code) => hs.areas.find((a) => a.code === code)?.type;
+  const [hMech, hElec, hCu, hAdmin] = [await homeOf(P.mech), await homeOf(P.elec), await homeOf(P.cuSup), await homeOf(P.admin)];
+  t(['TWIN-07', 'DASH-SF', 'SOR-15'], 'The plant view of a department leader opens on the area of their own department; an administrator starts on the whole plant', typeOf(hMech?.area) === 'MECHANICAL' && typeOf(hElec?.area) === 'ELECTRICAL' && ['BUSBAR', 'COPPER'].includes(typeOf(hCu?.area)) && hAdmin == null, `mechanical leader ${hMech?.area} (${hMech?.by}), electrical leader ${hElec?.area} (${hElec?.by}), copper supervisor ${hCu?.area} (${hCu?.by}), administrator ${hAdmin?.area ?? 'whole plant'}`);
+  const other = hs.areas.find((a) => a.type === 'DISPATCH') ?? hs.areas.find((a) => a.code !== hMech?.area);
+  const otherRow = await row('areas', { code: other.code });
+  const scope = await P.admin.post('/data/user_scopes', { userId: await idOf('mech.leader'), factoryId: otherRow.factoryId, areaId: otherRow.id });
+  let given = null; let after7 = null;
+  try { if (scope.ok) given = await homeOf(P.mech); } finally { if (scope.ok) { await P.admin.del(`/data/user_scopes/${scope.data.id}`); after7 = await homeOf(P.mech); } }
+  t(['TWIN-07', 'SOR-17', 'UC-083'], 'An area that the administrator gives a user comes first, and the view goes back when it is taken away', scope.ok && given?.area === other.code && given.by === 'assigned' && after7?.area === hMech?.area, scope.ok ? `given ${other.code}: opens on ${given?.area} (${given?.by}); taken away: ${after7?.area} (${after7?.by})` : msg(scope));
+
+  // real 3D models and the site scan
+  const glb = readFileSync(join(ROOT, 'docs', 'twin', 'samples', 'sample-machine.glb'));
+  const hall = readFileSync(join(ROOT, 'docs', 'twin', 'samples', 'sample-building.glb'));
+  const ply = readFileSync(join(ROOT, 'docs', 'twin', 'samples', 'sample-scan.ply'));
+  const shelf = must(await P.admin.get('/twin/models'), 'twin models');
+  const mach = lay.machines.find((m) => m.type !== 'CRANE' && !shelf.models.some((x) => x.machine === m.code));
+  const made = [];
+  try {
+    const noUp = await P.sup.post('/twin/models/uploads', { name: 'machine.glb', size: glb.length });
+    const cad = await P.admin.post('/twin/models/uploads', { name: 'hall.dwg', size: 4096 });
+    const huge = await P.admin.post('/twin/models/uploads', { name: 'hall.glb', size: shelf.maxBytes + 1 });
+    t(['TWIN-09', 'SOR-17', 'SOR-18'], 'Only an administrator adds models; a CAD file is refused with what to convert it to, and a file over the limit with the limit', forbidden(noUp) && blocked(cad) && /\.glb/.test(cad.error ?? '') && huge.status === 413 && /largest model/.test(huge.error ?? ''), `supervisor ${noUp.status}; .dwg: ${msg(cad).slice(0, 90)}; ${Math.round(shelf.maxBytes / 1048576) } MB + 1 byte: ${huge.status}`);
+
+    // a machine model, sent in three parts with a part repeated and a part out of place on the way
+    const third = Math.ceil(glb.length / 3);
+    const up = await P.admin.post('/twin/models/uploads', { name: 'sample-machine.glb', size: glb.length });
+    const p1 = up.ok ? await sendPart('factory.admin', up.data.id, 0, glb.subarray(0, third)) : up;
+    const again = up.ok ? await sendPart('factory.admin', up.data.id, 0, glb.subarray(0, third)) : up;
+    const astray = up.ok ? await sendPart('factory.admin', up.data.id, 5, glb.subarray(third, 2 * third)) : up;
+    const early = up.ok ? await P.admin.post(`/twin/models/uploads/${up.data.id}/complete`, { kind: 'equipment', machine: mach.code }) : up;
+    const p2 = up.ok ? await sendPart('factory.admin', up.data.id, third, glb.subarray(third, 2 * third)) : up;
+    const p3 = up.ok ? await sendPart('factory.admin', up.data.id, 2 * third, glb.subarray(2 * third)) : up;
+    t(['TWIN-09', 'SOR-12.1', 'SOR-18'], 'A model is uploaded in parts: a part sent twice is not added twice, a part out of place is refused with the byte expected, and an unfinished file cannot be completed', p1.ok && p1.data.received === third && again.ok && again.data.received === third && astray.status === 409 && new RegExp(`byte ${third}\\b`).test(astray.error ?? '') && early.status === 409 && p2.ok && p3.ok && p3.data.received === glb.length, `${glb.length} bytes in 3 parts; repeated part: ${again.data?.received}; out of place: ${msg(astray)}; early: ${msg(early).slice(0, 70)}`);
+    const asScan = up.ok ? await P.admin.post(`/twin/models/uploads/${up.data.id}/complete`, { kind: 'scan' }) : up;
+    const done = up.ok ? await P.admin.post(`/twin/models/uploads/${up.data.id}/complete`, { kind: 'equipment', machine: mach.code, name: 'Acceptance machine model' }) : up;
+    const m1 = done.data ?? {};
+    if (done.ok) made.push(m1.id);
+    t(['TWIN-09', 'SOR-12.1', 'UC-083'], 'The GLB becomes the model of a machine: it stands in for the drawn machine at its place on the layout; a GLB is not accepted as a site scan', blocked(asScan) && /splat/.test(asScan.error ?? '') && done.ok && m1.kind === 'equipment' && m1.machine === mach.code && m1.format === 'glb' && m1.size === glb.length && m1.replace === true && m1.x === 0 && m1.z === 0 && m1.scale === 1 && m1.visible === true, done.ok ? `${m1.name} for ${m1.machine}: ${m1.size} bytes, offset ${m1.x}, ${m1.z}; as a scan: ${msg(asScan).slice(0, 80)}` : msg(done));
+
+    // what is in the file is checked, not only its name
+    const fake = await sendModel('factory.admin', Buffer.from('solid text, not a model\n'.repeat(40)), 'fake.glb', 4096);
+    const gone = fake.id ? await sendPart('factory.admin', fake.id, 0, Buffer.from('more')) : null;
+    const mesh = Buffer.concat([Buffer.from('ply\nformat binary_little_endian 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 2\nproperty list uchar int vertex_indices\nend_header\n', 'latin1'), Buffer.alloc(4 * 12 + 2 * 13)]);
+    const cloud = await sendModel('factory.admin', mesh, 'scan.ply', 4096);
+    t(['TWIN-09', 'SOR-18', 'SOR-17'], 'A file is judged by what is in it: text named .glb and a mesh named .ply are refused with the reason, and nothing of them is kept', !!fake.part && blocked(fake.part) && /not a GLB/.test(fake.part.error ?? '') && gone?.status === 404 && !!cloud.part && blocked(cloud.part) && /point cloud or a mesh/.test(cloud.part.error ?? ''), `fake.glb: ${msg(fake.part ?? fake.begin).slice(0, 70)}; mesh .ply: ${msg(cloud.part ?? cloud.begin).slice(0, 90)}`);
+
+    // the site scan, in parts of 200 KB
+    const sc = await sendModel('factory.admin', ply, 'sample-scan.ply', 200_000);
+    const scDone = sc.id && sc.part?.ok ? await P.admin.post(`/twin/models/uploads/${sc.id}/complete`, { name: 'Acceptance site scan' }) : (sc.part ?? sc.begin);
+    const m2 = scDone.data ?? {};
+    if (scDone.ok) made.push(m2.id);
+    t(['TWIN-09', 'SOR-12.1'], 'A scan of the site (Gaussian splats) is uploaded in parts and becomes the site scan: upright as captured scans are stored, cut open from above', scDone.ok && sc.parts === Math.ceil(ply.length / 200_000) && m2.kind === 'scan' && m2.format === 'ply' && m2.size === ply.length && m2.rx === 180 && m2.cut > 0 && m2.machine == null, scDone.ok ? `${m2.name}: ${m2.size} bytes in ${sc.parts} parts, turned ${m2.rx} about X, cut at ${m2.cut} m` : msg(scDone));
+
+    // everyone who may see the plant sees the models, and reads their files in ranges
+    const seen = must(await P.sup.get('/twin'), 'twin state').models ?? [];
+    const list = await P.sup.get('/twin/models');
+    const whole = done.ok ? await bytesOf('supervisor', `/twin/models/${m1.id}/file`) : null;
+    const slice = done.ok ? await bytesOf('supervisor', `/twin/models/${m1.id}/file`, { range: 'bytes=100-299' }) : null;
+    const cached = whole?.ok ? await bytesOf('supervisor', `/twin/models/${m1.id}/file`, { 'if-none-match': whole.headers.get('etag') }) : null;
+    const noToken = done.ok ? await bytesOf(null, `/twin/models/${m1.id}/file`) : null;
+    t(['TWIN-09', 'SOR-15', 'SOR-17'], 'The models are part of the plant view of every reader; a file is served whole or in ranges, unchanged, kept by the browser, and not without signing in', made.every((id) => seen.some((x) => x.id === id)) && list.ok && list.data.canEdit === false && whole?.status === 200 && sha256(whole.body) === sha256(glb) && /immutable/.test(whole.headers.get('cache-control') ?? '') && whole.headers.get('accept-ranges') === 'bytes' && slice?.status === 206 && slice.headers.get('content-range') === `bytes 100-299/${glb.length}` && slice.body.equals(glb.subarray(100, 300)) && cached?.status === 304 && noToken?.status === 401, whole ? `${seen.length} models in the view; whole ${whole.status} ${whole.body.length} bytes, same content: ${sha256(whole.body) === sha256(glb)}; range ${slice?.status} ${slice?.headers.get('content-range')}; again ${cached?.status}; unsigned ${noToken?.status}` : 'no model to read');
+
+    // placement on the plan
+    const put = scDone.ok ? await P.admin.patch(`/twin/models/${m2.id}`, { x: 7.847, z: -0.127, ry: 384, scale: 1 }) : scDone;
+    const shown = (must(await P.sup.get('/twin'), 'twin state').models ?? []).find((x) => x.id === m2.id);
+    const zero = scDone.ok ? await P.admin.patch(`/twin/models/${m2.id}`, { scale: 0 }) : scDone;
+    const noPut = scDone.ok ? await P.sup.patch(`/twin/models/${m2.id}`, { x: 0 }) : scDone;
+    t(['TWIN-09', 'UC-083', 'SOR-18'], 'A model is placed on the plan in metres and degrees and every reader sees it there; a size of zero is refused and a supervisor cannot move it', put.ok && shown?.x === 7.847 && shown.z === -0.127 && shown.ry === 24 && blocked(zero) && /above 0/.test(zero.error ?? '') && forbidden(noPut), put.ok ? `x ${shown?.x}, y ${shown?.z}, turned ${shown?.ry} degrees (384 asked); size 0: ${msg(zero).slice(0, 60)}; supervisor ${noPut.status}` : msg(put));
+
+    // a new file for the same machine keeps the model and its placement
+    const moved9 = done.ok ? await P.admin.patch(`/twin/models/${m1.id}`, { x: 0.4, ry: 90 }) : done;
+    const re = await sendModel('factory.admin', hall, 'sample-building.glb', 80_000);
+    const reDone = re.id && re.part?.ok ? await P.admin.post(`/twin/models/uploads/${re.id}/complete`, { kind: 'equipment', machine: mach.code }) : (re.part ?? re.begin);
+    const ofMach = must(await P.admin.get('/twin/models'), 'twin models').models.filter((x) => x.machine === mach.code);
+    t(['TWIN-09', 'SOR-12.1'], 'A new file for a machine that has a model takes its place: one model stays, with its name and its placement', moved9.ok && reDone.ok && reDone.data.id === m1.id && ofMach.length === 1 && ofMach[0].size === hall.length && ofMach[0].x === 0.4 && ofMach[0].ry === 90 && ofMach[0].name === m1.name && ofMach[0].rev !== m1.rev, reDone.ok ? `${ofMach[0]?.name}: ${m1.size} to ${ofMach[0]?.size} bytes, still at ${ofMach[0]?.x} turned ${ofMach[0]?.ry}` : msg(reDone));
+
+    // removal, and the audit trail
+    const noDel = made[0] ? await P.sup.del(`/twin/models/${made[0]}`) : null;
+    const dels = [];
+    for (const id of [...made]) { const r = await P.admin.del(`/twin/models/${id}`); dels.push(r); if (r.ok) made.splice(made.indexOf(id), 1); }
+    const left = must(await P.admin.get('/twin/models'), 'twin models');
+    const missing = done.ok ? await bytesOf('supervisor', `/twin/models/${m1.id}/file`) : null;
+    t(['TWIN-09', 'SOR-17', 'SOR-12.1'], 'An administrator removes a model with its file; a supervisor cannot, and the space on the server is given back', !!noDel && forbidden(noDel) && dels.length === 2 && dels.every((x) => x.ok) && !left.models.some((x) => x.id === m1.id || x.id === m2.id) && missing?.status === 404 && left.usedBytes === shelf.usedBytes, `supervisor ${noDel?.status}; removed ${dels.filter((x) => x.ok).length}; file now ${missing?.status}; ${left.usedBytes} bytes held as before (${shelf.usedBytes})`);
+    await sleep(600);
+    const trail = [];
+    for (const action of ['TWIN_MODEL_UPLOAD', 'TWIN_MODEL_UPDATE', 'TWIN_MODEL_DELETE']) for (const id of [m1.id, m2.id].filter(Boolean)) trail.push(...await rows('audit_logs', { action, entityId: id }));
+    const count = (action, id) => trail.filter((a) => a.action === action && a.entityId === id).length;
+    t(['TWIN-09', 'SOR-17', 'SOR-12.2'], 'Adding, placing and removing a model are in the audit trail with who did it and which model', count('TWIN_MODEL_UPLOAD', m1.id) === 2 && count('TWIN_MODEL_UPLOAD', m2.id) === 1 && count('TWIN_MODEL_UPDATE', m1.id) >= 1 && count('TWIN_MODEL_UPDATE', m2.id) >= 1 && count('TWIN_MODEL_DELETE', m1.id) === 1 && count('TWIN_MODEL_DELETE', m2.id) === 1 && trail.every((a) => a.userId), `${trail.length} entries: ${['TWIN_MODEL_UPLOAD', 'TWIN_MODEL_UPDATE', 'TWIN_MODEL_DELETE'].map((a) => `${a} ${trail.filter((x) => x.action === a).length}`).join(', ')}`);
+  } finally {
+    // whatever a failed check left behind
+    for (const id of made) await P.admin.del(`/twin/models/${id}`);
+  }
 }
 
 // ═════════════════════════════════════════════════════════════ run
@@ -1286,7 +1435,7 @@ await chapterRun('10. Traceability', trace);
 await chapterRun('11. Alerts (SOR §14)', alerts);
 await chapterRun('12. Reports, dashboards and KPIs (SOR §15)', reporting);
 await chapterRun('13. Security, data and integration (SOR §12, §13, §17)', security);
-await chapterRun('14. Digital twin of the plant (live floor, layout drawing, day replay)', twin);
+await chapterRun('14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models)', twin);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;

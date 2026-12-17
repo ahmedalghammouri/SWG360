@@ -34,7 +34,7 @@ export interface ModelTool { tool: PickTool; hint: string; cancel: () => void }
 
 const SPLAT = ['ply', 'spz', 'splat', 'ksplat', 'sog'];
 const ACCEPT = '.glb,.ply,.spz,.splat,.ksplat,.sog';
-const KIND_LABEL: Record<ModelKind, string> = { building: 'Building', equipment: 'Equipment', object: 'Object', scan: 'Site scan' };
+const KIND_LABEL: Record<ModelKind, string> = { building: 'The building', equipment: 'Equipment', object: 'Object', scan: 'Site scan' };
 const KIND_ICON: Record<ModelKind, React.ElementType> = { building: Building2, equipment: Cog, object: Box, scan: ScanLine };
 const PLACE_KEYS = ['name', 'x', 'y', 'z', 'rx', 'ry', 'rz', 'scale', 'replace', 'opacity', 'cut'] as const;
 
@@ -330,7 +330,7 @@ export function ModelsPanel({ data, models, draft, setDraft, onTool, onFly, laye
 
       {pending && (
         <div className="space-y-2 rounded-md border border-brand-700/40 bg-brand-700/5 p-2.5" data-testid="model-pending">
-          <div className="flex items-center gap-1.5 font-medium"><FileUp className="h-3.5 w-3.5 shrink-0" /><span className="truncate" dir="ltr">{pending.file.name}</span><span className="shrink-0 text-muted-foreground" dir="ltr">· {fmtBytes(pending.file.size)}</span></div>
+          <div className="flex items-center gap-1.5 font-medium"><FileUp className="h-3.5 w-3.5 shrink-0" /><span className="truncate" dir="ltr">{pending.file.name}</span><span className="shrink-0 text-muted-foreground">· <span dir="ltr">{fmtBytes(pending.file.size)}</span></span></div>
           {pending.kind === 'scan' ? (
             <p className="text-[11px] text-muted-foreground">{tx('A scan of the site as Gaussian splats. After the upload, lay it on the plan with two points.')}</p>
           ) : (

@@ -12,7 +12,7 @@ import { fmtDate, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import type { ReplayEventKind, TwinReplay } from './types';
 import { fromPos, toPos, type ReplayIndex } from './frame';
-import { fmtDay, fmtTime, fmtWhen } from './panels';
+import { fmtDay, fmtDayShort, fmtTime, fmtWhen } from './panels';
 
 type Tx = (key: string, vars?: Record<string, unknown>) => string;
 type Ev = TwinReplay['events'][number];
@@ -104,8 +104,9 @@ export function ReplayBar({ replay, ix, t, setT, playing, setPlaying, speed, set
         // several stretches: each is named by its day (and its first hour when two fall on one day)
         <div dir="ltr" className="relative h-3.5 font-mono text-[10px] text-muted-foreground" data-testid="replay-days">
           {starts.map((w, i) => (
-            <span key={w.ms} className="absolute top-0 truncate ps-0.5" style={{ left: `${w.left}%`, width: `${w.width}%` }} dir="auto">
-              {w.width > 4 ? (i > 0 && fmtDay(starts[i - 1].ms) === fmtDay(w.ms) ? fmtTime(w.ms) : fmtDay(w.ms)) : ''}
+            // the name starts where its stretch starts, in either language, and is cut short where the stretch is narrow
+            <span key={w.ms} className="absolute top-0 truncate pl-0.5 text-left" style={{ left: `${w.left}%`, width: `${w.width}%` }} dir="auto">
+              {w.width > 4 ? (i > 0 && fmtDay(starts[i - 1].ms) === fmtDay(w.ms) ? fmtTime(w.ms) : w.width >= 19 ? fmtDay(w.ms) : w.width >= 8 ? fmtDayShort(w.ms) : '') : ''}
             </span>
           ))}
         </div>

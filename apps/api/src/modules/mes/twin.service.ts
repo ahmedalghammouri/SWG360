@@ -892,6 +892,16 @@ export class TwinService {
       const from = Math.max(+a.clockIn, dayStart);
       if (to > from) att.set(a.employeeId, [...(att.get(a.employeeId) ?? []), { from, to, open: !a.clockOut && to === dayEnd }]);
     }
+    // in order of time, and stretches that run into each other count as one stretch on the floor
+    const joined = <T extends { from: number; to: number }>(list: T[]): T[] => {
+      const out: T[] = [];
+      for (const x of [...list].sort((p, q) => p.from - q.from)) {
+        const last = out[out.length - 1];
+        if (last && x.from <= last.to) { if (x.to >= last.to) Object.assign(last, x, { from: last.from }); } else out.push({ ...x });
+      }
+      return out;
+    };
+    for (const [id, list] of att) att.set(id, joined(list));
     const peopleOut = employees.filter((e) => att.has(e.id) || work.has(e.id)).map((e) => {
       const home = (e.teamMembers[0]?.team.area?.code && layout.areas[e.teamMembers[0].team.area.code] ? e.teamMembers[0].team.area.code : null) ?? firstOfType(...(HOME_AREA[(e.department ?? '').toUpperCase()] ?? [])) ?? stores;
       const r = home ? layout.areas[home] : undefined;
@@ -909,7 +919,7 @@ export class TwinService {
         in: a.length ? new Date(a[0].from).toISOString() : segments[0]?.from ?? null,
         out: lastIn && !lastIn.open ? new Date(lastIn.to).toISOString() : null,
         // on the floor: while clocked in; someone with bookings but no clocking is there for the time of the bookings
-        present: a.length ? a.map((x) => ({ from: new Date(x.from).toISOString(), to: new Date(x.to).toISOString() })) : segments.map((x) => ({ from: x.from, to: x.to })),
+        present: (a.length ? a : joined(segments.map((x) => ({ from: +new Date(x.from), to: +new Date(x.to) })))).map((x) => ({ from: new Date(x.from).toISOString(), to: new Date(x.to).toISOString() })),
         work: segments,
       };
     });

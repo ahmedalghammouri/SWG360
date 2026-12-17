@@ -59,10 +59,15 @@ export class AuditInterceptor implements NestInterceptor {
     return next.handle().pipe(
       tap((result) => {
         const durationMs = Date.now() - startTime;
+        // The answer may already be in its envelope ({ success, data }) when it passes here.
+        const answer =
+          result && typeof result === 'object' && 'success' in (result as object) && 'data' in (result as object)
+            ? (result as { data: unknown }).data
+            : result;
         const entityId =
           request.params?.id ??
-          (result && typeof result === 'object' && 'id' in (result as object)
-            ? String((result as { id: unknown }).id)
+          (answer && typeof answer === 'object' && 'id' in (answer as object) && (answer as { id: unknown }).id != null
+            ? String((answer as { id: unknown }).id)
             : null);
         const newValues = method === 'GET' ? null : sanitize(request.body);
 

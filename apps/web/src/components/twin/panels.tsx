@@ -30,6 +30,8 @@ export function setPlantZone(tz: string | undefined) { plantZone = tz; }
 export const fmtTime = (d: string | number | Date, seconds = false) => new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), timeZone: plantZone });
 /** The day of a moment at the plant, short: Mon 14 Dec. */
 export const fmtDay = (d: string | number | Date) => new Date(d).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: plantZone });
+/** The day in few letters, for where there is little room: the weekday and the day of the month. */
+export const fmtDayShort = (d: string | number | Date) => new Date(d).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', timeZone: plantZone });
 /** A time of the day, with its day in front when the replay holds more than one. */
 export const fmtWhen = (d: string | number | Date, withDay: boolean) => (withDay ? `${fmtDay(d)} ${fmtTime(d)}` : fmtTime(d));
 

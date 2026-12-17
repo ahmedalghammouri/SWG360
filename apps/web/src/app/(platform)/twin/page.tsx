@@ -283,6 +283,8 @@ function Twin() {
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
+      // an open menu closes first, wherever the keyboard is
+      if (e.key === 'Escape' && menu) { setMenu(null); el?.blur?.(); return; }
       // in a field the keys belong to the field; Escape only leaves it
       if (el && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) { if (e.key === 'Escape') el.blur(); return; }
       const k = e.key.toLowerCase();
@@ -298,7 +300,7 @@ function Twin() {
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); held.clear(); };
-  }, [walk, moving, tv, exitTv, measure, modelTool]);
+  }, [walk, moving, tv, exitTv, measure, modelTool, menu]);
 
   if (q.isLoading) return <div className="h-[60vh] grid place-items-center"><Loading /></div>;
   if (q.isError || !data || !frame) return <div className="h-[60vh] grid place-items-center"><Empty>{tx('The digital twin needs production read access')}</Empty></div>;
@@ -383,7 +385,7 @@ function Twin() {
               <div className="relative">
                 <Tool active={menu === 'layers'} onClick={() => setMenu((m) => (m === 'layers' ? null : 'layers'))} icon={LayersIcon} title={tx('Layers')} />
                 {menu === 'layers' && (
-                  <div className="absolute end-0 top-9 z-20 w-56 max-h-[min(70vh,34rem)] overflow-y-auto rounded-lg border bg-background p-2 text-xs shadow-lg space-y-1">
+                  <div className="absolute end-0 top-9 z-20 w-56 max-h-[min(72vh,42rem)] overflow-y-auto rounded-lg border bg-background p-2 text-xs shadow-lg space-y-1">
                     {([['people', 'People'], ['cameras', 'Camera views'], ['positions', 'Unit positions'], ['fittings', 'Fittings and signs'], ['shell', 'Walls and roof'], ['tint', 'Area colours'], ['underlay', 'Drawing lines'], ['models', '3D models'], ['scan', 'Site scan']] as Array<[keyof Layers, string]>).map(([k, l]) => {
                       // a layer with nothing on it is shown faint: the drawing has no lines, or the plant has no models or no scan yet
                       const empty = (k === 'underlay' && !src.underlay) || (k === 'models' && !savedModels.some((m) => m.kind !== 'scan')) || (k === 'scan' && !savedModels.some((m) => m.kind === 'scan'));
@@ -706,7 +708,7 @@ function MeasureBar({ m, bus, onUndo, onClose, onClear, onDone }: {
         <span>{tx('Points')} <b className="font-mono" data-testid="measure-points">{n}</b></span>
         {n > 2 && <span>{tx('Last side')} <b className="font-mono" dir="ltr">{metres(last)}</b></span>}
         <span>{tx('Total')} <b className="font-mono" dir="ltr" data-testid="measure-total">{metres(total)}</b></span>
-        {m.closed && <span>{tx('Area')} <b className="font-mono" dir="ltr" data-testid="measure-area">{pathArea(m.pts).toFixed(1)} m²</b></span>}
+        {m.closed && <span>{tx('Enclosed area')} <b className="font-mono" dir="ltr" data-testid="measure-area">{pathArea(m.pts).toFixed(1)} m²</b></span>}
         <span className="ms-auto flex items-center gap-1">
           <button className={btn} onClick={onUndo} disabled={!n}><Undo2 className="h-3.5 w-3.5" />{tx('Undo')}</button>
           <button className={btn} onClick={onClose} disabled={n < 3 || m.closed}>{tx('Close the shape')}</button>
