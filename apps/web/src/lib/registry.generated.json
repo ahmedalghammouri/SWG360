@@ -22661,6 +22661,30 @@
      "unique": false,
      "default": "false",
      "doc": null
+    },
+    {
+     "name": "layout",
+     "kind": "scalar",
+     "type": "Json",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "floor plan in metres: building outline and one rectangle per area, from the approved drawing (DXF import or the layout editor)"
+    },
+    {
+     "name": "settings",
+     "kind": "scalar",
+     "type": "Json",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "viewer options of the scene, e.g. the tour order"
     }
    ],
    "uniques": [],
@@ -22677,7 +22701,7 @@
    "delegate": "twinObject",
    "table": "twin_objects",
    "domain": "governance",
-   "doc": "Object in the twin bound to exactly one MES record (area, station or panel).",
+   "doc": "Object in the twin bound to exactly one MES record (area, station, machine or panel) with its position on the floor plan.",
    "soft": false,
    "ts": true,
    "created": true,
@@ -22738,6 +22762,18 @@
      "type": "String",
      "ref": "PanelUnit",
      "relField": "panel",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "machineId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "Machine",
+     "relField": "machine",
      "optional": true,
      "list": false,
      "unique": false,
@@ -27757,6 +27793,11 @@
     ]
    ],
    "back": [
+    {
+     "name": "twinObjects",
+     "model": "TwinObject",
+     "one": false
+    },
     {
      "name": "copperOperations",
      "model": "CopperOperation",

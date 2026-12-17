@@ -12,6 +12,7 @@ erDiagram
     Area |o--o{ TwinObject : "area"
     Station |o--o{ TwinObject : "station"
     PanelUnit |o--o{ TwinObject : "panel"
+    Machine |o--o{ TwinObject : "machine"
     RetentionPolicy {
         String id PK
         String factoryId FK
@@ -84,6 +85,8 @@ erDiagram
         TwinLevel level
         String modelAttachmentId FK
         Boolean isActive
+        Json layout
+        Json settings
     }
     TwinObject {
         String id PK
@@ -92,6 +95,7 @@ erDiagram
         String areaId FK
         String stationId FK
         String panelId FK
+        String machineId FK
         Json transform
     }
 ```
@@ -199,10 +203,12 @@ Table `twin_scenes`. Digital-twin scene of a factory (option, level T0-T3).
 | level | TwinLevel | default T0, required |  |
 | modelAttachmentId | String | FK → Attachment |  |
 | isActive | Boolean | default false, required |  |
+| layout | Json |  | floor plan in metres: building outline and one rectangle per area, from the approved drawing (DXF import or the layout editor) |
+| settings | Json |  | viewer options of the scene, e.g. the tour order |
 
 ## TwinObject
 
-Table `twin_objects`. Object in the twin bound to exactly one MES record (area, station or panel).
+Table `twin_objects`. Object in the twin bound to exactly one MES record (area, station, machine or panel) with its position on the floor plan.
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
@@ -211,4 +217,5 @@ Table `twin_objects`. Object in the twin bound to exactly one MES record (area, 
 | areaId | String | FK → Area |  |
 | stationId | String | FK → Station |  |
 | panelId | String | FK → PanelUnit |  |
+| machineId | String | FK → Machine |  |
 | transform | Json |  |  |

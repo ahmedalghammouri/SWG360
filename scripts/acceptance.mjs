@@ -22,7 +22,7 @@
  * marked as such in the report.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -83,6 +83,7 @@ const as = (who) => ({
   get: async (p) => call(await login(who), 'GET', p),
   post: async (p, b = {}) => call(await login(who), 'POST', p, b),
   patch: async (p, b = {}) => call(await login(who), 'PATCH', p, b),
+  put: async (p, b = {}) => call(await login(who), 'PUT', p, b),
   del: async (p) => call(await login(who), 'DELETE', p),
   raw: async (p) => call(await login(who), 'GET', p, undefined, true),
 });
@@ -147,7 +148,10 @@ const userIds = {};
 async function idOf(who) { if (!userIds[who]) { const r = await call(await login(who), 'GET', '/auth/me'); userIds[who] = r.data?.id ?? r.data?.user?.id; } return userIds[who]; }
 
 /** Run one chapter; a crash fails the chapter but never stops the run. */
+/** SWG_CHAPTERS=14 runs only the chapters named (those that need no earlier chapter); nothing is written to docs/acceptance then. */
+const ONLY = (process.env.SWG_CHAPTERS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
 async function chapterRun(name, fn) {
+  if (ONLY.length && !ONLY.includes(name.split('.')[0])) return;
   section(name);
   try { await fn(); } catch (e) { t('RUN', `${name}: chapter stopped`, false, e.message); }
 }
@@ -872,8 +876,14 @@ async function copper() {
   t(['UC-060', 'BB-03', 'BB-09'], 'Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage', cuIssues.some((x) => x.heatNo && x.verifiedById) && !!wDone?.receivedById, `${cuIssues.map((x) => `heat ${x.heatNo}, ${x.barCount} bars, ${x.lengthMm} mm`).join('; ')} → ${wDone?.cwoNo} received`);
 
   // Scrap by weight, approved by the Production Manager (client answer); chemical waste; gate pass
-  const scrap = await P.op2.post('/copper/scrap', { cwoId: w.id, kind: 'SCRAP', weightKg: 6.5, description: 'Offcuts and one mis-bent piece (0.6 m of 100x10)' });
-  t(['CS-21', 'Q-15', 'UC-056'], 'Copper operator raises a scrap request by weight', scrap.ok, msg(scrap));
+  // Excessive scrap (SOR §14, ALERT-7) is judged over the whole copper shop: scrap approved in 24 h against the
+  // copper issued in 24 h, limit 3 %. The scrap of this job is weighed to take the day over that limit whatever
+  // else the shop was issued today (with the 2.5 kg offcut rejected below, 4 % of the copper issued).
+  const dayAgo = Date.now() - 24 * 3600e3;
+  const issuedKg = (await rows('copper_material_issues', {})).filter((i) => +new Date(i.issuedAt) >= dayAgo).reduce((a, i) => a + (Number(i.lengthMm) / 1000) * 8.9, 0);
+  const scrapKg = Math.max(6.5, Math.ceil(issuedKg * 0.04) - 2.5);
+  const scrap = await P.op2.post('/copper/scrap', { cwoId: w.id, kind: 'SCRAP', weightKg: scrapKg, description: scrapKg > 6.5 ? 'Offcuts and mis-bent pieces' : 'Offcuts and one mis-bent piece (0.6 m of 100x10)' });
+  t(['CS-21', 'Q-15', 'UC-056'], 'Copper operator raises a scrap request by weight', scrap.ok, `${msg(scrap)}; ${scrapKg} kg, with ${Math.round(issuedKg)} kg of copper issued in the shop in 24 h`);
   if (scrap.ok) {
     const opDecide = await P.op2.post(`/copper/scrap/${scrap.data.id}/decide`, { approve: true });
     t(['Q-16', 'SOR-17'], 'Only the Production Manager approves scrap', blocked(opDecide), msg(opDecide));
@@ -1166,6 +1176,98 @@ async function security() {
   t(['INT-001', 'SOR-8', 'UC-081'], 'Feedback to ERP queued (operation completion, order status, traceability)', JSON.stringify(mon).includes('OPERATION_COMPLETION'), '');
 }
 
+// ═════════════════════════════════════════════════════════════ 14. digital twin
+async function sendDrawing(who, path, buf, name) {
+  const fd = new FormData();
+  fd.append('file', new Blob([buf], { type: 'application/dxf' }), name);
+  return call(await login(who), 'POST', path, fd);
+}
+
+/**
+ * The plant in 3D is drawn from the same records as every other screen: where
+ * each unit stands, who works on it, what needs attention. Its layout is the
+ * plant layout drawing (DXF) or the built-in default, kept by an administrator.
+ */
+async function twin() {
+  const st = must(await P.sup.get('/twin'), 'twin state');
+  const areaById = Object.fromEntries((await rows('areas', {})).map((a) => [a.id, a.code]));
+  const units = st.units ?? [];
+  const spots = new Set(units.map((u) => `${u.slot?.area}:${u.slot?.id}`));
+  t(['TWIN-01', 'SOR-15'], 'Every unit in work stands on the plant plan, each on a position of its own', units.length > 0 && units.every((u) => u.slot?.area && Number.isFinite(u.slot.x) && Number.isFinite(u.slot.z)) && spots.size === units.length, `${units.length} units on ${spots.size} positions in ${new Set(units.map((u) => u.slot?.area)).size} areas; ${units.filter((u) => u.slot?.kind === 'kit').length} released with the kit waiting in the stores`);
+  const recs = await Promise.all(units.slice(0, 12).map((u) => row('panel_units', { id: u.id })));
+  const off = units.slice(0, 12).filter((u, i) => (areaById[recs[i]?.currentAreaId] ?? null) !== (u.area ?? null));
+  t(['TWIN-01', 'UC-075'], 'A unit stands in the area its own record gives as its location', recs.length > 0 && off.length === 0, off.length ? off.map((u) => `${u.serial}: twin ${u.area}`).join(', ') : `${recs.length} units compared with their records`);
+  const inside = units.filter((u) => { const a = st.areas.find((x) => x.code === u.slot.area); return a && u.slot.x >= a.rect.x - 0.01 && u.slot.x <= a.rect.x + a.rect.w + 0.01 && u.slot.z >= a.rect.z - 0.01 && u.slot.z <= a.rect.z + a.rect.d + 0.01; });
+  t(['TWIN-01'], 'Each position lies inside the area it belongs to', inside.length === units.length, `${inside.length} of ${units.length}`);
+  const placed = (st.people ?? []).filter((p) => p.onShift);
+  t(['TWIN-01', 'SOR-15', 'DASH-SF'], 'People on shift are shown at the unit or machine they are booked on, or in their own area', (st.people ?? []).length > 0 && placed.every((p) => p.pos && p.at?.kind), `${placed.length} on shift: ${placed.filter((p) => p.state === 'working').length} working, ${placed.filter((p) => p.state === 'idle').length} without a task`);
+  t(['TWIN-01', 'SOR-15'], 'Each area carries its live figures; machines and terminals stand in their areas', st.areas.length > 0 && st.areas.every((a) => Array.isArray(a.facts) && a.rect?.w > 0) && st.machines.every((m) => m.pos) && st.stations.every((x) => x.pos), `${st.areas.length} areas, ${st.machines.length} machines, ${st.stations.length} terminals`);
+  t(['TWIN-01', 'SOR-14'], 'What needs attention is on the floor: each alert names its unit, machine, terminal or area', Array.isArray(st.alerts) && st.alerts.every((a) => a.kind && a.severity && a.target?.kind && a.target?.id), `${st.alerts.length} alerts: ${[...new Set(st.alerts.map((a) => a.kind))].join(', ')}`);
+
+  // layout: read, try a change, save it, put it back
+  const lay = must(await P.admin.get('/twin/layout'), 'twin layout');
+  const L = lay.layout;
+  t(['TWIN-02', 'SOR-12.1'], 'The plant layout places every area, machine and terminal of the master data', lay.areas.every((a) => L.areas[a.code]) && lay.machines.every((m) => L.machines[m.code]) && lay.stations.every((x) => L.stations[x.code]), `${lay.areas.length} areas, ${lay.machines.length} machines, ${lay.stations.length} terminals; building ${L.building.w} × ${L.building.d} m; ${Object.values(lay.slots).reduce((n, x) => n + x.length, 0)} unit positions`);
+  const quiet = lay.areas.find((a) => a.type === 'OFFICE') ?? lay.areas.find((a) => !units.some((u) => u.area === a.code)) ?? lay.areas[0];
+  const r0 = L.areas[quiet.code];
+  const pv = await P.admin.post('/twin/layout/preview', { areas: { [quiet.code]: { w: r0.w + 3, slots: 'one-row' } } });
+  const same = must(await P.admin.get('/twin/layout'), 'twin layout').layout.areas[quiet.code];
+  t(['TWIN-02'], 'A layout change is previewed with the unit positions it would give, and nothing is saved', pv.ok && pv.data.layout.areas[quiet.code].w === r0.w + 3 && pv.data.slots[quiet.code].length > 0 && same.w === r0.w && same.slots === r0.slots, pv.ok ? `${quiet.code}: ${pv.data.slots[quiet.code].length} positions in one row at ${r0.w + 3} m wide; saved layout unchanged` : msg(pv));
+  const bad = await P.admin.post('/twin/layout/preview', { areas: { [quiet.code]: { w: 1 } } });
+  t(['TWIN-02', 'SOR-18'], 'An area smaller than 2 m by 2 m is refused with the reason', blocked(bad) && /2 m/.test(bad.error ?? ''), msg(bad));
+  const saved = await P.admin.put('/twin/layout', { areas: { [quiet.code]: { w: r0.w + 3 } } });
+  const st2 = saved.ok ? must(await P.sup.get('/twin'), 'twin state') : null;
+  const moved = st2?.areas.find((a) => a.code === quiet.code)?.rect.w;
+  const back = saved.ok ? (lay.isDefault ? await P.admin.del('/twin/layout') : await P.admin.put('/twin/layout', { areas: { [quiet.code]: { w: r0.w } } })) : null;
+  const st3 = back?.ok ? must(await P.sup.get('/twin'), 'twin state') : null;
+  t(['TWIN-02', 'UC-083'], 'An administrator saves the layout and the plant in 3D follows; the layout is put back', saved.ok && saved.data.isDefault === false && moved === r0.w + 3 && st2.scene.layout.rev !== st.scene.layout.rev && !!back?.ok && st3?.areas.find((a) => a.code === quiet.code)?.rect.w === r0.w, saved.ok ? `${quiet.code} ${r0.w} → ${moved} m → ${st3?.areas.find((a) => a.code === quiet.code)?.rect.w} m` : msg(saved));
+  const noSup = await P.sup.put('/twin/layout', { areas: { [quiet.code]: { w: r0.w + 1 } } });
+  t(['TWIN-02', 'SOR-17'], 'A supervisor cannot change the plant layout', forbidden(noSup), `${noSup.status}`);
+
+  // the layout drawing
+  const sample = readFileSync(join(ROOT, 'docs', 'twin', 'sample-plant-layout.dxf'));
+  const dry = await sendDrawing('factory.admin', '/twin/layout/import?commit=false', sample, 'sample-plant-layout.dxf');
+  const after = must(await P.admin.get('/twin/layout'), 'twin layout');
+  t(['TWIN-03', 'SOR-12.1'], 'A layout drawing (DXF) is read: areas by the name written inside them, machines by their code, the rest kept as underlay', dry.ok && dry.data.committed === false && dry.data.matched.length >= 8 && dry.data.underlayLines > 0 && dry.data.units === 'mm' && after.isDefault === lay.isDefault && after.layout.building.w === L.building.w, dry.ok ? `${dry.data.matched.length} areas found (${dry.data.unmatched.length} not), ${dry.data.machines.length} machines, ${dry.data.underlayLines} lines, units ${dry.data.units} ${dry.data.unitsFrom}, plan ${dry.data.extent.w} × ${dry.data.extent.d} m; nothing saved` : msg(dry));
+  const exp = await P.admin.raw('/twin/layout/export');
+  const round = exp.ok ? await sendDrawing('factory.admin', '/twin/layout/import?commit=false', Buffer.from(exp.text, 'latin1'), 'export.dxf') : null;
+  const drift = round?.ok ? lay.areas.filter((a) => { const x = round.data.layout.areas[a.code], y = L.areas[a.code]; return !x || ['x', 'z', 'w', 'd'].some((k) => Math.abs(x[k] - y[k]) > 0.011); }).map((a) => a.code) : ['?'];
+  t(['TWIN-03'], 'The layout downloads as a DXF drawing in metres and imports back to the same plan', exp.ok && /SECTION/.test(exp.text) && /SWG-AREA/.test(exp.text) && !!round?.ok && round.data.unmatched.length === 0 && drift.length === 0, exp.ok ? `${exp.text.length} characters; ${round?.data?.matched?.length ?? 0} areas back${drift.length ? `, differing: ${drift.join(', ')}` : ', none differing'}` : `${exp.status}`);
+  const dwg = await sendDrawing('factory.admin', '/twin/layout/import?commit=false', Buffer.from('AC1027 binary drawing'), 'layout.dwg');
+  t(['TWIN-03', 'SOR-18'], 'A DWG file is refused with what to do instead (save as DXF)', blocked(dwg) && /DXF/.test(dwg.error ?? ''), msg(dwg));
+  const noImp = await sendDrawing('supervisor', '/twin/layout/import?commit=false', sample, 'sample-plant-layout.dxf');
+  t(['TWIN-03', 'SOR-17'], 'Only an administrator can import a layout drawing', forbidden(noImp), `${noImp.status}`);
+
+  // moving a unit on the plan
+  const now = must(await P.sup.get('/twin'), 'twin state');
+  const u = now.units.find((x) => x.slot.kind === 'position' && (lay.slots[x.area] ?? []).length > 1);
+  if (u) {
+    const taken = new Set(now.units.filter((x) => x.area === u.area).map((x) => x.slot.id));
+    const free = lay.slots[u.area].filter((x) => !taken.has(x.id)).pop();
+    const mv = await P.sup.post(`/twin/units/${u.id}/move`, { slot: free.id });
+    const seen = must(await P.sup.get('/twin'), 'twin state').units.find((x) => x.id === u.id);
+    t(['TWIN-04', 'UC-075'], 'A supervisor moves a unit to a free position and the plant shows it there', mv.ok && seen?.slot.id === free.id && seen.area === u.area, mv.ok ? `${u.serial}: ${u.area} ${u.slot.id} → ${seen?.slot.id}` : msg(mv));
+    const other = now.units.find((x) => x.id !== u.id);
+    const clash = other ? await P.sup.post(`/twin/units/${other.id}/move`, { area: u.area, slot: free.id }) : null;
+    const otherNow = other ? must(await P.sup.get('/twin'), 'twin state').units.find((x) => x.id === other.id) : null;
+    t(['TWIN-04', 'SOR-18'], 'A position that is taken is refused, and the other unit stays where it was', !!clash && clash.status === 409 && /taken/.test(clash.error ?? '') && otherNow?.area === other.area && otherNow?.slot.id === other.slot.id, clash ? msg(clash) : 'only one unit on the floor');
+    const noOp = await P.op1.post(`/twin/units/${u.id}/move`, { slot: u.slot.id });
+    t(['TWIN-04', 'SOR-17'], 'An operator cannot move units on the plan', forbidden(noOp), `${noOp.status}`);
+    const home = await P.sup.post(`/twin/units/${u.id}/move`, { slot: u.slot.id });
+    t(['TWIN-04'], 'The unit goes back to its position', home.ok && must(await P.sup.get('/twin'), 'twin state').units.find((x) => x.id === u.id)?.slot.id === u.slot.id, msg(home));
+  } else t(['TWIN-04'], 'A unit on a numbered position to move', false, 'no unit stands on a numbered position');
+
+  // the day played back
+  const rp = await P.sup.get('/twin/replay');
+  const d = rp.data ?? {};
+  const times = (d.events ?? []).map((e) => +new Date(e.t));
+  t(['TWIN-05', 'UC-075', 'UC-079'], 'Today can be played back: where each unit stood, who worked on what, and the events of the day in order', rp.ok && d.live === true && d.units.length > 0 && d.units.every((x) => Array.isArray(x.stays)) && d.units.some((x) => x.stays.length > 0) && d.people.length > 0 && times.every((x, i) => i === 0 || x >= times[i - 1]), rp.ok ? `${d.date}: ${d.units.length} units, ${d.people.length} people, ${d.machines.length} machines, ${d.events.length} events (${[...new Set(d.events.map((e) => e.kind))].join(', ')}); ${d.days.length} earlier day(s) on record` : msg(rp));
+  const future = await P.sup.get('/twin/replay?date=2999-01-01');
+  t(['TWIN-05', 'SOR-18'], 'A day that has not started cannot be replayed', blocked(future), msg(future));
+  const noView = await call(null, 'GET', '/twin');
+  t(['TWIN-01', 'SOR-17'], 'The plant view needs a signed-in user', noView.status === 401, `${noView.status}`);
+}
+
 // ═════════════════════════════════════════════════════════════ run
 const t0 = Date.now();
 console.log(c.b(`SWG360 requirement acceptance run — job ${S.job} — ${BASE}`));
@@ -1184,6 +1286,7 @@ await chapterRun('10. Traceability', trace);
 await chapterRun('11. Alerts (SOR §14)', alerts);
 await chapterRun('12. Reports, dashboards and KPIs (SOR §15)', reporting);
 await chapterRun('13. Security, data and integration (SOR §12, §13, §17)', security);
+await chapterRun('14. Digital twin of the plant (live floor, layout drawing, day replay)', twin);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;
@@ -1192,6 +1295,7 @@ const secs = Math.round((Date.now() - t0) / 1000);
 console.log(`\n${c.b('Result')}: ${c.g(passed + ' passed')}, ${failed.length ? c.r(failed.length + ' failed') : '0 failed'} in ${secs} s (job ${S.job})`);
 for (const f of failed) console.log(`  ${c.r('✗')} ${f.chapter.split(' ')[0]} [${f.ids.join(' ')}] ${f.title}: ${f.detail}`);
 
+if (ONLY.length) process.exit(failed.length ? 1 : 0);
 const outDir = join(ROOT, 'docs', 'acceptance');
 mkdirSync(outDir, { recursive: true });
 const ids = [...new Set(checks.flatMap((r) => r.ids))].sort();

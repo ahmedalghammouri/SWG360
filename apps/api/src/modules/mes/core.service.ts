@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { Prisma, type GenealogyNodeType, type PanelStatus, type SignatureMeaning, type TxnType } from '@prisma/client';
+import { Prisma, type AreaType, type GenealogyNodeType, type PanelStatus, type SignatureMeaning, type StationType, type TxnType } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomUUID } from 'crypto';
 
@@ -23,6 +23,36 @@ export class MesCore {
   emit(event: string, payload: SwgEvent) {
     this.events.emit(event, { ...payload, event });
     this.events.emit('live.changed', { factoryId: payload.factoryId, event, data: payload.data ?? {} });
+  }
+
+  // ─────────────────────────────────────────────────────────── unit location
+
+  /**
+   * The unit is moved on the floor (crane or trolley) to another area: its
+   * location changes and the move goes into its location history, which the
+   * digital twin and the traceability record read. Nothing happens when it
+   * already stands there. The area is named by id or by its type (the HV test
+   * cage, the FAT area, dispatch); the station is the one given, else the
+   * area's station of the given type.
+   */
+  async moveUnit(input: { factoryId: string; panelId: string; areaId?: string | null; areaType?: AreaType; stationId?: string | null; stationType?: StationType; userId?: string | null; method?: 'SCAN' | 'CRANE' | 'TROLLEY' }) {
+    const panel = await this.prisma.panelUnit.findFirst({ where: { id: input.panelId, factoryId: input.factoryId }, select: { id: true, serialNo: true, currentAreaId: true, currentStationId: true } });
+    if (!panel) return null;
+    const area = input.areaId
+      ? await this.prisma.area.findFirst({ where: { id: input.areaId, factoryId: input.factoryId, isActive: true } })
+      : input.areaType ? await this.prisma.area.findFirst({ where: { factoryId: input.factoryId, type: input.areaType, isActive: true }, orderBy: { sortOrder: 'asc' } }) : null;
+    if (!area) return null;
+    const station = input.stationId
+      ? await this.prisma.station.findFirst({ where: { id: input.stationId, factoryId: input.factoryId, areaId: area.id } })
+      : input.stationType ? await this.prisma.station.findFirst({ where: { factoryId: input.factoryId, areaId: area.id, type: input.stationType, isActive: true }, orderBy: { code: 'asc' } }) : null;
+    if (panel.currentAreaId === area.id) {
+      if (station && station.id !== panel.currentStationId) await this.prisma.panelUnit.update({ where: { id: panel.id }, data: { currentStationId: station.id } });
+      return { moved: false, areaId: area.id, areaCode: area.code };
+    }
+    await this.prisma.panelLocationEvent.create({ data: { factoryId: input.factoryId, panelId: panel.id, areaId: area.id, stationId: station?.id ?? null, movedById: input.userId ?? null, method: input.method ?? 'TROLLEY' } });
+    await this.prisma.panelUnit.update({ where: { id: panel.id }, data: { currentAreaId: area.id, currentStationId: station?.id ?? null } });
+    this.emit('swg.unit.moved', { factoryId: input.factoryId, title: `${panel.serialNo} moved to ${area.name}`, message: area.code, data: { panelId: panel.id, areaCode: area.code } });
+    return { moved: true, areaId: area.id, areaCode: area.code };
   }
 
   // ─────────────────────────────────────────────────────────── panel status

@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { StorageModule } from '../storage/storage.module';
 import { MesCore } from './core.service';
 import { ProductionService } from './production.service';
 import { QualityService } from './quality.service';
@@ -32,6 +33,7 @@ import {
 } from './mes.controllers';
 
 @Module({
+  imports: [StorageModule],
   controllers: [
     CockpitController, ProductionController, QualityController, TestController, TraceController,
     DossierController, PassportController, DispatchController, SafetyController, IntegrationController,

@@ -1,447 +1,296 @@
 'use client';
 
 /**
- * The plant in 3D (React Three Fiber): bays and zones laid out in metres from
- * the area master data, building shell and crane runways, every unit in work
- * standing in its position coloured by status, crews at the units, station
- * terminals and machines with their live state. Click anything to select it.
+ * The plant in 3D (React Three Fiber). Everything drawn is a record of the
+ * MES: the areas on the plant layout, every unit where it stands and as what
+ * it is at that point of its route, crews at the units and machines they are
+ * booked on, machines with the work on them and waiting for them, cranes,
+ * terminals, cameras and restricted zones. The same scene shows the live
+ * state and any moment of a replayed day, from above or walked through at
+ * eye height.
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, type ThreeEvent } from '@react-three/fiber';
-import { CameraControls, Html } from '@react-three/drei';
+import { useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { CameraControls, Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 
-import {
-  HOLD_COLOR, MACHINE_COLOR, STATION_COLOR, unitColor,
-  type TwinArea, type TwinMachine, type TwinPick, type TwinRect, type TwinState, type TwinStation, type TwinUnit,
-} from './types';
+import type { TwinPick, TwinSlot, TwinState } from './types';
+import type { Frame } from './frame';
+import { Columns, Ground, Positions, Roof, Underlay, Walls } from './scene/building';
+import { Fittings, Zone, ZoneMark } from './scene/areas';
+import { Cam, Crane, Machine, Terminal } from './scene/machines';
+import { MovePads, Person, Unit } from './scene/units';
+import { bay } from './scene/kit';
 
-export type TwinView = { key: number; mode: 'plant' | 'area' | 'unit'; area?: string; unit?: string };
+export type TwinView =
+  | { key: number; mode: 'plant' | 'top' }
+  | { key: number; mode: 'area'; area: string }
+  | { key: number; mode: 'unit'; unit: string }
+  | { key: number; mode: 'point'; x: number; z: number; dist?: number };
 
-interface Props {
+export interface Layers { labels: boolean; people: boolean; cameras: boolean; positions: boolean; underlay: boolean; fittings: boolean; shell: boolean; tint: boolean }
+export const DEFAULT_LAYERS: Layers = { labels: true, people: true, cameras: false, positions: true, underlay: true, fittings: true, shell: true, tint: true };
+
+/** Where the camera is on the plan, for the small map. */
+export interface CamProbe { x: number; z: number; yaw: number; walk: boolean }
+
+export interface SceneProps {
   data: TwinState;
+  frame: Frame;
+  slots: Record<string, TwinSlot[]> | null;
+  underlay: number[][];
   dark: boolean;
   lang: 'en' | 'ar';
   picked: TwinPick | null;
   onPick: (p: TwinPick | null) => void;
   view: TwinView;
-  labels: boolean;
+  layers: Layers;
+  walk: boolean;
+  /** keys held down in walk mode, from the keyboard and the on-screen pad */
+  keys: React.MutableRefObject<Set<string>>;
+  probe: React.MutableRefObject<CamProbe>;
+  /** unit being moved on the screen: free positions take a click */
+  moving: string | null;
+  onMove: (area: string, slot: string) => void;
+  /** the user took the camera in hand */
+  onControl?: () => void;
+  /** room the page keeps free around the picture for its buttons and panels */
+  insets?: Insets;
 }
 
-const AMBER = '#F5B800';
-const ZONE: Record<string, string> = {
-  STORES: '#64748b', MECHANICAL: '#0ea5e9', ELECTRICAL: '#22c55e', FINAL_ASSEMBLY: '#0B5134', BUSBAR: '#b45309', PLATING: '#a855f7',
-  HV_TEST: '#e11d48', FAT: '#6366f1', DISPATCH: '#0891b2', OFFICE: '#94a3b8',
-};
-
-export default function PlantScene(props: Props) {
-  const { data, dark } = props;
+export default function PlantScene(props: SceneProps) {
+  const { data, frame, dark, layers, lang, picked, onPick } = props;
   const B = data.scene.building;
+  const allSlots = useMemo(() => Object.values(props.slots ?? {}).flat(), [props.slots]);
+  const free = useMemo(() => {
+    if (!props.moving || !props.slots) return [];
+    const taken = new Set(frame.units.map((u) => `${u.area}:${u.slot}`));
+    return Object.entries(props.slots).flatMap(([area, list]) => list.filter((s) => !taken.has(`${area}:${s.id}`)).map((s) => ({ ...s, area })));
+  }, [props.moving, props.slots, frame.units]);
+  // In a replay the area tags count what stood in the area at that moment; what needs attention is of now, so it is left off.
+  const zones = useMemo(() => {
+    if (frame.live) return data.areas;
+    const count = <T,>(list: T[], inArea: (x: T) => boolean) => list.reduce((n, x) => n + (inArea(x) ? 1 : 0), 0);
+    return data.areas.map((a) => {
+      const r = a.rect;
+      return {
+        ...a,
+        units: count(frame.units, (u) => u.area === a.code),
+        people: count(frame.people, (p) => p.x >= r.x && p.x <= r.x + r.w && p.z >= r.z && p.z <= r.z + r.d),
+        energised: !!frame.energised[a.code], attention: 0, held: count(frame.units, (u) => u.area === a.code && u.held),
+      };
+    });
+  }, [data.areas, frame]);
+  const bg = dark ? '#0b1220' : '#e8edf2';
+  const is = (kind: TwinPick['kind'], id: string) => picked?.kind === kind && (picked.kind === 'area' ? picked.code === id : (picked as { id: string }).id === id);
+  const areaLabels = layers.labels && !props.walk;
   return (
-    <Canvas shadows dpr={[1, 2]} camera={{ fov: 42, near: 0.5, far: 1200, position: [0, 120, 130] }} onPointerMissed={() => props.onPick(null)}>
-      <color attach="background" args={[dark ? '#0b1220' : '#e8edf2']} />
-      <fog attach="fog" args={[dark ? '#0b1220' : '#e8edf2', 220, 520]} />
-      <hemisphereLight args={[dark ? '#b6c6dc' : '#ffffff', dark ? '#334155' : '#94a3b8', dark ? 1.1 : 0.95]} />
-      <directionalLight position={[-60, 120, 70]} intensity={dark ? 1.6 : 1.6} castShadow
-        shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={80} shadow-camera-bottom={-80} shadow-camera-far={300} />
+    <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 42, near: 0.5, far: 1600, position: [0, 120, 130] }} onPointerMissed={() => onPick(null)}
+      onCreated={({ gl }) => { if (process.env.NODE_ENV !== 'production') (window as unknown as { __twinGl?: THREE.WebGLRenderer }).__twinGl = gl; }}>
+      <color attach="background" args={[bg]} />
+      <fog attach="fog" args={[bg, 260, 640]} />
+      <hemisphereLight args={[dark ? '#b6c6dc' : '#ffffff', dark ? '#334155' : '#94a3b8', dark ? 0.95 : 0.85]} />
+      <directionalLight position={[-70, 130, 80]} intensity={dark ? 1.45 : 1.55} castShadow shadow-bias={-0.0004}
+        shadow-mapSize={[2048, 2048]} shadow-camera-left={-95} shadow-camera-right={95} shadow-camera-top={95} shadow-camera-bottom={-95} shadow-camera-far={420} />
+      {/* soft light boxes for the reflections on metal; nothing is downloaded */}
+      <Environment resolution={64} frames={1} environmentIntensity={dark ? 0.3 : 0.4}>
+        <Lightformer form="rect" intensity={2.2} position={[0, 12, 0]} rotation-x={Math.PI / 2} scale={[40, 40, 1]} color="#ffffff" />
+        <Lightformer form="rect" intensity={1.2} position={[-20, 4, 0]} rotation-y={Math.PI / 2} scale={[40, 8, 1]} color="#dbeafe" />
+        <Lightformer form="rect" intensity={1.2} position={[20, 4, 0]} rotation-y={-Math.PI / 2} scale={[40, 8, 1]} color="#fef3c7" />
+        <Lightformer form="rect" intensity={0.8} position={[0, 4, -20]} scale={[40, 8, 1]} color="#ffffff" />
+      </Environment>
       <Rig {...props} />
+      <ShadowPacer />
       <group position={[-B.w / 2, 0, -B.d / 2]}>
-        <Ground w={B.w} d={B.d} dark={dark} />
-        <Shell areas={data.areas} dark={dark} />
-        {data.areas.map((a) => <Zone key={a.code} area={a} dark={dark} selected={props.picked?.kind === 'area' && props.picked.code === a.code} onPick={props.onPick} lang={props.lang} labels={props.labels} />)}
-        <Cranes areas={data.areas} machines={data.machines} />
-        {data.stations.map((s) => s.pos && <Terminal key={s.id} st={s} selected={props.picked?.kind === 'station' && props.picked.id === s.id} onPick={props.onPick} labels={props.labels && props.view.mode !== 'plant'} />)}
-        {data.machines.filter((m) => m.type !== 'CRANE' && m.pos).map((m) => <MachineBox key={m.id} m={m} selected={props.picked?.kind === 'machine' && props.picked.id === m.id} onPick={props.onPick} />)}
-        {data.units.map((u) => u.slot && <Unit key={u.id} u={u} selected={props.picked?.kind === 'unit' && props.picked.id === u.id} onPick={props.onPick} labels={props.labels} />)}
+        <Ground b={B} dark={dark} />
+        {layers.shell && <Walls b={B} dark={dark} />}
+        {layers.shell && <Roof b={B} dark={dark} />}
+        <Columns areas={data.areas} h={B.h} />
+        {layers.underlay && <Underlay lines={props.underlay} dark={dark} />}
+        {layers.positions && <Positions slots={allSlots} dark={dark} />}
+        {zones.map((a) => <Zone key={a.code} area={a} dark={dark} selected={is('area', a.code)} onPick={onPick} lang={lang} labels={areaLabels} tint={layers.tint} signs={layers.fittings} h={B.h} />)}
+        {layers.fittings && data.areas.map((a) => <Fittings key={a.code} area={a} b={B} dark={dark} energised={!!frame.energised[a.code]} lang={lang} />)}
+        {data.zones.map((z) => { const a = data.areas.find((x) => x.code === z.area); return a ? <ZoneMark key={z.id} zone={z} area={a} /> : null; })}
+        {data.areas.filter((a) => a.craneT).map((a) => {
+          const m = data.machines.find((x) => x.type === 'CRANE' && x.area === a.code) ?? null;
+          return <Crane key={a.code} area={a} machine={m} status={m ? frame.machine[m.id] ?? m.status : null} h={B.h} selected={!!m && is('machine', m.id)} onPick={onPick} />;
+        })}
+        {data.stations.map((s) => <Terminal key={s.id} st={s} state={frame.live ? frame.station[s.id] ?? s.state : 'idle'} selected={is('station', s.id)} onPick={onPick} labels={layers.labels} />)}
+        {data.machines.filter((m) => m.type !== 'CRANE').map((m) => (
+          <Machine key={m.id} m={frame.live ? m : { ...m, job: null, queue: [], downtime: null }} status={frame.machine[m.id] ?? m.status} selected={is('machine', m.id)} onPick={onPick} labels={layers.labels} lang={lang} />
+        ))}
+        {data.cameras.map((c) => <Cam key={c.id} cam={c} h={B.h} selected={is('camera', c.id)} cone={layers.cameras} onPick={onPick} />)}
+        {frame.units.map((u) => <Unit key={u.id} u={u} selected={is('unit', u.id)} onPick={onPick} labels={layers.labels} dim={props.walk} />)}
+        {layers.people && frame.people.map((p) => <Person key={p.id} p={p} selected={is('person', p.id)} onPick={onPick} labels={layers.labels} lang={lang} />)}
+        {props.moving && <MovePads slots={free} onPick={props.onMove} />}
       </group>
     </Canvas>
   );
 }
 
-/* ── camera: plant overview, one area, or one unit ─────────────────────────── */
+/** The plant is mostly still, so its shadows are redrawn a few times a second instead of on every frame. */
+function ShadowPacer() {
+  const gl = useThree((s) => s.gl);
+  const n = useRef(0);
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    return () => { gl.shadowMap.autoUpdate = true; };
+  }, [gl]);
+  useFrame(() => { n.current = (n.current + 1) % 8; if (n.current === 0) gl.shadowMap.needsUpdate = true; });
+  return null;
+}
 
-function Rig({ data, view }: Props) {
+/* ── the camera: views of the plant, an area, a unit or a point; walking at eye height ── */
+
+const EYE = 1.7;
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** Room the page keeps free around the picture for its own buttons and panels, in pixels. */
+export interface Insets { top: number; bottom: number; left: number; right: number }
+export const DEFAULT_INSETS: Insets = { top: 64, bottom: 108, left: 20, right: 20 };
+
+/**
+ * Where the camera stands, and the point on the floor it looks at, for a box on
+ * the floor to fill the picture when seen from `dir` (unit vector towards the
+ * camera). `pad` is the share of each half of the picture the box may reach:
+ * across, up and down, which leaves room for the buttons and the small map.
+ * With the direction fixed, each edge of the picture is a plane the box must
+ * stay behind; the nearest camera is the one where opposite planes touch the
+ * box together, so the box sits in the free middle of the picture.
+ */
+function fitBox(camera: THREE.PerspectiveCamera, dir: THREE.Vector3, c: [number, number], half: [number, number, number], pad: { left: number; right: number; top: number; bottom: number }) {
+  const fwd = dir.clone().negate();
+  const right = new THREE.Vector3().crossVectors(fwd, UP).normalize();
+  const up = new THREE.Vector3().crossVectors(right, fwd).normalize();
+  const t = Math.tan((camera.fov * Math.PI) / 360);
+  const al = t * camera.aspect * pad.left, ar = t * camera.aspect * pad.right, bt = t * pad.top, bb = t * pad.bottom;
+  const p = new THREE.Vector3();
+  let R = -Infinity, L = -Infinity, U = -Infinity, D = -Infinity;
+  for (const sx of [-1, 1]) for (const sy of [0, 1]) for (const sz of [-1, 1]) {
+    p.set(c[0] + sx * half[0], sy * half[1], c[1] + sz * half[2]);
+    const x = p.dot(right), y = p.dot(up), z = p.dot(fwd);
+    R = Math.max(R, x - ar * z); L = Math.max(L, -x - al * z);
+    U = Math.max(U, y - bt * z); D = Math.max(D, -y - bb * z);
+  }
+  const depth = Math.min(-(R + L) / (al + ar), -(U + D) / (bt + bb));
+  // across and up, the camera stands in the middle of what the two edges allow at that depth
+  const cx = (R + ar * depth - L - al * depth) / 2, cy = (U + bt * depth - D - bb * depth) / 2;
+  const pos = right.multiplyScalar(cx).addScaledVector(up, cy).addScaledVector(fwd, depth);
+  // the camera turns around the point of the floor in the middle of the picture
+  const reach = fwd.y < -0.05 ? Math.max(3, -pos.y / fwd.y) : 60;
+  return { pos, target: pos.clone().addScaledVector(fwd, reach) };
+}
+
+function Rig({ data, frame, view, walk, keys, probe, picked, onControl, insets = DEFAULT_INSETS }: SceneProps) {
   const ref = useRef<CameraControls>(null);
+  const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
+  const size = useThree((s) => s.size);
   const B = data.scene.building;
+  const v = useMemo(() => new THREE.Vector3(), []);
+  const dir = useMemo(() => new THREE.Vector3(), []);
+  const world = (x: number, z: number): [number, number] => [x - B.w / 2, z - B.d / 2];
+
+  // enter and leave walk mode: the same controls, turned into a first-person view
   useEffect(() => {
     const c = ref.current;
     if (!c) return;
-    const w = (x: number, z: number): [number, number] => [x - B.w / 2, z - B.d / 2];
+    const ACTION = (c.constructor as unknown as { ACTION: Record<'NONE' | 'TRUCK' | 'DOLLY' | 'TOUCH_DOLLY_TRUCK' | 'TOUCH_TRUCK', never> }).ACTION;
+    if (walk) {
+      const code = picked?.kind === 'area' ? picked.code : view.mode === 'area' ? view.area : undefined;
+      const a = data.areas.find((x) => x.code === code) ?? data.areas.find((x) => x.slotKind === 'two-rows') ?? data.areas[0];
+      const f = bay(a.rect);
+      // in the middle aisle, a few steps in from the foot of the bay, clear of the terminals and whoever stands at them
+      const [sx, sz] = world(...f.at(Math.max(f.L / 2, f.L - 9), f.W / 2));
+      const [lx, lz] = world(...f.at(0, f.W / 2));
+      const n = Math.hypot(lx - sx, lz - sz) || 1;
+      c.minDistance = 0.01; c.maxDistance = 0.01;
+      c.minPolarAngle = Math.PI * 0.22; c.maxPolarAngle = Math.PI * 0.78;
+      c.azimuthRotateSpeed = -0.35; c.polarRotateSpeed = -0.35;
+      c.mouseButtons.right = ACTION.NONE; c.mouseButtons.middle = ACTION.NONE; c.mouseButtons.wheel = ACTION.NONE;
+      c.touches.two = ACTION.NONE; c.touches.three = ACTION.NONE;
+      void c.setLookAt(sx, EYE, sz, sx + ((lx - sx) / n) * 0.01, EYE, sz + ((lz - sz) / n) * 0.01, false);
+    } else {
+      c.minDistance = 3; c.maxDistance = 420;
+      c.minPolarAngle = 0; c.maxPolarAngle = Math.PI / 2.08;
+      c.azimuthRotateSpeed = 1; c.polarRotateSpeed = 1;
+      c.mouseButtons.right = ACTION.TRUCK; c.mouseButtons.middle = ACTION.DOLLY; c.mouseButtons.wheel = ACTION.DOLLY;
+      c.touches.two = ACTION.TOUCH_DOLLY_TRUCK; c.touches.three = ACTION.TOUCH_TRUCK;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walk]);
+
+  // fly to the asked view
+  useEffect(() => {
+    const c = ref.current;
+    if (!c || walk) return;
+    const go = (px: number, py: number, pz: number, tx: number, ty: number, tz: number) => void c.setLookAt(px, py, pz, tx, ty, tz, true);
     if (view.mode === 'unit') {
-      const u = data.units.find((x) => x.id === view.unit);
-      if (u?.slot) {
-        const [x, z] = w(u.slot.x, u.slot.z);
-        const fx = Math.sin(u.slot.facing), fz = Math.cos(u.slot.facing);
-        void c.setLookAt(x + fx * 7 + fz * 3, 4.5, z + fz * 7 - fx * 3, x, 1.2, z, true);
-        return;
+      const u = frame.units.find((x) => x.id === view.unit);
+      if (u) {
+        const [x, z] = world(u.x, u.z);
+        const fx = Math.sin(u.facing), fz = Math.cos(u.facing);
+        return go(x + fx * 7 + fz * 3, 4.6, z + fz * 7 - fx * 3, x, 1.2, z);
       }
     }
-    if (view.mode === 'area' || view.mode === 'unit') {
-      const a = data.areas.find((x) => x.code === (view.area ?? 'BAY-D'));
+    if (view.mode === 'point') {
+      const [x, z] = world(view.x, view.z);
+      const d = view.dist ?? 14;
+      return go(x + d * 0.3, d * 0.95, z + d * 0.78, x, 1, z);
+    }
+    /** Look at a box on the floor from the south, turned `az` towards the east, `el` above the floor, from as near as it still fits. */
+    // the box may reach as far as the page's own buttons and panels leave the picture free
+    const share = (px: number, of: number) => Math.max(0.45, 1 - (2 * px) / Math.max(of, 1));
+    const pad = { left: share(insets.left, size.width), right: share(insets.right, size.width), top: share(insets.top, size.height), bottom: share(insets.bottom, size.height) };
+    const frameBox = (cx: number, cz: number, half: [number, number, number], az: number, el: number) => {
+      const d3 = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+      const { pos, target } = fitBox(camera, d3, [cx, cz], half, pad);
+      go(pos.x, pos.y, pos.z, target.x, 0, target.z);
+    };
+    const wide = camera.aspect > 1.45;
+    if (view.mode === 'area') {
+      const a = data.areas.find((x) => x.code === view.area);
       if (a) {
         const r = a.rect;
-        // aim at the units standing in the area (else its middle), seen from the aisle at three-quarter height
-        const us = data.units.filter((u) => u.area === a.code && u.slot);
-        const px = us.length ? us.reduce((t, u) => t + u.slot!.x, 0) / us.length : r.x + r.w / 2;
-        const pz = us.length ? us.reduce((t, u) => t + u.slot!.z, 0) / us.length : r.z + r.d / 2;
-        const [tx, tz] = w(Math.max(r.x + 6, Math.min(r.x + r.w - 6, px)), Math.max(r.z + 10, Math.min(r.z + r.d - 10, pz)));
-        const far = Math.min(Math.max(r.w, 24), 40);
-        const [mx] = w(r.x + r.w / 2, 0);
-        void c.setLookAt(mx + far * 0.25, far * 0.85, tz + far * 1.3, tx, 0.5, tz + 3, true);
-        return;
+        const [cx, cz] = world(r.x + r.w / 2, r.z + r.d / 2);
+        // from the south and from the side of the building the area is nearest to, so its own floor is in front
+        const side = r.x + r.w / 2 < B.w / 2 ? -1 : 1;
+        const long = r.d >= r.w * 1.6;
+        // up to its sign and its label, which stand above the floor
+        return frameBox(cx, cz, [r.w / 2 + 1, r.d > 40 ? 11.5 : 8, r.d / 2 + 1], side * (long ? (wide ? 0.95 : 0.5) : 0.32), long ? 0.62 : 0.72);
       }
     }
-    void c.setLookAt(-B.w * 0.15, Math.max(B.w, B.d) * 0.95, B.d * 1.05, 0, 0, 0, true);
+    if (view.mode === 'top') {
+      // straight down with the north wall at the top; the walls count too, they lean outwards in the picture
+      return frameBox(0, 0, [B.w / 2 + 1, B.h, B.d / 2 + 1], 0, Math.PI / 2 - 0.0004);
+    }
+    frameBox(0, 0, [B.w / 2 + 2, B.h + 2, B.d / 2 + 2], wide ? -0.62 : -0.5, wide ? 0.62 : 0.8);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view.key]);
-  return <CameraControls ref={ref} makeDefault minDistance={3} maxDistance={400} maxPolarAngle={Math.PI / 2.08} dollySpeed={0.6} />;
-}
+  }, [view.key, walk]);
 
-/* ── ground, building shell, runways ───────────────────────────────────────── */
-
-function Ground({ w, d, dark }: { w: number; d: number; dark: boolean }) {
-  return (
-    <group>
-      <mesh rotation-x={-Math.PI / 2} position={[w / 2, -0.02, d / 2]} receiveShadow>
-        <planeGeometry args={[w + 120, d + 120]} />
-        <meshStandardMaterial color={dark ? '#151c28' : '#cfd6dc'} roughness={1} />
-      </mesh>
-      <mesh rotation-x={-Math.PI / 2} position={[w / 2, 0, d / 2]} receiveShadow>
-        <planeGeometry args={[w + 2, d + 2]} />
-        <meshStandardMaterial color={dark ? '#2f3a4b' : '#b9c0c7'} roughness={0.85} />
-      </mesh>
-    </group>
-  );
-}
-
-function Shell({ areas, dark }: { areas: TwinArea[]; dark: boolean }) {
-  // columns on every bay line of the main hall, every 7.5 m, plus the perimeter
-  const hall = areas.filter((a) => a.rect.z === 0);
-  const lines = [...new Set(hall.flatMap((a) => [a.rect.x, a.rect.x + a.rect.w]).map((x) => Math.round(x * 100) / 100))].sort((a, b) => a - b);
-  const depth = Math.max(...hall.map((a) => a.rect.z + a.rect.d), 0);
-  const cols: Array<[number, number]> = [];
-  for (const x of lines) for (let z = 0; z <= depth + 0.01; z += 7.5) cols.push([x, Math.min(z, depth)]);
-  const mesh = useRef<THREE.InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const m = mesh.current;
-    if (!m) return;
-    const o = new THREE.Object3D();
-    cols.forEach(([x, z], i) => { o.position.set(x, 5, z); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
-    m.instanceMatrix.needsUpdate = true;
+  useFrame((_, dt) => {
+    const c = ref.current;
+    if (!c) return;
+    if (walk) {
+      const k = keys.current;
+      const step = (k.has('shift') ? 9 : 3.4) * Math.min(dt, 0.1);
+      if (k.has('w') || k.has('arrowup')) void c.forward(step, false);
+      if (k.has('s') || k.has('arrowdown')) void c.forward(-step, false);
+      if (k.has('a')) void c.truck(-step, 0, false);
+      if (k.has('d')) void c.truck(step, 0, false);
+      if (k.has('q') || k.has('arrowleft')) void c.rotate(1.4 * Math.min(dt, 0.1), 0, false);
+      if (k.has('e') || k.has('arrowright')) void c.rotate(-1.4 * Math.min(dt, 0.1), 0, false);
+      // stay inside the building, at eye height
+      c.getTarget(v);
+      const x = Math.max(-B.w / 2 + 0.6, Math.min(B.w / 2 - 0.6, v.x)), z = Math.max(-B.d / 2 + 0.6, Math.min(B.d / 2 - 0.6, v.z));
+      if (x !== v.x || z !== v.z || Math.abs(v.y - EYE) > 0.001) void c.moveTo(x, EYE, z, false);
+    }
+    // a near plane that follows the distance keeps the floor markings clean from far away
+    const near = walk ? 0.15 : Math.max(0.5, Math.min(6, camera.position.y * 0.03));
+    if (Math.abs(camera.near - near) > near * 0.15) { camera.near = near; camera.updateProjectionMatrix(); }
+    camera.getWorldDirection(dir);
+    probe.current = { x: camera.position.x + B.w / 2, z: camera.position.z + B.d / 2, yaw: Math.atan2(dir.x, dir.z), walk };
   });
-  const steel = dark ? '#475569' : '#3f4b57';
-  return (
-    <group>
-      <instancedMesh ref={mesh} args={[undefined, undefined, cols.length]} castShadow>
-        <boxGeometry args={[0.45, 10, 0.45]} />
-        <meshStandardMaterial color={steel} metalness={0.4} roughness={0.5} />
-      </instancedMesh>
-      {/* crane runway beams along each bay line */}
-      {lines.map((x) => (
-        <mesh key={`rw${x}`} position={[x, 8.4, depth / 2]} castShadow>
-          <boxGeometry args={[0.35, 0.5, depth]} />
-          <meshStandardMaterial color={steel} metalness={0.4} roughness={0.5} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
 
-/* ── zones (bays and areas) ────────────────────────────────────────────────── */
-
-function Zone({ area, dark, selected, onPick, lang, labels }: { area: TwinArea; dark: boolean; selected: boolean; onPick: Props['onPick']; lang: 'en' | 'ar'; labels: boolean }) {
-  const r = area.rect;
-  const tint = ZONE[area.type] ?? '#64748b';
-  const [hover, setHover] = useState(false);
-  const edge = area.restricted ? '#e11d48' : AMBER;
-  const two = area.slots.length && area.slots.some((s) => s.id.startsWith('B'));
-  const click = (e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick({ kind: 'area', code: area.code }); };
-  return (
-    <group>
-      <mesh rotation-x={-Math.PI / 2} position={[r.x + r.w / 2, 0.012, r.z + r.d / 2]} receiveShadow onClick={click}
-        onPointerOver={(e) => { e.stopPropagation(); setHover(true); }} onPointerOut={() => setHover(false)}>
-        <planeGeometry args={[r.w - 0.3, r.d - 0.3]} />
-        <meshStandardMaterial color={tint} transparent opacity={selected ? 0.45 : hover ? 0.32 : dark ? 0.26 : 0.16} roughness={0.9} />
-      </mesh>
-      <Outline r={r} color={edge} width={0.22} />
-      {two ? (
-        <>
-          <Line x={r.x + 6.4} z0={r.z + 6} z1={r.z + r.d - 6} color={AMBER} />
-          <Line x={r.x + r.w - 6.4} z0={r.z + 6} z1={r.z + r.d - 6} color={AMBER} />
-        </>
-      ) : null}
-      {area.restricted && <Fence r={r} />}
-      <Slots area={area} dark={dark} />
-      {labels && (
-        <Html position={[r.x + r.w / 2, r.d > 40 ? 11 : 6, r.z + Math.min(r.d / 2, 10)]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-          <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="whitespace-nowrap rounded-md border border-white/20 bg-slate-900/80 px-2 py-1 text-[11px] leading-tight text-white shadow-lg backdrop-blur-sm">
-            <div className="font-semibold">{(lang === 'ar' && area.nameAr) || area.name}</div>
-            <div className="opacity-75" dir="ltr">
-              {area.areaM2 ? `${area.areaM2.toLocaleString()} m²` : ''}{area.craneT ? ` · ${area.craneT} t` : ''}{area.units ? ` · ${area.units} ▣` : ''}
-              {area.attention ? <span className="ml-1 rounded bg-rose-600 px-1 font-semibold">{area.attention} !</span> : null}
-            </div>
-          </div>
-        </Html>
-      )}
-    </group>
-  );
-}
-
-function Outline({ r, color, width }: { r: TwinRect; color: string; width: number }) {
-  const y = 0.03;
-  const bars: Array<[number, number, number, number]> = [
-    [r.x + r.w / 2, r.z + width / 2, r.w, width], [r.x + r.w / 2, r.z + r.d - width / 2, r.w, width],
-    [r.x + width / 2, r.z + r.d / 2, width, r.d], [r.x + r.w - width / 2, r.z + r.d / 2, width, r.d],
-  ];
-  return (
-    <group>
-      {bars.map(([x, z, w, d], i) => (
-        <mesh key={i} rotation-x={-Math.PI / 2} position={[x, y, z]}>
-          <planeGeometry args={[w, d]} />
-          <meshBasicMaterial color={color} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-function Line({ x, z0, z1, color }: { x: number; z0: number; z1: number; color: string }) {
-  return (
-    <mesh rotation-x={-Math.PI / 2} position={[x, 0.025, (z0 + z1) / 2]}>
-      <planeGeometry args={[0.12, z1 - z0]} />
-      <meshBasicMaterial color={color} />
-    </mesh>
-  );
-}
-
-function Fence({ r }: { r: TwinRect }) {
-  const h = 2.2;
-  const walls: Array<[number, number, number, number]> = [
-    [r.x + r.w / 2, r.z, r.w, 0.05], [r.x + r.w / 2, r.z + r.d, r.w, 0.05], [r.x, r.z + r.d / 2, 0.05, r.d], [r.x + r.w, r.z + r.d / 2, 0.05, r.d],
-  ];
-  return (
-    <group>
-      {walls.map(([x, z, w, d], i) => (
-        <mesh key={i} position={[x, h / 2, z]}>
-          <boxGeometry args={[w, h, d]} />
-          <meshStandardMaterial color="#e11d48" transparent opacity={0.18} side={THREE.DoubleSide} />
-        </mesh>
-      ))}
-    </group>
-  );
-}
-
-/** Empty unit positions painted on the floor. */
-function Slots({ area, dark }: { area: TwinArea; dark: boolean }) {
-  const mesh = useRef<THREE.InstancedMesh>(null);
-  useLayoutEffect(() => {
-    const m = mesh.current;
-    if (!m) return;
-    const o = new THREE.Object3D();
-    area.slots.forEach((s, i) => { o.position.set(s.x, 0.02, s.z); o.rotation.set(-Math.PI / 2, 0, s.facing); o.updateMatrix(); m.setMatrixAt(i, o.matrix); });
-    m.instanceMatrix.needsUpdate = true;
-  }, [area.slots]);
-  if (!area.slots.length) return null;
-  return (
-    <instancedMesh ref={mesh} args={[undefined, undefined, area.slots.length]}>
-      <planeGeometry args={[0.86, 1.66]} />
-      <meshBasicMaterial color={dark ? '#334155' : '#e2e8f0'} transparent opacity={dark ? 0.7 : 0.85} />
-    </instancedMesh>
-  );
-}
-
-/* ── cranes ────────────────────────────────────────────────────────────────── */
-
-function Cranes({ areas, machines }: { areas: TwinArea[]; machines: TwinMachine[] }) {
-  const out = areas.filter((a) => a.craneT && a.rect.z === 0).map((a) => {
-    const m = machines.find((x) => x.type === 'CRANE' && x.area === a.code);
-    return { a, m };
-  });
-  return <>{out.map(({ a, m }) => <Crane key={a.code} r={a.rect} m={m ?? null} />)}</>;
-}
-
-function Crane({ r, m }: { r: TwinRect; m: TwinMachine | null }) {
-  const z = m?.pos?.z ?? r.z + r.d * 0.35;
-  const cx = r.x + r.w / 2;
-  const light = m ? MACHINE_COLOR[m.status] ?? '#94a3b8' : null;
-  return (
-    <group position={[0, 0, z]}>
-      <mesh position={[cx, 8.95, 0]} castShadow>
-        <boxGeometry args={[r.w - 0.2, 0.75, 0.5]} />
-        <meshStandardMaterial color={AMBER} metalness={0.3} roughness={0.45} />
-      </mesh>
-      <mesh position={[cx, 8.95, 1.1]} castShadow>
-        <boxGeometry args={[r.w - 0.2, 0.75, 0.5]} />
-        <meshStandardMaterial color={AMBER} metalness={0.3} roughness={0.45} />
-      </mesh>
-      <mesh position={[cx + r.w * 0.12, 9.45, 0.55]} castShadow>
-        <boxGeometry args={[1.4, 0.7, 1.6]} />
-        <meshStandardMaterial color="#334155" metalness={0.4} roughness={0.5} />
-      </mesh>
-      <mesh position={[cx + r.w * 0.12, 6.6, 0.55]}>
-        <cylinderGeometry args={[0.025, 0.025, 4.6]} />
-        <meshStandardMaterial color="#1f2937" />
-      </mesh>
-      <mesh position={[cx + r.w * 0.12, 4.25, 0.55]}>
-        <boxGeometry args={[0.35, 0.35, 0.35]} />
-        <meshStandardMaterial color={AMBER} />
-      </mesh>
-      {light && (
-        <mesh position={[cx + r.w * 0.12, 9.95, 0.55]}>
-          <sphereGeometry args={[0.22, 16, 16]} />
-          <meshStandardMaterial color={light} emissive={light} emissiveIntensity={1.4} />
-        </mesh>
-      )}
-    </group>
-  );
-}
-
-/* ── station terminals and machines ────────────────────────────────────────── */
-
-function Pulse({ color, y, size = 0.28 }: { color: string; y: number; size?: number }) {
-  const ref = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }) => {
-    const m = ref.current;
-    if (!m) return;
-    const k = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 5);
-    (m.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.6 + k * 2.2;
-    m.scale.setScalar(0.85 + k * 0.35);
-  });
-  return (
-    <mesh ref={ref} position={[0, y, 0]}>
-      <sphereGeometry args={[size, 20, 20]} />
-      <meshStandardMaterial color={color} emissive={color} emissiveIntensity={1.5} />
-    </mesh>
-  );
-}
-
-function Terminal({ st, selected, onPick, labels }: { st: TwinStation; selected: boolean; onPick: Props['onPick']; labels: boolean }) {
-  const c = STATION_COLOR[st.state];
-  const alarm = st.state === 'andon' || st.state === 'down' || st.state === 'blocked';
-  return (
-    <group position={[st.pos!.x, 0, st.pos!.z]} onClick={(e) => { e.stopPropagation(); onPick({ kind: 'station', id: st.id }); }}>
-      <mesh position={[0, 0.65, 0]} castShadow>
-        <boxGeometry args={[0.18, 1.3, 0.18]} />
-        <meshStandardMaterial color="#475569" />
-      </mesh>
-      <mesh position={[0, 1.42, 0.05]} rotation-x={-0.35} castShadow>
-        <boxGeometry args={[0.62, 0.42, 0.06]} />
-        <meshStandardMaterial color="#0f172a" emissive={c} emissiveIntensity={0.35} />
-      </mesh>
-      {alarm ? <Pulse color={c} y={2.1} /> : (
-        <mesh position={[0, 1.85, 0]}>
-          <sphereGeometry args={[0.13, 16, 16]} />
-          <meshStandardMaterial color={c} emissive={c} emissiveIntensity={1.2} />
-        </mesh>
-      )}
-      {selected && <Ring r={0.9} />}
-      {labels && (
-        <Html position={[0, 2.5, 0]} center zIndexRange={[15, 0]} style={{ pointerEvents: 'none' }}>
-          <div dir="ltr" className="whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow" style={{ background: `${c}e6` }}>{st.code}</div>
-        </Html>
-      )}
-    </group>
-  );
-}
-
-const MACHINE_SIZE: Record<string, [number, number, number]> = {
-  CNC_PUNCH_CUT: [3.2, 2.0, 2.0], CNC_BEND: [3.0, 1.8, 1.6], MANUAL_CUT: [2.4, 1.3, 0.9], MANUAL_PUNCH: [1.2, 1.5, 1.0], GRINDER: [1.4, 1.2, 1.0],
-  MILLING: [1.8, 1.7, 1.4], PLATING_LINE: [7.5, 1.4, 1.4], HARNESS: [4.0, 1.9, 0.4], WIRE_CUT: [1.6, 1.3, 1.0],
-};
-
-function MachineBox({ m, selected, onPick }: { m: TwinMachine; selected: boolean; onPick: Props['onPick'] }) {
-  const [w, h, d] = MACHINE_SIZE[m.type] ?? [2, 1.5, 1.5];
-  const c = MACHINE_COLOR[m.status] ?? '#94a3b8';
-  return (
-    <group position={[m.pos!.x, 0, m.pos!.z]} onClick={(e) => { e.stopPropagation(); onPick({ kind: 'machine', id: m.id }); }}>
-      <mesh position={[0, h / 2, 0]} castShadow receiveShadow>
-        <boxGeometry args={[w, h, d]} />
-        <meshStandardMaterial color="#2f4b66" metalness={0.35} roughness={0.55} />
-      </mesh>
-      <mesh position={[0, h + 0.04, 0]}>
-        <boxGeometry args={[w * 0.6, 0.08, d * 0.3]} />
-        <meshStandardMaterial color="#cbd5e1" />
-      </mesh>
-      {m.status === 'DOWN' ? <Pulse color={c} y={h + 0.5} /> : (
-        <mesh position={[w / 2 - 0.15, h + 0.25, 0]}>
-          <cylinderGeometry args={[0.09, 0.09, 0.4]} />
-          <meshStandardMaterial color={c} emissive={c} emissiveIntensity={1.2} />
-        </mesh>
-      )}
-      {selected && <Ring r={Math.max(w, d) * 0.75} />}
-    </group>
-  );
-}
-
-/* ── units (switchgear sections) and crews ─────────────────────────────────── */
-
-function Ring({ r }: { r: number }) {
-  const ref = useRef<THREE.Mesh>(null);
-  useFrame(({ clock }) => { if (ref.current) ref.current.rotation.z = clock.elapsedTime * 0.8; });
-  return (
-    <mesh ref={ref} rotation-x={-Math.PI / 2} position={[0, 0.04, 0]}>
-      <ringGeometry args={[r, r + 0.12, 48, 1, 0, Math.PI * 1.7]} />
-      <meshBasicMaterial color={AMBER} side={THREE.DoubleSide} />
-    </mesh>
-  );
-}
-
-const BODY = new THREE.MeshStandardMaterial({ color: '#d7dbde', metalness: 0.25, roughness: 0.55 });
-const DOOR = new THREE.MeshStandardMaterial({ color: '#e6e9eb', metalness: 0.2, roughness: 0.5 });
-const DARK = new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.2, roughness: 0.4 });
-const PLINTH = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.7 });
-
-function Unit({ u, selected, onPick, labels }: { u: TwinUnit; selected: boolean; onPick: Props['onPick']; labels: boolean }) {
-  const s = u.slot!;
-  const c = unitColor(u);
-  const held = u.holds.length > 0;
-  const [hover, setHover] = useState(false);
-  const status = useMemo(() => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9 }), [c]);
-  useEffect(() => () => status.dispose(), [status]);
-  const people = Math.min(4, u.crew?.people.length ?? 0);
-  return (
-    <group position={[s.x, 0, s.z]} rotation-y={s.facing}
-      onClick={(e) => { e.stopPropagation(); onPick({ kind: 'unit', id: u.id }); }}
-      onPointerOver={(e) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; }}
-      onPointerOut={() => { setHover(false); document.body.style.cursor = ''; }}>
-      <group scale={hover ? 1.03 : 1}>
-        <mesh position={[0, 0.05, 0]} material={PLINTH} castShadow><boxGeometry args={[0.8, 0.1, 1.6]} /></mesh>
-        <mesh position={[0, 1.2, 0]} material={BODY} castShadow receiveShadow><boxGeometry args={[0.8, 2.2, 1.6]} /></mesh>
-        {/* front: circuit-breaker door, LV compartment, relay screen, mimic strip */}
-        <mesh position={[0, 0.82, 0.81]} material={DOOR}><boxGeometry args={[0.72, 1.25, 0.03]} /></mesh>
-        <mesh position={[0, 1.92, 0.81]} material={DOOR}><boxGeometry args={[0.72, 0.62, 0.03]} /></mesh>
-        <mesh position={[-0.12, 1.98, 0.83]} material={DARK}><boxGeometry args={[0.24, 0.16, 0.01]} /></mesh>
-        <mesh position={[0, 1.02, 0.83]} material={status}><boxGeometry args={[0.5, 0.05, 0.01]} /></mesh>
-        <mesh position={[0.28, 0.82, 0.84]} material={DARK}><boxGeometry args={[0.03, 0.22, 0.02]} /></mesh>
-        {/* status bar on the roof */}
-        <mesh position={[0, 2.33, 0]} material={status}><boxGeometry args={[0.8, 0.06, 1.6]} /></mesh>
-      </group>
-      {held && <Pulse color={HOLD_COLOR} y={3.0} size={0.22} />}
-      {selected && <Ring r={1.25} />}
-      {Array.from({ length: people }, (_, i) => <Person key={i} x={(i - (people - 1) / 2) * 0.55} z={1.45} />)}
-      {labels && (
-        <Html position={[0, (held ? 3.55 : 2.85) + (Number(s.id.slice(1)) % 2 ? 0 : 0.5), 0]} center zIndexRange={[30, 0]} style={{ pointerEvents: 'none' }}>
-          <div dir="ltr" className="whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow-md" style={{ background: `${c}f0` }}>
-            {u.serial}{u.crew ? ` · ${u.crew.people.length}👷` : ''}
-          </div>
-        </Html>
-      )}
-    </group>
-  );
-}
-
-const VEST = new THREE.MeshStandardMaterial({ color: '#d9f99d', emissive: '#a3e635', emissiveIntensity: 0.15, roughness: 0.6 });
-const PANTS = new THREE.MeshStandardMaterial({ color: '#1e3a5f', roughness: 0.8 });
-const SKIN = new THREE.MeshStandardMaterial({ color: '#c08a5b', roughness: 0.8 });
-const HELMET = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.4 });
-
-function Person({ x, z }: { x: number; z: number }) {
-  return (
-    <group position={[x, 0, z]}>
-      <mesh position={[0, 0.45, 0]} material={PANTS} castShadow><boxGeometry args={[0.3, 0.9, 0.2]} /></mesh>
-      <mesh position={[0, 1.22, 0]} material={VEST} castShadow><boxGeometry args={[0.4, 0.65, 0.24]} /></mesh>
-      <mesh position={[0, 1.68, 0]} material={SKIN}><sphereGeometry args={[0.13, 16, 16]} /></mesh>
-      <mesh position={[0, 1.76, 0]} material={HELMET}><sphereGeometry args={[0.15, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
-    </group>
-  );
+  return <CameraControls ref={ref} makeDefault minDistance={3} maxDistance={420} maxPolarAngle={Math.PI / 2.08} dollySpeed={0.6} onStart={onControl} />;
 }

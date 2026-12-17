@@ -5520,6 +5520,8 @@ model TwinScene {
   level             TwinLevel @default(T0)
   modelAttachmentId String?
   isActive          Boolean   @default(false)
+  layout            Json? // floor plan in metres: building outline and one rectangle per area, from the approved drawing (DXF import or the layout editor)
+  settings          Json? // viewer options of the scene, e.g. the tour order
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -5532,7 +5534,7 @@ model TwinScene {
   @@map("twin_scenes")
 }
 
-/// Object in the twin bound to exactly one MES record (area, station or panel).
+/// Object in the twin bound to exactly one MES record (area, station, machine or panel) with its position on the floor plan.
 model TwinObject {
   id        String   @id @default(uuid())
   sceneId   String
@@ -5540,6 +5542,7 @@ model TwinObject {
   areaId    String?
   stationId String?
   panelId   String?
+  machineId String?
   transform Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -5548,11 +5551,13 @@ model TwinObject {
   area    Area?      @relation("TwinObject_area", fields: [areaId], references: [id], onDelete: SetNull)
   station Station?   @relation("TwinObject_station", fields: [stationId], references: [id], onDelete: SetNull)
   panel   PanelUnit? @relation("TwinObject_panel", fields: [panelId], references: [id], onDelete: SetNull)
+  machine Machine?   @relation("TwinObject_machine", fields: [machineId], references: [id], onDelete: SetNull)
 
   @@index([sceneId])
   @@index([areaId])
   @@index([stationId])
   @@index([panelId])
+  @@index([machineId])
   @@map("twin_objects")
 }
 
@@ -6254,6 +6259,7 @@ model Machine {
 
   factory            Factory             @relation("Machine_factory", fields: [factoryId], references: [id], onDelete: Restrict)
   area               Area?               @relation("Machine_area", fields: [areaId], references: [id], onDelete: SetNull)
+  twinObjects        TwinObject[]        @relation("TwinObject_machine")
   copperOperations   CopperOperation[]   @relation("CopperOperation_machine")
   machineDowntimes   MachineDowntime[]   @relation("MachineDowntime_machine")
   maintenanceRecords MaintenanceRecord[] @relation("MaintenanceRecord_machine")

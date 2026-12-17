@@ -1,11 +1,11 @@
 {
- "runAt": "2026-12-17T02:06:07.604Z",
+ "runAt": "2026-12-17T06:58:14.055Z",
  "api": "http://localhost:3001/api/v1",
- "job": "17029",
+ "job": "14555",
  "seconds": 139,
- "passed": 317,
+ "passed": 339,
  "failed": 0,
- "requirementIds": 349,
+ "requirementIds": 354,
  "results": [
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -37,9 +37,9 @@
     "UC-081",
     "PP-01"
    ],
-   "title": "Job 17029 released by ERP is accepted",
+   "title": "Job 14555 released by ERP is accepted",
    "pass": true,
-   "detail": "{\"duplicate\":false,\"messageId\":\"9a6c19e0-ed82-47c2-97f9-8b9708834915\",\"prifNo\":\"PRIF-0008\",\"orders\":[{\"orderNo\":\"WO-17029-001\",\"itemNo\":\"001\",\"id\":\"f96139cd-bc7c-4148-8076-c899ce7685d6\",\"packageComple"
+   "detail": "{\"duplicate\":false,\"messageId\":\"693a108d-4f63-4032-80e3-4e6275f4f1d5\",\"prifNo\":\"PRIF-0013\",\"orders\":[{\"orderNo\":\"WO-14555-001\",\"itemNo\":\"001\",\"id\":\"7761a221-3a33-4aa6-b0ca-97941e5b4f10\",\"packageComple"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -49,7 +49,7 @@
    ],
    "title": "The same release sent twice is recognised, not duplicated",
    "pass": true,
-   "detail": "{\"duplicate\":true,\"messageId\":\"9a6c19e0-ed82-47c2-97f9-8b9708834915\",\"response\":{\"orders\":[{\"id\":\"f96139cd-bc7c-4148-807"
+   "detail": "{\"duplicate\":true,\"messageId\":\"693a108d-4f63-4032-80e3-4e6275f4f1d5\",\"response\":{\"orders\":[{\"id\":\"7761a221-3a33-4aa6-b0c"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -60,7 +60,7 @@
    ],
    "title": "One work order per item number",
    "pass": true,
-   "detail": "WO-17029-001, WO-17029-002"
+   "detail": "WO-14555-001, WO-14555-002"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -69,7 +69,7 @@
    ],
    "title": "Work orders are numbered by job and item (WO-<job>-<item>)",
    "pass": true,
-   "detail": "WO-17029-001, WO-17029-002"
+   "detail": "WO-14555-001, WO-14555-002"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -165,7 +165,7 @@
    ],
    "title": "Copper work orders generated per item for busbar fabrication",
    "pass": true,
-   "detail": "CWO-17029-001 DCN-17029-001-BB1, CWO-17029-002 DCN-17029-002-BB1"
+   "detail": "CWO-14555-001 DCN-14555-001-BB1, CWO-14555-002 DCN-14555-002-BB1"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -176,7 +176,7 @@
    ],
    "title": "Interface log keeps every inbound message",
    "pass": true,
-   "detail": "86 messages in log"
+   "detail": "100 messages in log"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -217,7 +217,7 @@
    ],
    "title": "Material requests raised to the warehouses",
    "pass": true,
-   "detail": "MR-M-0005, MR-S-0005"
+   "detail": "MR-M-0019, MR-S-0019"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -333,7 +333,7 @@
    ],
    "title": "Serial generated from job and item (e.g. 12579M001)",
    "pass": true,
-   "detail": "17029M001"
+   "detail": "14555M001"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -343,7 +343,7 @@
    ],
    "title": "Unit carries the ERP tag of its item",
    "pass": true,
-   "detail": "ACC-17029-SG-301"
+   "detail": "ACC-14555-SG-301"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -423,7 +423,7 @@
    ],
    "title": "A unit cannot start before quality adds the customer tag",
    "pass": true,
-   "detail": "409 Quality must add the customer tag before the unit starts [\"17029M001: customer tag not confirmed by quality\"]"
+   "detail": "409 Quality must add the customer tag before the unit starts [\"14555M001: customer tag not confirmed by quality\"]"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -432,7 +432,7 @@
    ],
    "title": "A customer tag already used on another unit is refused",
    "pass": true,
-   "detail": "409 Tag G26-009-SG-301 is already on unit 12579M001"
+   "detail": "409 Tag G26-002-SG-134 is already on unit 12590M004"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -443,7 +443,7 @@
    ],
    "title": "Quality adds the customer tag (one complete unit)",
    "pass": true,
-   "detail": "201 Created · 17029M001"
+   "detail": "201 Created · 14555M001"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -455,7 +455,7 @@
    ],
    "title": "Operator logs in; the station terminal lists the released power cell work with its job and work order",
    "pass": true,
-   "detail": "MEC-03: WO-17029-001 17029M001 op 10"
+   "detail": "MEC-03: WO-14555-001 14555M001 op 10"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -493,7 +493,7 @@
    ],
    "title": "Pre-check shows drawings, work instructions and CTQs at the point of use",
    "pass": true,
-   "detail": "6 documents (DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST), 3 safety notices"
+   "detail": "6 documents (WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST, DRAWING), 3 safety notices"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -935,7 +935,7 @@
    ],
    "title": "operator2: torque checklist retrieved with the drawings before busbar work",
    "pass": true,
-   "detail": "DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST"
+   "detail": "WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST, DRAWING"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -978,7 +978,7 @@
    ],
    "title": "CTs installed with serials, spacing and polarity recorded",
    "pass": true,
-   "detail": "CTW-01084, CTW-01083, CTW-01082"
+   "detail": "CTW-02054, CTW-02053, CTW-02052"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1082,7 +1082,7 @@
    ],
    "title": "operator1: drawings, work instructions, wire marker table and CTQs reviewed before electrical work",
    "pass": true,
-   "detail": "DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST"
+   "detail": "WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST, DRAWING"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1094,7 +1094,7 @@
    ],
    "title": "Electrical operator logs in; the electrical station lists the assigned job, work order and working area",
    "pass": true,
-   "detail": "DEV-02: WO-17029-001 17029M001 op 130"
+   "detail": "DEV-02: WO-14555-001 14555M001 op 130"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1171,7 +1171,7 @@
     "WC-01",
     "UC-003"
    ],
-   "title": "WC-01 started by operator1 at WIR-04",
+   "title": "WC-01 started by operator1 at WIR-03",
    "pass": true,
    "detail": ""
   },
@@ -1195,7 +1195,7 @@
     "WC-03",
     "UC-003"
    ],
-   "title": "WC-03 started by operator1 at WIR-04",
+   "title": "WC-03 started by operator1 at WIR-03",
    "pass": true,
    "detail": ""
   },
@@ -1518,7 +1518,7 @@
    ],
    "title": "operator5: drawings, work instructions, wire marker table and CTQs reviewed before electrical work",
    "pass": true,
-   "detail": "DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST"
+   "detail": "WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST, DRAWING"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1540,7 +1540,7 @@
    ],
    "title": "A wrong name plate blocks the step and Quality/Engineering are told to correct it",
    "pass": true,
-   "detail": "409 Operation cannot be completed [\"Name plate LV compartment door: accuracy not verified\",\"Name plate Unit rating plate: accuracy not verified\",\"Name plate Earthing switch label: accuracy not verified\",\"Name plate CT identification plate: accuracy not verified\",\"Name plate Breaker compartment door: accuracy not verified\",\"Name plate Feeder designation: accuracy not verified\"] | Name plate Feeder "
+   "detail": "409 Operation cannot be completed [\"Name plate Unit rating plate: accuracy not verified\",\"Name plate Breaker compartment door: accuracy not verified\",\"Name plate LV compartment door: accuracy not verified\",\"Name plate Earthing switch label: accuracy not verified\",\"Name plate CT identification plate: accuracy not verified\",\"Name plate Feeder designation: accuracy not verified\"] | Name plate Feeder "
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1595,7 +1595,7 @@
    ],
    "title": "Quality inspector verifies CTQs and traceability at the hold point (PIN)",
    "pass": true,
-   "detail": "VERIFIED signature by qc.inspector@swg360.demo, record hash 0ca017aa133e"
+   "detail": "VERIFIED signature by qc.inspector@swg360.demo, record hash ab810de8e975"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1681,7 +1681,7 @@
    ],
    "title": "Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete",
    "pass": true,
-   "detail": "17029M001: Electrical work complete | 17029M001: Mechanical work complete"
+   "detail": "14555M001: Electrical work complete | 14555M001: Mechanical work complete"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1692,7 +1692,7 @@
    ],
    "title": "The role named on a routing step is told when that step completes (LV box release, front line hand-over)",
    "pass": true,
-   "detail": "17029M001 LVC-07 complete | 17029M001 AFL-08 complete"
+   "detail": "14555M001 LVC-07 complete | 14555M001 AFL-08 complete"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1877,7 +1877,7 @@
    ],
    "title": "FAT PASS is refused until the FAT test results are recorded",
    "pass": true,
-   "detail": "409 Record the FAT test results first [\"17029M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))\"]"
+   "detail": "409 Record the FAT test results first [\"14555M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))\"]"
   },
   {
    "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
@@ -1897,7 +1897,7 @@
    ],
    "title": "HV test permit approved, isolation verified and activated",
    "pass": true,
-   "detail": "PTW-0003"
+   "detail": "PTW-0005"
   },
   {
    "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
@@ -1963,7 +1963,7 @@
    ],
    "title": "Retest passes; results signed and certificate issued",
    "pass": true,
-   "detail": "{\"status\":\"PASSED\",\"certificateNo\":\"TC-17029M001-2\",\"panelStatus\":\"TESTED\"}"
+   "detail": "{\"status\":\"PASSED\",\"certificateNo\":\"TC-14555M001-2\",\"panelStatus\":\"TESTED\"}"
   },
   {
    "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
@@ -2105,7 +2105,7 @@
    ],
    "title": "Rework runs on a separate work order linked to the parent work order",
    "pass": true,
-   "detail": "RW-0007 → order 651a9f23"
+   "detail": "RW-0007 → order 592e1c1c"
   },
   {
    "chapter": "7. NCR, disposition and rework",
@@ -2114,7 +2114,7 @@
    ],
    "title": "Rework cost is charged to the parent work order",
    "pass": true,
-   "detail": "WO-17029-001-RW2 parent WO-17029-001"
+   "detail": "WO-14555-001-RW2 parent WO-14555-001"
   },
   {
    "chapter": "7. NCR, disposition and rework",
@@ -2163,7 +2163,7 @@
    ],
    "title": "Shipping kit checked item by item",
    "pass": true,
-   "detail": "84 items"
+   "detail": "96 items"
   },
   {
    "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
@@ -2226,7 +2226,7 @@
    ],
    "title": "Product QR passport opens without login",
    "pass": true,
-   "detail": "17029M001 · tag ACC-17029-SG-301 · 4 device serials · published 2026-12-17"
+   "detail": "14555M001 · tag ACC-14555-SG-301 · 4 device serials · published 2026-12-17"
   },
   {
    "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
@@ -2272,7 +2272,7 @@
    ],
    "title": "Unit scanned onto the truck",
    "pass": true,
-   "detail": "17029M001 loaded as SHP-26-0013-01"
+   "detail": "14555M001 loaded as SHP-26-0013-01"
   },
   {
    "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
@@ -2292,7 +2292,7 @@
    ],
    "title": "Manufacturing Record archived with a tamper-evident hash",
    "pass": true,
-   "detail": "1ed2a74918229626"
+   "detail": "e673541da6d463e1"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2302,7 +2302,7 @@
    ],
    "title": "Copper work order exists for the job",
    "pass": true,
-   "detail": "CWO-17029-001"
+   "detail": "CWO-14555-001"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2312,7 +2312,7 @@
    ],
    "title": "The copper operator receives the busbar work order on the copper shop terminal",
    "pass": true,
-   "detail": "CWO-17029-001"
+   "detail": "CWO-14555-001"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2351,14 +2351,14 @@
    ],
    "title": "Copper material requested from the warehouse; availability compared with the bar length needed",
    "pass": true,
-   "detail": "MR-C-0001, short 0 m"
+   "detail": "MR-C-0015, short 0 m"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
    "ids": [
     "FIXTURE"
    ],
-   "title": "Time-shift fixture used: CWO-17029-002 set to need 900 m of bar, more than in stock",
+   "title": "Time-shift fixture used: CWO-14555-002 set to need 900 m of bar, more than in stock",
    "pass": true,
    "detail": "set through SWG_PG",
    "fixture": true
@@ -2371,7 +2371,7 @@
    ],
    "title": "Copper shortage: the short length goes to the Short Material List, the order shows material short and planners are told",
    "pass": true,
-   "detail": "MR-C-0002 short 738 m; 1 shortage line(s); MATERIAL_SHORT"
+   "detail": "MR-C-0016 short 678 m; 1 shortage line(s); MATERIAL_SHORT"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2615,7 +2615,7 @@
    ],
    "title": "Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage",
    "pass": true,
-   "detail": "heat HT-88412, 2 bars, 10000 mm → CWO-17029-001 received"
+   "detail": "heat HT-88602, 2 bars, 10000 mm → CWO-14555-001 received"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2626,7 +2626,7 @@
    ],
    "title": "Copper operator raises a scrap request by weight",
    "pass": true,
-   "detail": "201 Created · REQUESTED"
+   "detail": "201 Created · REQUESTED; 19.5 kg, with 534 kg of copper issued in the shop in 24 h"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2736,7 +2736,7 @@
    ],
    "title": "Shifts per client answer: Mech/Elec 07:00-17:00, Copper two shifts",
    "pass": true,
-   "detail": "Copper shift 2 (overtime), Copper shift 1, Mechanical and Electrical day shift, Evening shift B, Day shift A"
+   "detail": "Copper shift 1, Copper shift 2 (overtime), Mechanical and Electrical day shift, Evening shift B, Day shift A"
   },
   {
    "chapter": "10. Traceability",
@@ -2760,7 +2760,7 @@
    ],
    "title": "A printed tag scans to its own unit at the station",
    "pass": true,
-   "detail": "{\"kind\":\"unit\",\"id\":\"a6ed3cbe-7427-440a-9c97-815c8d281e64\",\"label\":\"LOT-SA-12-01-001\"}"
+   "detail": "{\"kind\":\"unit\",\"id\":\"1e1cb760-751b-4b98-9eca-290848effab6\",\"label\":\"LOT-SA-12-01-001\"}"
   },
   {
    "chapter": "10. Traceability",
@@ -2784,7 +2784,7 @@
    ],
    "title": "Search by serial number finds the unit",
    "pass": true,
-   "detail": "17029M001 → panel 17029M001"
+   "detail": "14555M001 → panel 14555M001"
   },
   {
    "chapter": "10. Traceability",
@@ -2795,7 +2795,7 @@
    ],
    "title": "Forward trace from a component to the unit it went into",
    "pass": true,
-   "detail": "component VD4-01006 → 17029M001 (WO-17029-001)"
+   "detail": "component VD4-02018 → 14555M001 (WO-14555-001)"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2825,7 +2825,7 @@
    ],
    "title": "Order delays alert",
    "pass": true,
-   "detail": "WO-17029-002 is overdue"
+   "detail": "WO-14555-002 is overdue"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2855,7 +2855,7 @@
    ],
    "title": "Overdue work orders alert",
    "pass": true,
-   "detail": "WO-17029-002 is overdue"
+   "detail": "WO-14555-002 is overdue"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2865,7 +2865,7 @@
    ],
    "title": "CTQ failure alert",
    "pass": true,
-   "detail": "CTQ failed on 17029M001 EA-04"
+   "detail": "CTQ failed on 14555M001 EA-04"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2875,7 +2875,7 @@
    ],
    "title": "Failed inspection / test alert",
    "pass": true,
-   "detail": "17029M001 failed CTQ-3"
+   "detail": "14555M001 failed CTQ-3"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2885,7 +2885,7 @@
    ],
    "title": "Excessive scrap alert",
    "pass": true,
-   "detail": "Copper scrap 9 kg in 24 h"
+   "detail": "Copper scrap 22 kg in 24 h"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2895,7 +2895,7 @@
    ],
    "title": "Rework required alert",
    "pass": true,
-   "detail": "Rework required on 17029M001"
+   "detail": "Rework required on 14555M001"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2925,7 +2925,7 @@
    ],
    "title": "Productivity below target alert (operation over its standard time)",
    "pass": true,
-   "detail": "12579M001 EA-03: 480 min vs 30 std"
+   "detail": "12590M003 PCA-05: 480 min vs 20 std"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2983,7 +2983,7 @@
    "ids": [
     "FIXTURE"
    ],
-   "title": "Time-shift fixtures used: andon call 20 min old, operation EA-03 8 h over standard",
+   "title": "Time-shift fixtures used: andon call 20 min old, operation PCA-05 8 h over standard",
    "pass": true,
    "detail": "set through SWG_PG",
    "fixture": true
@@ -3146,7 +3146,7 @@
    ],
    "title": "Report orders-summary returns columns and rows",
    "pass": true,
-   "detail": "31 rows"
+   "detail": "45 rows"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3206,7 +3206,7 @@
    ],
    "title": "Operator status shows availability (working, idle, absent), not only who is booked",
    "pass": true,
-   "detail": "{\"employeeId\":\"18bb7451-4730-490c-ba83-c773fb5e0a82\",\"employeeNo\":\"E-1025\",\"name\":\"Adel Al-Shammari\",\"nameAr\":\"عادل الشم"
+   "detail": "{\"employeeId\":\"de7d1a89-5aa6-4ca5-8a1e-79737af4d90b\",\"employeeNo\":\"E-1025\",\"name\":\"Adel Al-Shammari\",\"nameAr\":\"عادل الشم"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3236,7 +3236,7 @@
    ],
    "title": "Quality: defects, NCRs, FPY, rework, CTQ compliance",
    "pass": true,
-   "detail": "CTQ compliance 97.2 %"
+   "detail": "CTQ compliance 98.4 %"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3257,7 +3257,7 @@
    ],
    "title": "First Pass Yield measured per department from the checks that passed first time",
    "pass": true,
-   "detail": "CU-FPY 100%, MECH-FPY 88.9%, ELEC-FPY 88.9%"
+   "detail": "CU-FPY 100%, MECH-FPY 92.3%, ELEC-FPY 92.3%"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3272,7 +3272,7 @@
    ],
    "title": "Phase 2 insights answer (delay, shortage, quality, torque, maintenance risk; schedule suggestion)",
    "pass": true,
-   "detail": "delay 10, shortageRisk 2, quality 3, torqueRisk yes, maintenance 10, schedule 2"
+   "detail": "delay 24, shortageRisk 2, quality 3, torqueRisk yes, maintenance 10, schedule 22"
   },
   {
    "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
@@ -3359,7 +3359,7 @@
    ],
    "title": "Approvals carry electronic signatures (who, meaning, when, record hash)",
    "pass": true,
-   "detail": "47 signatures"
+   "detail": "138 signatures"
   },
   {
    "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
@@ -3379,7 +3379,7 @@
    ],
    "title": "Excel import template for a master-data table (column keys, explanations, drop-down lists)",
    "pass": true,
-   "detail": "200 · 13595 bytes"
+   "detail": "200 · 13596 bytes"
   },
   {
    "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
@@ -3420,7 +3420,7 @@
    ],
    "title": "A clean file is imported in one step and recorded in the audit trail",
    "pass": true,
-   "detail": "XL-17029-1 · LOT · 1 import audit entries"
+   "detail": "XL-14555-1 · LOT · 1 import audit entries"
   },
   {
    "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
@@ -3493,6 +3493,224 @@
    "title": "Feedback to ERP queued (operation completion, order status, traceability)",
    "pass": true,
    "detail": ""
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-01",
+    "SOR-15"
+   ],
+   "title": "Every unit in work stands on the plant plan, each on a position of its own",
+   "pass": true,
+   "detail": "17 units on 17 positions in 6 areas; 1 released with the kit waiting in the stores"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-01",
+    "UC-075"
+   ],
+   "title": "A unit stands in the area its own record gives as its location",
+   "pass": true,
+   "detail": "12 units compared with their records"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-01"
+   ],
+   "title": "Each position lies inside the area it belongs to",
+   "pass": true,
+   "detail": "17 of 17"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-01",
+    "SOR-15",
+    "DASH-SF"
+   ],
+   "title": "People on shift are shown at the unit or machine they are booked on, or in their own area",
+   "pass": true,
+   "detail": "14 on shift: 7 working, 7 without a task"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-01",
+    "SOR-15"
+   ],
+   "title": "Each area carries its live figures; machines and terminals stand in their areas",
+   "pass": true,
+   "detail": "10 areas, 10 machines, 24 terminals"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-01",
+    "SOR-14"
+   ],
+   "title": "What needs attention is on the floor: each alert names its unit, machine, terminal or area",
+   "pass": true,
+   "detail": "9 alerts: andon, machine-down, shortage, calibration, maintenance, finding, permit"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-02",
+    "SOR-12.1"
+   ],
+   "title": "The plant layout places every area, machine and terminal of the master data",
+   "pass": true,
+   "detail": "10 areas, 10 machines, 24 terminals; building 111.91 × 114 m; 364 unit positions"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-02"
+   ],
+   "title": "A layout change is previewed with the unit positions it would give, and nothing is saved",
+   "pass": true,
+   "detail": "OFF: 28 positions in one row at 43.91 m wide; saved layout unchanged"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-02",
+    "SOR-18"
+   ],
+   "title": "An area smaller than 2 m by 2 m is refused with the reason",
+   "pass": true,
+   "detail": "400 OFF must be at least 2 m by 2 m"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-02",
+    "UC-083"
+   ],
+   "title": "An administrator saves the layout and the plant in 3D follows; the layout is put back",
+   "pass": true,
+   "detail": "OFF 40.91 → 43.91 m → 40.91 m"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-02",
+    "SOR-17"
+   ],
+   "title": "A supervisor cannot change the plant layout",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-03",
+    "SOR-12.1"
+   ],
+   "title": "A layout drawing (DXF) is read: areas by the name written inside them, machines by their code, the rest kept as underlay",
+   "pass": true,
+   "detail": "10 areas found (0 not), 7 machines, 264 lines, units mm header, plan 132 × 112 m; nothing saved"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-03"
+   ],
+   "title": "The layout downloads as a DXF drawing in metres and imports back to the same plan",
+   "pass": true,
+   "detail": "26564 characters; 10 areas back, none differing"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-03",
+    "SOR-18"
+   ],
+   "title": "A DWG file is refused with what to do instead (save as DXF)",
+   "pass": true,
+   "detail": "400 The layout must be a DXF file. In AutoCAD, use Save As and pick DXF."
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-03",
+    "SOR-17"
+   ],
+   "title": "Only an administrator can import a layout drawing",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-04",
+    "UC-075"
+   ],
+   "title": "A supervisor moves a unit to a free position and the plant shows it there",
+   "pass": true,
+   "detail": "12552M001: DSP R01 → R19"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-04",
+    "SOR-18"
+   ],
+   "title": "A position that is taken is refused, and the other unit stays where it was",
+   "pass": true,
+   "detail": "409 Position R19 in DSP is taken by 12552M001"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-04",
+    "SOR-17"
+   ],
+   "title": "An operator cannot move units on the plan",
+   "pass": true,
+   "detail": "403"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-04"
+   ],
+   "title": "The unit goes back to its position",
+   "pass": true,
+   "detail": "200 OK"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-05",
+    "UC-075",
+    "UC-079"
+   ],
+   "title": "Today can be played back: where each unit stood, who worked on what, and the events of the day in order",
+   "pass": true,
+   "detail": "2026-12-17: 17 units, 21 people, 10 machines, 120 events (start, down, andon, done, move, fat, test, tested, ncr, hold, release, fat-closed, up); 45 earlier day(s) on record"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-05",
+    "SOR-18"
+   ],
+   "title": "A day that has not started cannot be replayed",
+   "pass": true,
+   "detail": "400 That day has not started yet"
+  },
+  {
+   "chapter": "14. Digital twin of the plant (live floor, layout drawing, day replay)",
+   "ids": [
+    "TWIN-01",
+    "SOR-17"
+   ],
+   "title": "The plant view needs a signed-in user",
+   "pass": true,
+   "detail": "401"
   }
  ]
 }

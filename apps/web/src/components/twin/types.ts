@@ -1,48 +1,170 @@
-/** Shape of GET /twin (live digital twin, level T1). Plan coordinates are metres. */
+/**
+ * Shapes of the digital-twin API (level T1, live status): GET /twin,
+ * GET /twin/layout and GET /twin/replay. Plan coordinates are metres:
+ * x to the right, z down the page, origin at the top-left of the building.
+ */
 export interface TwinRect { x: number; z: number; w: number; d: number }
-export interface TwinSlot { id: string; x: number; z: number; facing: number; area: string }
+export type SlotKind = 'two-rows' | 'one-row' | 'side' | 'none';
+export interface TwinSlot { id: string; x: number; z: number; /** direction the front door faces, radians about the vertical axis */ facing: number }
+export interface UnitSlot extends TwinSlot { kind: 'position' | 'extra' | 'kit'; area: string }
+export interface TwinPos { x: number; z: number; /** rotation about the vertical axis, degrees */ r?: number }
 export type StationState = 'running' | 'paused' | 'blocked' | 'andon' | 'down' | 'planned' | 'idle';
+export type FactTone = 'good' | 'warn' | 'bad' | 'info';
+export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+export type AlertKind = 'hold' | 'lot-hold' | 'andon' | 'machine-down' | 'blocked' | 'shortage' | 'safety' | 'permit' | 'ncr' | 'late' | 'finding' | 'calibration' | 'maintenance';
+
+export interface TwinFact { k: string; v: number | string; tone?: FactTone }
+export interface TwinInfoRow { code: string; text: string; textAr?: string | null; status?: string | null; link?: string | null }
 
 export interface TwinArea {
   id: string; code: string; name: string; nameAr: string | null; type: string; areaM2: number | null; craneT: number | null; restricted: boolean;
-  rect: TwinRect; slots: Array<{ id: string; x: number; z: number; facing: number }>; units: number; held: number; running: number; attention: number;
+  rect: TwinRect; slotKind: SlotKind; positions: number;
+  units: number; held: number; people: number; running: number; attention: number; energised: boolean;
   tools: Array<{ assetNo: string; name: string; status: string; due: string | null }>;
+  facts: TwinFact[]; rows: TwinInfoRow[];
 }
+
 export interface TwinStation {
-  id: string; code: string; name: string; nameAr: string | null; type: string; area: string; state: StationState; pos: { x: number; z: number } | null;
+  id: string; code: string; name: string; nameAr: string | null; type: string; area: string; state: StationState; capacity: number | null; loadToday: number | null;
+  pos: Required<TwinPos> | null;
   current: Array<{ panelId: string; serial: string; opNo: number; name: string; nameAr: string | null; status: string; people: string[]; peopleAr: string[]; pct: number | null; blockedReason: string | null }>;
-  andon: { reason: string; reasonAr: string | null; minutes: number; serial: string | null } | null;
+  next: Array<{ serial: string; opNo: number; name: string; nameAr: string | null; start: string | null }>;
+  andon: { id: string; status: string; reason: string; reasonAr: string | null; minutes: number; serial: string | null } | null;
   downtime: { reason: string | null; reasonAr: string | null; minutes: number } | null;
 }
+
 export interface TwinMachine {
-  id: string; code: string; name: string; nameAr: string | null; type: string; area: string | null; status: string; pos: { x: number; z: number } | null; span: number | null;
-  downtime: { reason: string | null; reasonAr: string | null; minutes: number } | null; nextPmDue: string | null;
+  id: string; code: string; name: string; nameAr: string | null; type: string; make: string | null; area: string | null; status: string;
+  pos: Required<TwinPos> | null; span: number | null;
+  downtime: { id: string; kind: string; reason: string | null; reasonAr: string | null; note: string | null; since: string; minutes: number } | null;
+  job: { cwoId: string; cwoNo: string; step: string; stepAr: string | null; qty: number; since: string | null; operator: string | null; operatorAr: string | null } | null;
+  queue: Array<{ cwoId: string; cwoNo: string; step: string; stepAr: string | null }>;
+  nextPmDue: string | null;
 }
+
 export interface TwinUnit {
-  id: string; serial: string; tag: string; status: string; jobNo: string | null; orderNo: string; project: { code: string; name: string } | null; plannedEnd: string | null;
+  id: string; serial: string; tag: string; status: string; jobNo: string | null; orderNo: string; priority: number | null;
+  project: { code: string; name: string } | null; plannedEnd: string | null; ratedVoltageV: number | null; ratedCurrentA: number | null;
   progress: number; opsDone: number; opsTotal: number;
-  current: { opNo: number; name: string; nameAr: string | null; status: string; startedAt: string | null } | null;
+  current: { opNo: number; name: string; nameAr: string | null; step: string | null; status: string; startedAt: string | null; blockedReason: string | null } | null;
+  next: { opNo: number; name: string; nameAr: string | null; step: string | null } | null;
   stage: { code: string; name: string; nameAr: string | null; color: string | null } | null;
-  holds: Array<{ holdNo: string; reason: string }>;
-  area: string | null; station: string | null; slot: TwinSlot | null;
-  crew: { people: string[]; peopleAr: string[]; stations: string[]; step: { opNo: number; name: string; nameAr: string | null; status: string; pct: number | null } } | null;
+  holds: Array<{ holdNo: string; reason: string; type: string | null }>;
+  ncrs: Array<{ id: string; ncrNo: string; title: string; severity: string }>;
+  findings: number; snags: number; late: boolean; lateDays: number; startedAt: string | null; daysInPlant: number | null;
+  area: string | null; station: string | null; staged: boolean; slot: UnitSlot | null;
+  testing: boolean;
+  packing: { status: string; started: boolean; packed: boolean } | null;
+  crew: { people: string[]; peopleAr: string[]; stations: string[] } | null;
 }
+
+export interface TwinPerson {
+  id: string; no: string; name: string; nameAr: string | null; department: string | null; jobTitle: string | null; team: string | null;
+  state: 'working' | 'rework' | 'waiting' | 'idle' | 'off'; onShift: boolean; clockIn: string | null;
+  at: { kind: 'unit' | 'machine' | 'area'; id: string; code: string }; area: string | null; pos: { x: number; z: number } | null;
+  task: { serial: string; opNo: number | null; name: string; nameAr: string | null; minutes: number | null; type: string; reason: string | null; reasonAr: string | null } | null;
+}
+
+export interface TwinCamera { id: string; code: string; name: string; purpose: string; area: string | null; pos: { x: number; z: number } | null; privacyOk: boolean; look: { x: number; z: number } | null }
+export interface TwinZone { id: string; code: string; name: string; area: string | null; requiresPermit: boolean; active: boolean }
+export interface TwinAlert {
+  id: string; kind: AlertKind; severity: AlertSeverity; subject: string; text: string | null; textAr?: string | null; since: string | null;
+  target: { kind: 'unit' | 'machine' | 'station' | 'area'; id: string; area: string | null }; link: string | null;
+}
+
 export interface TwinState {
   generatedAt: string;
-  scene: { id: string; name: string; level: string; factory: string | null; source: string; building: { w: number; d: number } };
-  shift: { start: string; end: string; working: boolean; elapsedPct: number };
-  kpis: { unitsInWork: number; running: number; paused: number; blocked: number; openAndon: number; stationsDown: number; onShift: number; working: number; doneToday: number };
+  scene: {
+    id: string; name: string; level: string; factory: string | null; factoryAr: string | null;
+    building: { w: number; d: number; h: number };
+    layout: { source: 'default' | 'editor' | 'dxf'; rev: string; file: string | null; underlay: number };
+    canEdit: boolean; canMove: boolean;
+  };
+  shift: { start: string; end: string; working: boolean; elapsedPct: number; timeZone?: string };
+  kpis: {
+    unitsInWork: number; running: number; paused: number; blocked: number; openAndon: number; stationsDown: number; onShift: number; working: number; doneToday: number;
+    onHold: number; late: number; machinesDown: number; alerts: number; waiting?: number; idle?: number; earnedH?: number; plannedTodayH?: number;
+  };
   areas: TwinArea[];
   stations: TwinStation[];
   machines: TwinMachine[];
   units: TwinUnit[];
+  people: TwinPerson[];
+  cameras: TwinCamera[];
+  zones: TwinZone[];
+  alerts: TwinAlert[];
 }
+
+// ─────────────────────────────────────────────────────────── layout
+
+export interface LayoutArea extends TwinRect { slots: SlotKind }
+export interface PlantLayout {
+  version: 1;
+  source: 'default' | 'editor' | 'dxf';
+  building: { w: number; d: number; h: number };
+  areas: Record<string, LayoutArea>;
+  machines: Record<string, TwinPos>;
+  stations: Record<string, TwinPos>;
+  /** Lines of the imported drawing: each entry is x1, z1, x2, z2, ... */
+  underlay: number[][];
+  file?: { attachmentId: string | null; name: string; units: string; importedAt: string; by: string | null } | null;
+  updatedAt?: string | null;
+  updatedBy?: string | null;
+}
+export interface TwinLayout {
+  layout: PlantLayout;
+  slots: Record<string, TwinSlot[]>;
+  isDefault: boolean;
+  canEdit: boolean;
+  areas: Array<{ code: string; name: string; nameAr: string | null; type: string; areaM2: number | null }>;
+  machines: Array<{ code: string; name: string; nameAr: string | null; type: string; area?: string | null }>;
+  stations: Array<{ code: string; name: string; nameAr: string | null; type: string; area?: string | null }>;
+}
+export interface DxfImport {
+  committed: boolean; fileName: string;
+  units: string; unitsFrom: 'header' | 'note' | 'size' | 'given';
+  extent: { w: number; d: number };
+  matched: Array<{ code: string; name: string; label: string; by: 'text' | 'layer'; rect: TwinRect; m2: number; masterM2: number | null; deltaPct: number | null }>;
+  unmatched: Array<{ code: string; name: string }>;
+  machines: string[]; stations: string[]; underlayLines: number; warnings: string[];
+  layout: PlantLayout;
+}
+
+// ─────────────────────────────────────────────────────────── replay
+
+export interface ReplaySpan { from: string; to: string }
+export interface TwinReplay {
+  date: string; timeZone: string; from: string; to: string; live: boolean;
+  shift: { start: string; end: string } | null;
+  days: string[];
+  units: Array<{
+    id: string; serial: string; tag: string; jobNo: string | null; total: number; done0: number;
+    stays: Array<ReplaySpan & { area: string; slot: TwinSlot }>;
+    ops: Array<ReplaySpan & { opNo: number; name: string; nameAr: string | null; done: boolean }>;
+    holds: Array<ReplaySpan & { reason: string }>;
+  }>;
+  people: Array<{
+    id: string; no: string; name: string; nameAr: string | null; department: string | null; home: string | null; homePos: { x: number; z: number } | null;
+    in: string | null; out: string | null;
+    work: Array<ReplaySpan & { unitId: string | null; machineId: string | null; label: string; labelAr: string | null; subject: string; type: string; pos: { x: number; z: number } | null }>;
+  }>;
+  machines: Array<{ id: string; code: string; runs: Array<ReplaySpan & { cwoNo: string; step: string; stepAr: string | null }>; down: Array<ReplaySpan & { reason: string | null; reasonAr: string | null }> }>;
+  events: Array<{ t: string; kind: ReplayEventKind; subject: string; text?: string | null; textAr?: string | null; unitId?: string | null; area?: string | null; machineId?: string | null }>;
+}
+export type ReplayEventKind = 'move' | 'start' | 'done' | 'hold' | 'release' | 'andon' | 'ncr' | 'down' | 'up' | 'safety' | 'test' | 'tested' | 'fat' | 'fat-closed';
+
+// ─────────────────────────────────────────────────────────── picking, colours
 
 export type TwinPick =
   | { kind: 'unit'; id: string }
   | { kind: 'area'; code: string }
   | { kind: 'station'; id: string }
-  | { kind: 'machine'; id: string };
+  | { kind: 'machine'; id: string }
+  | { kind: 'person'; id: string }
+  | { kind: 'camera'; id: string };
+
+/** What the colour of a unit shows. */
+export type ColorMode = 'status' | 'job' | 'progress' | 'due';
 
 /** Unit colour by status; any active hold wins. */
 export const UNIT_COLOR: Record<string, string> = {
@@ -56,3 +178,63 @@ export const STATION_COLOR: Record<StationState, string> = {
   running: '#10b981', paused: '#f59e0b', blocked: '#e11d48', andon: '#e11d48', down: '#be123c', planned: '#0ea5e9', idle: '#94a3b8',
 };
 export const MACHINE_COLOR: Record<string, string> = { RUNNING: '#10b981', IDLE: '#94a3b8', DOWN: '#e11d48', MAINTENANCE: '#f59e0b' };
+
+/** Floor tint of each kind of area. */
+export const ZONE_COLOR: Record<string, string> = {
+  STORES: '#64748b', MECHANICAL: '#0ea5e9', ELECTRICAL: '#22c55e', FINAL_ASSEMBLY: '#0B5134', BUSBAR: '#b45309', COPPER: '#b45309', PLATING: '#a855f7',
+  HV_TEST: '#e11d48', FAT: '#6366f1', DISPATCH: '#0891b2', OFFICE: '#94a3b8', UTILITY: '#78716c',
+};
+
+/** Vest colour of each department, so crews read at a glance. */
+export const DEPT_COLOR: Record<string, string> = {
+  MECHANICAL: '#38bdf8', ELECTRICAL: '#a3e635', COPPER: '#fb923c', QUALITY: '#f8fafc', WAREHOUSE: '#facc15', SHIPPING: '#22d3ee', PLANNING: '#c4b5fd', ENGINEERING: '#f0abfc',
+};
+
+export const SEVERITY_COLOR: Record<AlertSeverity, string> = { critical: '#be123c', high: '#e11d48', medium: '#f59e0b', low: '#0ea5e9', info: '#64748b' };
+
+/** Twelve colours that stay apart on a light and a dark floor, for colouring by job. */
+const JOB_PALETTE = ['#2563eb', '#f97316', '#16a34a', '#db2777', '#0891b2', '#ca8a04', '#7c3aed', '#dc2626', '#0d9488', '#9333ea', '#65a30d', '#e11d48'];
+export function jobColor(job: string | null | undefined, jobs: string[]): string {
+  const i = jobs.indexOf(job ?? '');
+  return JOB_PALETTE[(i < 0 ? 0 : i) % JOB_PALETTE.length];
+}
+
+/** 0..100 → from pale to the brand green. */
+export function progressColor(pct: number): string {
+  const t = Math.max(0, Math.min(1, pct / 100));
+  const a = [203, 213, 225], b = [11, 122, 77];
+  const c = a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+
+/** Days left to the planned end (negative when late) → colour. */
+export function dueColor(days: number | null): string {
+  if (days == null) return '#94a3b8';
+  if (days < -5) return '#9f1239';
+  if (days < 0) return '#e11d48';
+  if (days <= 3) return '#f59e0b';
+  return '#10b981';
+}
+export const DUE_LEGEND: Array<[string, string]> = [['#10b981', 'On time'], ['#f59e0b', 'Due within 3 days'], ['#e11d48', 'Late'], ['#9f1239', 'More than 5 days late'], ['#94a3b8', 'No planned end']];
+
+/** What a person is doing, in words of their own (a station that is idle is not a person without a task). */
+export const PERSON_STATE: Record<TwinPerson['state'], string> = { working: 'Working', rework: 'On rework', waiting: 'Waiting for work', idle: 'No task now', off: 'Off shift' };
+
+export const ALERT_LABEL: Record<AlertKind, string> = {
+  hold: 'Unit on hold', 'lot-hold': 'Material lot on hold', andon: 'Andon call', 'machine-down': 'Machine down', blocked: 'Step blocked', shortage: 'Material shortage',
+  safety: 'Safety alert', permit: 'Work permit active', ncr: 'Open NCR', late: 'Late unit', finding: 'Open FAT findings', calibration: 'Calibration overdue', maintenance: 'Maintenance due',
+};
+
+/** Floor footprint of a machine in metres: depth (operator side to back) and length, as its 3D model stands. */
+const MACHINE_FOOT: Record<string, [number, number]> = {
+  MANUAL_CUT: [1.0, 5.2], CNC_PUNCH_CUT: [1.7, 9.3], MANUAL_PUNCH: [1.0, 1.0], CNC_BEND: [1.5, 2.9], MANUAL_BEND: [1.5, 2.9], GRINDER: [0.9, 1.8],
+  MILLING: [1.3, 1.4], TAPPING: [1.3, 1.4], PLATING_LINE: [2.6, 14.2], HARNESS: [1.0, 4.0], WIRE_CUT: [1.1, 1.7], CRIMP: [1.1, 1.7],
+};
+export const machineFoot = (type: string): [number, number] => MACHINE_FOOT[type] ?? [1.4, 1.8];
+/** Footprint of one switchgear section on the plan (m): width along the line-up and depth. */
+export const UNIT_FOOT = { w: 0.8, d: 1.6 };
+
+/** Order of the areas along the route of the work, for the tour and the lists. */
+export const FLOW_ORDER = ['STORES', 'BUSBAR', 'COPPER', 'PLATING', 'MECHANICAL', 'ELECTRICAL', 'FINAL_ASSEMBLY', 'HV_TEST', 'FAT', 'DISPATCH', 'OFFICE', 'UTILITY'];
+export const byFlow = <T extends { type: string; code: string }>(areas: T[]): T[] =>
+  [...areas].sort((a, b) => (FLOW_ORDER.indexOf(a.type) + 99) % 99 - (FLOW_ORDER.indexOf(b.type) + 99) % 99 || a.code.localeCompare(b.code));
