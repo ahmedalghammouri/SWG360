@@ -15,7 +15,8 @@ import * as THREE from 'three';
 import { DEPT_COLOR, HOLD_COLOR, type TwinPick, type TwinSlot } from '../types';
 import type { FramePerson, FrameUnit, UnitForm } from '../frame';
 import { plankTexture } from '../textures';
-import { AMBER, B, BOX, C, DOME, M, Pulse, Ring, S, Tag, glow } from './kit';
+import { AMBER, B, BOX, C, Dome, M, Pulse, Ring, S, Tag, glow } from './kit';
+import { Live, Part, useTouch } from './batch';
 
 type Pick = (p: TwinPick | null) => void;
 const damp = THREE.MathUtils.damp;
@@ -130,7 +131,7 @@ function Crate({ status }: { status: THREE.Material }) {
   return (
     <group>
       {[-0.36, 0, 0.36].map((x) => <B key={x} s={[0.12, 0.12, 1.9]} p={[x, 0.06, 0]} m={M.wood} />)}
-      <mesh geometry={BOX} scale={[1.06, 2.5, 1.86]} position={[0, 1.37, 0]} material={crate()} castShadow receiveShadow />
+      <Part g={BOX} s={[1.06, 2.5, 1.86]} p={[0, 1.37, 0]} m={crate()} cast receive />
       {[0.55, 1.37, 2.2].map((y) => <B key={y} s={[1.1, 0.12, 1.9]} p={[0, y, 0]} m={M.wood} />)}
       {[[-0.53, -0.93], [0.53, -0.93], [-0.53, 0.93], [0.53, 0.93]].map(([x, z], i) => <B key={i} s={[0.1, 2.5, 0.1]} p={[x, 1.37, z]} m={M.wood} />)}
       <B s={[0.5, 0.3, 0.012]} p={[0, 1.8, 0.94]} m={status} />
@@ -156,6 +157,7 @@ const TOP: Record<UnitForm, number> = { closed: 2.45, frame: 2.45, open: 2.45, k
 
 export function Unit({ u, selected, onPick, labels, dim }: { u: FrameUnit; selected: boolean; onPick: Pick; labels: boolean; dim: boolean }) {
   const g = useRef<THREE.Group>(null);
+  const touch = useTouch();
   const [hover, setHover] = useState(false);
   const status = glow(u.color, 0.85);
   const Form = FORMS[u.form];
@@ -166,21 +168,22 @@ export function Unit({ u, selected, onPick, labels, dim }: { u: FrameUnit; selec
     const o = g.current;
     if (!o) return;
     const dist = Math.hypot(u.x - o.position.x, u.z - o.position.z);
-    if (dist < 0.002 && o.position.y < 0.002) { o.rotation.y = u.facing; return; }
+    if (dist < 0.002 && o.position.y < 0.002) { if (o.rotation.y !== u.facing) { o.rotation.y = u.facing; touch(o); } return; }
     o.position.x = damp(o.position.x, u.x, 2.2, dt);
     o.position.z = damp(o.position.z, u.z, 2.2, dt);
     o.position.y = damp(o.position.y, dist > 1.5 ? Math.min(3.2, dist * 0.35) : 0, 3.5, dt);
     o.rotation.y = damp(o.rotation.y, u.facing, 3, dt);
+    touch(o);
   });
   useEffect(() => () => { document.body.style.cursor = ''; }, []);
   // neighbours in a row carry their labels at three heights, so the serials stay readable
   const tier = (Number(u.slot.slice(1)) || 0) % 3;
   return (
-    <group ref={g}
+    <group ref={g} name={`unit:${u.serial}`}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick({ kind: 'unit', id: u.id }); }}
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer'; }}
       onPointerOut={() => { setHover(false); document.body.style.cursor = ''; }}>
-      <mesh geometry={BOX} scale={[1.14, 0.012, 1.94]} position={[0, 0.018, 0]} material={pad(u.color)} />
+      <Part g={BOX} s={[1.14, 0.012, 1.94]} p={[0, 0.018, 0]} m={pad(u.color)} />
       <group scale={hover ? 1.03 : 1}><Form status={status} /></group>
       {u.crew > 0 && u.form !== 'kit' && u.form !== 'crate' && <ToolTrolley />}
       {u.held && <Pulse color={HOLD_COLOR} y={top + 0.55} size={0.2} />}
@@ -212,6 +215,7 @@ const vest = (dept: string | null) => {
 export function Person({ p, selected, onPick, labels, lang }: { p: FramePerson; selected: boolean; onPick: Pick; labels: boolean; lang: 'en' | 'ar' }) {
   const g = useRef<THREE.Group>(null);
   const arms = useRef<THREE.Group>(null);
+  const touch = useTouch();
   const busy = p.state === 'working' || p.state === 'rework';
   const phase = useMemo(() => (p.id.charCodeAt(0) + p.id.charCodeAt(p.id.length - 1)) % 7, [p.id]);
   useLayoutEffect(() => { if (g.current) { g.current.position.set(p.x, 0, p.z); g.current.rotation.y = p.face; } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
@@ -226,12 +230,13 @@ export function Person({ p, selected, onPick, labels, lang }: { p: FramePerson; 
       o.position.z = damp(o.position.z, p.z, 1.6, dt);
       o.rotation.y = dist > 0.6 ? Math.atan2(dx, dz) : p.face;
       o.position.y = dist > 0.6 ? Math.abs(Math.sin(clock.elapsedTime * 9 + phase)) * 0.05 : 0;
-    } else { o.rotation.y = p.face; o.position.y = 0; }
+      touch(o);
+    } else if (o.rotation.y !== p.face || o.position.y !== 0) { o.rotation.y = p.face; o.position.y = 0; touch(o); }
     if (arms.current) arms.current.rotation.x = busy && dist < 0.6 ? -1.05 + Math.sin(clock.elapsedTime * 3 + phase) * 0.22 : 0;
   });
   const helmet = p.lead ? M.helmetLead : (p.dept ?? '').toUpperCase() === 'QUALITY' ? M.helmetQc : M.helmet;
   return (
-    <group ref={g}
+    <group ref={g} name={`person:${p.id}`}
       onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick({ kind: 'person', id: p.id }); }}
       onPointerOver={(e) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; }} onPointerOut={() => { document.body.style.cursor = ''; }}>
       <B s={[0.13, 0.85, 0.16]} p={[-0.09, 0.425, 0]} m={M.pants} shadow />
@@ -239,11 +244,14 @@ export function Person({ p, selected, onPick, labels, lang }: { p: FramePerson; 
       <B s={[0.38, 0.6, 0.22]} p={[0, 1.15, 0]} m={vest(p.dept)} shadow />
       <B s={[0.39, 0.05, 0.23]} p={[0, 1.08, 0]} m={M.steelLight} />
       <group ref={arms} position={[0, 1.42, 0]}>
-        <B s={[0.1, 0.55, 0.1]} p={[-0.25, -0.27, 0]} m={vest(p.dept)} />
-        <B s={[0.1, 0.55, 0.1]} p={[0.25, -0.27, 0]} m={vest(p.dept)} />
+        {/* the arms of someone at work move all the time */}
+        <Live>
+          <B s={[0.1, 0.55, 0.1]} p={[-0.25, -0.27, 0]} m={vest(p.dept)} />
+          <B s={[0.1, 0.55, 0.1]} p={[0.25, -0.27, 0]} m={vest(p.dept)} />
+        </Live>
       </group>
       <S d={0.24} p={[0, 1.6, 0]} m={M.skin} />
-      <mesh geometry={DOME} scale={0.3} position={[0, 1.63, 0]} material={helmet} />
+      <Dome d={0.3} p={[0, 1.63, 0]} m={helmet} />
       <C d={0.34} h={0.02} p={[0, 1.64, 0.02]} m={helmet} />
       {p.state === 'waiting' && <S d={0.12} p={[0, 2.0, 0]} m={glow('#f59e0b', 1.4)} />}
       {p.state === 'rework' && <S d={0.12} p={[0, 2.0, 0]} m={glow('#e11d48', 1.4)} />}

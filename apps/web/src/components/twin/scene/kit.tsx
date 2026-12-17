@@ -11,6 +11,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
 import type { TwinRect } from '../types';
+import { Part } from './batch';
 
 export const AMBER = '#F5B800';
 
@@ -82,15 +83,19 @@ export function paint(color: string): THREE.MeshStandardMaterial {
 type V3 = [number, number, number];
 /** A box of size `s` centred at `p`. */
 export function B({ s, p, m, r, shadow = false }: { s: V3; p: V3; m: THREE.Material; r?: V3; shadow?: boolean }) {
-  return <mesh geometry={BOX} scale={s} position={p} rotation={r} material={m} castShadow={shadow} receiveShadow={shadow} />;
+  return <Part g={BOX} s={s} p={p} r={r} m={m} cast={shadow} receive={shadow} />;
 }
 /** A cylinder of diameter `d` and height `h` centred at `p`. */
 export function C({ d, h, p, m, r, shadow = false }: { d: number; h: number; p: V3; m: THREE.Material; r?: V3; shadow?: boolean }) {
-  return <mesh geometry={CYL} scale={[d, h, d]} position={p} rotation={r} material={m} castShadow={shadow} />;
+  return <Part g={CYL} s={[d, h, d]} p={p} r={r} m={m} cast={shadow} />;
 }
 /** A ball of diameter `d` centred at `p`. */
 export function S({ d, p, m }: { d: number; p: V3; m: THREE.Material }) {
-  return <mesh geometry={SPH} scale={d} position={p} material={m} />;
+  return <Part g={SPH} s={d} p={p} m={m} />;
+}
+/** The upper half of a ball of diameter `d`, its flat side at `p`. */
+export function Dome({ d, p, m }: { d: number; p: V3; m: THREE.Material }) {
+  return <Part g={DOME} s={d} p={p} m={m} />;
 }
 
 /** A light that beats: a hold, an andon call, a machine down. */

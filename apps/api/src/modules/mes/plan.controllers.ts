@@ -1,7 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Headers, HttpCode, Param, Patch, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 
+import { AuditLog } from '../../common/decorators/audit-log.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { Actor } from './common';
 import { ScheduleService } from './schedule.service';
@@ -9,6 +11,7 @@ import { ShopFloorService } from './shop-floor.service';
 import { GenealogyService } from './genealogy.service';
 import { DashboardService } from './dashboard.service';
 import { TwinService } from './twin.service';
+import { MAX_PART, TwinModelsService } from './twin-models.service';
 
 type Body_ = Record<string, unknown>;
 
@@ -87,7 +90,7 @@ const MAX_DRAWING = 20 * 1024 * 1024;
 @ApiBearerAuth('JWT-auth')
 @Controller('twin')
 export class TwinController {
-  constructor(private readonly svc: TwinService) {}
+  constructor(private readonly svc: TwinService, private readonly models: TwinModelsService) {}
 
   @Get()
   @ApiOperation({ summary: 'Live digital twin (T1) of the whole plant: areas with their live facts, units in their positions, terminals, machines with the job on them, people by task, cameras, restricted zones and the alerts' })
@@ -133,5 +136,60 @@ export class TwinController {
 
   @Get('replay')
   @ApiOperation({ summary: 'One day of the plant for playback: unit positions and moves, steps and crews, machine runs and stops, events' })
-  replay(@CurrentUser() u: Actor, @Query('date') date?: string) { return this.svc.replay(u, date); }
+  replay(@CurrentUser() u: Actor, @Query('date') date?: string, @Query('days') days?: string) { return this.svc.replay(u, date, days); }
+
+  // ── real 3D models and the site scan
+
+  @Get('models')
+  @ApiOperation({ summary: 'The 3D models of the twin (building, equipment, objects as GLB; the site scan as Gaussian splats) with their placement on the plan, and the largest file the plant accepts' })
+  listModels(@CurrentUser() u: Actor) { return this.models.list(u); }
+
+  @Post('models/uploads')
+  @ApiOperation({ summary: 'Start the upload of a model: give the file name and its length in bytes; the file then arrives in parts' })
+  beginModel(@CurrentUser() u: Actor, @Body() b: Body_) { return this.models.begin(u, b as never); }
+
+  @Post('models/uploads/:upload/parts')
+  @HttpCode(200)
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'One part of the file (field "chunk"); offset is the byte it starts at. The answer says how many bytes have arrived, so a part that was sent twice does no harm' })
+  @UseInterceptors(FileInterceptor('chunk', { limits: { fileSize: MAX_PART, files: 1 } }))
+  modelPart(@CurrentUser() u: Actor, @Param('upload') id: string, @UploadedFile() chunk: Express.Multer.File | undefined, @Query('offset') offset?: string) {
+    return this.models.part(u, id, /^\d+$/.test(offset ?? '') ? Number(offset) : NaN, chunk?.buffer);
+  }
+
+  @Post('models/uploads/:upload/complete')
+  @AuditLog('TWIN_MODEL_UPLOAD')
+  @ApiOperation({ summary: 'The last part is in: the file is checked (GLB 2.0, or a Gaussian splat file), kept, and added to the twin as the building, as equipment, as an object or as the site scan' })
+  completeModel(@CurrentUser() u: Actor, @Param('upload') id: string, @Body() b: Body_) { return this.models.complete(u, id, b as never); }
+
+  @Delete('models/uploads/:upload')
+  @ApiOperation({ summary: 'Give up an upload: the parts that arrived are removed' })
+  abortModel(@CurrentUser() u: Actor, @Param('upload') id: string) { return this.models.abort(u, id); }
+
+  @Patch('models/:id')
+  @AuditLog('TWIN_MODEL_UPDATE')
+  @ApiOperation({ summary: 'Place a model on the plan (position in metres, rotation in degrees, scale), name it, tie it to a machine, show or hide it, or have it shown in place of what the system draws' })
+  updateModel(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.models.update(u, id, b as never); }
+
+  @Delete('models/:id')
+  @AuditLog('TWIN_MODEL_DELETE')
+  @ApiOperation({ summary: 'Remove a model and its file from the twin' })
+  removeModel(@CurrentUser() u: Actor, @Param('id') id: string) { return this.models.remove(u, id); }
+
+  @Get('models/:id/file')
+  @ApiOperation({ summary: 'The file of a model. Honours Range, so a large scan can be read in pieces; the file never changes under one address (?v=), so browsers keep it' })
+  async modelFile(@CurrentUser() u: Actor, @Param('id') id: string, @Res() res: Response, @Headers('range') range?: string, @Headers('if-none-match') seen?: string) {
+    const f = await this.models.file(u, id, range);
+    // no-transform: the file must arrive byte for byte with its length, never recompressed on the way
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable, no-transform');
+    res.setHeader('ETag', f.etag);
+    res.setHeader('Accept-Ranges', 'bytes');
+    if (seen && seen === f.etag && !f.partial) { f.stream.destroy(); res.status(304).end(); return; }
+    res.setHeader('Content-Type', f.mime);
+    res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`);
+    res.setHeader('Content-Length', String(f.end - f.start + 1));
+    if (f.partial) res.setHeader('Content-Range', `bytes ${f.start}-${f.end}/${f.total}`);
+    res.status(f.partial ? 206 : 200);
+    f.stream.on('error', () => res.destroy()).pipe(res);
+  }
 }

@@ -10,9 +10,11 @@ import { useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 
-import { MACHINE_COLOR, STATION_COLOR, type StationState, type TwinArea, type TwinCamera, type TwinMachine, type TwinPick, type TwinStation } from '../types';
+import { MACHINE_COLOR, STATION_COLOR, type StationState, type TwinArea, type TwinCamera, type TwinMachine, type TwinModel, type TwinPick, type TwinStation } from '../types';
 import { signTexture } from '../textures';
 import { B, C, M, PLANE, Pulse, Ring, S, StackLight, Tag, bay, glow } from './kit';
+import { Live } from './batch';
+import { Model, useModelStatus } from './models';
 
 type Pick = (p: TwinPick | null) => void;
 const pointer = { onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; }, onPointerOut: () => { document.body.style.cursor = ''; } };
@@ -21,13 +23,13 @@ const pointer = { onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropag
 function Spin({ on, axis = 'z', speed = 9, children, p }: { on: boolean; axis?: 'x' | 'y' | 'z'; speed?: number; p?: [number, number, number]; children: React.ReactNode }) {
   const g = useRef<THREE.Group>(null);
   useFrame((_, dt) => { if (on && g.current) g.current.rotation[axis] += dt * speed; });
-  return <group ref={g} position={p}>{children}</group>;
+  return <group ref={g} position={p}><Live>{children}</Live></group>;
 }
 /** Moves its children back and forth along an axis while `on`. */
 function Slide({ on, axis = 'z', range = 1, speed = 1.4, children }: { on: boolean; axis?: 'x' | 'y' | 'z'; range?: number; speed?: number; children: React.ReactNode }) {
   const g = useRef<THREE.Group>(null);
   useFrame(({ clock }) => { if (g.current) g.current.position[axis] = on ? Math.sin(clock.elapsedTime * speed) * range : 0; });
-  return <group ref={g}>{children}</group>;
+  return <group ref={g}><Live>{children}</Live></group>;
 }
 
 /** Roller table: a frame on legs with rollers across it, `len` metres along z. */
@@ -221,6 +223,7 @@ function PlatingLine({ run }: { run: boolean }) {
       ))}
       <B s={[0.16, 0.16, len + 1.0]} p={[0.15, 3.05, 0]} m={M.yellow} />
       <group ref={carrier} position={[0.15, 0, 0]}>
+        <Live>
         <B s={[0.5, 0.3, 0.6]} p={[0, 2.85, 0]} m={M.orange} />
         <group ref={bar}>
           <C d={0.02} h={0.9} p={[0, 2.3, 0.5]} m={M.steelDark} />
@@ -228,6 +231,7 @@ function PlatingLine({ run }: { run: boolean }) {
           <B s={[0.06, 0.06, 1.4]} p={[0, 1.85, 0]} m={M.steel} />
           {[-0.5, -0.25, 0, 0.25, 0.5].map((z) => <B key={z} s={[0.1, 0.62, 0.012]} p={[0, 1.52, z]} m={M.copper} />)}
         </group>
+        </Live>
       </group>
       <C d={0.45} h={len} p={[0.95, 2.55, 0]} r={[Math.PI / 2, 0, 0]} m={M.steelLight} />
       <C d={0.45} h={2.6} p={[0.95, 3.85, len / 2 - 0.4]} m={M.steelLight} />
@@ -238,22 +242,32 @@ function PlatingLine({ run }: { run: boolean }) {
   );
 }
 
-export function Machine({ m, status, selected, onPick, labels, lang }: { m: TwinMachine; status: string; selected: boolean; onPick: Pick; labels: boolean; lang: 'en' | 'ar' }) {
+export function Machine({ m, status, selected, onPick, labels, lang, model, modelOn = false }: {
+  m: TwinMachine; status: string; selected: boolean; onPick: Pick; labels: boolean; lang: 'en' | 'ar';
+  /** the real model of this machine, and whether models are shown now */
+  model?: TwinModel | null; modelOn?: boolean;
+}) {
+  const real = useModelStatus()[model?.id ?? ''];
   if (!m.pos) return null;
   const c = MACHINE_COLOR[status] ?? '#94a3b8';
   const half = HALF[m.type] ?? 1.1;
   const run = status === 'RUNNING';
+  // once its file is in the picture, the real model stands where the drawn machine stood; its state stays on the label and the ring
+  const stands = !!model && modelOn && model.replace && real?.state === 'ready';
+  const top = stands && real?.size ? model!.y + (real.base ?? 0) + real.size[2] : null;
+  const reach = stands && real?.size ? Math.hypot(real.size[0], real.size[1]) / 2 : null;
   return (
-    <group position={[m.pos.x, 0, m.pos.z]} rotation-y={(-m.pos.r * Math.PI) / 180}
+    <group name={`machine:${m.code}`} position={[m.pos.x, 0, m.pos.z]} rotation-y={(-m.pos.r * Math.PI) / 180}
       onClick={(e) => { e.stopPropagation(); onPick({ kind: 'machine', id: m.id }); }} {...pointer}>
-      <Body type={m.type} run={run} />
-      <StackLight status={status} p={[0.75, m.type === 'PLATING_LINE' ? 0 : 1.0, -Math.min(half, 1.4) + 0.2]} />
-      {status === 'DOWN' && <Pulse color={c} y={m.type === 'PLATING_LINE' ? 3.9 : 2.9} size={0.2} />}
-      {m.job && status !== 'DOWN' && <WipTrolley p={[-1.25, 0, half + 0.95]} done={m.type === 'PLATING_LINE'} />}
-      {m.queue.slice(0, 4).map((q, i) => <WipTrolley key={q.cwoId} p={[-1.25 - (i % 2) * 0.95, 0, -half - 0.95 - Math.floor(i / 2) * 1.5]} />)}
-      {selected && <Ring r={Math.max(1.6, half + 0.6)} />}
+      {model && <Model m={model} on={modelOn} />}
+      {!stands && <Body type={m.type} run={run} />}
+      {!stands && <StackLight status={status} p={[0.75, m.type === 'PLATING_LINE' ? 0 : 1.0, -Math.min(half, 1.4) + 0.2]} />}
+      {status === 'DOWN' && <Pulse color={c} y={top != null ? top + 0.45 : m.type === 'PLATING_LINE' ? 3.9 : 2.9} size={0.2} />}
+      {m.job && status !== 'DOWN' && <WipTrolley p={[-1.25, 0, (reach ?? half) + 0.95]} done={m.type === 'PLATING_LINE'} />}
+      {m.queue.slice(0, 4).map((q, i) => <WipTrolley key={q.cwoId} p={[-1.25 - (i % 2) * 0.95, 0, -(reach ?? half) - 0.95 - Math.floor(i / 2) * 1.5]} />)}
+      {selected && <Ring r={Math.max(1.6, (reach ?? half) + 0.6)} />}
       {labels && (
-        <Tag position={[0, m.type === 'PLATING_LINE' ? 4.4 : 3.3, 0]} near={selected ? 400 : 55} z={14}>
+        <Tag position={[0, top != null ? Math.max(1.8, top + 0.9) : m.type === 'PLATING_LINE' ? 4.4 : 3.3, 0]} near={selected ? 400 : 55} z={14}>
           <div dir="ltr" className="whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold text-white shadow" style={{ background: `${c}e6` }}>
             <span className="font-mono">{m.code}</span>{m.job ? <span className="ms-1 opacity-90">· {m.job.cwoNo}</span> : null}
             {m.queue.length ? <span className="ms-1 rounded bg-black/25 px-1">+{m.queue.length}</span> : null}
@@ -298,6 +312,7 @@ export function Crane({ area, machine, status, h, selected, onPick }: { area: Tw
         return <B key={v} s={[sx, 0.5, sz]} p={[x, h - 1.55, z]} m={M.steel} shadow />;
       })}
       <group ref={travel} onClick={click} {...pointer}>
+        <Live>
         {[-0.6, 0.6].map((k) => {
           const [x, z] = f.at(u0 + k, f.W / 2);
           return <B key={k} s={[bx, 0.7, bz]} p={[x, y, z]} m={M.yellow} shadow />;
@@ -317,6 +332,7 @@ export function Crane({ area, machine, status, h, selected, onPick }: { area: Tw
           {light && <S d={0.36} p={[0, y + 1.0, 0]} m={glow(light, 1.5)} />}
           {selected && <group position={[0, 0, 0]}><Ring r={2.2} /></group>}
         </group>
+        </Live>
       </group>
     </group>
   );

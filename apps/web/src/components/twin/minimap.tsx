@@ -10,8 +10,10 @@ import { ZONE_COLOR, type TwinPick, type TwinState } from './types';
 import type { Frame } from './frame';
 import type { CamProbe } from './plant-scene';
 
-export function Minimap({ data, frame, probe, picked, people, onGo }: {
+export function Minimap({ data, frame, probe, picked, people, onGo, heat }: {
   data: TwinState; frame: Frame; probe: React.MutableRefObject<CamProbe>; picked: TwinPick | null; people: boolean; onGo: (x: number, z: number) => void;
+  /** area code → colour, when the floor shows a heat map */
+  heat?: Record<string, string> | null;
 }) {
   const B = data.scene.building;
   const svg = useRef<SVGSVGElement>(null);
@@ -47,7 +49,7 @@ export function Minimap({ data, frame, probe, picked, people, onGo }: {
           const sel = picked?.kind === 'area' && picked.code === a.code;
           return (
             <g key={a.code}>
-              <rect x={a.rect.x} y={a.rect.z} width={a.rect.w} height={a.rect.d} fill={ZONE_COLOR[a.type] ?? '#64748b'} fillOpacity={sel ? 0.75 : 0.32} stroke={a.attention ? '#e11d48' : '#F5B800'} strokeWidth={a.attention ? 0.9 : 0.35} />
+              <rect x={a.rect.x} y={a.rect.z} width={a.rect.w} height={a.rect.d} fill={heat?.[a.code] ?? ZONE_COLOR[a.type] ?? '#64748b'} fillOpacity={heat ? (sel ? 1 : 0.9) : sel ? 0.75 : 0.32} stroke={a.attention ? '#e11d48' : '#F5B800'} strokeWidth={a.attention ? 0.9 : 0.35} />
               <text x={a.rect.x + a.rect.w / 2} y={a.rect.z + Math.min(a.rect.d / 2, 9)} textAnchor="middle" fontSize={Math.min(4.4, a.rect.w / 3.4)} className="fill-foreground/80 font-semibold" style={{ fontFamily: 'ui-monospace, monospace' }}>{a.code}</text>
             </g>
           );

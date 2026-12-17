@@ -6,7 +6,7 @@
  */
 import {
   HOLD_COLOR, dueColor, jobColor, progressColor, unitColor,
-  type ColorMode, type StationState, type TwinReplay, type TwinState,
+  type AreaShare, type ColorMode, type StationState, type TwinReplay, type TwinState,
 } from './types';
 
 const DAY = 86_400_000;
@@ -14,7 +14,7 @@ const DAY = 86_400_000;
 export type UnitForm = 'frame' | 'open' | 'closed' | 'kit' | 'wrapped' | 'crate';
 export interface FrameUnit {
   id: string; serial: string; jobNo: string | null; x: number; z: number; facing: number; area: string; slot: string;
-  form: UnitForm; color: string; held: boolean; blocked: boolean; testing: boolean; working: boolean; crew: number; progress: number;
+  form: UnitForm; color: string; held: boolean; blocked: boolean; late: boolean; testing: boolean; working: boolean; crew: number; progress: number;
 }
 export interface FramePerson {
   id: string; x: number; z: number; face: number; state: 'working' | 'rework' | 'waiting' | 'idle'; dept: string | null; lead: boolean;
@@ -60,7 +60,7 @@ export function liveFrame(data: TwinState, mode: ColorMode, jobs: string[]): Fra
     const form: UnitForm = u.slot.kind === 'kit' ? 'kit' : u.packing?.packed ? 'crate' : u.packing?.started ? 'wrapped' : formOf(typeOf[u.slot.area], u.progress);
     units.push({
       id: u.id, serial: u.serial, jobNo: u.jobNo, x: u.slot.x, z: u.slot.z, facing: u.slot.facing, area: u.slot.area, slot: u.slot.id,
-      form, color, held: u.holds.length > 0, blocked: u.current?.status === 'BLOCKED' || !!u.current?.blockedReason, testing: u.testing,
+      form, color, held: u.holds.length > 0, blocked: u.current?.status === 'BLOCKED' || !!u.current?.blockedReason, late: u.late, testing: u.testing,
       working: u.current?.status === 'IN_PROGRESS', crew: u.crew?.people.length ?? 0, progress: u.progress,
     });
   }
@@ -88,39 +88,79 @@ export function liveFrame(data: TwinState, mode: ColorMode, jobs: string[]): Fra
 type Span = { from: number; to: number };
 export interface ReplayIndex {
   from: number; to: number; start: number; end: number;
+  /** the stretches worth playing (working hours and whatever happened outside them); the gaps between them are skipped */
+  windows: Span[];
+  /** played time in all: the sum of the windows */
+  active: number;
+  /** how many days the replay holds */
+  span: number;
   units: Array<{ id: string; serial: string; jobNo: string | null; total: number; done0: number;
     stays: Array<Span & { area: string; slot: { id: string; x: number; z: number; facing: number } }>;
     ops: Array<Span & { done: boolean }>; holds: Span[] }>;
-  people: Array<{ id: string; name: string; nameAr: string | null; dept: string | null; home: string | null; homePos: { x: number; z: number } | null; in: number | null; out: number | null;
+  people: Array<{ id: string; name: string; nameAr: string | null; dept: string | null; home: string | null; homePos: { x: number; z: number } | null; present: Span[];
     work: Array<Span & { unitId: string | null; machineId: string | null; type: string; pos: { x: number; z: number } | null }> }>;
   machines: Array<{ id: string; runs: Span[]; down: Span[] }>;
   events: Array<TwinReplay['events'][number] & { ms: number }>;
   tests: Array<{ ms: number; on: boolean }>;
 }
 
-/** The replay with every time as a number, and the part of the day worth showing on the slider. */
+const QUARTER = 15 * 60_000;
+
+/** Stretches joined into as few as cover them; two that are less than `gap` apart become one. */
+function merge(spans: Span[], gap: number): Span[] {
+  const out: Span[] = [];
+  for (const s of [...spans].sort((a, b) => a.from - b.from)) {
+    const last = out[out.length - 1];
+    if (last && s.from <= last.to + gap) last.to = Math.max(last.to, s.to);
+    else out.push({ ...s });
+  }
+  return out;
+}
+
+/** Played time from the start of the replay up to `t`: the gaps between the windows do not count. */
+export function toPos(ix: Pick<ReplayIndex, 'windows'>, t: number): number {
+  let p = 0;
+  for (const w of ix.windows) { if (t <= w.from) break; p += Math.min(t, w.to) - w.from; }
+  return p;
+}
+/** The moment that lies `p` of played time into the replay. */
+export function fromPos(ix: Pick<ReplayIndex, 'windows' | 'end'>, p: number): number {
+  let left = Math.max(0, p);
+  for (const w of ix.windows) { const len = w.to - w.from; if (left < len) return w.from + left; left -= len; }
+  return ix.end;
+}
+/** `t` moved on by `d` of played time; at the end of a window it goes on at the start of the next. */
+export const advance = (ix: Pick<ReplayIndex, 'windows' | 'end'>, t: number, d: number) => fromPos(ix, toPos(ix, t) + d);
+
+/** The replay with every time as a number, and the stretches of it worth playing. */
 export function indexReplay(rp: TwinReplay): ReplayIndex {
   const ms = (s: string) => +new Date(s);
   const span = <T extends { from: string; to: string }>(x: T) => ({ ...x, from: ms(x.from), to: ms(x.to) });
   const events = rp.events.map((e) => ({ ...e, ms: ms(e.t) }));
   const from = ms(rp.from), to = ms(rp.to);
-  const marks = [
-    ...events.map((e) => e.ms),
-    ...rp.people.flatMap((p) => [p.in ? ms(p.in) : NaN, ...p.work.map((w) => ms(w.from))]),
-    ...(rp.shift ? [ms(rp.shift.start)] : []),
-  ].filter((n) => Number.isFinite(n) && n >= from && n <= to);
-  const ends = [
-    ...events.map((e) => e.ms),
-    ...rp.people.flatMap((p) => [p.out ? ms(p.out) : NaN, ...p.work.map((w) => ms(w.to))]),
-    ...(rp.shift ? [ms(rp.shift.end)] : []),
-  ].filter((n) => Number.isFinite(n) && n >= from);
-  const start = Math.max(from, (marks.length ? Math.min(...marks) : from) - 15 * 60_000);
-  const end = Math.min(to, (ends.length ? Math.max(...ends) : to) + 15 * 60_000);
+  const people = rp.people.map((p) => ({
+    id: p.id, name: p.name, nameAr: p.nameAr, dept: p.department, home: p.home, homePos: p.homePos,
+    present: p.present ? p.present.map((x) => ({ from: ms(x.from), to: ms(x.to) })) : p.in ? [{ from: ms(p.in), to: p.out ? ms(p.out) : to }] : [],
+    work: p.work.map((w) => ({ from: ms(w.from), to: ms(w.to), unitId: w.unitId, machineId: w.machineId, type: w.type, pos: w.pos })),
+  }));
+  const machines = rp.machines.map((m) => ({ id: m.id, runs: m.runs.map((r) => ({ from: ms(r.from), to: ms(r.to) })), down: m.down.map((r) => ({ from: ms(r.from), to: ms(r.to) })) }));
+  // what is worth playing: the working hours of each day, and anything that happened outside them, with a quarter of an hour around it
+  const shifts = rp.shifts ?? (rp.shift ? [{ start: rp.shift.start, end: rp.shift.end }] : []);
+  const busy: Span[] = [
+    ...shifts.map((x) => ({ from: ms(x.start), to: ms(x.end) })),
+    ...events.map((e) => ({ from: e.ms, to: e.ms })),
+    ...people.flatMap((p) => [...p.present, ...p.work]),
+    ...machines.flatMap((m) => m.runs),
+  ].map((x) => ({ from: Math.max(from, x.from - QUARTER), to: Math.min(to, x.to + QUARTER) })).filter((x) => x.to > x.from);
+  const windows = merge(busy, 2 * QUARTER);
+  if (!windows.length) windows.push({ from, to: Math.max(to, from + 60_000) });
+  const last = windows[windows.length - 1];
+  if (windows.length === 1 && last.to - last.from < 60_000) last.to = last.from + 60_000;
   return {
-    from, to, start, end: Math.max(end, start + 60_000),
+    from, to, start: windows[0].from, end: last.to,
+    windows, active: windows.reduce((n, w) => n + (w.to - w.from), 0), span: rp.span ?? 1,
     units: rp.units.map((u) => ({ id: u.id, serial: u.serial, jobNo: u.jobNo, total: u.total, done0: u.done0, stays: u.stays.map(span), ops: u.ops.map((o) => ({ from: ms(o.from), to: ms(o.to), done: o.done })), holds: u.holds.map((h) => ({ from: ms(h.from), to: ms(h.to) })) })),
-    people: rp.people.map((p) => ({ id: p.id, name: p.name, nameAr: p.nameAr, dept: p.department, home: p.home, homePos: p.homePos, in: p.in ? ms(p.in) : null, out: p.out ? ms(p.out) : null, work: p.work.map((w) => ({ from: ms(w.from), to: ms(w.to), unitId: w.unitId, machineId: w.machineId, type: w.type, pos: w.pos })) })),
-    machines: rp.machines.map((m) => ({ id: m.id, runs: m.runs.map((r) => ({ from: ms(r.from), to: ms(r.to) })), down: m.down.map((r) => ({ from: ms(r.from), to: ms(r.to) })) })),
+    people, machines,
     events,
     tests: events.filter((e) => e.kind === 'test' || e.kind === 'tested').map((e) => ({ ms: e.ms, on: e.kind === 'test' })),
   };
@@ -128,14 +168,16 @@ export function indexReplay(rp: TwinReplay): ReplayIndex {
 
 const covers = (s: Span, t: number) => s.from <= t && t < s.to;
 
-export function replayFrame(ix: ReplayIndex, t: number, ctx: { mode: ColorMode; jobs: string[]; areaType: Record<string, string>; machinePos: Record<string, { x: number; z: number }>; due: Record<string, string | null> }): Frame {
+export function replayFrame(ix: ReplayIndex, time: number, ctx: { mode: ColorMode; jobs: string[]; areaType: Record<string, string>; machinePos: Record<string, { x: number; z: number }>; due: Record<string, string | null> }): Frame {
+  // the last instant of the replay still shows what stood there: a stretch ends just before its end time
+  const t = Math.min(time, ix.to - 1);
   const units: FrameUnit[] = [];
   const unitAt = new Map<string, { x: number; z: number }>();
   const crew = new Map<string, number>();
   const people: FramePerson[] = [];
   const placed: Array<{ p: ReplayIndex['people'][number]; seg: ReplayIndex['people'][number]['work'][number] | undefined; pos: { x: number; z: number } }> = [];
   for (const p of ix.people) {
-    if (p.in == null || t < p.in || (p.out != null && t >= p.out)) continue;
+    if (!p.present.some((x) => covers(x, t))) continue;
     const seg = p.work.find((w) => covers(w, t));
     const pos = seg?.pos ?? p.homePos;
     if (!pos) continue;
@@ -156,7 +198,7 @@ export function replayFrame(ix: ReplayIndex, t: number, ctx: { mode: ColorMode; 
       : held ? HOLD_COLOR : working ? '#10b981' : '#64748b';
     units.push({
       id: u.id, serial: u.serial, jobNo: u.jobNo, x: stay.slot.x, z: stay.slot.z, facing: stay.slot.facing, area: stay.area, slot: stay.slot.id,
-      form: formOf(ctx.areaType[stay.area], progress), color, held, blocked: false, testing: false, working, crew: crew.get(u.id) ?? 0, progress,
+      form: formOf(ctx.areaType[stay.area], progress), color, held, blocked: false, late: left != null && left < 0, testing: false, working, crew: crew.get(u.id) ?? 0, progress,
     });
   }
   for (const { p, seg, pos } of placed) {
@@ -173,4 +215,29 @@ export function replayFrame(ix: ReplayIndex, t: number, ctx: { mode: ColorMode; 
   const energised: Record<string, boolean> = {};
   for (const [code, type] of Object.entries(ctx.areaType)) if (type === 'HV_TEST') energised[code] = testing > 0;
   return { live: false, units, people, machine, station: {}, energised };
+}
+
+// ─────────────────────────────────────────────────────────── floor heat map
+
+const shareOf = (n: number, of: number, basis: AreaShare['basis']): AreaShare => ({ n, of, pct: Math.round((n / of) * 100), basis });
+
+/**
+ * Load and delays of every area at the moment of the frame. Live, the figures
+ * are the ones the API gives. In a replay they are counted from the frame by
+ * the same rule: units against unit positions (or running machines against
+ * machines), and the share of units late or on hold (or of machines down).
+ */
+export function areaHeat(data: TwinState, frame: Frame): Record<string, { load: AreaShare | null; delay: AreaShare | null }> {
+  if (frame.live) return Object.fromEntries(data.areas.map((a) => [a.code, { load: a.load, delay: a.delay }]));
+  const out: Record<string, { load: AreaShare | null; delay: AreaShare | null }> = {};
+  for (const a of data.areas) {
+    const units = frame.units.filter((u) => u.area === a.code);
+    const machines = data.machines.filter((m) => m.area === a.code && m.type !== 'CRANE');
+    const state = (m: { id: string; status: string }) => frame.machine[m.id] ?? 'IDLE';
+    out[a.code] = {
+      load: a.positions ? shareOf(units.filter((u) => u.form !== 'kit').length, a.positions, 'positions') : machines.length ? shareOf(machines.filter((m) => state(m) === 'RUNNING').length, machines.length, 'machines') : null,
+      delay: units.length ? shareOf(units.filter((u) => u.held || u.late || u.blocked).length, units.length, 'units') : machines.length ? shareOf(machines.filter((m) => state(m) === 'DOWN').length, machines.length, 'machines') : null,
+    };
+  }
+  return out;
 }

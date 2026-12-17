@@ -113,7 +113,7 @@ export const fmtPct = (n: unknown) => (n == null ? '—' : `${Number(n).toFixed(
 
 /** Arabic UI: Arabic month names, Gregorian calendar, Western digits (as on the shop floor). */
 const isAr = () => (i18n.language || 'en').startsWith('ar');
-const dateLocale = () => (isAr() ? 'ar-u-nu-latn-ca-gregory' : 'en-GB');
+export const dateLocale = () => (isAr() ? 'ar-u-nu-latn-ca-gregory' : 'en-GB');
 
 export function fmtDate(d: unknown, withTime = false) {
   if (!d) return '—';

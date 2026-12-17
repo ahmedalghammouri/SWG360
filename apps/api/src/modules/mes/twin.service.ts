@@ -7,6 +7,7 @@ import { type Actor, can, factoryOf, requirePermission } from './common';
 import { MesCore } from './core.service';
 import { ScheduleService } from './schedule.service';
 import { ShopFloorService } from './shop-floor.service';
+import { TwinModelsService } from './twin-models.service';
 import {
   type AreaInfo, type MachineInfo, type PlantLayout, type Placement, type Rect, type Slot, type SlotKind, type StationInfo,
   buildingOf, completeLayout, exportDxf, importDxf, overflowSlot, slotsFor, stagingSlot,
@@ -25,6 +26,14 @@ const HOME_AREA: Record<string, string[]> = {
   WAREHOUSE: ['STORES'], SHIPPING: ['DISPATCH'], PLANNING: ['OFFICE'], ENGINEERING: ['OFFICE'],
 };
 
+/** The area a production department works in: where its leader's twin opens. Quality, planning and management roam the plant and get no home area this way. */
+const HOME_VIEW: Record<string, string[]> = {
+  MECHANICAL: ['MECHANICAL'], ELECTRICAL: ['ELECTRICAL'], COPPER: ['BUSBAR', 'COPPER'], BUSBAR: ['BUSBAR', 'COPPER'],
+  WAREHOUSE: ['STORES'], STORES: ['STORES'], SHIPPING: ['DISPATCH'], LOGISTICS: ['DISPATCH'], DISPATCH: ['DISPATCH'], TEST: ['HV_TEST', 'FAT'],
+};
+/** Where a user's twin opens, and why: an area an administrator gave them, the area of their team, or the area of their department. */
+export interface TwinHome { area: string; by: 'assigned' | 'team' | 'department' }
+
 export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
 export interface TwinAlert {
   id: string;
@@ -42,6 +51,9 @@ export interface TwinAlert {
 /** Changes sent by the layout editor: only what moved. */
 export interface LayoutChange { areas?: Record<string, Partial<Rect> & { slots?: SlotKind }>; machines?: Record<string, Placement>; stations?: Record<string, Placement>; height?: number }
 type Fact = { k: string; v: number | string; tone?: 'good' | 'warn' | 'bad' | 'info' };
+/** A share of an area, for the floor heat map: n of `of`, as a whole percentage, and what is counted. */
+export interface AreaShare { n: number; of: number; pct: number; basis: 'positions' | 'machines' | 'units' }
+const share = (n: number, of: number, basis: AreaShare['basis']): AreaShare => ({ n, of, pct: Math.round((n / of) * 100), basis });
 type InfoRow = { code: string; text: string; textAr?: string | null; status?: string | null; link?: string | null };
 const SEVERITY_ORDER: Record<AlertSeverity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 
@@ -67,6 +79,7 @@ export class TwinService {
     private readonly schedule: ScheduleService,
     private readonly core: MesCore,
     private readonly storage: StorageService,
+    private readonly models: TwinModelsService,
   ) {}
 
   // ═════════════════════════════════════════════════════════ plant and layout
@@ -223,7 +236,7 @@ export class TwinService {
     const now = Date.now();
     const p = await this.plant(factoryId);
     const { layout, areas, machines } = p;
-    const [board, panels, downtime, tools, cwos, cwoWaiting, permits, safety, cameras, zones, shortages, lotHolds, fats, runs, preps, shipments, stock, requests, employees] = await Promise.all([
+    const [board, panels, downtime, tools, cwos, cwoWaiting, permits, safety, cameras, zones, shortages, lotHolds, fats, runs, preps, shipments, stock, requests, employees, mine, models] = await Promise.all([
       this.floor.board(user),
       this.prisma.panelUnit.findMany({
         where: { factoryId, status: { in: [...LIVE] } },
@@ -260,6 +273,8 @@ export class TwinService {
       this.prisma.inventoryUnit.groupBy({ by: ['locationId', 'status'], where: { factoryId, locationId: { not: null }, status: { in: ['AVAILABLE', 'RESERVED', 'QUARANTINE', 'ON_HOLD'] } }, _count: { _all: true } }),
       this.prisma.materialRequest.count({ where: { factoryId, status: { in: ['ISSUED', 'IN_REVIEW', 'PARTIAL'] } } }),
       this.prisma.employee.findMany({ where: { factoryId, isActive: true, userId: { not: null } }, select: { id: true, userId: true } }),
+      this.home(user.id, factoryId),
+      this.models.forFactory(factoryId),
     ]);
     const locations = await this.prisma.inventoryLocation.findMany({ where: { factoryId, isActive: true }, select: { id: true, code: true, name: true, type: true, areaId: true }, orderBy: { code: 'asc' } });
     const areaById = new Map(areas.map((a) => [a.id, a]));
@@ -503,10 +518,20 @@ export class TwinService {
       } else {
         facts.push({ k: 'Steps running', v: st.reduce((n, s) => n + s.current.filter((c) => c.status === 'IN_PROGRESS').length, 0), tone: 'good' }, { k: 'Units on hold', v: us.filter((u) => u.holds.length).length, tone: us.some((u) => u.holds.length) ? 'bad' : undefined }, { k: 'Late units', v: us.filter((u) => u.late).length, tone: us.some((u) => u.late) ? 'warn' : undefined });
       }
+      // Heat map figures. Load: how full the area is, the units standing in it against its unit positions; an area
+      // without positions is as loaded as the share of its machines that run. Delays: the share of its units that
+      // are late, on hold or blocked; an area without units counts its machines that are down.
+      const capacity = slotsByArea.get(a.code)?.length ?? 0;
+      const floorMachines = mine.filter((m) => m.type !== 'CRANE');
+      const standing = us.filter((u) => !u.staged).length;
+      const troubled = us.filter((u) => u.late || u.holds.length > 0 || u.current?.status === 'BLOCKED' || !!u.current?.blockedReason).length;
+      const load = capacity ? share(standing, capacity, 'positions') : floorMachines.length ? share(floorMachines.filter((m) => m.status === 'RUNNING').length, floorMachines.length, 'machines') : null;
+      const delay = us.length ? share(troubled, us.length, 'units') : floorMachines.length ? share(floorMachines.filter((m) => m.status === 'DOWN').length, floorMachines.length, 'machines') : null;
       return {
         id: a.id, code: a.code, name: a.name, nameAr: a.nameAr, type: a.type, areaM2: a.areaM2, craneT: a.craneCapacityT, restricted: a.isRestricted,
-        rect: { x: layout.areas[a.code].x, z: layout.areas[a.code].z, w: layout.areas[a.code].w, d: layout.areas[a.code].d }, slotKind: layout.areas[a.code].slots, positions: slotsByArea.get(a.code)?.length ?? 0,
+        rect: { x: layout.areas[a.code].x, z: layout.areas[a.code].z, w: layout.areas[a.code].w, d: layout.areas[a.code].d }, slotKind: layout.areas[a.code].slots, positions: capacity,
         units: us.length, held: us.filter((u) => u.holds.length).length, people: here.length,
+        load, delay,
         running: st.filter((s) => s.state === 'running').length + mine.filter((m) => m.status === 'RUNNING').length,
         attention: myAlerts.length,
         energised: a.type === 'HV_TEST' && (runs.length > 0 || activePermitAreas.has(a.id)),
@@ -522,6 +547,7 @@ export class TwinService {
         building: layout.building,
         layout: { source: layout.source, rev: layout.updatedAt ?? 'default', file: layout.file?.name ?? null, underlay: layout.underlay.length },
         canEdit: can(user, 'plant:write'), canMove: can(user, 'production:write'),
+        home: this.homeOf(mine, areas.filter((a) => layout.areas[a.code])),
       },
       shift: board.shift,
       kpis: { ...board.kpis, onHold: units.filter((u) => u.holds.length).length, late: units.filter((u) => u.late).length, machinesDown: machinesOut.filter((m) => m.status === 'DOWN').length, alerts: alerts.filter((x) => x.severity === 'critical' || x.severity === 'high').length },
@@ -533,7 +559,49 @@ export class TwinService {
       cameras: camerasOut,
       zones: zonesOut,
       alerts,
+      // real 3D models and the site scan, each with its placement on the plan
+      models,
     };
+  }
+
+  /** What the records say about where a user works: areas given to them, the teams they lead or belong to, their department. */
+  private async home(userId: string, factoryId: string) {
+    const [scopes, me] = await Promise.all([
+      this.prisma.userScope.findMany({ where: { userId, factoryId, areaId: { not: null } }, select: { area: { select: { code: true, sortOrder: true } } } }),
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          department: true,
+          employee: {
+            select: {
+              department: true,
+              teams: { where: { isActive: true, areaId: { not: null } }, select: { area: { select: { code: true } } }, orderBy: { code: 'asc' }, take: 1 },
+              teamMembers: { where: { toDate: null, team: { isActive: true, areaId: { not: null } } }, select: { team: { select: { area: { select: { code: true } } } } }, take: 1 },
+            },
+          },
+        },
+      }),
+    ]);
+    return {
+      assigned: scopes.map((x) => x.area).filter((a): a is { code: string; sortOrder: number } => !!a).sort((a, b) => a.sortOrder - b.sortOrder)[0]?.code ?? null,
+      team: me?.employee?.teams[0]?.area?.code ?? me?.employee?.teamMembers[0]?.team.area?.code ?? null,
+      department: (me?.employee?.department ?? me?.department ?? '').toUpperCase(),
+    };
+  }
+
+  /**
+   * The area a user's twin opens on. An area an administrator gave the user
+   * comes first (Records, user scopes), then the area of the team they lead or
+   * work in, then the area of their production department. It is where the
+   * view starts, not a limit: whoever may read production sees the whole plant.
+   */
+  private homeOf(mine: { assigned: string | null; team: string | null; department: string }, areas: Array<{ code: string; type: string }>): TwinHome | null {
+    const has = (code: string | null) => !!code && areas.some((a) => a.code === code);
+    if (has(mine.assigned)) return { area: mine.assigned!, by: 'assigned' };
+    if (has(mine.team)) return { area: mine.team!, by: 'team' };
+    const types = HOME_VIEW[mine.department];
+    const byDept = types ? types.map((t) => areas.find((a) => a.type === t)?.code).find(Boolean) : undefined;
+    return byDept ? { area: byDept, by: 'department' } : null;
   }
 
   private lock<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -661,7 +729,12 @@ export class TwinService {
    * view reads: location history, operations, labour bookings, copper steps,
    * downtime, holds, andon calls, non-conformances and test runs.
    */
-  async replay(user: Actor, date?: string) {
+  /**
+   * The plant as the records say it was, over one day or over several days
+   * ending on `date` (a week is seven). Everything is cut to that window; the
+   * screen plays the working hours and skips the nights between them.
+   */
+  async replay(user: Actor, date?: string, days?: string | number) {
     requirePermission(user, 'production:read');
     const factoryId = factoryOf(user);
     const now = Date.now();
@@ -674,8 +747,12 @@ export class TwinService {
       if (!m) throw new BadRequestException('date must be YYYY-MM-DD');
       day = Math.floor(Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY);
     }
-    const dayStart = startOf(day);
-    if (dayStart > now) throw new BadRequestException('That day has not started yet');
+    if (startOf(day) > now) throw new BadRequestException('That day has not started yet');
+    if (days != null && days !== '' && !/^\d+$/.test(String(days))) throw new BadRequestException('days must be a whole number from 1 to 14');
+    const span = Math.max(1, Math.min(14, Number(days) || 1));
+    const firstDay = day - (span - 1);
+    // the window replayed: from the start of the first day to the end of the last, or to now
+    const dayStart = startOf(firstDay);
     const dayEnd = Math.min(startOf(day + 1), now);
     const from = new Date(dayStart), to = new Date(dayEnd);
     const p = await this.plant(factoryId);
@@ -807,8 +884,14 @@ export class TwinService {
     }
     const firstOfType = (...types: string[]) => areas.find((a) => types.includes(a.type))?.code ?? null;
     const homeCount = new Map<string, number>();
-    const att = new Map<string, { in: Date; out: Date | null }>();
-    for (const a of attendance) if (!att.has(a.employeeId)) att.set(a.employeeId, { in: a.clockIn, out: a.clockOut });
+    // every time someone was clocked in during the window; a day left open ends with that day
+    const att = new Map<string, Array<{ from: number; to: number; open: boolean }>>();
+    for (const a of attendance) {
+      const endOfDay = startOf(cal.dayIndex(+a.clockIn) + 1);
+      const to = Math.min(a.clockOut ? +a.clockOut : endOfDay, dayEnd);
+      const from = Math.max(+a.clockIn, dayStart);
+      if (to > from) att.set(a.employeeId, [...(att.get(a.employeeId) ?? []), { from, to, open: !a.clockOut && to === dayEnd }]);
+    }
     const peopleOut = employees.filter((e) => att.has(e.id) || work.has(e.id)).map((e) => {
       const home = (e.teamMembers[0]?.team.area?.code && layout.areas[e.teamMembers[0].team.area.code] ? e.teamMembers[0].team.area.code : null) ?? firstOfType(...(HOME_AREA[(e.department ?? '').toUpperCase()] ?? [])) ?? stores;
       const r = home ? layout.areas[home] : undefined;
@@ -818,12 +901,15 @@ export class TwinService {
       const homePos = r ? (r.d >= r.w
         ? { x: round2(r.x + r.w / 2 + col * 0.95), z: round2(r.z + r.d - Math.min(6, r.d * 0.2) - row * 0.95) }
         : { x: round2(r.x + r.w - Math.min(6, r.w * 0.2) - row * 0.95), z: round2(r.z + r.d / 2 + col * 0.95) }) : null;
-      const a = att.get(e.id);
+      const a = att.get(e.id) ?? [];
       const segments = (work.get(e.id) ?? []).sort((x, y) => x.from.localeCompare(y.from));
+      const lastIn = a[a.length - 1];
       return {
         id: e.id, no: e.employeeNo, name: e.name, nameAr: e.nameAr, department: e.department, home, homePos,
-        in: a ? new Date(Math.max(+a.in, dayStart)).toISOString() : segments[0]?.from ?? null,
-        out: a?.out && +a.out < dayEnd ? a.out.toISOString() : null,
+        in: a.length ? new Date(a[0].from).toISOString() : segments[0]?.from ?? null,
+        out: lastIn && !lastIn.open ? new Date(lastIn.to).toISOString() : null,
+        // on the floor: while clocked in; someone with bookings but no clocking is there for the time of the bookings
+        present: a.length ? a.map((x) => ({ from: new Date(x.from).toISOString(), to: new Date(x.to).toISOString() })) : segments.map((x) => ({ from: x.from, to: x.to })),
         work: segments,
       };
     });
@@ -857,11 +943,18 @@ export class TwinService {
     events.sort((a, b) => a.t.localeCompare(b.t));
 
     const windows = cal.windows(day);
-    const days = [...new Set(recent.map((o) => cal.dayIndex(o.startedAt!.getTime())))].sort((a, b) => b - a).slice(0, 45).map(iso);
+    const recentDays = [...new Set(recent.map((o) => cal.dayIndex(o.startedAt!.getTime())))].sort((a, b) => b - a).slice(0, 45).map(iso);
+    // the working hours of every day of the window: what the screen plays, with the nights in between skipped
+    const shifts: Array<{ date: string; start: string; end: string }> = [];
+    for (let d = firstDay; d <= day; d++) {
+      const w = cal.windows(d);
+      if (w.length && w[0][0] < dayEnd) shifts.push({ date: iso(d), start: new Date(w[0][0]).toISOString(), end: new Date(Math.min(w[w.length - 1][1], dayEnd)).toISOString() });
+    }
     return {
-      date: iso(day), timeZone, from: from.toISOString(), to: to.toISOString(), live: dayEnd === now,
+      date: iso(day), first: iso(firstDay), span, timeZone, from: from.toISOString(), to: to.toISOString(), live: dayEnd === now,
       shift: windows.length ? { start: new Date(windows[0][0]).toISOString(), end: new Date(windows[windows.length - 1][1]).toISOString() } : null,
-      days,
+      shifts,
+      days: recentDays,
       units: unitRows.map((u) => ({ ...u, stays: u.stays.filter((s) => s.slot).map((s) => ({ from: new Date(s.from).toISOString(), to: new Date(s.to).toISOString(), area: s.area, slot: s.slot! })) })),
       people: peopleOut,
       machines: machinesOut,

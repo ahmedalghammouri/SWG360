@@ -11,8 +11,8 @@ import { Pause, Play, Radio, SkipBack } from 'lucide-react';
 import { fmtDate, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import type { ReplayEventKind, TwinReplay } from './types';
-import type { ReplayIndex } from './frame';
-import { fmtTime } from './panels';
+import { fromPos, toPos, type ReplayIndex } from './frame';
+import { fmtDay, fmtTime, fmtWhen } from './panels';
 
 type Tx = (key: string, vars?: Record<string, unknown>) => string;
 type Ev = TwinReplay['events'][number];
@@ -44,53 +44,80 @@ export function eventText(e: Ev, tx: Tx, lang: 'en' | 'ar', areaName: (code: str
   }
 }
 
-const SPEEDS: Array<[number, string]> = [[60, '1 min/s'], [300, '5 min/s'], [900, '15 min/s'], [3600, '1 h/s']];
+const SPEEDS: Array<[number, string]> = [[60, '1 min/s'], [300, '5 min/s'], [900, '15 min/s'], [3600, '1 h/s'], [14400, '4 h/s']];
 
-export function ReplayBar({ replay, ix, t, setT, playing, setPlaying, speed, setSpeed, setDate, onLive, onEvent, areaName, loading }: {
+export function ReplayBar({ replay, ix, t, setT, playing, setPlaying, speed, setSpeed, setDate, days: nDays, setDays, onLive, onEvent, areaName, loading }: {
   replay: TwinReplay | undefined; ix: ReplayIndex | null; t: number; setT: (t: number) => void; playing: boolean; setPlaying: (p: boolean) => void;
-  speed: number; setSpeed: (s: number) => void; setDate: (d: string) => void; onLive: () => void; onEvent: (e: Ev) => void; areaName: (code: string) => string; loading: boolean;
+  speed: number; setSpeed: (s: number) => void; setDate: (d: string) => void; days: 1 | 7; setDays: (n: 1 | 7) => void;
+  onLive: () => void; onEvent: (e: Ev) => void; areaName: (code: string) => string; loading: boolean;
 }) {
   const { tx, lang } = useTx();
-  const span = ix ? ix.end - ix.start : 1;
+  // the slider runs over played time: the working hours of each day one after the other, without the nights between them
+  const span = ix ? Math.max(1, ix.active) : 1;
+  const pos = ix ? toPos(ix, t) : 0;
+  const at = (ms: number) => (ix ? (toPos(ix, ms) / span) * 100 : 0);
+  const multi = (ix?.span ?? nDays) > 1;
   const ticks = useMemo(() => (ix ? ix.events.filter((e) => e.ms >= ix.start && e.ms <= ix.end) : []), [ix]);
   const recent = useMemo(() => (ix ? ix.events.filter((e) => e.ms <= t).slice(-2).reverse() : []), [ix, t]);
   const days = replay ? [...new Set([replay.date, ...replay.days])].sort().reverse() : [];
+  /** where each played stretch begins on the slider; in a week these are the days */
+  const starts = useMemo(() => {
+    if (!ix) return [];
+    let p = 0;
+    return ix.windows.map((w) => { const x = { ms: w.from, left: (p / Math.max(1, ix.active)) * 100, width: ((w.to - w.from) / Math.max(1, ix.active)) * 100 }; p += w.to - w.from; return x; });
+  }, [ix]);
   return (
     <div className="w-full rounded-xl border bg-background/95 p-2.5 shadow-lg backdrop-blur-sm text-xs space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <span className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 font-semibold text-black"><SkipBack className="w-3 h-3" />{tx('Replay')}</span>
-        <select value={replay?.date ?? ''} onChange={(e) => setDate(e.target.value)} className="h-7 rounded-md border bg-background py-0 pl-1.5 pr-6 text-xs" aria-label={tx('Day')} disabled={!replay}>
-          {days.map((d) => <option key={d} value={d}>{fmtDate(`${d}T12:00:00Z`)}</option>)}
+        <div className="inline-flex h-7 overflow-hidden rounded-md border" role="group" aria-label={tx('How much to replay')}>
+          {([[1, 'Day'], [7, 'Week']] as Array<[1 | 7, string]>).map(([n, l]) => (
+            <button key={n} onClick={() => setDays(n)} aria-pressed={nDays === n} className={cn('px-2 text-xs font-medium', nDays === n ? 'bg-brand-700 text-white' : 'hover:bg-muted')}>{tx(l)}</button>
+          ))}
+        </div>
+        <select value={replay?.date ?? ''} onChange={(e) => setDate(e.target.value)} className="h-7 rounded-md border bg-background py-0 pl-1.5 pr-6 text-xs" aria-label={nDays > 1 ? tx('Week ending on') : tx('Day')} disabled={!replay}>
+          {days.map((d) => <option key={d} value={d}>{nDays > 1 ? `${tx('to')} ` : ''}{fmtDate(`${d}T12:00:00Z`)}</option>)}
         </select>
-        <button onClick={() => ix && setT(ix.start)} title={tx('Back to the start of the day')} className="grid h-7 w-7 place-items-center rounded-md border hover:bg-muted" disabled={!ix}><SkipBack className="w-3.5 h-3.5 rtl:rotate-180" /></button>
+        <button onClick={() => ix && setT(ix.start)} title={multi ? tx('Back to the start of the week') : tx('Back to the start of the day')} className="grid h-7 w-7 place-items-center rounded-md border hover:bg-muted" disabled={!ix}><SkipBack className="w-3.5 h-3.5 rtl:rotate-180" /></button>
         <button onClick={() => { if (ix && t >= ix.end) setT(ix.start); setPlaying(!playing); }} title={playing ? tx('Pause') : tx('Play')} className="grid h-7 w-9 place-items-center rounded-md bg-brand-700 text-white hover:bg-brand-800" disabled={!ix}>
           {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 rtl:rotate-180" />}
         </button>
         <select value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="h-7 rounded-md border bg-background py-0 pl-1.5 pr-6 text-xs" aria-label={tx('Speed')} dir="ltr">
           {SPEEDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <span dir="ltr" className="font-mono text-base font-bold tabular-nums">{ix ? fmtTime(t, true) : '--:--:--'}</span>
-        {loading && <span className="text-muted-foreground">{tx('Loading the day...')}</span>}
+        <span className="inline-flex items-baseline gap-1.5">{multi && ix && <span className="font-semibold" data-testid="replay-day">{fmtDay(t)}</span>}<span dir="ltr" className="font-mono text-base font-bold tabular-nums" data-testid="replay-time">{ix ? fmtTime(t, true) : '--:--:--'}</span></span>
+        {loading && <span className="text-muted-foreground">{multi ? tx('Loading the week...') : tx('Loading the day...')}</span>}
         {replay && !loading && <span className="text-muted-foreground">{tx('{{n}} events', { n: replay.events.length })}</span>}
         <button onClick={onLive} className="ms-auto inline-flex h-7 items-center gap-1 rounded-md border px-2 font-medium hover:bg-muted"><Radio className="w-3.5 h-3.5 text-emerald-600" />{tx('Back to live')}</button>
       </div>
       <div dir="ltr" className="relative h-6">
         <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded bg-muted" />
-        {ix && <div className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded bg-brand-700/60" style={{ width: `${Math.max(0, Math.min(100, ((t - ix.start) / span) * 100))}%` }} />}
-        {ix && ticks.map((e, i) => <span key={i} className="absolute top-0 h-full w-[2px] rounded opacity-80" style={{ left: `${((e.ms - ix.start) / span) * 100}%`, background: EVENT_COLOR[e.kind] ?? '#64748b' }} />)}
-        <input type="range" min={ix?.start ?? 0} max={ix?.end ?? 1} step={1000} value={t} disabled={!ix} aria-label={tx('Time of the day')}
-          onChange={(e) => { setT(Number(e.target.value)); }} className="absolute inset-0 w-full cursor-pointer opacity-0" />
-        {ix && <span className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-brand-700 shadow" style={{ left: `${Math.max(0, Math.min(100, ((t - ix.start) / span) * 100))}%` }} />}
+        {ix && <div className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded bg-brand-700/60" style={{ width: `${Math.max(0, Math.min(100, (pos / span) * 100))}%` }} />}
+        {/* where one played stretch ends and the next begins: the night between two days is not played */}
+        {ix && starts.slice(1).map((w) => <span key={w.ms} className="absolute top-0 h-full w-px bg-foreground/50" style={{ left: `${w.left}%` }} />)}
+        {ix && ticks.map((e, i) => <span key={i} className="absolute top-0 h-full w-[2px] rounded opacity-80" style={{ left: `${at(e.ms)}%`, background: EVENT_COLOR[e.kind] ?? '#64748b' }} />)}
+        <input type="range" min={0} max={span} step={1000} value={pos} disabled={!ix} aria-label={multi ? tx('Time of the week') : tx('Time of the day')}
+          onChange={(e) => { if (ix) setT(fromPos(ix, Number(e.target.value))); }} className="absolute inset-0 w-full cursor-pointer opacity-0" />
+        {ix && <span className="pointer-events-none absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-brand-700 shadow" style={{ left: `${Math.max(0, Math.min(100, (pos / span) * 100))}%` }} />}
       </div>
-      {ix && (
-        <div dir="ltr" className="flex justify-between font-mono text-[10px] text-muted-foreground"><span>{fmtTime(ix.start)}</span><span>{fmtTime(ix.start + span / 2)}</span><span>{fmtTime(ix.end)}</span></div>
-      )}
+      {ix && (starts.length > 1 ? (
+        // several stretches: each is named by its day (and its first hour when two fall on one day)
+        <div dir="ltr" className="relative h-3.5 font-mono text-[10px] text-muted-foreground" data-testid="replay-days">
+          {starts.map((w, i) => (
+            <span key={w.ms} className="absolute top-0 truncate ps-0.5" style={{ left: `${w.left}%`, width: `${w.width}%` }} dir="auto">
+              {w.width > 4 ? (i > 0 && fmtDay(starts[i - 1].ms) === fmtDay(w.ms) ? fmtTime(w.ms) : fmtDay(w.ms)) : ''}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <div dir="ltr" className="flex justify-between font-mono text-[10px] text-muted-foreground"><span>{fmtTime(ix.start)}</span><span>{fmtTime(ix.start + (ix.end - ix.start) / 2)}</span><span>{fmtTime(ix.end)}</span></div>
+      ))}
       {recent.length > 0 && (
         <div className="space-y-0.5">
           {recent.map((e, i) => (
             <button key={e.t + e.subject + e.kind} onClick={() => onEvent(e)} className={cn('flex w-full items-center gap-1.5 truncate rounded px-1 py-0.5 text-start hover:bg-muted/60', i > 0 && 'opacity-60')}>
               <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: EVENT_COLOR[e.kind] ?? '#64748b' }} />
-              <span dir="ltr" className="font-mono shrink-0">{fmtTime(e.t)}</span>
+              <span dir="ltr" className="font-mono shrink-0">{fmtWhen(e.t, multi)}</span>
               <span dir="ltr" className="font-mono font-semibold shrink-0">{e.subject}</span>
               <span className="truncate text-muted-foreground">{eventText(e, tx, lang, areaName)}</span>
             </button>
@@ -104,16 +131,24 @@ export function ReplayBar({ replay, ix, t, setT, playing, setPlaying, speed, set
 /** Every event of the replayed day, newest at the time cursor highlighted. */
 export function EventList({ ix, t, onEvent, areaName }: { ix: ReplayIndex; t: number; onEvent: (e: Ev) => void; areaName: (code: string) => string }) {
   const { tx, lang } = useTx();
-  if (!ix.events.length) return <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">{tx('No events were recorded on that day')}</div>;
+  const multi = ix.span > 1;
+  if (!ix.events.length) return <div className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">{multi ? tx('No events were recorded in that week') : tx('No events were recorded on that day')}</div>;
   return (
     <div className="space-y-1">
-      {ix.events.map((e, i) => (
-        <button key={i} onClick={() => onEvent(e)} className={cn('flex w-full items-start gap-1.5 rounded-md border px-2 py-1 text-start text-xs hover:bg-muted/50', e.ms > t && 'opacity-45')}>
-          <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: EVENT_COLOR[e.kind] ?? '#64748b' }} />
-          <span dir="ltr" className="font-mono shrink-0">{fmtTime(e.t)}</span>
-          <span className="min-w-0"><span dir="ltr" className="font-mono font-semibold">{e.subject}</span> <span className="text-muted-foreground">{eventText(e, tx, lang, areaName)}</span></span>
-        </button>
-      ))}
+      {ix.events.map((e, i) => {
+        const day = fmtDay(e.t);
+        return (
+          <div key={i} className="space-y-1">
+            {/* in a week, each day starts with its name */}
+            {multi && (i === 0 || fmtDay(ix.events[i - 1].t) !== day) && <div className="sticky top-0 z-10 -mx-1 bg-card px-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{day}</div>}
+            <button onClick={() => onEvent(e)} className={cn('flex w-full items-start gap-1.5 rounded-md border px-2 py-1 text-start text-xs hover:bg-muted/50', e.ms > t && 'opacity-45')}>
+              <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ background: EVENT_COLOR[e.kind] ?? '#64748b' }} />
+              <span dir="ltr" className="font-mono shrink-0">{fmtTime(e.t)}</span>
+              <span className="min-w-0"><span dir="ltr" className="font-mono font-semibold">{e.subject}</span> <span className="text-muted-foreground">{eventText(e, tx, lang, areaName)}</span></span>
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

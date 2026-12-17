@@ -1,0 +1,9 @@
+Decoders used by the digital twin to open compressed 3D models (GLB).
+They are copied unchanged from three.js r180 (examples/jsm/libs) by scripts/twin-decoders.mjs.
+
+draco/   Draco geometry decoder. Copyright Google LLC. Apache License 2.0.
+         https://github.com/google/draco
+basis/   Basis Universal texture transcoder. Copyright Binomial LLC. Apache License 2.0.
+         https://github.com/BinomialLLC/basis_universal
+
+Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0
