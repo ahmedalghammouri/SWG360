@@ -24,41 +24,75 @@ function resolveWsBase(): string {
 }
 
 let globalSocket: Socket | null = null;
+/** Whose socket it is: a socket never outlives the user it was opened for. */
+let socketUser: string | null = null;
+type Handler = (...args: unknown[]) => void;
+/**
+ * What the screens listen to. Kept here and not only on the socket, because a
+ * screen can ask before the socket exists: on a page load the sign-in state
+ * arrives a moment after the first render, and the socket is opened then.
+ */
+const wanted = new Map<string, Set<Handler>>();
+
+function openSocket(userId: string): Socket {
+  const socket = io(resolveWsBase(), {
+    // the token of the moment, so a reconnect after a token refresh is accepted
+    auth: (cb) => cb({ token: useAuthStore.getState().accessToken }),
+    // keep trying: a wall screen must come back by itself after the API restarts
+    reconnectionAttempts: Infinity,
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 15_000,
+    transports: ['websocket', 'polling'],
+  });
+  for (const [event, handlers] of wanted) for (const h of handlers) socket.on(event, h);
+  globalSocket = socket;
+  socketUser = userId;
+  return socket;
+}
+
+function closeSocket() {
+  globalSocket?.disconnect();
+  globalSocket = null;
+  socketUser = null;
+}
 
 export function useWebSocket() {
-  const { accessToken, isAuthenticated } = useAuthStore();
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const hasToken = useAuthStore((s) => !!s.accessToken);
+  const userId = useAuthStore((s) => s.user?.id ?? null);
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated || !accessToken) return;
-
-    if (!globalSocket) {
-      globalSocket = io(resolveWsBase(), {
-        auth: { token: accessToken },
-        reconnectionAttempts: 5,
-        reconnectionDelay: 1000,
-        transports: ['websocket', 'polling'],
-      });
+    if (!isAuthenticated || !hasToken || !userId) {
+      // signed out: the next user must not get this one's feed
+      if (globalSocket && !isAuthenticated) closeSocket();
+      setIsConnected(false);
+      return;
     }
-
-    const socket = globalSocket;
+    if (globalSocket && socketUser !== userId) closeSocket();
+    const socket = globalSocket ?? openSocket(userId);
     const onConnect = () => setIsConnected(true);
     const onDisconnect = () => setIsConnected(false);
 
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
-    if (socket.connected) setIsConnected(true);
+    setIsConnected(socket.connected);
 
     return () => {
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
     };
-  }, [isAuthenticated, accessToken]);
+  }, [isAuthenticated, hasToken, userId]);
 
-  const subscribe = useCallback((event: string, handler: (...args: unknown[]) => void) => {
-    if (!globalSocket) return () => {};
-    globalSocket.on(event, handler);
-    return () => globalSocket?.off(event, handler);
+  const subscribe = useCallback((event: string, handler: Handler) => {
+    let handlers = wanted.get(event);
+    if (!handlers) { handlers = new Set(); wanted.set(event, handlers); }
+    handlers.add(handler);
+    globalSocket?.on(event, handler);
+    return () => {
+      wanted.get(event)?.delete(handler);
+      globalSocket?.off(event, handler);
+    };
   }, []);
 
   const emit = useCallback((event: string, data?: unknown) => {
