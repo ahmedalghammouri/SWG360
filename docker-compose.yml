@@ -61,6 +61,8 @@ services:
       # Load the Dammam demo plant on the first start (empty database only).
       SEED_DEMO: ${SEED_DEMO:-true}
       DEMO_FLOW: ${DEMO_FLOW:-on}
+      # off = do not add the plant load (units in every bay, test and dispatch) to the demo plant.
+      DEMO_PLANT_LOAD: ${DEMO_PLANT_LOAD:-on}
     volumes:
       - uploads:/repo/apps/api/uploads
     ports:
