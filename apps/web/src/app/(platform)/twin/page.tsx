@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Digital twin of the whole plant (level T1, live status).
+ * Digital twin of the whole plant: live status (level T1), what-if
+ * scenarios (T2) and the forecast of the days ahead (T3).
  *
  * The plant in 3D: every area on the plant layout, every unit where it
  * stands and as what it is at that point of its route, the crews, machines
@@ -10,26 +11,28 @@
  * live connection is down). From here a reader can go to any area, find a
  * unit, see what needs attention, walk through the plant, run it on a wall
  * screen, replay any day, move a unit and edit the layout or import the
- * approved drawing.
+ * approved drawing. The forecast plays the days ahead on the same floor:
+ * when every order will finish, where work will wait, and what a change
+ * (one more crew, overtime, a stop, a new order) would do to that.
  */
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import {
   ArrowBigDown, ArrowBigLeft, ArrowBigRight, ArrowBigUp, Box, Building2, Camera, Cog, Footprints, HardHat, History, Info, Layers as LayersIcon, LayoutGrid, Map as MapIcon,
-  Boxes, Crosshair, Flame, Gauge, Home, Maximize, Minimize, MonitorSmartphone, Move, Palette, PencilRuler, Play, Radio, RotateCcw, RotateCw, Ruler, Search, Square, Tag as TagIcon, Undo2, X,
+  Boxes, CalendarClock, Crosshair, Flame, Gauge, Home, Maximize, Minimize, MonitorSmartphone, Move, Palette, PencilRuler, Play, Radio, RotateCcw, RotateCw, Ruler, Search, Square, Tag as TagIcon, Undo2, X,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAction } from '@/lib/actions';
 import { useWebSocketStatus } from '@/hooks/use-websocket';
-import { fmtDate, useTx } from '@/lib/swg';
+import { apiProblem, fmtDate, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Empty, Loading, Mono } from '@/components/swg/ui';
 import {
-  byFlow, heatColor, heatText, type AreaMode, type ColorMode, type TwinAlert, type TwinLayout, type TwinModel, type TwinPick, type TwinReplay, type TwinState,
+  byFlow, heatColor, heatText, type AreaMode, type ColorMode, type ForecastChange, type TwinAlert, type TwinForecast, type TwinLayout, type TwinModel, type TwinPick, type TwinReplay, type TwinState,
 } from '@/components/twin/types';
 import { advance, areaHeat, indexReplay, jobsOf, liveFrame, replayFrame } from '@/components/twin/frame';
 import { DEFAULT_LAYERS, heatLabel, isDetail, type CamProbe, type Detail, type Layers, type Quality, type TwinView } from '@/components/twin/plant-scene';
@@ -37,6 +40,7 @@ import {
   AlertsList, AreaCard, CameraCard, Legend, MachineCard, PersonCard, ReplayPersonCard, ReplayUnitCard, Stat, StationCard, UnitCard, fmtDay, fmtTime, setPlantZone,
 } from '@/components/twin/panels';
 import { EventList, ReplayBar } from '@/components/twin/replay-bar';
+import { ForecastCrewCard, ForecastLoad, ForecastPanel, ForecastUnitCard, StationPlan } from '@/components/twin/forecast-panel';
 import { Minimap } from '@/components/twin/minimap';
 import { metres, pathArea, pathLength, dist as ptDist, type Hover, type Measurement } from '@/components/twin/scene/measure';
 import { ModelsPanel, type ModelDraft, type ModelTool } from '@/components/twin/models-panel';
@@ -46,7 +50,9 @@ const PlantScene = dynamic(() => import('@/components/twin/plant-scene'), { ssr:
 const LayoutEditor = dynamic(() => import('@/components/twin/layout-editor'), { ssr: false, loading: () => <div className="h-full grid place-items-center"><Loading /></div> });
 
 type Go = TwinView extends infer V ? (V extends { key: number } ? Omit<V, 'key'> : never) : never;
-type Tab = 'overview' | 'alerts' | 'selection' | 'models';
+type Tab = 'overview' | 'alerts' | 'selection' | 'models' | 'forecast';
+/** Played time for each second of the clock when the days ahead start to play: four hours. */
+const FORECAST_SPEED = 14_400;
 const NO_MODELS: TwinModel[] = [];
 const PREFS = 'swg360-twin';
 const EMPTY_LINES: number[][] = [];
@@ -102,6 +108,13 @@ function Twin() {
   const [method, setMethod] = useState<'' | 'CRANE' | 'TROLLEY'>('');
   const [target, setTarget] = useState('');
   const [replayOn, setReplayOn] = useState(false);
+  // the days ahead: the forecast as things stand, or a scenario set against it
+  const [forecastOn, setForecastOn] = useState(false);
+  const [changes, setChanges] = useState<ForecastChange[]>([]);
+  const [applied, setApplied] = useState<ForecastChange[] | null>(null);
+  const [showing, setShowing] = useState<'base' | 'scenario'>('base');
+  const [refreshing, setRefreshing] = useState(false);
+  const qc = useQueryClient();
   const [date, setDate] = useState<string | undefined>();
   /** how many days the replay holds: a day, or the week that ends on it */
   const [days, setDays] = useState<1 | 7>(1);
@@ -128,6 +141,7 @@ function Twin() {
       if (isDetail(p?.detail)) { startDetail.current = p.detail; setDetail(p.detail); }
     } catch { /* nothing kept yet */ }
     if (sp.get('tv') === '1') { setTv(true); setTour(true); }
+    else if (sp.get('forecast') === '1') { setForecastOn(true); setTab('forecast'); setSpeed(FORECAST_SPEED); }
     setReady(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -136,11 +150,37 @@ function Twin() {
 
   // ── replay
   const rq = useQuery({ queryKey: ['twin-replay', date ?? 'today', days], queryFn: () => api.get<TwinReplay>('/twin/replay', { params: { ...(date ? { date } : {}), ...(days > 1 ? { days } : {}) } }), enabled: replayOn, staleTime: 60_000, retry: false, placeholderData: keepPreviousData });
-  const ix = useMemo(() => (rq.data ? indexReplay(rq.data) : null), [rq.data]);
-  const day = ix ? `${ix.from}:${ix.span}` : undefined;
+  const rix = useMemo(() => (rq.data ? indexReplay(rq.data) : null), [rq.data]);
+
+  // ── forecast: the plan as things stand, or with the changes of the scenario; both stay in memory, so going from one to the other is at once
+  const scenarioOn = !!applied && showing === 'scenario';
+  const fq = useQuery({
+    queryKey: ['twin-forecast', scenarioOn ? JSON.stringify(applied) : 'base'],
+    queryFn: () => (scenarioOn ? api.post<TwinForecast>('/twin/forecast', { changes: applied, play: true }) : api.get<TwinForecast>('/twin/forecast', { params: { play: 1 } })),
+    enabled: forecastOn, staleTime: 60_000, retry: false, placeholderData: keepPreviousData,
+  });
+  // a scenario the plant cannot run (a station it does not have) leaves the last good plan on the screen with the reason
+  const lastForecast = useRef<TwinForecast | undefined>(undefined);
+  if (fq.data) lastForecast.current = fq.data;
+  const fc = forecastOn ? fq.data ?? lastForecast.current : undefined;
+  const play = fc?.play;
+  const fix = useMemo(() => (play ? indexReplay(play) : null), [play]);
+  const refreshForecast = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      qc.setQueryData(['twin-forecast', 'base'], await api.get<TwinForecast>('/twin/forecast', { params: { play: 1, fresh: 1 } }));
+      await qc.invalidateQueries({ queryKey: ['twin-forecast'], predicate: (x) => x.queryKey[1] !== 'base' });
+    } catch { /* the last forecast stays */ } finally { setRefreshing(false); }
+  }, [qc]);
+
+  // the time line: of the day replayed, or of the days ahead
+  const ix = replayOn ? rix : forecastOn ? fix : null;
+  const day = replayOn ? (rix ? `${rix.from}:${rix.span}` : undefined) : forecastOn && fix ? 'forecast' : undefined;
   useEffect(() => { if (ix) { setT(ix.start); setPlaying(true); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [day]);
+  // another plan of the days ahead keeps the moment shown, as long as it holds it
+  useEffect(() => { if (forecastOn && fix) setT((v) => (v ? Math.min(Math.max(v, fix.start), fix.end) : fix.start)); }, [forecastOn, fix]);
   useEffect(() => {
-    if (!replayOn || !playing || !ix) return;
+    if (!(replayOn || forecastOn) || !playing || !ix) return;
     let last = performance.now();
     const id = window.setInterval(() => {
       // by the clock, so a slow device plays at the chosen speed too; a tab that slept does not jump ahead
@@ -153,8 +193,24 @@ function Twin() {
       if (n >= ix.end) setPlaying(false);
     }, 100);
     return () => window.clearInterval(id);
-  }, [replayOn, playing, speed, ix]);
-  const replaying = replayOn && !!ix && !!rq.data;
+  }, [replayOn, forecastOn, playing, speed, ix]);
+  const past = replayOn && !!rix && !!rq.data;
+  const future = forecastOn && !!fix && !!play;
+  /** the picture is not the live one: a past day or the days ahead */
+  const replaying = past || future;
+  const timeBar = replayOn || forecastOn;
+  const jump = useCallback((ms: number) => { setPlaying(false); setT(fix ? Math.min(Math.max(ms, fix.start), fix.end - 1) : ms); }, [fix]);
+  const toggleReplay = () => {
+    setMoving(null); setMeasure(null); setPlaying(false);
+    if (!replayOn) { setForecastOn(false); setSpeed(days > 1 ? 3600 : 300); setTab((x) => (x === 'forecast' ? 'overview' : x)); }
+    setReplayOn((x) => !x);
+  };
+  const toggleForecast = () => {
+    setMoving(null); setMeasure(null); setPlaying(false);
+    if (forecastOn) setTab((x) => (x === 'forecast' ? 'overview' : x));
+    else { setReplayOn(false); setSpeed(FORECAST_SPEED); setTab('forecast'); }
+    setForecastOn((x) => !x);
+  };
   // what the page lays over the picture: the tool row on top, the legend, replay bar and small plan below
   const insets = useMemo(() => {
     const side = tv ? 24 : 20;
@@ -164,7 +220,7 @@ function Twin() {
   }, [tv, replaying, view.mode, lang]);
 
   // ── the frame the scene draws
-  const jobs = useMemo(() => [...new Set([...jobsOf(data), ...(rq.data && replayOn ? rq.data.units.map((u) => u.jobNo ?? '') : [])])].filter(Boolean).sort(), [data, rq.data, replayOn]);
+  const jobs = useMemo(() => [...new Set([...jobsOf(data), ...(rq.data && replayOn ? rq.data.units.map((u) => u.jobNo ?? '') : []), ...(play ? play.units.map((u) => u.jobNo ?? u.orderNo) : [])])].filter(Boolean).sort(), [data, rq.data, replayOn, play]);
   const frame = useMemo(() => {
     if (!data) return null;
     if (replaying && ix) {
@@ -172,11 +228,12 @@ function Twin() {
         mode, jobs,
         areaType: Object.fromEntries(data.areas.map((a) => [a.code, a.type])),
         machinePos: Object.fromEntries(data.machines.filter((m) => m.pos).map((m) => [m.id, m.pos!])),
-        due: Object.fromEntries(data.units.map((u) => [u.id, u.plannedEnd])),
+        // in the days ahead the plan carries the planned end of every unit, also of those not released yet
+        due: { ...Object.fromEntries(data.units.map((u) => [u.id, u.plannedEnd])), ...(future && play ? Object.fromEntries(play.units.filter((u) => u.due).map((u) => [u.id, u.due])) : {}) },
       });
     }
     return liveFrame(data, mode, jobs);
-  }, [data, replaying, ix, t, mode, jobs]);
+  }, [data, replaying, ix, t, mode, jobs, future, play]);
 
   // the plant's real models, with the placement being tried out laid over the saved one
   const savedModels = data?.models ?? NO_MODELS;
@@ -201,6 +258,17 @@ function Twin() {
     if (pos) go({ mode: 'point', x: pos.x, z: pos.z, dist: p.kind === 'person' ? 9 : 17 });
   }, [data, walk, go, frame]);
   const select = useCallback((p: TwinPick | null) => { setPicked(p); if (p) setTab('selection'); }, []);
+  // the forecast panel does not change with the time shown: what it is given stays the same while the plan plays
+  const locateRef = useRef(locate);
+  locateRef.current = locate;
+  const pickFromPlan = useCallback((p: TwinPick) => locateRef.current(p), []);
+  const runScenario = useCallback((c: ForecastChange[]) => { setApplied(c); setShowing('scenario'); }, []);
+  const backToBase = useCallback(() => { setApplied(null); setShowing('base'); }, []);
+  /** An event of the time line: go to its moment and to what it is about. */
+  const onEvent = (e: { t: string; unitId?: string | null; machineId?: string | null; area?: string | null }) => {
+    setPlaying(false); setT(+new Date(e.t) + 1000);
+    if (e.unitId) locate({ kind: 'unit', id: e.unitId }); else if (e.machineId) locate({ kind: 'machine', id: e.machineId }); else if (e.area) locate({ kind: 'area', code: e.area });
+  };
   const locateAlert = (a: TwinAlert) => {
     if (a.target.kind === 'area') { if (a.target.area) locate({ kind: 'area', code: a.target.area }); }
     else locate({ kind: a.target.kind, id: a.target.id });
@@ -333,12 +401,15 @@ function Twin() {
           <div className="flex items-start gap-3 min-w-0">
             <div className="mt-0.5 w-10 h-10 rounded-xl bg-brand-700/10 dark:bg-brand-400/10 border border-brand-700/15 flex items-center justify-center shrink-0"><Box className="w-5 h-5 text-brand-700 dark:text-brand-300" /></div>
             <div className="min-w-0">
-              <h1 className="text-xl font-bold tracking-tight">{tx('Digital twin')} <span className="ms-1 align-middle rounded-md border px-1.5 py-0.5 text-[11px] font-semibold text-brand-700 dark:text-brand-300">{tx('Live')} · {data.scene.level}</span></h1>
-              <p className="text-sm text-muted-foreground">{tx('The whole plant in 3D: every unit where it stands, crews, machines, cranes, tests and dispatch, from the live records')}</p>
+              <h1 className="text-xl font-bold tracking-tight">{tx('Digital twin')} <span className={cn('ms-1 align-middle rounded-md border px-1.5 py-0.5 text-[11px] font-semibold', forecastOn ? 'border-indigo-500/60 text-indigo-700 dark:text-indigo-300' : 'text-brand-700 dark:text-brand-300')} data-testid="twin-level">{forecastOn ? (fc?.changes.length ? `${tx('Scenario')} · T2` : `${tx('Forecast')} · T3`) : `${tx('Live')} · T1`}</span></h1>
+              <p className="text-sm text-muted-foreground">{forecastOn
+                ? tx('The days ahead on the same floor: when every order will finish, where work will wait, and what a change would do')
+                : tx('The whole plant in 3D: every unit where it stands, crews, machines, cranes, tests and dispatch, from the live records')}</p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            <HeadBtn active={replayOn} onClick={() => { setReplayOn((x) => !x); setMoving(null); setMeasure(null); if (replayOn) setPlaying(false); }} icon={History}>{tx('Replay')}</HeadBtn>
+            <HeadBtn active={forecastOn} tone="ahead" onClick={toggleForecast} icon={CalendarClock}>{tx('Forecast')}</HeadBtn>
+            <HeadBtn active={replayOn} onClick={toggleReplay} icon={History}>{tx('Replay')}</HeadBtn>
             {data.scene.canEdit && <HeadBtn active={tab === 'models'} onClick={() => { setTab((x) => (x === 'models' ? 'overview' : 'models')); setMoving(null); setMeasure(null); }} icon={Boxes}>{tx('3D models')}</HeadBtn>}
             {data.scene.canEdit && <HeadBtn onClick={() => { setEditor(true); setWalk(false); setTour(false); setMoving(null); }} icon={PencilRuler}>{tx('Plant layout')}</HeadBtn>}
             <HeadBtn onClick={enterTv} icon={Maximize}>{tx('Wall screen')}</HeadBtn>
@@ -375,7 +446,7 @@ function Twin() {
             {!tv && (
               <div className="pointer-events-none rounded-lg bg-background/85 px-2.5 py-1.5 text-[11px] text-muted-foreground shadow backdrop-blur-sm">
                 {replaying
-                  ? <><span className="inline-block w-2 h-2 rounded-full me-1.5 align-middle bg-amber-500" />{tx('Replay')} · {fmtDay(t)} <span dir="ltr" className="font-mono">{fmtTime(t)}</span></>
+                  ? <><span className={cn('inline-block w-2 h-2 rounded-full me-1.5 align-middle', future ? 'bg-indigo-600' : 'bg-amber-500')} />{future ? (fc?.changes.length ? tx('Scenario') : tx('Forecast')) : tx('Replay')} · {fmtDay(t)} <span dir="ltr" className="font-mono">{fmtTime(t)}</span></>
                   : <><span className={cn('inline-block w-2 h-2 rounded-full me-1.5 align-middle', q.isFetching ? 'bg-amber-500' : 'bg-emerald-500')} /><span title={pushed ? tx('Changes on the floor arrive as they happen') : tx('The live connection is down: reading every 5 seconds')}>{pushed ? tx('Live') : tx('Live, every 5 s')}</span> · <span dir="ltr" className="font-mono">{fmtTime(data.generatedAt, true)}</span></>}
               </div>
             )}
@@ -489,8 +560,8 @@ function Twin() {
 
           {/* bottom: legend, replay or walking controls, small plan */}
           <div className="pointer-events-none absolute bottom-3 inset-x-3 flex items-end justify-between gap-3">
-            <div className={cn('min-w-0 max-w-[38%] hidden', !replayOn && !measure && !modelTool && 'md:block')}>{!(tv && tourArea) && <Legend mode={mode} jobs={jobs} replay={replaying} areaMode={areaMode} dark={dark} />}</div>
-            <div className={cn('pointer-events-auto flex min-w-0 flex-col items-center gap-2', (replayOn || measure || modelTool) && 'flex-1 max-w-[780px]', measure && !replayOn && 'items-start')}>
+            <div className={cn('min-w-0 max-w-[38%] hidden', !timeBar && !measure && !modelTool && 'md:block')}>{!(tv && tourArea) && <Legend mode={mode} jobs={jobs} replay={replaying} forecast={future} areaMode={areaMode} dark={dark} />}</div>
+            <div className={cn('pointer-events-auto flex min-w-0 flex-col items-center gap-2', (timeBar || measure || modelTool) && 'flex-1 max-w-[780px]', measure && !timeBar && 'items-start')}>
               {walk && <WalkPad keys={keys} />}
               {/* a placement tool of the 3D models is taking the clicks: what to click next stands below the plan, clear of it */}
               {modelTool && (
@@ -500,10 +571,21 @@ function Twin() {
                   <button onClick={modelTool.cancel} className="h-7 shrink-0 rounded-md border px-2 hover:bg-muted">{tx('Cancel')}</button>
                 </div>
               )}
-              {measure && !replayOn && <MeasureBar m={measure} bus={hoverBus} onUndo={() => setMeasure((m) => (m ? { pts: m.closed ? m.pts : m.pts.slice(0, -1), closed: false } : m))} onClose={closeShape} onClear={() => setMeasure({ pts: [], closed: false })} onDone={() => setMeasure(null)} />}
-              {replayOn && <ReplayBar replay={rq.data} ix={ix} t={t} setT={(v) => { setT(v); }} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} setDate={(d) => { setPlaying(false); setDate(d); }}
+              {measure && !timeBar && <MeasureBar m={measure} bus={hoverBus} onUndo={() => setMeasure((m) => (m ? { pts: m.closed ? m.pts : m.pts.slice(0, -1), closed: false } : m))} onClose={closeShape} onClear={() => setMeasure({ pts: [], closed: false })} onDone={() => setMeasure(null)} />}
+              {forecastOn && !tv && (
+                <ReplayBar replay={play} ix={fix} t={t} setT={(v) => { setT(v); }} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} setDate={ignore} days={1} setDays={ignore}
+                  onLive={toggleForecast} areaName={areaName} loading={fq.isFetching || refreshing} onEvent={onEvent}
+                  forecast={{ plan: applied ? (
+                    <div className="inline-flex h-7 overflow-hidden rounded-md border" role="group" aria-label={tx('Which plan to show')}>
+                      {([['base', 'As things stand'], ['scenario', 'Scenario']] as Array<['base' | 'scenario', string]>).map(([v, l]) => (
+                        <button key={v} onClick={() => setShowing(v)} aria-pressed={showing === v} className={cn('px-2 text-xs font-medium', showing === v ? 'bg-indigo-600 text-white' : 'hover:bg-muted')}>{tx(l)}</button>
+                      ))}
+                    </div>
+                  ) : null }} />
+              )}
+              {replayOn && <ReplayBar replay={rq.data} ix={rix} t={t} setT={(v) => { setT(v); }} playing={playing} setPlaying={setPlaying} speed={speed} setSpeed={setSpeed} setDate={(d) => { setPlaying(false); setDate(d); }}
                 days={days} setDays={(n) => { setPlaying(false); setDays(n); setSpeed(n > 1 ? 3600 : 300); }}
-                onLive={() => { setReplayOn(false); setPlaying(false); }} areaName={areaName} loading={rq.isLoading} onEvent={(e) => { setPlaying(false); setT(+new Date(e.t) + 1000); if (e.unitId) locate({ kind: 'unit', id: e.unitId }); else if (e.machineId) locate({ kind: 'machine', id: e.machineId }); else if (e.area) locate({ kind: 'area', code: e.area }); }} />}
+                onLive={() => { setReplayOn(false); setPlaying(false); }} areaName={areaName} loading={rq.isLoading} onEvent={onEvent} />}
               {replayOn && rq.isError && <div className="rounded-md bg-rose-600 px-2 py-1 text-xs text-white">{tx('That day cannot be replayed')}</div>}
             </div>
             <div className="pointer-events-auto hidden sm:block"><Minimap data={data} frame={frame} probe={probe} picked={picked} people={layers.people} heat={heat && areaMode !== 'type' ? Object.fromEntries(Object.entries(heat).map(([c, v]) => [c, heatColor(areaMode, v[areaMode], dark)])) : null} onGo={(x, z) => { setWalk(false); go({ mode: 'point', x, z, dist: 34 }); }} /></div>
@@ -513,14 +595,20 @@ function Twin() {
         {!tv && (
           <aside className="lg:w-[360px] shrink-0 rounded-xl border bg-card flex flex-col min-h-0 max-h-[50vh] lg:max-h-none">
             <div className="flex border-b text-xs font-medium">
-              {([['overview', tx('Overview')], ['alerts', replaying ? tx('Events') : tx('Alerts')], ['selection', tx('Selection')], ...(data.scene.canEdit || savedModels.length ? [['models', tx('Models')]] : [])] as Array<[Tab, string]>).map(([k, l]) => (
-                <button key={k} onClick={() => setTab(k)} className={cn('flex-1 px-2 py-2.5 border-b-2 -mb-px transition', tab === k ? 'border-brand-700 text-brand-700 dark:text-brand-300' : 'border-transparent text-muted-foreground hover:text-foreground')}>
+              {([...(forecastOn ? [['forecast', tx('Forecast')]] : []), ['overview', tx('Overview')], ['alerts', replaying ? tx('Events') : tx('Alerts')], ['selection', tx('Selection')], ...(data.scene.canEdit || savedModels.length ? [['models', tx('Models')]] : [])] as Array<[Tab, string]>).map(([k, l]) => (
+                <button key={k} onClick={() => setTab(k)} data-testid={`twin-tab-${k}`} className={cn('flex-auto whitespace-nowrap px-1.5 py-2.5 border-b-2 -mb-px transition', tab === k ? 'border-brand-700 text-brand-700 dark:text-brand-300' : 'border-transparent text-muted-foreground hover:text-foreground')}>
                   {l}{k === 'alerts' && !replaying && alerts.length > 0 && <span className={cn('ms-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold text-white', hot.length ? 'bg-rose-600' : 'bg-amber-500')}>{alerts.length}</span>}
                   {k === 'alerts' && replaying && ix && <span className="ms-1.5 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-foreground">{ix.events.length}</span>}
                 </button>
               ))}
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4 text-sm">
+              {tab === 'forecast' && forecastOn && (
+                <ForecastPanel fc={fc} loading={fq.isFetching || refreshing}
+                  error={fq.isError ? `${scenarioOn ? tx('The plant cannot run this scenario as it stands') : tx('The forecast could not be worked out')}: ${tx(apiProblem(fq.error).message)}` : null}
+                  draft={changes} setDraft={setChanges} applied={applied} onRun={runScenario} onBase={backToBase}
+                  showing={showing} setShowing={setShowing} onJump={jump} onPick={pickFromPlan} areaName={areaName} onRefresh={refreshForecast} />
+              )}
               {tab === 'overview' && (
                 <>
                   {replaying ? (
@@ -528,7 +616,7 @@ function Twin() {
                       <Stat label={tx('Units on the floor')} value={frame.units.length} />
                       <Stat label={tx('Units in work')} value={frame.units.filter((u) => u.working).length} tone="good" />
                       <Stat label={tx('On hold')} value={frame.units.filter((u) => u.held).length} tone={frame.units.some((u) => u.held) ? 'bad' : undefined} />
-                      <Stat label={tx('People on the floor')} value={frame.people.length} />
+                      <Stat label={future ? tx('Crews on the floor') : tx('People on the floor')} value={frame.people.length} />
                       <Stat label={tx('Working now')} value={frame.people.filter((p) => p.state === 'working' || p.state === 'rework').length} tone="good" />
                       <Stat label={tx('Machines down')} value={Object.values(frame.machine).filter((s) => s === 'DOWN').length} tone={Object.values(frame.machine).some((s) => s === 'DOWN') ? 'bad' : undefined} />
                     </div>
@@ -585,17 +673,19 @@ function Twin() {
               )}
 
               {tab === 'alerts' && (replaying && ix
-                ? <EventList ix={ix} t={t} areaName={areaName} onEvent={(e) => { setPlaying(false); setT(+new Date(e.t) + 1000); if (e.unitId) locate({ kind: 'unit', id: e.unitId }); else if (e.machineId) locate({ kind: 'machine', id: e.machineId }); else if (e.area) locate({ kind: 'area', code: e.area }); }} />
+                ? <EventList ix={ix} t={t} areaName={areaName} ahead={future} onEvent={onEvent} />
                 : <AlertsList alerts={data.alerts} onLocate={locateAlert} />)}
 
               {tab === 'models' && <ModelsPanel data={data} models={models} draft={draft} setDraft={setDraft} onTool={onModelTool} onFly={flyToModel} layerOn={modelLayerOn} light={detail === 'light'} />}
 
               {tab === 'selection' && (
-                picked?.kind === 'unit' && replaying && ix ? <ReplayUnitCard id={picked.id} replay={rq.data!} ix={ix} t={t} frame={frame} areaName={areaName} onClose={() => setPicked(null)} onZoom={() => go({ mode: 'unit', unit: picked.id })} />
-                : picked?.kind === 'person' && replaying ? <ReplayPersonCard id={picked.id} replay={rq.data!} t={t} onClose={() => setPicked(null)} />
+                picked?.kind === 'unit' && future && fc && play && fix ? <ForecastUnitCard id={picked.id} fc={fc} play={play} ix={fix} t={t} frame={frame} areaName={areaName} onClose={() => setPicked(null)} onZoom={() => go({ mode: 'unit', unit: picked.id })} onJump={jump} />
+                : picked?.kind === 'person' && future && play ? <ForecastCrewCard id={picked.id} play={play} t={t} onClose={() => setPicked(null)} onJump={jump} />
+                : picked?.kind === 'unit' && past && rix ? <ReplayUnitCard id={picked.id} replay={rq.data!} ix={rix} t={t} frame={frame} areaName={areaName} onClose={() => setPicked(null)} onZoom={() => go({ mode: 'unit', unit: picked.id })} />
+                : picked?.kind === 'person' && past ? <ReplayPersonCard id={picked.id} replay={rq.data!} t={t} onClose={() => setPicked(null)} />
                 : unit ? <UnitCard unit={unit} data={data} onClose={() => setPicked(null)} onZoom={() => go({ mode: 'unit', unit: unit.id })} onMove={data.scene.canMove && !replaying ? () => { setWalk(false); setTour(false); setTarget(''); setMoving(unit.id); if (unit.slot) go({ mode: 'area', area: unit.slot.area }); } : undefined} />
-                : area ? <AreaCard area={area} data={data} frame={frame} live={!replaying} canEdit={data.scene.canEdit} onClose={() => setPicked(null)} onPick={locate} onZoom={() => go({ mode: 'area', area: area.code })} />
-                : station ? <StationCard station={station} areaName={areaName(station.area)} onClose={() => setPicked(null)} onPick={locate} />
+                : area ? <>{future && fc && <ForecastLoad title={tx('In the plan')} row={fc.areas.find((a) => a.code === area.code)} />}<AreaCard area={area} data={data} frame={frame} live={!replaying} canEdit={data.scene.canEdit} onClose={() => setPicked(null)} onPick={locate} onZoom={() => go({ mode: 'area', area: area.code })} /></>
+                : station ? <>{future && fc && <StationPlan fc={fc} code={station.code} />}<StationCard station={station} areaName={areaName(station.area)} onClose={() => setPicked(null)} onPick={locate} /></>
                 : machine ? <MachineCard machine={machine} status={frame.machine[machine.id] ?? machine.status} areaName={areaName(machine.area)} live={!replaying} onClose={() => setPicked(null)} />
                 : person ? <PersonCard person={person} areaName={areaName(person.area)} onClose={() => setPicked(null)} onPick={locate} />
                 : cam ? <CameraCard cam={cam} areaName={areaName(cam.area)} onClose={() => setPicked(null)} />
@@ -623,8 +713,8 @@ function Twin() {
 
 // ─────────────────────────────────────────────────────────── parts
 
-function HeadBtn({ active, onClick, icon: Icon, children }: { active?: boolean; onClick: () => void; icon: React.ElementType; children: React.ReactNode }) {
-  return <button onClick={onClick} className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2.5 h-8 text-xs font-medium transition', active ? 'bg-amber-500 text-black border-amber-500' : 'hover:bg-muted')}><Icon className="w-3.5 h-3.5" />{children}</button>;
+function HeadBtn({ active, onClick, icon: Icon, children, tone }: { active?: boolean; onClick: () => void; icon: React.ElementType; children: React.ReactNode; tone?: 'ahead' }) {
+  return <button onClick={onClick} aria-pressed={active} className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2.5 h-8 text-xs font-medium transition', active ? (tone === 'ahead' ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-amber-500 text-black border-amber-500') : 'hover:bg-muted')}><Icon className="w-3.5 h-3.5" />{children}</button>;
 }
 
 function ViewBtn({ active, onClick, icon: Icon, children }: { active: boolean; onClick: () => void; icon: React.ElementType; children: React.ReactNode }) {

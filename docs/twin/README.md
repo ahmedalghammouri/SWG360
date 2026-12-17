@@ -1,11 +1,11 @@
-# Digital twin of the plant (level T1)
+# Digital twin of the plant (levels T1 to T3)
 # التوأم الرقمي للمصنع
 
 `/twin` shows the whole plant in 3D, and everything on it is a record of SWG360: each unit where it stands, the crew on it, the machines with the job on them, cranes, terminals, cameras, the HV cage, alerts. Nothing is drawn by hand for a demo and nothing is typed twice: change a record anywhere in SWG360 and the plant shows it within five seconds.
 
-> **بالعربي باختصار:** شاشة `/twin` بتعرض المصنع كله 3D من نفس سجلات SWG360. عشان المصنع يظهر بمقاساته الحقيقية: افتح **مخطط المصنع** (مدير المصنع فقط) ثم **استيراد الرسم (DXF)**، ارفع رسم الـ layout المعتمد بعد حفظه من AutoCAD بصيغة DXF، راجع النتيجة ثم اضغط **استيراد**. لو مفيش رسم، عدّل المناطق بالسحب في نفس الشاشة واحفظ. وعشان الشكل الحقيقي: افتح **النماذج ثلاثية الأبعاد** (مدير المصنع فقط) وارفع ملف GLB للمبنى أو لأي ماكينة، أو مسح للموقع بصيغة Gaussian Splat، ثم طابِقه على المخطط بنقطتين (القسم 4). لا يحتاج أي تغيير في الخادم.
+> **بالعربي باختصار:** شاشة `/twin` بتعرض المصنع كله 3D من نفس سجلات SWG360. عشان المصنع يظهر بمقاساته الحقيقية: افتح **مخطط المصنع** (مدير المصنع فقط) ثم **استيراد الرسم (DXF)**، ارفع رسم الـ layout المعتمد بعد حفظه من AutoCAD بصيغة DXF، راجع النتيجة ثم اضغط **استيراد**. لو مفيش رسم، عدّل المناطق بالسحب في نفس الشاشة واحفظ. وعشان الشكل الحقيقي: افتح **النماذج ثلاثية الأبعاد** (مدير المصنع فقط) وارفع ملف GLB للمبنى أو لأي ماكينة، أو مسح للموقع بصيغة Gaussian Splat، ثم طابِقه على المخطط بنقطتين (القسم 4). لا يحتاج أي تغيير في الخادم. وزر **التنبؤ** يعرض الأيام القادمة على نفس الأرضية: متى ينتهي كل أمر، وأين سينتظر العمل، و**ماذا لو** (طاقم إضافي، وقت إضافي، توقف محطة، تأخر مواد، أمر جديد) قبل أن تغيّر أي شيء في المصنع (القسم 5).
 
-Level **T1** means a live status twin: the geometry comes from the plant layout drawing and the state from the MES. Real models of the building and the equipment and a scan of the site are laid over it as their files arrive (section 4); until then the system draws the building and the equipment itself.
+The twin has three levels, all on the same floor. **T1** is the live status twin: the geometry comes from the plant layout drawing and the state from the MES. **T3** is the forecast: when every order will finish, and where work will wait. **T2** is the what-if scenario: the same forecast with a change tried out first (section 5). Real models of the building and the equipment and a scan of the site are laid over the floor as their files arrive (section 4); until then the system draws the building and the equipment itself.
 
 ---
 
@@ -40,6 +40,7 @@ A unit's position is kept: it takes the first free position of the area it enter
 | Walk | first person at eye height: `W A S D` or arrows, drag to look, `Shift` faster, `Esc` to leave; on a tablet, the on-screen pad |
 | Tour | the camera visits each area in turn |
 | Replay a day or a week | pick a day and play it: where each unit stood, moves between areas, steps started and finished, who worked on what, machine stops, andon, holds, tests. Drag the time line or click an event. **Week** plays the seven days that end on the chosen day in one run: only the working hours are played, the nights between them are skipped, and the time line names each day |
+| Forecast and What if | the days ahead on the same floor, and a change tried before it is made (section 5). `/twin?forecast=1` opens the twin on the forecast |
 | Move unit | (supervisor) on the card of a unit: click a free position on the floor, or send it to another area by crane or trolley. The move is written to the unit's location history |
 | Wall screen | full screen with the key figures, alerts and the tour. Open `/twin?tv=1` on the screen in the hall |
 | My area | the twin of a department leader opens on their own area: an area the administrator gave them (Records → user scopes) comes first, then the area of the team they lead or work in, then the area of their production department. It is where the view starts, not a limit. "Whole plant" is one click away, and the layers hold the switch |
@@ -103,7 +104,70 @@ Nothing is saved until **Save**; **Revert** puts the model back. The eye hides a
 
 **Getting a scan.** A Gaussian splat scan comes from a walk-through video or a photo set of the real hall, processed by a capture program (for example Postshot, Polycam, Scaniverse or the open-source nerfstudio) and exported as Gaussian splats in PLY or SPZ. Start with one hall, not the whole site: the more splats, the heavier the picture, and a tablet in the light picture shows the plant without the scan. Put two marks on the floor that are also on the layout drawing before filming (two column feet will do), so the scan can be laid on the plan with two points. Laser and SLAM scanners give point clouds: those are converted to a mesh (GLB) or used to check the layout drawing, not shown as they are.
 
-## 5. API
+## 5. The days ahead: forecast (T3) and what-if (T2)
+
+**Forecast** on `/twin` says, for every open order and every unit in work, when it will finish, and plays the coming days on the same floor. **What if** runs the same forecast with a change (one more crew, overtime, a stop, late material, a new order) and sets the two side by side. Reading the forecast and trying scenarios needs `production:read`.
+
+### How the dates are worked out
+
+- **The same engine as the Gantt.** Every station takes as many units at once as it has crews, in the working hours of the plant's shift pattern. It is loaded with every unit in work and with the orders that are still to be released (from their planned start).
+- **Times from the plant's own records.** For each routing step, how long it really took against its standard time in the steps finished in the last 365 days, and the time that passes between one step and the next. With fewer than 30 finished steps the standard times are used, and the forecast says so.
+- **How the plant works its day**, read from the same records: whether a step is split over two days or runs on after the shift to be finished, and whether work goes on through the break.
+- **What holds work back today.** Active holds (they are taken to last as long as the plant's earlier holds did; nine working hours until three have been released), short material (until its promised date; five working days when there is none), the busbar set that is still in the copper shop, a machine that is down, and the FAT date booked with the customer: a unit does not start its FAT before that date.
+- **One run with typical values** is the plan that is played and gives the *expected* finish. **200 more runs** (`TWIN_FORECAST_RUNS`, 20 to 1000) draw every time from the spread the records show and give each date its range: 1 run in 10 ends by the *early* date, 8 in 10 by the *safe* date. The range is then widened by how far past forecasts were off, so it also covers what no simulation knows (a crew that is short, a drawing that comes late).
+- An order is **late** when its expected finish is after its planned end, and **at risk** when the expected finish is in time but the safe date is not. The percentage on an order is the share of runs that end late.
+
+### The Forecast tab
+
+| | |
+|---|---|
+| Key figures | orders on time, at risk and late; the last finish; days late in all; hours of work left |
+| Bottleneck | the stations where units will wait longest for a free crew, with how loaded they are. Stations of one kind in one area share their work (a step goes to whichever is free first), so they count as one. The card says what one more crew there would give; **Try it** runs that as a scenario |
+| Orders | expected finish, the range from early to safe, and the planned end on one line each. Open an order for its units; click a unit for its card (the dates, the chance of being late, the steps next in the plan) and the floor flies to it |
+| What work waits for | a free crew, a hold, material, busbars, the booked FAT date: working hours for each |
+| Booked FAT dates | how many of the units of each FAT will be ready by its date |
+| What the forecast took for granted | every assumption in words, with the numbers behind it |
+| How right it has been | see below |
+
+**Playing the days ahead.** The time line runs from now to the last finish. Only working hours are played, at 5 minutes to 10 hours a second. Units move from area to area as their steps come up, crews stand at the unit their station works on, a machine that is down comes back when it is expected to, and the Events tab lists what is expected to happen, in order. Click an area for its load in the plan and a station for the figures of its group. The crews shown are those of the stations: the plan does not know who will be on shift on a given day.
+
+### What if
+
+A scenario is built from up to twelve changes:
+
+| Change | |
+|---|---|
+| Crews at a station | one to three more, or one fewer where the station has more than one |
+| Overtime | hours a day (up to 6), Saturdays worked, or both; in one area or in all; for 1 to 60 days (14 unless set) |
+| A station or machine stopped | for a number of working days, from now |
+| Material late for an order | the steps of the order that have not started wait that many days |
+| A unit on hold, or a hold released | on hold for a number of days; or the hold it has now is released at once |
+| Priority of an order | 1 to 5 |
+| A new order | a product family and 1 to 12 units, with a start and a planned end if wanted; it is planned on the approved routing of the family |
+
+**Run** shows everything above for the changed plant. Beside each key figure stands what it was as things stand, each order shows how many days it moved, and a switch plays either plan on the floor. Both are drawn with the same random numbers, so the difference between them is the change and not chance. A change that cannot be (a station that is not there, the last crew taken away, a unit that is not on hold) is refused with the reason.
+
+**A scenario changes nothing in the plant**: no order, no date, no record. It is worked out and shown.
+
+**Save** keeps a scenario under a name, with who kept it and the figures it gave. It needs the right to change or to release production (planners, supervisors, the plant manager); every reader of production sees the list. A kept scenario runs again on the plant as it is on that day. Keeping and removing one are in the audit trail.
+
+### How right the forecast is
+
+Two measures, both on the panel:
+
+- **The backtest.** The forecast is rebuilt at past moments from only what was known then and set against the time the units really finished, beside what the plan at standard times would have said at the same moment: mean error in working hours, the share of forecasts that named the right day, and how often the safe date was kept. It runs once a day.
+- **The record.** Every working morning, and whenever the forecast is opened, one forecast of each unit in work is kept for the day. When the unit finishes, each of them is set against the real finish. The record fills as the plant works.
+
+### What it does not do
+
+- **People are not planned one by one.** Capacity is the crews of each station in the plant's shift pattern. Absences, skills, and a crew shared between two stations are not in the plan; the range of each date covers them only as far as they showed in the past.
+- A plant or a product family with no finished steps is forecast at standard times.
+- Days for holds and for material without a promised date are assumptions; they are listed, with the orders they touch.
+- The forecast plans the orders the plant has. It does not plan purchasing, and it does not change the schedule: a planner acts on what it shows.
+
+`twin_scenarios` and `forecast_snapshots` are the two tables behind this. They are added when the API starts on an existing database, with nothing to run by hand.
+
+## 6. API
 
 All under `/api/v1/twin`, with the same sign-in as the rest of the API.
 
@@ -118,6 +182,12 @@ All under `/api/v1/twin`, with the same sign-in as the rest of the API.
 | `GET /twin/layout/export` | `production:read` | the layout as DXF in metres |
 | `POST /twin/units/:id/move` | `production:write` | `{ area, slot?, method? }`; a taken position answers 409 |
 | `GET /twin/replay?date=YYYY-MM-DD&days=` | `production:read` | one day for playback, or the `days` days ending on it (1 to 14; a week is 7) with the working hours of each; a day that has not started answers 400 |
+| `GET /twin/forecast?play=1&fresh=1` | `production:read` | the forecast as things stand: orders, units, stations and their groups, bottleneck, waiting, booked FATs, assumptions. `play=1` adds the days ahead for the floor; `fresh=1` works it out again instead of using the one kept for a minute |
+| `POST /twin/forecast` | `production:read` | `{ changes: [...], play? }`: a scenario, with the figures as things stand under `compare`. Saves nothing; a change that cannot be answers 400 with the reason |
+| `GET /twin/forecast/accuracy?rerun=1` | `production:read` | the record of kept forecasts against real finishes, and the backtest |
+| `GET /twin/scenarios` | `production:read` | the scenarios kept for the plant |
+| `POST /twin/scenarios` | `production:write` or `production:release` | `{ name, note?, changes }`: checked, run and kept with its key figures |
+| `DELETE /twin/scenarios/:id` | `production:write` or `production:release` | remove a kept scenario |
 | `GET /twin/models` | `production:read` | the models with their placement, the size limit, the space they hold and the space left |
 | `POST /twin/models/uploads` | `plant:write` | announce a file `{ name, size }`; answers the upload id and the part size |
 | `POST /twin/models/uploads/:upload/parts?offset=` | `plant:write` | one part (multipart `chunk`) starting at byte `offset`; a part out of place answers 409 with the byte expected |
@@ -127,21 +197,23 @@ All under `/api/v1/twin`, with the same sign-in as the rest of the API.
 | `DELETE /twin/models/:id` | `plant:write` | remove the model and its file |
 | `GET /twin/models/:id/file` | `production:read` | the file, whole or in ranges (`Range`), kept by the browser until the file changes |
 
+A change of a scenario is one of `{ kind: 'crew', station, delta }`, `{ kind: 'overtime', hours, saturday?, days?, area? }`, `{ kind: 'down', station | machine, days }`, `{ kind: 'delay', order, days }`, `{ kind: 'hold', unit, days }`, `{ kind: 'release', unit }`, `{ kind: 'priority', order, priority }`, `{ kind: 'order', family, quantity, start?, due? }`; stations, machines, orders and units are named by their code, order number or serial.
+
 The live state (`GET /twin`) carries, on top of what it had: `load` and `delay` of every area (the figures of the heat map), `scene.home` (where this user's view opens, and why) and `models`.
 
-Code: `apps/api/src/modules/mes/twin.service.ts` (state, moves, replay), `twin.layout.ts` (layout model, default layout, unit positions, DXF import and export), `twin-models.service.ts` (model files and placement); web in `apps/web/src/components/twin/` and `apps/web/src/app/(platform)/twin/page.tsx`. The acceptance suite covers it in chapter 14 (`TWIN-01` … `TWIN-09`).
+Code: `apps/api/src/modules/mes/twin.service.ts` (state, moves, replay), `twin.layout.ts` (layout model, default layout, unit positions, DXF import and export), `twin-models.service.ts` (model files and placement), `schedule.engine.ts` (the finite-capacity engine that the Gantt and the forecast share), `forecast.service.ts` (calibration from the records, the runs, scenarios, the record and the backtest), `twin.forecast.ts` (the days ahead in the shape of a replay); web in `apps/web/src/components/twin/` and `apps/web/src/app/(platform)/twin/page.tsx`. The acceptance suite covers it in chapter 14 (`TWIN-01` … `TWIN-12`; the forecast, scenarios and accuracy are `TWIN-10` to `TWIN-12`).
 
-## 6. Demo data
+## 7. Demo data
 
 The demo plant has units in every area so the twin is alive on first start: the plant load (jobs in mechanical, electrical and final assembly, units in FAT and dispatch, busbar sets through the copper shop, one machine breakdown) is added once by the demo flow, also to a demo database created by an earlier version. Set `DEMO_PLANT_LOAD=off` to skip it (`DEMO_FLOW=off` skips the whole demo flow). A database without the demo jobs is never touched.
 
-## 7. How it runs in the browser
+## 8. How it runs in the browser
 
 React Three Fiber on three.js. Nothing is downloaded from the internet: every surface the system draws is a generated texture or a plain material, every label is ordinary HTML over the picture, and the real models and their decoders come from the plant's own server, so the screen works on a plant network without internet access. Geometry and materials are shared, repeated parts are instanced and parts of one material are drawn together (about 250 draw calls and 120 000 triangles for the whole demo plant), so it renders on a tablet or an office PC without a graphics card. The picture quality follows the device (section 2). Site scans are drawn by the Spark splat renderer (MIT licence), loaded only when a scan is shown; the Draco and Basis decoders for compressed GLB files are in `apps/web/public/twin` (Apache 2.0, see `THIRD-PARTY.txt` there; `node scripts/twin-decoders.mjs` copies them from the installed three.js after an upgrade).
 
-## 8. From T1 to the real building
+## 9. From T1 to the real building
 
-The twin is built so that better geometry drops in without touching the binding. What is in place, and what each step still needs from the site:
+The twin is built so that better geometry drops in without touching the binding. The forecast and the scenarios (T3, T2) need nothing from the site: they work from the records the plant already keeps, and get better as more steps are finished. What is in place for the picture, and what each step still needs from the site:
 
 1. **Approved layout drawing** (DXF) → true positions and sizes of every area, machine and terminal. In place (section 3); needs the approved drawing.
 2. **Site scan** (a walk-through video or photo set for Gaussian splatting) → the real hall under the live objects. The place for it is built: upload, placement by two points, cut from above (section 4); needs the capture on site.

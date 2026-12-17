@@ -192,7 +192,7 @@ export function Unit({ u, selected, onPick, labels, dim }: { u: FrameUnit; selec
       {selected && <Ring r={1.3} />}
       {labels && (
         <Tag position={[0, top + (u.held || u.blocked ? 0.95 : 0.45) + tier * 0.46, 0]} near={selected || u.held || hover ? 600 : dim ? 34 : 58} z={selected || hover ? 40 : 30}>
-          <div dir="ltr" className="whitespace-nowrap rounded px-1.5 pt-0.5 pb-[3px] font-mono text-[10px] font-semibold text-white shadow-md" style={{ background: `${u.color}f0`, outline: selected ? '2px solid #F5B800' : undefined }}>
+          <div dir="ltr" className="whitespace-nowrap rounded px-1.5 pt-0.5 pb-[3px] font-mono text-[10px] font-semibold text-white shadow-md" style={{ background: `${u.color}f0`, outline: selected ? '2px solid #F5B800' : u.planned ? '1px dashed rgba(255,255,255,0.95)' : undefined, outlineOffset: u.planned && !selected ? -2 : undefined }}>
             {u.serial}{u.crew ? <span className="ms-1 opacity-90">{u.crew}👷</span> : null}
             <div className="mt-[2px] h-[2px] w-full rounded bg-black/25"><div className="h-full rounded bg-white/90" style={{ width: `${u.progress}%` }} /></div>
           </div>

@@ -42,7 +42,7 @@ async function main() {
     data: {
       enterpriseId: ent.id, code: 'DMM', name: 'Dammam Switchgear Assembly Plant', nameAr: 'مصنع تجميع لوحات التوزيع - الدمام',
       city: 'Dammam', cityAr: 'الدمام', district: '2nd Industrial City', address: '2nd Industrial City, Dammam, Eastern Province', lat: 26.322, lng: 50.035,
-      color: '#0B5134', glowColor: 'rgba(245,184,0,0.45)', areaM2: 11500, oracleOrgCode: 'DMM1', erpProfile: 'ORACLE_FUSION', twinLevel: 'T1',
+      color: '#0B5134', glowColor: 'rgba(245,184,0,0.45)', areaM2: 11500, oracleOrgCode: 'DMM1', erpProfile: 'ORACLE_FUSION', twinLevel: 'T3',
     },
   });
   const F = f.id;

@@ -1,12 +1,14 @@
 /**
  * What the 3D scene draws at one moment: every unit, person, machine and
  * terminal with its place and state. The live frame comes from GET /twin, a
- * replay frame from GET /twin/replay at a time of the day, so the same scene
- * shows now and any moment of a past day.
+ * replay frame from GET /twin/replay at a time of the day, and a forecast
+ * frame from the days ahead of GET /twin/forecast, which have the shape of a
+ * replay. So the same scene shows now, any moment of a past day and any
+ * moment of the plan.
  */
 import {
-  HOLD_COLOR, dueColor, jobColor, progressColor, unitColor,
-  type AreaShare, type ColorMode, type StationState, type TwinReplay, type TwinState,
+  HOLD_COLOR, PLANNED_COLOR, dueColor, jobColor, progressColor, unitColor,
+  type AreaShare, type ColorMode, type ForecastPlay, type StationState, type TwinReplay, type TwinState,
 } from './types';
 
 const DAY = 86_400_000;
@@ -15,6 +17,8 @@ export type UnitForm = 'frame' | 'open' | 'closed' | 'kit' | 'wrapped' | 'crate'
 export interface FrameUnit {
   id: string; serial: string; jobNo: string | null; x: number; z: number; facing: number; area: string; slot: string;
   form: UnitForm; color: string; held: boolean; blocked: boolean; late: boolean; testing: boolean; working: boolean; crew: number; progress: number;
+  /** in a forecast: a unit of an order that is not released yet */
+  planned?: boolean;
 }
 export interface FramePerson {
   id: string; x: number; z: number; face: number; state: 'working' | 'rework' | 'waiting' | 'idle'; dept: string | null; lead: boolean;
@@ -94,7 +98,7 @@ export interface ReplayIndex {
   active: number;
   /** how many days the replay holds */
   span: number;
-  units: Array<{ id: string; serial: string; jobNo: string | null; total: number; done0: number;
+  units: Array<{ id: string; serial: string; jobNo: string | null; total: number; done0: number; planned: boolean;
     stays: Array<Span & { area: string; slot: { id: string; x: number; z: number; facing: number } }>;
     ops: Array<Span & { done: boolean }>; holds: Span[] }>;
   people: Array<{ id: string; name: string; nameAr: string | null; dept: string | null; home: string | null; homePos: { x: number; z: number } | null; present: Span[];
@@ -133,7 +137,7 @@ export function fromPos(ix: Pick<ReplayIndex, 'windows' | 'end'>, p: number): nu
 export const advance = (ix: Pick<ReplayIndex, 'windows' | 'end'>, t: number, d: number) => fromPos(ix, toPos(ix, t) + d);
 
 /** The replay with every time as a number, and the stretches of it worth playing. */
-export function indexReplay(rp: TwinReplay): ReplayIndex {
+export function indexReplay(rp: TwinReplay | ForecastPlay): ReplayIndex {
   const ms = (s: string) => +new Date(s);
   const span = <T extends { from: string; to: string }>(x: T) => ({ ...x, from: ms(x.from), to: ms(x.to) });
   const events = rp.events.map((e) => ({ ...e, ms: ms(e.t) }));
@@ -146,11 +150,15 @@ export function indexReplay(rp: TwinReplay): ReplayIndex {
   const machines = rp.machines.map((m) => ({ id: m.id, runs: m.runs.map((r) => ({ from: ms(r.from), to: ms(r.to) })), down: m.down.map((r) => ({ from: ms(r.from), to: ms(r.to) })) }));
   // what is worth playing: the working hours of each day, and anything that happened outside them, with a quarter of an hour around it
   const shifts = rp.shifts ?? (rp.shift ? [{ start: rp.shift.start, end: rp.shift.end }] : []);
+  const ahead = 'forecast' in rp;
   const busy: Span[] = [
     ...shifts.map((x) => ({ from: ms(x.start), to: ms(x.end) })),
-    ...events.map((e) => ({ from: e.ms, to: e.ms })),
+    // a planned end that passes is a date of the calendar and not something on the floor: it may fall in a night, and the night is not played for it
+    ...events.filter((e) => e.kind !== 'due').map((e) => ({ from: e.ms, to: e.ms })),
     ...people.flatMap((p) => [...p.present, ...p.work]),
     ...machines.flatMap((m) => m.runs),
+    // the days ahead begin with the plant as it stands now, also when it is closed at this hour
+    ...(ahead ? [{ from, to: from }] : []),
   ].map((x) => ({ from: Math.max(from, x.from - QUARTER), to: Math.min(to, x.to + QUARTER) })).filter((x) => x.to > x.from);
   const windows = merge(busy, 2 * QUARTER);
   if (!windows.length) windows.push({ from, to: Math.max(to, from + 60_000) });
@@ -159,7 +167,7 @@ export function indexReplay(rp: TwinReplay): ReplayIndex {
   return {
     from, to, start: windows[0].from, end: last.to,
     windows, active: windows.reduce((n, w) => n + (w.to - w.from), 0), span: rp.span ?? 1,
-    units: rp.units.map((u) => ({ id: u.id, serial: u.serial, jobNo: u.jobNo, total: u.total, done0: u.done0, stays: u.stays.map(span), ops: u.ops.map((o) => ({ from: ms(o.from), to: ms(o.to), done: o.done })), holds: u.holds.map((h) => ({ from: ms(h.from), to: ms(h.to) })) })),
+    units: rp.units.map((u) => ({ id: u.id, serial: u.serial, jobNo: u.jobNo ?? ('orderNo' in u ? u.orderNo : null), total: u.total, done0: u.done0, planned: 'planned' in u && u.planned, stays: u.stays.map(span), ops: u.ops.map((o) => ({ from: ms(o.from), to: ms(o.to), done: o.done })), holds: u.holds.map((h) => ({ from: ms(h.from), to: ms(h.to) })) })),
     people, machines,
     events,
     tests: events.filter((e) => e.kind === 'test' || e.kind === 'tested').map((e) => ({ ms: e.ms, on: e.kind === 'test' })),
@@ -195,10 +203,11 @@ export function replayFrame(ix: ReplayIndex, time: number, ctx: { mode: ColorMod
     const end = ctx.due[u.id];
     const left = end ? Math.floor((+new Date(end) - t) / DAY) : null;
     const color = ctx.mode === 'job' ? jobColor(u.jobNo, ctx.jobs) : ctx.mode === 'progress' ? progressColor(progress) : ctx.mode === 'due' ? dueColor(left)
-      : held ? HOLD_COLOR : working ? '#10b981' : '#64748b';
+      : held ? HOLD_COLOR : working ? '#10b981' : u.planned ? PLANNED_COLOR : '#64748b';
     units.push({
       id: u.id, serial: u.serial, jobNo: u.jobNo, x: stay.slot.x, z: stay.slot.z, facing: stay.slot.facing, area: stay.area, slot: stay.slot.id,
       form: formOf(ctx.areaType[stay.area], progress), color, held, blocked: false, late: left != null && left < 0, testing: false, working, crew: crew.get(u.id) ?? 0, progress,
+      planned: u.planned,
     });
   }
   for (const { p, seg, pos } of placed) {

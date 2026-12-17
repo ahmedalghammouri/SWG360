@@ -3,116 +3,16 @@ import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { type Actor, factoryOf, requirePermission, round1 } from './common';
+import { DAY, WorkCalendar, loadJobs, type Job as EngineJob, type JobOp, type Lane } from './schedule.engine';
 
-const MIN = 60_000;
-const DAY = 86_400_000;
+export { WorkCalendar } from './schedule.engine';
+export type { JobOp } from './schedule.engine';
+
 const OPEN_OPS = ['WAITING', 'READY', 'IN_PROGRESS', 'PAUSED'] as const;
 const LIVE_UNITS = ['PLANNED', 'RELEASED', 'KITTED', 'IN_ASSEMBLY', 'INSPECTED', 'IN_TEST', 'ON_HOLD', 'TESTED', 'FAT_PASSED', 'RELEASED_FOR_DISPATCH'] as const;
-const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const ORDER_COLORS = ['#1f8a5c', '#2a78d6', '#f5b800', '#e34948', '#7c5cd6', '#0ea5a4', '#eb6834', '#64748b', '#c026d3', '#65a30d'];
 
-// ───────────────────────────────────────────────────────────── calendar
-
-/**
- * Working time of one shift pattern in plant time. Windows are computed per
- * plant-local day and returned as UTC instants, so a 07:00 Riyadh start is
- * 04:00Z whatever the server's own time zone is.
- */
-export class WorkCalendar {
-  private cache = new Map<number, Array<[number, number]>>();
-
-  constructor(
-    private readonly timeZone: string,
-    readonly workDays: Set<number>,
-    private readonly startMin: number,
-    private readonly endMin: number,
-    private readonly breakMin: number,
-  ) {}
-
-  static parse(timeZone: string, workDays: string | null | undefined, start: string, end: string, breakMinutes: number) {
-    const days = new Set((workDays || 'SUN,MON,TUE,WED,THU').split(/[,\s-]+/).map((d) => DOW.indexOf(d.trim().slice(0, 3).toUpperCase())).filter((d) => d >= 0));
-    const hm = (s: string) => { const [h, m] = s.split(':').map((x) => parseInt(x, 10)); return (h || 0) * 60 + (m || 0); };
-    let e = hm(end);
-    const s = hm(start);
-    if (e <= s) e += 24 * 60;
-    return new WorkCalendar(timeZone, days, s, e, breakMinutes || 0);
-  }
-
-  /** Offset of the plant clock from UTC at instant t, in ms. */
-  offset(t: number): number {
-    const f = new Intl.DateTimeFormat('en-US', { timeZone: this.timeZone, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(t));
-    const g = (k: string) => Number(f.find((x) => x.type === k)?.value ?? 0);
-    return Date.UTC(g('year'), g('month') - 1, g('day'), g('hour') % 24, g('minute')) - Math.floor(t / MIN) * MIN;
-  }
-
-  dayIndex(t: number) { return Math.floor((t + this.offset(t)) / DAY); }
-
-  /** Working windows of a plant-local day (days since 1970-01-01, a Thursday). */
-  windows(day: number): Array<[number, number]> {
-    const hit = this.cache.get(day);
-    if (hit) return hit;
-    let out: Array<[number, number]> = [];
-    if (this.workDays.has((day + 4) % 7)) {
-      const guess = day * DAY;
-      const base = guess - this.offset(guess);
-      const s = base + this.startMin * MIN;
-      const e = base + this.endMin * MIN;
-      const noon = base + 12 * 60 * MIN;
-      out = this.breakMin && noon > s && noon + this.breakMin * MIN < e
-        ? [[s, noon], [noon + this.breakMin * MIN, e]]
-        : [[s, e]];
-    }
-    this.cache.set(day, out);
-    return out;
-  }
-
-  /** First working instant at or after t. */
-  next(t: number): number {
-    const d0 = this.dayIndex(t);
-    for (let d = d0; d < d0 + 30; d++) for (const [s, e] of this.windows(d)) if (e > t) return Math.max(s, t);
-    return t;
-  }
-
-  /** The working-time segments that hold `minutes` of work starting at t. */
-  segments(t: number, minutes: number): Array<[number, number]> {
-    const out: Array<[number, number]> = [];
-    let left = Math.max(1, minutes) * MIN;
-    let cur = this.next(t);
-    for (let guard = 0; guard < 400 && left > 0; guard++) {
-      const d = this.dayIndex(cur);
-      let placed = false;
-      for (const [s, e] of this.windows(d)) {
-        if (e <= cur) continue;
-        const from = Math.max(s, cur);
-        const take = Math.min(e - from, left);
-        out.push([from, from + take]);
-        left -= take;
-        cur = from + take;
-        placed = true;
-        if (left <= 0) break;
-      }
-      if (left > 0) cur = this.next(placed ? cur + 1 : (d + 1) * DAY - this.offset(cur) + 1);
-    }
-    return out;
-  }
-
-  /** Working minutes between two instants. */
-  between(a: number, b: number): number {
-    if (b <= a) return 0;
-    let total = 0;
-    for (let d = this.dayIndex(a); d <= this.dayIndex(b); d++) {
-      for (const [s, e] of this.windows(d)) total += Math.max(0, Math.min(e, b) - Math.max(s, a));
-    }
-    return total / MIN;
-  }
-
-  /** Working hours in [a, b). */
-  hours(a: number, b: number) { return this.between(a, b) / 60; }
-}
-
 // ───────────────────────────────────────────────────────────── engine types
-
-interface Lane { cap: number; bookings: Array<{ s: number; e: number }> }
 
 export interface PlanTask {
   id: string;
@@ -148,7 +48,7 @@ const STATUS_COLOR: Record<PlanTask['status'], string> = {
   done: '#64748b', running: '#22c55e', paused: '#f59e0b', blocked: '#ef4444', planned: '', forecast: '',
 };
 
-type OrderRow = Prisma.ProductionOrderGetPayload<{ select: typeof ORDER_SELECT }>;
+export type OrderRow = Prisma.ProductionOrderGetPayload<{ select: typeof ORDER_SELECT }>;
 const ORDER_SELECT = {
   id: true, orderNo: true, jobNo: true, itemNo: true, status: true, priority: true, quantity: true,
   plannedStart: true, plannedEnd: true, fatDate: true, releasedAt: true, materialReadyAt: true, etaPurchased: true, edcSteelParts: true, prepStatus: true, holdReason: true,
@@ -157,46 +57,14 @@ const ORDER_SELECT = {
 } satisfies Prisma.ProductionOrderSelect;
 
 const OP_SELECT = {
-  id: true, opNo: true, name: true, nameAr: true, status: true, stdMinutes: true, actualMinutes: true, startedAt: true, completedAt: true,
+  id: true, opNo: true, name: true, nameAr: true, status: true, stdMinutes: true, actualMinutes: true, startedAt: true, completedAt: true, routingOperationId: true,
   stationId: true, areaId: true, department: true, clientStep: true, blockedReason: true,
   stage: { select: { code: true, name: true, nameAr: true, color: true, sortOrder: true } },
   routingOperation: { select: { areaType: true, stationType: true, parallelGroup: true, isHoldPoint: true } },
   taskAssignments: { where: { isActive: true }, select: { id: true, plannedStart: true, stationId: true, pinned: true, employeeId: true, employee: { select: { name: true, employeeNo: true } } }, orderBy: { updatedAt: 'desc' as const }, take: 1 },
 } satisfies Prisma.PanelOperationSelect;
 
-interface JobOp {
-  id: string | null;
-  opNo: number;
-  name: string;
-  nameAr: string | null;
-  status: string;
-  std: number;
-  actual: number | null;
-  startedAt: Date | null;
-  completedAt: Date | null;
-  stationId: string | null;
-  areaId: string | null;
-  department: string | null;
-  clientStep: string | null;
-  stage: { code: string; name: string; nameAr: string | null; color: string | null };
-  areaType: string | null;
-  stationType: string | null;
-  parallelGroup: string | null;
-  blocked: string | null;
-  pin: { start: Date | null; stationId: string | null; pinned: boolean; employee: string | null } | null;
-}
-
-interface Job {
-  key: string;
-  unitId: string | null;
-  serial: string;
-  tag: string | null;
-  order: OrderRow;
-  forecast: boolean;
-  started: boolean;
-  earliest: number;
-  ops: JobOp[];
-}
+export type Job = EngineJob<OrderRow>;
 
 /**
  * Finite-capacity production schedule.
@@ -331,9 +199,21 @@ export class ScheduleService {
     return { cal, timeZone };
   }
 
+
   // ───────────────────────────────────────────────────────────── engine
 
+  /** The plan as the Gantt shows it: every open and planned unit loaded on the stations at standard times. */
   async compute(factoryId: string, now = Date.now()) {
+    return this.planModel(await this.loadModel(factoryId, now));
+  }
+
+  /**
+   * What the engine loads, read from the records: the stations and their
+   * calendars, every released unit with open work and every unit still to be
+   * released, in loading order. The forecast reads the same model and changes
+   * it (calibrated times, holds, a scenario) before it is loaded.
+   */
+  async loadModel(factoryId: string, now = Date.now()): Promise<PlanModel> {
     const [factory, stations, patterns, units, plannedOrders] = await Promise.all([
       this.prisma.factory.findUnique({ where: { id: factoryId }, select: { timezone: true, workWeek: true } }),
       this.prisma.station.findMany({
@@ -356,7 +236,7 @@ export class ScheduleService {
           routing: {
             select: {
               routingOperations: {
-                select: { opNo: true, name: true, nameAr: true, stdMinutes: true, department: true, clientStep: true, areaType: true, stationType: true, parallelGroup: true, stage: { select: { code: true, name: true, nameAr: true, color: true, sortOrder: true } } },
+                select: { id: true, opNo: true, name: true, nameAr: true, stdMinutes: true, department: true, clientStep: true, areaType: true, stationType: true, parallelGroup: true, stage: { select: { code: true, name: true, nameAr: true, color: true, sortOrder: true } } },
                 orderBy: { opNo: 'asc' },
               },
             },
@@ -370,14 +250,8 @@ export class ScheduleService {
     const cal = dayPat ? WorkCalendar.parse(timeZone, dayPat.workDays ?? factory?.workWeek, dayPat.startTime, dayPat.endTime, dayPat.breakMinutes) : WorkCalendar.parse(timeZone, factory?.workWeek, '07:00', '17:00', 60);
     const cuPat = pat('CU-1');
     const copperCal = cuPat ? WorkCalendar.parse(timeZone, cuPat.workDays, cuPat.startTime, cuPat.endTime, cuPat.breakMinutes) : cal;
-    const calOf = (dept: string | null) => (dept === 'COPPER' ? copperCal : cal);
-    const workDays = new Set(cal.workDays);
 
     stations.sort((a, b) => a.area.sortOrder - b.area.sortOrder || a.code.localeCompare(b.code));
-    const lanes = new Map<string, Lane>(stations.map((s) => [s.id, { cap: Math.max(1, s.capacity), bookings: [] }]));
-    const stationById = new Map(stations.map((s) => [s.id, s]));
-    const candidates = (op: JobOp) => stations.filter((s) =>
-      (op.areaId ? s.area.id === op.areaId : !op.areaType || s.area.type === op.areaType) && (!op.stationType || s.type === op.stationType));
 
     // ── jobs: released units with open work, and units still to be released
     const jobs: Job[] = units.map((u) => {
@@ -389,6 +263,7 @@ export class ScheduleService {
           stage: o.stage, areaType: o.routingOperation.areaType, stationType: o.routingOperation.stationType, parallelGroup: o.routingOperation.parallelGroup,
           blocked: o.blockedReason,
           pin: ta ? { start: ta.plannedStart, stationId: ta.stationId, pinned: ta.pinned, employee: ta.employee?.name ?? null } : null,
+          routingOpId: o.routingOperationId,
         };
       });
       const started = ops.some((o) => o.status !== 'WAITING' && o.status !== 'READY') || !!u.startedAt;
@@ -405,146 +280,57 @@ export class ScheduleService {
           ops: o.routing.routingOperations.map((r) => ({
             id: null, opNo: r.opNo, name: r.name, nameAr: r.nameAr, status: 'WAITING', std: r.stdMinutes ?? 60, actual: null, startedAt: null, completedAt: null,
             stationId: null, areaId: null, department: r.department, clientStep: r.clientStep, stage: r.stage, areaType: r.areaType, stationType: r.stationType,
-            parallelGroup: r.parallelGroup, blocked: null, pin: null,
+            parallelGroup: r.parallelGroup, blocked: null, pin: null, routingOpId: r.id,
           })),
         });
       }
     }
-    const due = (o: OrderRow) => (o.fatDate ?? o.plannedEnd)?.getTime() ?? Number.MAX_SAFE_INTEGER;
-    jobs.sort((a, b) =>
-      Number(b.started) - Number(a.started) ||
-      Number(a.forecast) - Number(b.forecast) ||
-      (a.order.priority ?? 9) - (b.order.priority ?? 9) ||
-      due(a.order) - due(b.order) ||
-      a.earliest - b.earliest ||
-      a.serial.localeCompare(b.serial));
+    jobs.sort(byLoadingOrder);
+    return { now, timeZone, cal, copperCal, stations, jobs };
+  }
+
+  /** Load the model at standard times and describe the result for the Gantt. */
+  planModel(m: PlanModel) {
+    const { now, timeZone, cal, copperCal, stations, jobs } = m;
+    const workDays = new Set(cal.workDays);
 
     const orderIndex = new Map<string, number>();
     for (const j of jobs) if (!orderIndex.has(j.order.id)) orderIndex.set(j.order.id, orderIndex.size);
     const orderColor = (id: string) => ORDER_COLORS[(orderIndex.get(id) ?? 0) % ORDER_COLORS.length];
 
-    // ── placement
-    const blocking = (lane: Lane, segs: Array<[number, number]>): number | null => {
-      for (const [s, e] of segs) {
-        const over = lane.bookings.filter((x) => x.s < e && x.e > s);
-        if (over.length < lane.cap) continue;
-        const points = [s, ...over.map((x) => x.s).filter((p) => p > s && p < e)].sort((a, b) => a - b);
-        for (const p of points) {
-          const active = over.filter((x) => x.s <= p && x.e > p);
-          if (active.length >= lane.cap) return Math.min(...active.map((x) => x.e));
-        }
-      }
-      return null;
-    };
-    const place = (lane: Lane, c: WorkCalendar, t: number, minutes: number) => {
-      let start = c.next(t);
-      for (let guard = 0; guard < 600; guard++) {
-        const segs = c.segments(start, minutes);
-        const b = blocking(lane, segs);
-        if (b == null) return segs;
-        start = c.next(b);
-      }
-      return c.segments(start, minutes);
-    };
-    const book = (lane: Lane, segs: Array<[number, number]>) => { for (const [s, e] of segs) lane.bookings.push({ s, e }); };
-
     const tasks: PlanTask[] = [];
     const stageColor = (st: JobOp['stage']) => st.color ?? '#64748b';
     const fmt = (t: number) => new Date(t).toLocaleString('en-GB', { timeZone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-    for (const job of jobs) {
-      // `ready`/`prevId` carry the sequential flow; a parallel group starts all
-      // its steps at the group's ready time and releases the next step when
-      // the last of them ends.
-      let ready = job.earliest;
-      let prevId: string | null = null;
-      let group: { key: string; ready: number; predId: string | null; end: number; lastId: string | null } | null = null;
-      const finish = (id: string | null, end: number) => {
-        if (group) {
-          if (end >= group.end) { group.end = end; group.lastId = id ?? group.lastId; }
-        } else {
-          ready = Math.max(ready, end);
-          if (id) prevId = id;
-        }
+    const lanes = loadJobs<PlanStation, OrderRow>({ now, stations, jobs, calOf: (op) => (op.department === 'COPPER' ? copperCal : cal) }, {}, (p) => {
+      const { job, op } = p;
+      const st = p.station;
+      if (!st) return;
+      const base = {
+        id: p.id, jobKey: job.key, color: stageColor(op.stage), orderKey: job.order.orderNo, operationId: op.id, unitId: job.unitId, orderId: job.order.id, opNo: op.opNo,
+        name: op.name, nameAr: op.nameAr, stage: op.stage.code, serial: job.serial, department: op.department,
+        predecessorId: p.predecessorId, predecessorType: p.predecessorType,
+        label: `${job.serial} · ${op.clientStep ?? op.opNo}`,
+        resourceId: st.id, stationCode: st.code, start: new Date(p.start).toISOString(), end: new Date(p.end).toISOString(),
       };
-      for (const op of job.ops) {
-        const c = calOf(op.department);
-        if (group && op.parallelGroup !== group.key) {
-          ready = Math.max(ready, group.end);
-          prevId = group.lastId ?? prevId;
-          group = null;
-        }
-        if (op.parallelGroup && !group) group = { key: op.parallelGroup, ready, predId: prevId, end: ready, lastId: null };
-        const opReady = group ? group.ready : ready;
-        const id = op.id ?? `${job.key}:${op.opNo}`;
-        const base = {
-          id, jobKey: job.key, color: stageColor(op.stage), orderKey: job.order.orderNo, operationId: op.id, unitId: job.unitId, orderId: job.order.id, opNo: op.opNo,
-          name: op.name, nameAr: op.nameAr, stage: op.stage.code, serial: job.serial, department: op.department,
-          predecessorId: group ? group.predId : prevId,
-          predecessorType: (group ? 'SS' : 'FS') as 'FS' | 'SS',
-          label: `${job.serial} · ${op.clientStep ?? op.opNo}`,
-        };
-
-        if (op.status === 'COMPLETED' || op.status === 'SKIPPED') {
-          const end = op.completedAt?.getTime() ?? null;
-          let shown = false;
-          if (op.status === 'COMPLETED' && end) {
-            const start = op.startedAt?.getTime() ?? end - op.std * MIN;
-            const st = (op.stationId && stationById.get(op.stationId)) || candidates(op)[0];
-            if (st) {
-              tasks.push({ ...base, resourceId: st.id, stationCode: st.code, start: new Date(start).toISOString(), end: new Date(end).toISOString(), statusColor: STATUS_COLOR.done, status: 'done', progress: 1, pinned: false, late: false, minutes: op.actual ?? op.std, tooltip: `${op.name}\n${job.serial} · ${job.order.orderNo}\nDone ${fmt(start)} → ${fmt(end)}` });
-              shown = true;
-            }
-          }
-          finish(shown ? id : null, end ?? opReady);
-          continue;
-        }
-
-        if (op.status === 'IN_PROGRESS' || op.status === 'PAUSED') {
-          const st = (op.stationId && stationById.get(op.stationId)) || candidates(op)[0];
-          const startedAt = op.startedAt?.getTime() ?? now;
-          const worked = op.actual ?? c.between(startedAt, now);
-          const remaining = Math.max(15, op.std - worked);
-          const segs = c.segments(Math.max(now, startedAt), remaining);
-          if (st) book(lanes.get(st.id)!, segs);
-          const end = segs.length ? segs[segs.length - 1][1] : now + remaining * MIN;
-          const status: PlanTask['status'] = op.status === 'PAUSED' ? 'paused' : op.blocked ? 'blocked' : 'running';
-          if (st) {
-            tasks.push({
-              ...base, resourceId: st.id, stationCode: st.code, start: new Date(startedAt).toISOString(), end: new Date(end).toISOString(), statusColor: STATUS_COLOR[status], status,
-              progress: Math.min(0.95, worked / Math.max(op.std, 1)), pinned: false, late: false, minutes: op.std,
-              tooltip: `${op.name}\n${job.serial} · ${job.order.orderNo}\n${status === 'paused' ? 'Paused' : 'Started'} ${fmt(startedAt)} · about ${Math.round(remaining)} min to go${op.pin?.employee ? `\n${op.pin.employee}` : ''}`,
-            });
-          }
-          finish(st ? id : null, end);
-          continue;
-        }
-
-        // Not started: load it on the station that finishes it first.
-        const pinned = !!op.pin?.pinned && !!op.pin.start;
-        const want = pinned ? Math.max(now, op.pin!.start!.getTime()) : opReady;
-        const pinStation = op.pin?.stationId ? stationById.get(op.pin.stationId) : undefined;
-        const cands = pinStation ? [pinStation] : candidates(op);
-        let best: { st: (typeof stations)[number]; segs: Array<[number, number]> } | null = null;
-        for (const st of cands) {
-          const segs = place(lanes.get(st.id)!, c, want, op.std);
-          if (!segs.length) continue;
-          if (!best || segs[segs.length - 1][1] < best.segs[best.segs.length - 1][1]) best = { st, segs };
-        }
-        if (!best) { finish(null, opReady); continue; }
-        book(lanes.get(best.st.id)!, best.segs);
-        const start = best.segs[0][0];
-        const end = best.segs[best.segs.length - 1][1];
+      if (p.kind === 'done') {
+        tasks.push({ ...base, statusColor: STATUS_COLOR.done, status: 'done', progress: 1, pinned: false, late: false, minutes: op.actual ?? op.std, tooltip: `${op.name}\n${job.serial} · ${job.order.orderNo}\nDone ${fmt(p.start)} → ${fmt(p.end)}` });
+      } else if (p.kind === 'live') {
+        const status: PlanTask['status'] = op.status === 'PAUSED' ? 'paused' : op.blocked ? 'blocked' : 'running';
+        tasks.push({
+          ...base, statusColor: STATUS_COLOR[status], status,
+          progress: Math.min(0.95, p.worked / Math.max(op.std, 1)), pinned: false, late: false, minutes: op.std,
+          tooltip: `${op.name}\n${job.serial} · ${job.order.orderNo}\n${status === 'paused' ? 'Paused' : 'Started'} ${fmt(p.start)} · about ${Math.round(p.remaining)} min to go${op.pin?.employee ? `\n${op.pin.employee}` : ''}`,
+        });
+      } else {
         const status: PlanTask['status'] = job.forecast ? 'forecast' : op.blocked ? 'blocked' : 'planned';
         tasks.push({
-          ...base, resourceId: best.st.id, stationCode: best.st.code, start: new Date(start).toISOString(), end: new Date(end).toISOString(),
-          statusColor: status === 'blocked' ? STATUS_COLOR.blocked : undefined, status, progress: 0, pinned, late: pinned && start < opReady,
+          ...base, statusColor: status === 'blocked' ? STATUS_COLOR.blocked : undefined, status, progress: 0, pinned: p.pinned, late: p.conflict,
           minutes: op.std,
-          tooltip: `${op.name}\n${job.serial} · ${job.order.orderNo}\n${fmt(start)} → ${fmt(end)} · ${op.std} min${pinned ? '\nPinned by the planner' : ''}${op.pin?.employee ? `\n${op.pin.employee}` : ''}${job.forecast ? '\nForecast: order not released yet' : ''}`,
+          tooltip: `${op.name}\n${job.serial} · ${job.order.orderNo}\n${fmt(p.start)} → ${fmt(p.end)} · ${op.std} min${p.pinned ? '\nPinned by the planner' : ''}${op.pin?.employee ? `\n${op.pin.employee}` : ''}${job.forecast ? '\nForecast: order not released yet' : ''}`,
         });
-        finish(id, end);
       }
-    }
+    });
 
     // ── orders: projected finish against the due date
     const jobsByOrder = new Map<string, { order: OrderRow; jobs: Job[] }>();
@@ -580,30 +366,8 @@ export class ScheduleService {
     ].filter((x): x is NonNullable<typeof x> => !!x));
 
     // ── load: next 10 working days by area and by station
-    let horizonEnd = now;
-    for (let d = cal.dayIndex(now), n = 0; n < 10 && d < cal.dayIndex(now) + 60; d++) {
-      const w = cal.windows(d);
-      if (w.length) { n++; horizonEnd = w[w.length - 1][1]; }
-    }
-    const horizonH = cal.hours(now, horizonEnd);
-    const loadOf = (lane: Lane) => lane.bookings.reduce((a, b) => a + Math.max(0, Math.min(b.e, horizonEnd) - Math.max(b.s, now)), 0) / 3_600_000;
-    const stationLoad = stations.map((s) => {
-      const booked = loadOf(lanes.get(s.id)!);
-      const capacity = horizonH * Math.max(1, s.capacity);
-      return { stationId: s.id, code: s.code, area: s.area.code, bookedH: round1(booked), capacityH: round1(capacity), utilization: capacity ? Math.round((booked / capacity) * 100) : 0 };
-    });
-    const areaMap = new Map<string, { area: string; name: string; nameAr: string | null; bookedH: number; capacityH: number; stations: number }>();
-    for (const s of stations) {
-      const l = stationLoad.find((x) => x.stationId === s.id)!;
-      const cur = areaMap.get(s.area.code) ?? { area: s.area.code, name: s.area.name, nameAr: s.area.nameAr, bookedH: 0, capacityH: 0, stations: 0 };
-      cur.bookedH += l.bookedH; cur.capacityH += l.capacityH; cur.stations++;
-      areaMap.set(s.area.code, cur);
-    }
-    const load = {
-      horizonDays: 10,
-      areas: [...areaMap.values()].map((a) => ({ ...a, bookedH: round1(a.bookedH), capacityH: round1(a.capacityH), utilization: a.capacityH ? Math.round((a.bookedH / a.capacityH) * 100) : 0 })),
-      stations: stationLoad,
-    };
+    const horizonEnd = horizonOf(cal, now, 10);
+    const load = loadOf(stations, lanes, cal, now, horizonEnd);
 
     const open = tasks.filter((t) => t.status !== 'done');
     const kpis = {
@@ -626,4 +390,63 @@ export class ScheduleService {
       jobsByOrder: [...jobsByOrder.values()],
     };
   }
+}
+
+export type PlanStation = Prisma.StationGetPayload<{ include: { area: { select: { id: true; code: true; name: true; nameAr: true; type: true; sortOrder: true } } } }>;
+
+/** What the engine loads: stations, calendars and jobs in loading order. */
+export interface PlanModel {
+  now: number;
+  timeZone: string;
+  /** the day shift of the mechanical and electrical bays */
+  cal: WorkCalendar;
+  /** the copper shop's shift */
+  copperCal: WorkCalendar;
+  stations: PlanStation[];
+  jobs: Job[];
+}
+
+const dueOf = (o: OrderRow) => (o.fatDate ?? o.plannedEnd)?.getTime() ?? Number.MAX_SAFE_INTEGER;
+
+/** Loading order: work already started first, then order priority, then due date. */
+export function byLoadingOrder(a: Job, b: Job): number {
+  return Number(b.started) - Number(a.started) ||
+    Number(a.forecast) - Number(b.forecast) ||
+    (a.order.priority ?? 9) - (b.order.priority ?? 9) ||
+    dueOf(a.order) - dueOf(b.order) ||
+    a.earliest - b.earliest ||
+    a.serial.localeCompare(b.serial);
+}
+
+/** The end of the n-th working day from now. */
+export function horizonOf(cal: WorkCalendar, now: number, workingDays: number): number {
+  let end = now;
+  for (let d = cal.dayIndex(now), n = 0; n < workingDays && d < cal.dayIndex(now) + workingDays * 6; d++) {
+    const w = cal.windows(d);
+    if (w.length) { n++; end = w[w.length - 1][1]; }
+  }
+  return end;
+}
+
+/** Hours booked against hours open, per station and per area, from now to the horizon. */
+export function loadOf(stations: PlanStation[], lanes: Map<string, Lane>, cal: WorkCalendar, now: number, horizonEnd: number, capacity?: (s: PlanStation) => number) {
+  const horizonH = cal.hours(now, horizonEnd);
+  const booked = (lane: Lane | undefined) => (lane ? lane.bookings.reduce((a, b) => a + Math.max(0, Math.min(b.e, horizonEnd) - Math.max(b.s, now)), 0) / 3_600_000 : 0);
+  const stationLoad = stations.map((s) => {
+    const b = booked(lanes.get(s.id));
+    const cap = horizonH * Math.max(1, capacity ? capacity(s) : s.capacity);
+    return { stationId: s.id, code: s.code, area: s.area.code, bookedH: round1(b), capacityH: round1(cap), utilization: cap ? Math.round((b / cap) * 100) : 0 };
+  });
+  const areaMap = new Map<string, { area: string; name: string; nameAr: string | null; bookedH: number; capacityH: number; stations: number }>();
+  for (const s of stations) {
+    const l = stationLoad.find((x) => x.stationId === s.id)!;
+    const cur = areaMap.get(s.area.code) ?? { area: s.area.code, name: s.area.name, nameAr: s.area.nameAr, bookedH: 0, capacityH: 0, stations: 0 };
+    cur.bookedH += l.bookedH; cur.capacityH += l.capacityH; cur.stations++;
+    areaMap.set(s.area.code, cur);
+  }
+  return {
+    horizonDays: 10,
+    areas: [...areaMap.values()].map((a) => ({ ...a, bookedH: round1(a.bookedH), capacityH: round1(a.capacityH), utilization: a.capacityH ? Math.round((a.bookedH / a.capacityH) * 100) : 0 })),
+    stations: stationLoad,
+  };
 }

@@ -252,7 +252,9 @@
     "IntegrationEndpoint",
     "IntegrationMessage",
     "TwinScene",
-    "TwinObject"
+    "TwinObject",
+    "TwinScenario",
+    "ForecastSnapshot"
    ]
   },
   {
@@ -15041,6 +15043,165 @@
     }
    ],
    "uniques": []
+  },
+  {
+   "name": "TwinScenario",
+   "table": "twin_scenarios",
+   "domain": "governance",
+   "doc": "A saved what-if scenario of the digital twin (level T2): the changes tried against the plan, such as one more crew, overtime, late material, a station down or a new order, with the key figures of the result when it was saved.",
+   "fields": [
+    {
+     "name": "factoryId",
+     "type": "String",
+     "ref": "Factory",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "name",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "note",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "changes",
+     "type": "Json",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "the list of changes, each with its kind and figures"
+    },
+    {
+     "name": "result",
+     "type": "Json",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "key figures of the forecast when the scenario was saved"
+    },
+    {
+     "name": "createdById",
+     "type": "String",
+     "ref": "User",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "createdByName",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    }
+   ],
+   "uniques": []
+  },
+  {
+   "name": "ForecastSnapshot",
+   "table": "forecast_snapshots",
+   "domain": "governance",
+   "doc": "The forecast finish of a unit as it stood on one day (level T3), kept so the forecast can be checked against what happened.",
+   "fields": [
+    {
+     "name": "factoryId",
+     "type": "String",
+     "ref": "Factory",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "panelId",
+     "type": "String",
+     "ref": "PanelUnit",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "day",
+     "type": "DateTime",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "plant-local day of the forecast"
+    },
+    {
+     "name": "takenAt",
+     "type": "DateTime",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "finish",
+     "type": "DateTime",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "most likely finish"
+    },
+    {
+     "name": "safe",
+     "type": "DateTime",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "finish reached in 8 of 10 runs"
+    },
+    {
+     "name": "due",
+     "type": "DateTime",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "remainingMin",
+     "type": "Float",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "standard minutes still to do"
+    },
+    {
+     "name": "actualFinish",
+     "type": "DateTime",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "filled when the unit finishes"
+    },
+    {
+     "name": "errorDays",
+     "type": "Float",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "forecast finish minus actual finish, in days"
+    }
+   ],
+   "uniques": [
+    [
+     "panelId",
+     "day"
+    ]
+   ]
   },
   {
    "name": "Prif",

@@ -807,6 +807,15 @@ MODELS = [
     MD('TwinObject', 'twin_objects', 'governance', 'Object in the twin bound to exactly one MES record (area, station, machine or panel) with its position on the floor plan.', [
         'sceneId ref TwinScene cascade', 'name String', 'areaId ref? Area', 'stationId ref? Station', 'panelId ref? PanelUnit', 'machineId ref? Machine', 'transform Json?',
     ]),
+    MD('TwinScenario', 'twin_scenarios', 'governance', 'A saved what-if scenario of the digital twin (level T2): the changes tried against the plan, such as one more crew, overtime, late material, a station down or a new order, with the key figures of the result when it was saved.', [
+        'factoryId ref Factory', 'name String', 'note String?', 'changes Json // the list of changes, each with its kind and figures',
+        'result Json? // key figures of the forecast when the scenario was saved', 'createdById ref? User', 'createdByName String?',
+    ], indexes=[['factoryId', 'createdAt']]),
+    MD('ForecastSnapshot', 'forecast_snapshots', 'governance', 'The forecast finish of a unit as it stood on one day (level T3), kept so the forecast can be checked against what happened.', [
+        'factoryId ref Factory', 'panelId ref PanelUnit cascade', 'day DateTime @db.Date // plant-local day of the forecast', 'takenAt DateTime',
+        'finish DateTime // most likely finish', 'safe DateTime // finish reached in 8 of 10 runs', 'due DateTime?', 'remainingMin Float? // standard minutes still to do',
+        'actualFinish DateTime? // filled when the unit finishes', 'errorDays Float? // forecast finish minus actual finish, in days',
+    ], uniques=[['panelId', 'day']], ts=False, indexes=[['factoryId', 'day']]),
     # ======================================================================= client process (client)
     MD('SubAssembly', 'sub_assemblies', 'production', 'Power cell, LV compartment box, front line, busbar set or door of a unit, with its cell number and approval (PCA, LVC, AFL).', [
         'factoryId ref Factory', 'panelId ref PanelUnit cascade', 'kind SubAssemblyKind', 'serialNo String // cell number under the parent serial',

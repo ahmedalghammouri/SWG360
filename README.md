@@ -14,7 +14,7 @@ English and Arabic (full RTL) throughout.
 | Area | Screens (web) | API |
 |---|---|---|
 | Plant | Factory map, sign-in, apps launcher, cockpit (KPIs refreshed live) | `/cockpit` |
-| Digital twin | The whole plant in 3D from the live records: units on their positions, crews, machines, cranes, alerts; walk-through, replay of a day, wall screen; plant layout editor with DXF import and export ([guide](docs/twin/README.md)) | `/twin/*` |
+| Digital twin | The whole plant in 3D from the live records: units on their positions, crews, machines, cranes, alerts; walk-through, replay of a day or a week, heat map, measuring, real 3D models and a site scan, wall screen; plant layout editor with DXF import and export; the forecast of every order (expected, early and safe finish, bottleneck) played on the same floor, and what-if scenarios ([guide](docs/twin/README.md)) | `/twin/*` |
 | Plan | Orders and release gate (BR-01), WIP board, labour and capacity | `/production/orders`, `/cockpit/wip`, `/cockpit/labour`, `/cockpit/capacity` |
 | Build | Station terminal and e-traveler: scan-to-verify, torque, wiring, checkpoints, hold points, andon | `/production/operations/*`, `/production/traveler/:panel` |
 | Materials | IQC (accept, concession, reject), serials and lots, kits, shortages, receipts | `/quality/iqc/:id`, data API |

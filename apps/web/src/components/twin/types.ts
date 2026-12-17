@@ -1,6 +1,7 @@
 /**
- * Shapes of the digital-twin API (level T1, live status): GET /twin,
- * GET /twin/layout and GET /twin/replay. Plan coordinates are metres:
+ * Shapes of the digital-twin API: the live status (level T1) of GET /twin,
+ * GET /twin/layout and GET /twin/replay, and the forecast and scenarios (T3, T2)
+ * of GET and POST /twin/forecast. Plan coordinates are metres:
  * x to the right, z down the page, origin at the top-left of the building.
  */
 export interface TwinRect { x: number; z: number; w: number; d: number }
@@ -206,7 +207,117 @@ export interface TwinReplay {
   machines: Array<{ id: string; code: string; runs: Array<ReplaySpan & { cwoNo: string; step: string; stepAr: string | null }>; down: Array<ReplaySpan & { reason: string | null; reasonAr: string | null }> }>;
   events: Array<{ t: string; kind: ReplayEventKind; subject: string; text?: string | null; textAr?: string | null; unitId?: string | null; area?: string | null; machineId?: string | null }>;
 }
-export type ReplayEventKind = 'move' | 'start' | 'done' | 'hold' | 'release' | 'andon' | 'ncr' | 'down' | 'up' | 'safety' | 'test' | 'tested' | 'fat' | 'fat-closed';
+export type ReplayEventKind = 'move' | 'start' | 'done' | 'hold' | 'release' | 'andon' | 'ncr' | 'down' | 'up' | 'safety' | 'test' | 'tested' | 'fat' | 'fat-closed'
+  /** only in a forecast: a unit of a planned order comes onto the floor, a unit is finished, a unit ships, an order is done, an order's planned end passes */
+  | 'enter' | 'finish' | 'leave' | 'order' | 'due';
+
+// ─────────────────────────────────────────────────────────── forecast (T3) and scenarios (T2)
+
+/** One change of a what-if scenario. */
+export type ForecastChange =
+  | { kind: 'crew'; station: string; delta: number }
+  | { kind: 'overtime'; area?: string | null; hours: number; saturday?: boolean; days?: number }
+  | { kind: 'down'; station?: string; machine?: string; days: number }
+  | { kind: 'delay'; order: string; days: number }
+  | { kind: 'hold'; unit: string; days: number }
+  | { kind: 'release'; unit: string }
+  | { kind: 'priority'; order: string; priority: number }
+  | { kind: 'order'; family: string; quantity: number; start?: string; due?: string };
+/** What holds a step back: a hold, late material, a date it was put off to, the busbar set, the booked test date, or a busy station. */
+export type ForecastWhy = 'hold' | 'material' | 'delay' | 'busbars' | 'fat' | 'queue';
+export interface ForecastDates {
+  /** most likely finish, the earliest that is likely, and the date reached in 8 of 10 runs */
+  finish: string; early: string; safe: string; due: string | null;
+  late: boolean; atRisk: boolean;
+  /** chance of finishing after the due date, in per cent */
+  risk: number;
+  slackDays: number | null;
+  /** in a scenario: days later (+) or earlier (−) than as things stand */
+  deltaDays?: number | null;
+}
+export interface ForecastUnit extends ForecastDates {
+  id: string; serial: string; tag: string | null; jobNo: string | null; orderId: string; orderNo: string; area: string | null; status: string;
+  remainingHours: number; queueHours: number;
+  waiting: Array<{ why: ForecastWhy; until: string; station?: string | null }>;
+  steps: Array<{ opNo: number; step: string | null; name: string; nameAr: string | null; station: string | null; area: string | null; start: string; end: string; live: boolean; queueMin: number; why: Exclude<ForecastWhy, 'queue'> | null }>;
+}
+export interface ForecastOrder extends ForecastDates {
+  id: string; orderNo: string; jobNo: string | null; project: string | null; customer: string | null; customerAr: string | null; family: string | null;
+  units: number; released: boolean; isNew?: boolean; priority: number;
+}
+export interface ForecastKpis { units: number; orders: number; late: number; atRisk: number; onTime: number; lastFinish: string | null; remainingHours: number; lateDays: number }
+export interface ForecastAssumption { code: string; subject?: string | null; values?: Record<string, string | number | null> }
+/** The days ahead in the shape of a replay, so the same scene plays them. */
+export interface ForecastPlay extends Omit<TwinReplay, 'units' | 'people'> {
+  forecast: true;
+  units: Array<Omit<TwinReplay['units'][number], 'ops' | 'tag'> & {
+    tag: string | null; orderNo: string;
+    /** a unit of an order not released yet: it comes onto the floor when the plan starts it */
+    planned: boolean;
+    due: string | null; finish: string | null; leave: string | null;
+    ops: Array<TwinReplay['units'][number]['ops'][number] & { step: string | null; station: string | null }>;
+  }>;
+  /** one figure for the crew of each station and machine the plan has work for: the plan names no people */
+  people: Array<TwinReplay['people'][number] & { crew: true; station: string | null; machine: string | null }>;
+}
+export interface TwinForecast {
+  generatedAt: string; timeZone: string; level: 'T3';
+  /** how many times the plant was run to find the range of each date */
+  runs: number;
+  horizon: { from: string; to: string };
+  changes: ForecastChange[];
+  kpis: ForecastKpis;
+  orders: ForecastOrder[];
+  units: ForecastUnit[];
+  stations: Array<{ id: string; code: string; area: string; capacity: number; utilization: number; queueHours: number; waiting: number }>;
+  areas: Array<{ code: string; utilization: number; queueHours: number; waiting: number }>;
+  /** stations of one kind in one area share their work; the hours units wait are counted for the group */
+  groups: Array<{ stations: string[]; area: string; crews: number; utilization: number; queueHours: number; waiting: number }>;
+  /** the group of stations where units wait longest for a free crew; station is the one a crew is added to when that is tried */
+  bottleneck: { station: string; stations: string[]; area: string; crews: number; queueHours: number; utilization: number; waiting: number; gain: { unitDays: number; orders: number; lastFinish: string | null } | null } | null;
+  waits: Array<{ why: ForecastWhy; hours: number }>;
+  fats: Array<{ fatNo: string; round: number; at: string; units: number; ready: number; lateDays: number; atRisk: boolean; serials: string[] }>;
+  assumptions: ForecastAssumption[];
+  calibration: {
+    operations: number; days: number; factor: number; handoverMin: number; unitSpread: number; holds: number; holdHours: number | null;
+    steps: Array<{ step: string | null; name: string; n: number; factor: number; handoverMin: number }>;
+    pattern: { whole: boolean; runOnMin: number; throughBreak: boolean; steps: number };
+    margin: { forecasts: number; safePct: number; earlyPct: number } | null;
+    waitMin: number;
+  };
+  options: {
+    families: Array<{ code: string; name: string; nameAr: string | null }>;
+    machines: Array<{ code: string; name: string; nameAr: string | null }>;
+    areas: Array<{ code: string; name: string; nameAr: string | null }>;
+    held: string[];
+  };
+  /** in a scenario: the key figures as things stand, to set the scenario against */
+  compare?: { kpis: ForecastKpis; bottleneck: string | null; bottleneckStations: string[] };
+  canSave: boolean;
+  play?: ForecastPlay;
+}
+export interface TwinScenario {
+  id: string; name: string; note: string | null; changes: ForecastChange[];
+  result: { at: string; kpis: ForecastKpis; base: ForecastKpis | null; bottleneck: string | null } | null;
+  createdAt: string; createdBy: string | null;
+}
+interface ForecastErrors { n: number; meanAbsDays: number | null; biasDays: number | null; within1: number | null; within2: number | null }
+interface ForecastWorkErrors { meanAbsHours: number | null; biasHours: number | null; sameDay: number | null }
+export interface ForecastAccuracy {
+  /** forecasts kept day by day, against the day each unit really finished */
+  record: ForecastErrors & { kept: number; units: number; safeHeld: number | null };
+  /** the forecast rebuilt at past moments from what was known then, beside the plan at standard times */
+  backtest: ForecastErrors & ForecastWorkErrors & {
+    moments: number; forecasts: number; units: number; standard: ForecastErrors & ForecastWorkErrors; safeHeld: number | null;
+    /** by how far the forecast looked ahead, in days */
+    byHorizon: Array<ForecastErrors & { fromDays: number; toDays: number | null }>;
+    from: string | null; to: string | null;
+    /** finished units left out because their records lie outside the working calendar */
+    leftOut: number;
+    margin: { n: number; early: number; safe: number } | null; waitMin: number;
+    points: Array<{ ahead: number; error: number; standard: number }>;
+  };
+}
 
 // ─────────────────────────────────────────────────────────── picking, colours
 
@@ -227,6 +338,8 @@ export const UNIT_COLOR: Record<string, string> = {
   TESTED: '#06b6d4', FAT_PASSED: '#6366f1', RELEASED_FOR_DISPATCH: '#8b5cf6', ON_HOLD: '#e11d48',
 };
 export const HOLD_COLOR = '#e11d48';
+/** In a forecast: a unit of an order that is not released yet. */
+export const PLANNED_COLOR = '#8b5cf6';
 export const unitColor = (u: Pick<TwinUnit, 'status' | 'holds'>) => (u.holds.length ? HOLD_COLOR : UNIT_COLOR[u.status] ?? '#94a3b8');
 
 export const STATION_COLOR: Record<StationState, string> = {

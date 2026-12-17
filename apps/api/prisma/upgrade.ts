@@ -3,11 +3,13 @@
  *
  * The seed wipes and refills, so it never runs on a database that already holds
  * data. This script adds what later versions of the MV demo plant configure,
- * without touching anything else: it only creates rows that are missing.
+ * without touching anything else: it creates the rows that are missing, sets the
+ * flags that go with them, and never deletes.
  *
  *  - Electrical CTQ checkpoint on EA-04 (UC-042) and the step marked critical
  *  - Self-inspection checklists on LVC-05 and DA-03 (UC-064)
  *  - Bay D crew stations, so final-assembly steps record their workstation (ST-02)
+ *  - Twin level T3 on a plant still marked T1: the twin now forecasts and runs scenarios
  *
  * Run: npx ts-node --transpile-only prisma/upgrade.ts   (safe to run any number of times)
  */
@@ -63,6 +65,12 @@ async function main() {
         }
       }
     }
+  }
+  // The twin now forecasts (T3) and runs scenarios (T2). A plant the earlier seed marked as live status only is raised; any other level is someone's own choice and stays.
+  for (const factoryId of new Set(routings.map((r) => r.factoryId))) {
+    const raised = (await prisma.factory.updateMany({ where: { id: factoryId, twinLevel: 'T1' }, data: { twinLevel: 'T3' } })).count
+      + (await prisma.twinScene.updateMany({ where: { factoryId, isActive: true, level: 'T1' }, data: { level: 'T3' } })).count;
+    if (raised) changes.push('twin level T3');
   }
   let named = 0;
   for (const [name, nameAr] of Object.entries(EMPLOYEE_NAME_AR)) named += (await prisma.employee.updateMany({ where: { name, nameAr: null }, data: { nameAr } })).count;

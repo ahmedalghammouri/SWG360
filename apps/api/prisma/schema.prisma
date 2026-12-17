@@ -271,6 +271,8 @@ model Factory {
   integrationEndpoints   IntegrationEndpoint[]   @relation("IntegrationEndpoint_factory")
   integrationMessages    IntegrationMessage[]    @relation("IntegrationMessage_factory")
   twinScenes             TwinScene[]             @relation("TwinScene_factory")
+  twinScenarios          TwinScenario[]          @relation("TwinScenario_factory")
+  forecastSnapshots      ForecastSnapshot[]      @relation("ForecastSnapshot_factory")
   subAssemblies          SubAssembly[]           @relation("SubAssembly_factory")
   operatorPrechecks      OperatorPrecheck[]      @relation("OperatorPrecheck_factory")
   shiftHandovers         ShiftHandover[]         @relation("ShiftHandover_factory")
@@ -513,6 +515,7 @@ model User {
   safetyAlerts                          SafetyAlert[]            @relation("SafetyAlert_acknowledgedBy")
   processingActivities                  ProcessingActivity[]     @relation("ProcessingActivity_owner")
   legalHolds                            LegalHold[]              @relation("LegalHold_placedBy")
+  twinScenarios                         TwinScenario[]           @relation("TwinScenario_createdBy")
   subAssemblies                         SubAssembly[]            @relation("SubAssembly_approvedBy")
   operatorPrechecks                     OperatorPrecheck[]       @relation("OperatorPrecheck_user")
   shiftHandoversAsHandedBy              ShiftHandover[]          @relation("ShiftHandover_handedBy")
@@ -2622,6 +2625,7 @@ model PanelUnit {
   permits                 Permit[]              @relation("Permit_panel")
   visionInspections       VisionInspection[]    @relation("VisionInspection_panel")
   twinObjects             TwinObject[]          @relation("TwinObject_panel")
+  forecastSnapshots       ForecastSnapshot[]    @relation("ForecastSnapshot_panel")
   subAssemblies           SubAssembly[]         @relation("SubAssembly_panel")
   operatorPrechecks       OperatorPrecheck[]    @relation("OperatorPrecheck_panel")
   shiftHandoverItems      ShiftHandoverItem[]   @relation("ShiftHandoverItem_panel")
@@ -5559,6 +5563,50 @@ model TwinObject {
   @@index([panelId])
   @@index([machineId])
   @@map("twin_objects")
+}
+
+/// A saved what-if scenario of the digital twin (level T2): the changes tried against the plan, such as one more crew, overtime, late material, a station down or a new order, with the key figures of the result when it was saved.
+model TwinScenario {
+  id            String   @id @default(uuid())
+  factoryId     String
+  name          String
+  note          String?
+  changes       Json // the list of changes, each with its kind and figures
+  result        Json? // key figures of the forecast when the scenario was saved
+  createdById   String?
+  createdByName String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  factory   Factory @relation("TwinScenario_factory", fields: [factoryId], references: [id], onDelete: Restrict)
+  createdBy User?   @relation("TwinScenario_createdBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([factoryId, createdAt])
+  @@index([createdById])
+  @@map("twin_scenarios")
+}
+
+/// The forecast finish of a unit as it stood on one day (level T3), kept so the forecast can be checked against what happened.
+model ForecastSnapshot {
+  id           String    @id @default(uuid())
+  factoryId    String
+  panelId      String
+  day          DateTime  @db.Date // plant-local day of the forecast
+  takenAt      DateTime
+  finish       DateTime // most likely finish
+  safe         DateTime // finish reached in 8 of 10 runs
+  due          DateTime?
+  remainingMin Float? // standard minutes still to do
+  actualFinish DateTime? // filled when the unit finishes
+  errorDays    Float? // forecast finish minus actual finish, in days
+  createdAt    DateTime  @default(now())
+
+  factory Factory   @relation("ForecastSnapshot_factory", fields: [factoryId], references: [id], onDelete: Restrict)
+  panel   PanelUnit @relation("ForecastSnapshot_panel", fields: [panelId], references: [id], onDelete: Cascade)
+
+  @@unique([panelId, day])
+  @@index([factoryId, day])
+  @@map("forecast_snapshots")
 }
 
 

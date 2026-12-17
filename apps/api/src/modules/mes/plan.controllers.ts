@@ -12,6 +12,7 @@ import { GenealogyService } from './genealogy.service';
 import { DashboardService } from './dashboard.service';
 import { TwinService } from './twin.service';
 import { MAX_PART, TwinModelsService } from './twin-models.service';
+import { ForecastService } from './forecast.service';
 
 type Body_ = Record<string, unknown>;
 
@@ -90,7 +91,7 @@ const MAX_DRAWING = 20 * 1024 * 1024;
 @ApiBearerAuth('JWT-auth')
 @Controller('twin')
 export class TwinController {
-  constructor(private readonly svc: TwinService, private readonly models: TwinModelsService) {}
+  constructor(private readonly svc: TwinService, private readonly models: TwinModelsService, private readonly forecasts: ForecastService) {}
 
   @Get()
   @ApiOperation({ summary: 'Live digital twin (T1) of the whole plant: areas with their live facts, units in their positions, terminals, machines with the job on them, people by task, cameras, restricted zones and the alerts' })
@@ -137,6 +138,35 @@ export class TwinController {
   @Get('replay')
   @ApiOperation({ summary: 'One day of the plant for playback: unit positions and moves, steps and crews, machine runs and stops, events' })
   replay(@CurrentUser() u: Actor, @Query('date') date?: string, @Query('days') days?: string) { return this.svc.replay(u, date, days); }
+
+  // ── the days ahead: forecast (T3) and scenarios (T2)
+
+  @Get('forecast')
+  @ApiOperation({ summary: 'Forecast of the plant (T3): expected, early and safe finish of every order and unit, the bottleneck, where work waits, FAT dates at risk and what the forecast took for granted. play=1 adds the days ahead for the 3D scene' })
+  forecast(@CurrentUser() u: Actor, @Query('play') play?: string, @Query('fresh') fresh?: string) { return this.svc.forecast(u, { play: play === '1' || play === 'true', fresh: fresh === '1' || fresh === 'true' }); }
+
+  @Post('forecast')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'What-if scenario (T2): the forecast with changes (one more crew, overtime, a station or machine stopped, late material, a hold kept or released, another priority, a new order), compared with the forecast as things stand. Nothing is saved' })
+  scenario(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.forecast(u, { changes: (b?.changes ?? []) as never, play: b?.play === true || b?.play === '1' }); }
+
+  @Get('forecast/accuracy')
+  @ApiOperation({ summary: 'How right the forecast is: the record of forecasts kept day by day against the real finish, and the backtest of past moments beside the plan at standard times' })
+  accuracy(@CurrentUser() u: Actor, @Query('rerun') rerun?: string) { return this.forecasts.accuracy(u, rerun === '1' || rerun === 'true'); }
+
+  @Get('scenarios')
+  @ApiOperation({ summary: 'The scenarios kept for this plant, with the key figures each gave when it was saved' })
+  scenarios(@CurrentUser() u: Actor) { return this.forecasts.scenarios(u); }
+
+  @Post('scenarios')
+  @AuditLog('TWIN_SCENARIO_SAVE')
+  @ApiOperation({ summary: 'Keep a scenario under a name: it is checked and run first' })
+  saveScenario(@CurrentUser() u: Actor, @Body() b: Body_) { return this.forecasts.saveScenario(u, b as never); }
+
+  @Delete('scenarios/:id')
+  @AuditLog('TWIN_SCENARIO_DELETE')
+  @ApiOperation({ summary: 'Remove a saved scenario' })
+  deleteScenario(@CurrentUser() u: Actor, @Param('id') id: string) { return this.forecasts.deleteScenario(u, id); }
 
   // ── real 3D models and the site scan
 

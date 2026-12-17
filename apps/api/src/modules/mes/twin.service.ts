@@ -8,6 +8,8 @@ import { MesCore } from './core.service';
 import { ScheduleService } from './schedule.service';
 import { ShopFloorService } from './shop-floor.service';
 import { TwinModelsService } from './twin-models.service';
+import { maySaveScenario, type Change, ForecastService } from './forecast.service';
+import { forecastPlay } from './twin.forecast';
 import {
   type AreaInfo, type MachineInfo, type PlantLayout, type Placement, type Rect, type Slot, type SlotKind, type StationInfo,
   buildingOf, completeLayout, exportDxf, importDxf, overflowSlot, slotsFor, stagingSlot,
@@ -58,7 +60,8 @@ type InfoRow = { code: string; text: string; textAr?: string | null; status?: st
 const SEVERITY_ORDER: Record<AlertSeverity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
 
 /**
- * Digital twin (level T1, live status) of the whole plant.
+ * Digital twin of the whole plant: live status (level T1), and the days
+ * ahead as the forecast expects them (levels T2 and T3, see ForecastService).
  *
  * Every object on the floor is one MES record: an area, a unit, a workstation
  * terminal, a machine, a person on shift, a camera. The layout is in metres
@@ -80,6 +83,7 @@ export class TwinService {
     private readonly core: MesCore,
     private readonly storage: StorageService,
     private readonly models: TwinModelsService,
+    private readonly forecasts: ForecastService,
   ) {}
 
   // ═════════════════════════════════════════════════════════ plant and layout
@@ -970,6 +974,31 @@ export class TwinService {
       machines: machinesOut,
       events,
     };
+  }
+
+  // ═════════════════════════════════════════════════════════ the days ahead
+
+  /**
+   * The forecast of the plant: when every order and unit is expected to
+   * finish with the range of each date, where work will wait, what could make
+   * an order late and what the forecast took for granted. With changes it is
+   * a scenario (one more crew, overtime, a stop, late material, a new order),
+   * set against the forecast as things stand. With `play` the answer also
+   * carries the days ahead in the shape of a replay, so the same scene that
+   * shows the past shows the plan: units moving through the bays, crews at
+   * the steps, machines running.
+   */
+  async forecast(user: Actor, opts: { changes?: Change[]; play?: boolean; fresh?: boolean } = {}) {
+    requirePermission(user, 'production:read');
+    const factoryId = factoryOf(user);
+    const built = opts.changes?.length ? await this.forecasts.scenario(factoryId, opts.changes) : await this.forecasts.baseline(factoryId, !!opts.fresh);
+    const out = { ...built.out, canSave: maySaveScenario(user) };
+    if (!opts.play) return out;
+    const p = await this.plant(factoryId);
+    const objects = await this.prisma.twinObject.findMany({ where: { sceneId: p.scene.id, panelId: { not: null } }, select: { panelId: true, transform: true }, orderBy: { createdAt: 'asc' } });
+    const kept = new Map<string, { area?: string; slot?: string }>();
+    for (const o of objects) if (o.panelId && !kept.has(o.panelId)) kept.set(o.panelId, (o.transform ?? {}) as { area?: string; slot?: string });
+    return { ...out, play: forecastPlay(built.plan, { timeZone: built.out.timeZone, layout: p.layout, areas: p.areas, stations: p.stations, machines: p.machines, kept }) };
   }
 }
 
