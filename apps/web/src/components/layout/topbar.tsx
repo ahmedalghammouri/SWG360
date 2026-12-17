@@ -44,7 +44,7 @@ import { useBreadcrumbStore } from '@/store/breadcrumb-store';
 import { NotificationBell } from './notification-bell';
 
 const breadcrumbLabels: Record<string, string> = {
-  apps: 'Apps', cockpit: 'Main dashboard', 'shop-floor': 'Shop floor', schedule: 'Production schedule', genealogy: 'Genealogy', hub: 'Operator tablet', orders: 'Orders & release gate', wip: 'WIP board', labour: 'Labour tracking',
+  apps: 'Apps', cockpit: 'Main dashboard', 'shop-floor': 'Shop floor', twin: 'Digital twin', schedule: 'Production schedule', genealogy: 'Genealogy', hub: 'Operator tablet', orders: 'Orders & release gate', wip: 'WIP board', labour: 'Labour tracking',
   station: 'Station terminal', traveler: 'E-traveler', materials: 'Materials & IQC', test: 'Test bay', runs: 'Test runs',
   fat: 'Factory acceptance', quality: 'NCR & holds', ncr: 'NCR', trace: 'Traceability', databook: 'Data books',
   dispatch: 'Dispatch', safety: 'Permits, LOTO & alerts', vision: 'AI vision', data: 'Records', 'data-model': 'Data model',
