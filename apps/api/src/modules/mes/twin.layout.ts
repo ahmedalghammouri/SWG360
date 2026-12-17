@@ -448,7 +448,7 @@ export function importDxf(text: string, plant: { areas: AreaInfo[]; machines: Ma
     const rect = { x: X({ x: b.minX, y: 0 }), z: Z({ x: 0, y: b.maxY }), w: round2((b.maxX - b.minX) * f), d: round2((b.maxY - b.minY) * f) };
     layout.areas[a.code] = { ...rect, slots: previous.areas[a.code]?.slots ?? SLOTS_BY_TYPE[a.type] ?? 'one-row' };
     const m2 = Math.round(h.poly.m2);
-    const delta = a.areaM2 ? Math.round(((m2 - a.areaM2) / a.areaM2) * 100) : null;
+    const delta = a.areaM2 ? Math.round(((m2 - a.areaM2) / a.areaM2) * 1000) / 10 : null;
     matched.push({ code: a.code, name: a.name, label: h.label, by: h.by, rect, m2, masterM2: a.areaM2, deltaPct: delta });
     if (delta != null && Math.abs(delta) > 15) warnings.push(`${a.code}: ${m2} m² on the drawing, ${a.areaM2} m² in master data`);
     if (h.poly.pts.length !== 4 || Math.abs(h.poly.m2 - rect.w * rect.d) > rect.w * rect.d * 0.03) warnings.push(`${a.code}: the outline is not a rectangle; its bounding rectangle is used`);

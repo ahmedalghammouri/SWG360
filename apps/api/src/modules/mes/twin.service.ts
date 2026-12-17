@@ -39,6 +39,8 @@ export interface TwinAlert {
   target: { kind: 'unit' | 'machine' | 'station' | 'area'; id: string; area: string | null };
   link: string | null;
 }
+/** Changes sent by the layout editor: only what moved. */
+export interface LayoutChange { areas?: Record<string, Partial<Rect> & { slots?: SlotKind }>; machines?: Record<string, Placement>; stations?: Record<string, Placement>; height?: number }
 type Fact = { k: string; v: number | string; tone?: 'good' | 'warn' | 'bad' | 'info' };
 type InfoRow = { code: string; text: string; textAr?: string | null; status?: string | null; link?: string | null };
 const SEVERITY_ORDER: Record<AlertSeverity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
@@ -105,16 +107,14 @@ export class TwinService {
       isDefault: !p.scene.layout,
       canEdit: can(user, 'plant:write'),
       areas: p.areas.map((a) => ({ code: a.code, name: a.name, nameAr: a.nameAr, type: a.type, areaM2: a.areaM2 })),
-      machines: p.machines.map((m) => ({ code: m.code, name: m.name, nameAr: m.nameAr, type: m.type })),
-      stations: p.stations.map((s) => ({ code: s.code, name: s.name, nameAr: s.nameAr, type: s.type })),
+      machines: p.machines.map((m) => ({ code: m.code, name: m.name, nameAr: m.nameAr, type: m.type, area: m.areaId ? p.areaCode.get(m.areaId) ?? null : null })),
+      stations: p.stations.map((s) => ({ code: s.code, name: s.name, nameAr: s.nameAr, type: s.type, area: p.areaCode.get(s.areaId) ?? null })),
     };
   }
 
-  /** Save the layout from the editor: area rectangles, how units stand in each area, and machine and terminal positions. */
-  async saveLayout(user: Actor, body: { areas?: Record<string, Partial<Rect> & { slots?: SlotKind }>; machines?: Record<string, Placement>; stations?: Record<string, Placement>; height?: number }) {
-    requirePermission(user, 'plant:write');
-    const p = await this.plant(factoryOf(user));
-    const next: PlantLayout = { ...p.layout, areas: { ...p.layout.areas }, machines: { ...p.layout.machines }, stations: { ...p.layout.stations } };
+  /** The layout with a set of changes from the editor applied and checked; nothing is saved. */
+  private draft(current: PlantLayout, body: LayoutChange | undefined): PlantLayout {
+    const next: PlantLayout = { ...current, areas: { ...current.areas }, machines: { ...current.machines }, stations: { ...current.stations } };
     const num = (v: unknown, what: string) => {
       const n = Number(v);
       if (!Number.isFinite(n) || n < -50 || n > 3000) throw new BadRequestException(`${what} must be a number of metres on the plan`);
@@ -144,6 +144,22 @@ export class TwinService {
       next.building = { ...next.building, h: round2(h) };
     }
     next.building = buildingOf(next);
+    return next;
+  }
+
+  /** What the layout would be with the editor's changes: the unit positions each area would have. Nothing is saved. */
+  async previewLayout(user: Actor, body: LayoutChange) {
+    requirePermission(user, 'plant:write');
+    const p = await this.plant(factoryOf(user));
+    const layout = this.draft(p.layout, body);
+    return { layout: { ...layout, underlay: [] }, slots: Object.fromEntries(p.areas.map((a) => [a.code, slotsFor(layout.areas[a.code].slots, layout.areas[a.code])])) };
+  }
+
+  /** Save the layout from the editor: area rectangles, how units stand in each area, and machine and terminal positions. */
+  async saveLayout(user: Actor, body: LayoutChange) {
+    requirePermission(user, 'plant:write');
+    const p = await this.plant(factoryOf(user));
+    const next = this.draft(p.layout, body);
     next.source = p.layout.source === 'dxf' ? 'dxf' : 'editor';
     next.updatedAt = new Date().toISOString();
     next.updatedBy = user.name ?? null;
@@ -433,7 +449,7 @@ export class TwinService {
     }
     const areaTarget = (code: string | null) => ({ kind: 'area' as const, id: areas.find((a) => a.code === code)?.id ?? '', area: code });
     for (const s of shortages) alerts.push({ id: `short:${s.id}`, kind: 'shortage', severity: s.status === 'CRITICAL' ? 'high' : 'medium', subject: s.item.itemNo, text: `${Number(s.shortQty)} × ${s.item.description ?? s.item.itemNo} · ${s.productionOrder?.orderNo ?? s.copperWorkOrder?.cwoNo ?? ''}`, since: s.createdAt.toISOString(), target: areaTarget(s.warehouse === 'COPPER' ? firstOfType('BUSBAR', 'COPPER') ?? stores : stores), link: '/preparation' });
-    for (const h of lotHolds) alerts.push({ id: `lot:${h.holdNo}`, kind: 'lot-hold', severity: 'medium', subject: h.inventoryUnit?.lotNo ?? h.inventoryUnit?.serialNo ?? h.item?.itemNo ?? h.holdNo, text: `${h.holdNo}: ${h.reason}`, since: h.createdAt.toISOString(), target: areaTarget(stores), link: '/quality/holds' });
+    for (const h of lotHolds) alerts.push({ id: `lot:${h.holdNo}`, kind: 'lot-hold', severity: 'medium', subject: h.inventoryUnit?.lotNo ?? h.inventoryUnit?.serialNo ?? h.item?.itemNo ?? h.holdNo, text: `${h.holdNo}: ${h.reason}`, since: h.createdAt.toISOString(), target: areaTarget(stores), link: '/quality' });
     for (const s of safety) alerts.push({ id: `safety:${s.id}`, kind: 'safety', severity: s.severity === 'CRITICAL' ? 'critical' : s.severity === 'HIGH' ? 'high' : s.severity === 'MEDIUM' ? 'medium' : 'low', subject: s.alertNo, text: [s.type, s.note].filter(Boolean).join(': '), since: s.createdAt.toISOString(), target: areaTarget(areaOf(s.areaId ?? s.camera?.areaId)), link: '/safety' });
     for (const x of permits.filter((y) => y.status === 'ACTIVE')) alerts.push({ id: `permit:${x.id}`, kind: 'permit', severity: 'info', subject: x.permitNo, text: x.description, since: x.validFrom?.toISOString() ?? null, target: areaTarget(areaOf(x.areaId)), link: '/safety' });
     const toolArea = (t: (typeof tools)[number]) => {
@@ -464,7 +480,7 @@ export class TwinService {
         const locs = locations.filter((l) => l.areaId === a.id);
         const staged = us.filter((u) => u.staged).length;
         facts.push({ k: 'Kits waiting for a bay', v: staged, tone: staged ? 'info' : undefined }, { k: 'Open shortages', v: shortages.length, tone: shortages.length ? 'bad' : 'good' }, { k: 'Material requests in work', v: requests }, { k: 'In quarantine', v: locs.reduce((n, l) => n + (stockAt.get(l.id)?.quarantine ?? 0), 0) });
-        for (const l of locs) rows.push({ code: l.code, text: `${l.name} · ${stockAt.get(l.id)?.available ?? 0}`, link: '/materials/inventory' });
+        for (const l of locs) rows.push({ code: l.code, text: `${l.name} · ${stockAt.get(l.id)?.available ?? 0}`, link: '/materials' });
       } else if (a.type === 'BUSBAR' || a.type === 'COPPER' || a.type === 'PLATING') {
         const ids = new Set(mine.map((m) => m.id));
         const here2 = cwos.filter((w) => { const o = w.copperOperations.find((x) => x.status === 'IN_PROGRESS') ?? w.copperOperations.find((x) => x.status !== 'COMPLETED' && x.status !== 'SKIPPED'); return a.type === 'PLATING' ? !!o?.machineId && ids.has(o.machineId) : !o?.machineId || ids.has(o.machineId) || !machineById.get(o.machineId); });

@@ -101,6 +101,11 @@ export class TwinController {
   @ApiOperation({ summary: 'Save the layout from the editor: area rectangles, how units stand in each area, machine and terminal positions' })
   saveLayout(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.saveLayout(u, b as never); }
 
+  @Post('layout/preview')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'What the layout would be with the editor\'s changes (unit positions of each area); nothing is saved' })
+  previewLayout(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.previewLayout(u, b as never); }
+
   @Delete('layout')
   @ApiOperation({ summary: 'Back to the default layout built from the bay areas' })
   resetLayout(@CurrentUser() u: Actor) { return this.svc.resetLayout(u); }
