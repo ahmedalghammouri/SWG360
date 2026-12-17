@@ -1038,6 +1038,79 @@ async function reporting() {
 }
 
 // ═════════════════════════════════════════════════════════════ 13. Security and data (SOR §12, §17)
+// ───────────────────────────────────────────────────────────── Excel files
+const CRC = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+/** A minimal .xlsx with one sheet of text cells, built without a library (stored zip). */
+function xlsxOf(table) {
+  const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const col = (i) => String.fromCharCode(65 + i);
+  const head = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const files = [
+    ['[Content_Types].xml', `${head}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`],
+    ['_rels/.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${head}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${head}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
+    ['xl/worksheets/sheet1.xml', `${head}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${table.map((r, ri) => `<row r="${ri + 1}">${r.map((v, ci) => `<c r="${col(ci)}${ri + 1}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`],
+  ];
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const [n, text] of files) {
+    const name = Buffer.from(n);
+    const data = Buffer.from(text);
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18); local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26);
+    const dir = Buffer.alloc(46);
+    dir.writeUInt32LE(0x02014b50, 0); dir.writeUInt16LE(20, 4); dir.writeUInt16LE(20, 6); dir.writeUInt32LE(crc, 16);
+    dir.writeUInt32LE(data.length, 20); dir.writeUInt32LE(data.length, 24); dir.writeUInt16LE(name.length, 28); dir.writeUInt32LE(offset, 42);
+    parts.push(local, name, data);
+    central.push(dir, name);
+    offset += 30 + name.length + data.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...parts, cd, end]);
+}
+async function sendFile(who, path, buf, name) {
+  const fd = new FormData();
+  fd.append('file', new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), name);
+  return call(await login(who), 'POST', path, fd);
+}
+async function workbook(who, slug, body) {
+  const res = await fetch(`${BASE}/data/${slug}/excel`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await login(who)}` }, body: JSON.stringify(body) });
+  return { status: res.status, type: res.headers.get('content-type') ?? '', buf: Buffer.from(await res.arrayBuffer()) };
+}
+
+/** SOR §12.1: master data is loaded and kept up to date from Excel, through each table's own template. */
+async function excelImport() {
+  const tpl = await workbook('factory.admin', 'items', { rows: 'none', lang: 'ar' });
+  t(['SOR-12.1', 'UC-082'], 'Excel import template for a master-data table (column keys, explanations, drop-down lists)', tpl.status === 200 && tpl.type.includes('spreadsheetml') && tpl.buf.subarray(0, 2).toString() === 'PK', `${tpl.status} · ${tpl.buf.length} bytes`);
+  const exp = await workbook('factory.admin', 'employees', { rows: 'all' });
+  const back = exp.status === 200 ? await sendFile('factory.admin', '/data/employees/import?commit=false', exp.buf, 'employees.xlsx') : null;
+  t(['SOR-12.1', 'UC-082'], 'An Excel export of a table imports back with no change (round trip)', !!back?.ok && back.data.errorCount === 0 && back.data.rows > 0 && back.data.unchanged === back.data.rows, back ? `${back.data?.rows} rows: ${back.data?.unchanged} unchanged, ${back.data?.errorCount} problems` : `${exp.status}`);
+  const no = `XL-${S.job}`;
+  const header = ['itemNo', 'description', 'uom', 'tracking'];
+  const bad = xlsxOf([header, [`${no}-1`, 'Acceptance import: cable gland M20', 'EA', 'lot'], [`${no}-2`, 'Acceptance import: wrong unit', 'NOPE', 'LOT']]);
+  const chk = await sendFile('factory.admin', '/data/items/import?commit=false', bad, 'items.xlsx');
+  const e = chk.data?.errors?.[0];
+  t(['SOR-12.1', 'SOR-18'], 'The import check names each problem by Excel row and column and saves nothing', chk.ok && chk.data.create === 1 && chk.data.errorCount === 1 && e?.row === 3 && e?.column === 'uom' && !chk.data.committed, e ? `row ${e.row}, ${e.column}: ${e.code} ${e.detail ?? ''}` : msg(chk));
+  const forced = await sendFile('factory.admin', '/data/items/import?commit=true', bad, 'items.xlsx');
+  const none = await rows('items', { q: `${no}-1` });
+  t(['SOR-12.1', 'SOR-18'], 'A file with problems is not imported, not even its good rows', forced.ok && !forced.data.committed && none.length === 0, `${none.length} rows saved`);
+  const good = xlsxOf([header, [`${no}-1`, 'Acceptance import: cable gland M20', 'EA', 'lot']]);
+  const done = await sendFile('factory.admin', '/data/items/import?commit=true', good, 'items.xlsx');
+  const made = await rows('items', { q: `${no}-1` });
+  const trail = await rows('audit_logs', { action: 'ITEM_IMPORT' });
+  t(['SOR-12.1', 'UC-082', 'SOR-17'], 'A clean file is imported in one step and recorded in the audit trail', done.ok && done.data.committed && made.length === 1 && made[0].tracking === 'LOT' && trail.length > 0, made[0] ? `${made[0].itemNo} · ${made[0].tracking} · ${trail.length} import audit entries` : msg(done));
+  const op = await sendFile('operator1', '/data/items/import?commit=false', good, 'items.xlsx');
+  t(['SOR-17', 'SOR-12.1'], 'Only roles that maintain master data can import it', forbidden(op), `${op.status}`);
+}
+
 async function security() {
   const anon = await call(null, 'GET', '/production/orders');
   t(['SOR-17', 'UC-085'], 'User authentication required for every function', anon.status === 401, `${anon.status}`);
@@ -1064,6 +1137,7 @@ async function security() {
   const miss = [];
   for (const [k, r] of Object.entries(master)) { const x = await P.admin.get(`/data/${r}?pageSize=1`); if (!x.ok || !x.data.total) miss.push(k); }
   t(['SOR-12.1', 'UC-082'], 'Master data managed for all 13 SOR categories', miss.length === 0, miss.length ? `missing: ${miss.join(', ')}` : Object.keys(master).join(', '));
+  await excelImport();
   // UC-083: work centers and stations are configured in MES; only administrators change them
   const stns = await rows('stations', {});
   const stn = stns.find((x) => x.code === 'FAS-WR') ?? stns[0];

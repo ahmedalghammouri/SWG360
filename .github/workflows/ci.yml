@@ -1,0 +1,131 @@
+# Checks every push to main and every pull request:
+#   1. the data model files match tools/datamodel/model.py, both apps type-check and build;
+#   2. on a fresh demo database, the demo story (93 checks) and the requirement
+#      acceptance suite (311 checks in the client's numbering) pass.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  TURBO_TELEMETRY_DISABLED: '1'
+
+jobs:
+  build:
+    name: Type check and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Generate the Prisma client
+        working-directory: apps/api
+        run: for i in 1 2 3; do pnpm exec prisma generate && break || sleep 10; done
+      - name: Data model files match tools/datamodel/model.py
+        run: |
+          python3 tools/datamodel/gen.py
+          git diff --exit-code
+      - name: Type check API
+        working-directory: apps/api
+        run: pnpm exec tsc --noEmit -p tsconfig.json
+      - name: Type check web
+        working-directory: apps/web
+        run: pnpm exec tsc --noEmit -p tsconfig.json
+      - name: Build API
+        working-directory: apps/api
+        run: pnpm build
+      - name: Build web
+        working-directory: apps/web
+        run: pnpm build
+
+  suites:
+    name: ${{ matrix.suite }} on a fresh demo database
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [story, acceptance]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: swg360
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # The plant's time zone, as in the Docker images: seed and demo times are factory-local.
+      TZ: Asia/Riyadh
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/swg360?schema=public
+      SWG_PG: postgresql://postgres:postgres@localhost:5432/swg360
+      # Throwaway values for this run only; the demo database is deleted with the runner.
+      JWT_SECRET: ci-access-${{ github.run_id }}-${{ github.run_attempt }}-not-a-real-secret
+      JWT_REFRESH_SECRET: ci-refresh-${{ github.run_id }}-${{ github.run_attempt }}-not-a-real-secret
+      NODE_ENV: development
+      API_PORT: '3001'
+      CORS_ORIGINS: http://localhost:4000
+      LOG_DIR: /tmp/swglogs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Create the database and load the demo plant
+        working-directory: apps/api
+        run: |
+          for i in 1 2 3; do pnpm exec prisma generate && break || sleep 10; done
+          pnpm exec prisma db push --skip-generate
+          pnpm exec ts-node --transpile-only prisma/seed.ts
+      - name: Start the API and wait for the first-boot demo flow
+        working-directory: apps/api
+        run: |
+          pnpm build
+          mkdir -p /tmp/swglogs
+          nohup node dist/main.js > /tmp/swglogs/api.out 2>&1 &
+          for i in $(seq 1 300); do
+            grep -q "Demo flow done" /tmp/swglogs/api.out && break
+            sleep 1
+          done
+          grep "Demo flow done" /tmp/swglogs/api.out
+          if grep -q "step(s) failed" /tmp/swglogs/api.out; then echo "The demo flow had failed steps"; exit 1; fi
+      - name: Run the ${{ matrix.suite }} suite
+        run: node scripts/${{ matrix.suite }}.mjs
+      - name: API log
+        if: always()
+        run: tail -n 150 /tmp/swglogs/api.out || true
+      - name: Keep the acceptance results
+        if: always() && matrix.suite == 'acceptance'
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-results
+          path: docs/acceptance/
+          if-no-files-found: ignore

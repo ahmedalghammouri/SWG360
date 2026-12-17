@@ -65,7 +65,7 @@ async function bootstrap() {
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Tenant-ID', 'X-Request-ID'],
-    exposedHeaders: ['X-Total-Count', 'X-Page', 'X-Per-Page'],
+    exposedHeaders: ['X-Total-Count', 'X-Page', 'X-Per-Page', 'Content-Disposition'],
     preflightContinue: false,
     optionsSuccessStatus: 204,
   });

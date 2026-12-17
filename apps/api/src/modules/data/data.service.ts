@@ -34,7 +34,7 @@ function secondaryField(m: ModelMeta): string | null {
   return null;
 }
 
-type Delegate = {
+export type Delegate = {
   findMany: (a: unknown) => Promise<Record<string, unknown>[]>;
   findFirst: (a: unknown) => Promise<Record<string, unknown> | null>;
   count: (a: unknown) => Promise<number>;
@@ -80,11 +80,11 @@ export class DataService {
     if (!user.permissions?.includes(key)) throw new ForbiddenException(`Missing permission ${key}`);
   }
 
-  private delegate(m: ModelMeta): Delegate {
+  delegate(m: ModelMeta): Delegate {
     return (this.prisma as unknown as Record<string, Delegate>)[m.delegate];
   }
 
-  private baseWhere(m: ModelMeta, user: Actor): Record<string, unknown> {
+  baseWhere(m: ModelMeta, user: Actor): Record<string, unknown> {
     const where: Record<string, unknown> = { ...tenantWhere(m, user.factoryId) };
     if (m.soft) where.deletedAt = null;
     return where;
@@ -124,15 +124,7 @@ export class DataService {
 
     const page = Math.max(1, parseInt(query.page ?? '1', 10) || 1);
     const pageSize = Math.min(MAX_PAGE, Math.max(1, parseInt(query.pageSize ?? '25', 10) || 25));
-    const where = { ...this.baseWhere(m, user), ...this.filters(m, query) };
-
-    if (query.q?.trim()) {
-      const q = query.q.trim();
-      const or: Record<string, unknown>[] = searchFields(m).map((f) => ({ [f]: { contains: q, mode: 'insensitive' } }));
-      if (/^[0-9a-f-]{36}$/i.test(q)) or.push({ id: q });
-      if (or.length) where.AND = [...((where.AND as unknown[]) ?? []), { OR: or }];
-    }
-
+    const where = this.whereFor(m, user, query);
     const orderBy = this.orderBy(m, query.sort);
     const d = this.delegate(m);
     const [rows, total] = await Promise.all([
@@ -234,6 +226,18 @@ export class DataService {
 
   // ───────────────────────────────────────────────────────────── helpers
 
+  /** Tenant scope, field filters and free-text search of a list query (also used by the Excel export). */
+  whereFor(m: ModelMeta, user: Actor, query: Record<string, string>): Record<string, unknown> {
+    const where = { ...this.baseWhere(m, user), ...this.filters(m, query) };
+    if (query.q?.trim()) {
+      const q = query.q.trim();
+      const or: Record<string, unknown>[] = searchFields(m).map((f) => ({ [f]: { contains: q, mode: 'insensitive' } }));
+      if (/^[0-9a-f-]{36}$/i.test(q)) or.push({ id: q });
+      if (or.length) where.AND = [...((where.AND as unknown[]) ?? []), { OR: or }];
+    }
+    return where;
+  }
+
   private async write<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
@@ -268,7 +272,7 @@ export class DataService {
     return where;
   }
 
-  private orderBy(m: ModelMeta, sort?: string) {
+  orderBy(m: ModelMeta, sort?: string) {
     if (sort) {
       const [field, dir] = sort.split(':');
       if (m.fields.some((f) => f.name === field) || field === 'createdAt' || field === 'updatedAt') {

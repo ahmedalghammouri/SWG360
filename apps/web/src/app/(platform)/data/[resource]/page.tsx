@@ -20,6 +20,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Empty, Loading, Mono, Page, PageHeader, PAGE_SIZES, Problems, StatusPill } from '@/components/swg/ui';
 import { RecordFields, editableFields, initialValues, isRequired, toPayload } from '@/components/swg/record-form';
 import { CellValue, STATUSY } from '@/components/swg/cell-value';
+import { ExcelMenu } from '@/components/swg/excel-menu';
 
 interface ListAnswer { rows: Record<string, unknown>[]; total: number; page: number; pageSize: number }
 
@@ -93,6 +94,12 @@ export default function ResourceListPage() {
 
   const canWrite = !model.readOnly && has(`${model.permission}:write`);
   const total = list.data?.total ?? 0;
+  // The export follows what the table shows: search, filters and order.
+  const exportQuery: Record<string, string> = {
+    ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v !== '')),
+    ...(term ? { q: term } : {}),
+    ...(hasCreated ? { sort: `${sort.field}:${sort.dir}` } : {}),
+  };
 
   return (
     <Page className="max-w-none">
@@ -104,6 +111,7 @@ export default function ResourceListPage() {
         actions={
           <div className="flex items-center gap-2">
             <Link href={`/data-model?model=${model.name}`} className="text-sm text-muted-foreground hover:text-foreground"><Mono>{model.table}</Mono></Link>
+            {meta && <ExcelMenu meta={meta} model={model} canWrite={canWrite} query={exportQuery} />}
             {model.readOnly
               ? <span className="inline-flex items-center gap-1.5 rounded-md border px-2.5 h-9 text-xs text-muted-foreground"><Lock className="w-3.5 h-3.5" />{tx('Written by its workflow')}</span>
               : canWrite && <Button onClick={() => setCreating(true)}><Plus className="w-4 h-4" />{tx('New')}</Button>}
