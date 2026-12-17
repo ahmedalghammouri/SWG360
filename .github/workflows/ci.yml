@@ -87,6 +87,7 @@ jobs:
       JWT_SECRET: ci-access-${{ github.run_id }}-${{ github.run_attempt }}-not-a-real-secret
       JWT_REFRESH_SECRET: ci-refresh-${{ github.run_id }}-${{ github.run_attempt }}-not-a-real-secret
       NODE_ENV: development
+      API_PORT: '3001'
       CORS_ORIGINS: http://localhost:4000
       LOG_DIR: /tmp/swglogs
     steps:
