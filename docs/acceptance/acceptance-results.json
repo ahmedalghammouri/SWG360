@@ -1,8 +1,8 @@
 {
- "runAt": "2026-12-16T23:52:31.758Z",
+ "runAt": "2026-12-17T00:02:38.002Z",
  "api": "http://localhost:3001/api/v1",
- "job": "14016",
- "seconds": 135,
+ "job": "14622",
+ "seconds": 136,
  "passed": 311,
  "failed": 0,
  "requirementIds": 349,
@@ -37,9 +37,9 @@
     "UC-081",
     "PP-01"
    ],
-   "title": "Job 14016 released by ERP is accepted",
+   "title": "Job 14622 released by ERP is accepted",
    "pass": true,
-   "detail": "{\"duplicate\":false,\"messageId\":\"560b056f-6331-4768-a3c6-c26418656099\",\"prifNo\":\"PRIF-0008\",\"orders\":[{\"orderNo\":\"WO-14016-001\",\"itemNo\":\"001\",\"id\":\"d4d4844b-cdc4-479b-b780-62a23acfbb85\",\"packageComple"
+   "detail": "{\"duplicate\":false,\"messageId\":\"69426f16-c7a7-442a-b621-d9a8cda042fb\",\"prifNo\":\"PRIF-0008\",\"orders\":[{\"orderNo\":\"WO-14622-001\",\"itemNo\":\"001\",\"id\":\"1c89ee73-2e9d-4eb3-a96c-143563948367\",\"packageComple"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -49,7 +49,7 @@
    ],
    "title": "The same release sent twice is recognised, not duplicated",
    "pass": true,
-   "detail": "{\"duplicate\":true,\"messageId\":\"560b056f-6331-4768-a3c6-c26418656099\",\"response\":{\"orders\":[{\"id\":\"d4d4844b-cdc4-479b-b78"
+   "detail": "{\"duplicate\":true,\"messageId\":\"69426f16-c7a7-442a-b621-d9a8cda042fb\",\"response\":{\"orders\":[{\"id\":\"1c89ee73-2e9d-4eb3-a96"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -60,7 +60,7 @@
    ],
    "title": "One work order per item number",
    "pass": true,
-   "detail": "WO-14016-001, WO-14016-002"
+   "detail": "WO-14622-001, WO-14622-002"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -69,7 +69,7 @@
    ],
    "title": "Work orders are numbered by job and item (WO-<job>-<item>)",
    "pass": true,
-   "detail": "WO-14016-001, WO-14016-002"
+   "detail": "WO-14622-001, WO-14622-002"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -122,7 +122,7 @@
    ],
    "title": "Drawings and work instructions registered against the job",
    "pass": true,
-   "detail": "13 documents, types WORK_INSTRUCTION/OTHER/WIRE_LIST/SCHEMATIC/GA/SLD"
+   "detail": "13 documents, types WORK_INSTRUCTION/WIRE_LIST/SLD/SCHEMATIC/GA/OTHER"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -143,7 +143,7 @@
    ],
    "title": "Production dates carried (planned start and end)",
    "pass": true,
-   "detail": "2026-12-26 → 2027-01-20"
+   "detail": "2026-12-27 → 2027-01-21"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -165,7 +165,7 @@
    ],
    "title": "Copper work orders generated per item for busbar fabrication",
    "pass": true,
-   "detail": "CWO-14016-001 DCN-14016-001-BB1, CWO-14016-002 DCN-14016-002-BB1"
+   "detail": "CWO-14622-001 DCN-14622-001-BB1, CWO-14622-002 DCN-14622-002-BB1"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -333,7 +333,7 @@
    ],
    "title": "Serial generated from job and item (e.g. 12579M001)",
    "pass": true,
-   "detail": "14016M001"
+   "detail": "14622M001"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -343,7 +343,7 @@
    ],
    "title": "Unit carries the ERP tag of its item",
    "pass": true,
-   "detail": "ACC-14016-SG-301"
+   "detail": "ACC-14622-SG-301"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -423,7 +423,7 @@
    ],
    "title": "A unit cannot start before quality adds the customer tag",
    "pass": true,
-   "detail": "409 Quality must add the customer tag before the unit starts [\"14016M001: customer tag not confirmed by quality\"]"
+   "detail": "409 Quality must add the customer tag before the unit starts [\"14622M001: customer tag not confirmed by quality\"]"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -443,7 +443,7 @@
    ],
    "title": "Quality adds the customer tag (one complete unit)",
    "pass": true,
-   "detail": "201 Created · 14016M001"
+   "detail": "201 Created · 14622M001"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -455,7 +455,7 @@
    ],
    "title": "Operator logs in; the station terminal lists the released power cell work with its job and work order",
    "pass": true,
-   "detail": "MEC-03: WO-14016-001 14016M001 op 10"
+   "detail": "MEC-03: WO-14622-001 14622M001 op 10"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -1094,7 +1094,7 @@
    ],
    "title": "Electrical operator logs in; the electrical station lists the assigned job, work order and working area",
    "pass": true,
-   "detail": "DEV-02: WO-14016-001 14016M001 op 130"
+   "detail": "DEV-02: WO-14622-001 14622M001 op 130"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1595,7 +1595,7 @@
    ],
    "title": "Quality inspector verifies CTQs and traceability at the hold point (PIN)",
    "pass": true,
-   "detail": "VERIFIED signature by qc.inspector@swg360.demo, record hash 48a1030dc41f"
+   "detail": "VERIFIED signature by qc.inspector@swg360.demo, record hash 30b8fde2ff8c"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1681,7 +1681,7 @@
    ],
    "title": "Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete",
    "pass": true,
-   "detail": "14016M001: Electrical work complete | 14016M001: Mechanical work complete"
+   "detail": "14622M001: Electrical work complete | 14622M001: Mechanical work complete"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1692,7 +1692,7 @@
    ],
    "title": "The role named on a routing step is told when that step completes (LV box release, front line hand-over)",
    "pass": true,
-   "detail": "14016M001 LVC-07 complete | 14016M001 AFL-08 complete"
+   "detail": "14622M001 LVC-07 complete | 14622M001 AFL-08 complete"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1877,7 +1877,7 @@
    ],
    "title": "FAT PASS is refused until the FAT test results are recorded",
    "pass": true,
-   "detail": "409 Record the FAT test results first [\"14016M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))\"]"
+   "detail": "409 Record the FAT test results first [\"14622M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))\"]"
   },
   {
    "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
@@ -1963,7 +1963,7 @@
    ],
    "title": "Retest passes; results signed and certificate issued",
    "pass": true,
-   "detail": "{\"status\":\"PASSED\",\"certificateNo\":\"TC-14016M001-2\",\"panelStatus\":\"TESTED\"}"
+   "detail": "{\"status\":\"PASSED\",\"certificateNo\":\"TC-14622M001-2\",\"panelStatus\":\"TESTED\"}"
   },
   {
    "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
@@ -2105,7 +2105,7 @@
    ],
    "title": "Rework runs on a separate work order linked to the parent work order",
    "pass": true,
-   "detail": "RW-0007 → order 33178393"
+   "detail": "RW-0007 → order be48436b"
   },
   {
    "chapter": "7. NCR, disposition and rework",
@@ -2114,7 +2114,7 @@
    ],
    "title": "Rework cost is charged to the parent work order",
    "pass": true,
-   "detail": "WO-14016-001-RW2 parent WO-14016-001"
+   "detail": "WO-14622-001-RW2 parent WO-14622-001"
   },
   {
    "chapter": "7. NCR, disposition and rework",
@@ -2226,7 +2226,7 @@
    ],
    "title": "Product QR passport opens without login",
    "pass": true,
-   "detail": "14016M001 · tag ACC-14016-SG-301 · 4 device serials · published 2026-12-16"
+   "detail": "14622M001 · tag ACC-14622-SG-301 · 4 device serials · published 2026-12-17"
   },
   {
    "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
@@ -2272,7 +2272,7 @@
    ],
    "title": "Unit scanned onto the truck",
    "pass": true,
-   "detail": "14016M001 loaded as SHP-26-0013-01"
+   "detail": "14622M001 loaded as SHP-26-0013-01"
   },
   {
    "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
@@ -2292,7 +2292,7 @@
    ],
    "title": "Manufacturing Record archived with a tamper-evident hash",
    "pass": true,
-   "detail": "0207fafc980978e9"
+   "detail": "0c92493cace0e945"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2302,7 +2302,7 @@
    ],
    "title": "Copper work order exists for the job",
    "pass": true,
-   "detail": "CWO-14016-001"
+   "detail": "CWO-14622-001"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2312,7 +2312,7 @@
    ],
    "title": "The copper operator receives the busbar work order on the copper shop terminal",
    "pass": true,
-   "detail": "CWO-14016-001"
+   "detail": "CWO-14622-001"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2358,7 +2358,7 @@
    "ids": [
     "FIXTURE"
    ],
-   "title": "Time-shift fixture used: CWO-14016-002 set to need 900 m of bar, more than in stock",
+   "title": "Time-shift fixture used: CWO-14622-002 set to need 900 m of bar, more than in stock",
    "pass": true,
    "detail": "set through SWG_PG",
    "fixture": true
@@ -2615,7 +2615,7 @@
    ],
    "title": "Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage",
    "pass": true,
-   "detail": "heat HT-88412, 2 bars, 10000 mm → CWO-14016-001 received"
+   "detail": "heat HT-88412, 2 bars, 10000 mm → CWO-14622-001 received"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2736,7 +2736,7 @@
    ],
    "title": "Shifts per client answer: Mech/Elec 07:00-17:00, Copper two shifts",
    "pass": true,
-   "detail": "Copper shift 2 (overtime), Copper shift 1, Mechanical and Electrical day shift, Evening shift B, Day shift A"
+   "detail": "Copper shift 1, Copper shift 2 (overtime), Mechanical and Electrical day shift, Evening shift B, Day shift A"
   },
   {
    "chapter": "10. Traceability",
@@ -2760,7 +2760,7 @@
    ],
    "title": "A printed tag scans to its own unit at the station",
    "pass": true,
-   "detail": "{\"kind\":\"unit\",\"id\":\"a02fd779-7c55-4adc-8944-19aab86da4fd\",\"label\":\"LOT-SA-12-01-001\"}"
+   "detail": "{\"kind\":\"unit\",\"id\":\"28f045d3-93d4-4a32-ae16-5bd9c6113d4a\",\"label\":\"LOT-SA-12-01-001\"}"
   },
   {
    "chapter": "10. Traceability",
@@ -2784,7 +2784,7 @@
    ],
    "title": "Search by serial number finds the unit",
    "pass": true,
-   "detail": "14016M001 → panel 14016M001"
+   "detail": "14622M001 → panel 14622M001"
   },
   {
    "chapter": "10. Traceability",
@@ -2795,7 +2795,7 @@
    ],
    "title": "Forward trace from a component to the unit it went into",
    "pass": true,
-   "detail": "component VD4-01006 → 14016M001 (WO-14016-001)"
+   "detail": "component VD4-01006 → 14622M001 (WO-14622-001)"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2825,7 +2825,7 @@
    ],
    "title": "Order delays alert",
    "pass": true,
-   "detail": "WO-14016-002 is overdue"
+   "detail": "WO-14622-002 is overdue"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2855,7 +2855,7 @@
    ],
    "title": "Overdue work orders alert",
    "pass": true,
-   "detail": "WO-14016-002 is overdue"
+   "detail": "WO-14622-002 is overdue"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2865,7 +2865,7 @@
    ],
    "title": "CTQ failure alert",
    "pass": true,
-   "detail": "CTQ failed on 14016M001 EA-04"
+   "detail": "CTQ failed on 14622M001 EA-04"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2875,7 +2875,7 @@
    ],
    "title": "Failed inspection / test alert",
    "pass": true,
-   "detail": "14016M001 failed CTQ-3"
+   "detail": "14622M001 failed CTQ-3"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2895,7 +2895,7 @@
    ],
    "title": "Rework required alert",
    "pass": true,
-   "detail": "Rework required on 14016M001"
+   "detail": "Rework required on 14622M001"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2935,7 +2935,7 @@
    ],
    "title": "Schedule delay alert (order not started on its planned start date)",
    "pass": true,
-   "detail": "WO-14016-002 not started on its planned start date"
+   "detail": "WO-14622-002 not started on its planned start date"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -3206,7 +3206,7 @@
    ],
    "title": "Operator status shows availability (working, idle, absent), not only who is booked",
    "pass": true,
-   "detail": "{\"employeeId\":\"010803e2-1b18-4a00-9ef8-5226f4861d86\",\"employeeNo\":\"E-1025\",\"name\":\"Adel Al-Shammari\",\"nameAr\":null,\"depa"
+   "detail": "{\"employeeId\":\"f68b4e96-34e3-487f-a205-2b640e6175f6\",\"employeeNo\":\"E-1025\",\"name\":\"Adel Al-Shammari\",\"nameAr\":null,\"depa"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",

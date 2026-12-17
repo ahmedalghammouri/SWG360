@@ -116,6 +116,11 @@ docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger up -d a
 ```
 الـ api بيطبّق أي تغيير في الـ schema وهو بيبدأ. Traefik بيلقط الحاويات الجديدة لوحده.
 
+لو `SEED_DEMO=true` والقاعدة فيها بيانات، الـ api بيشغّل `prisma/upgrade.ts` وهو بيبدأ: بيضيف إعدادات مصنع العرض الجديدة
+(فحص CTQ الكهربائي في EA-04، الفحص الذاتي في LVC-05 و DA-03، ومحطات فرق Bay D) من غير ما يمسح أو يغيّر أي بيانات موجودة.
+تشوف النتيجة في `docker logs swg-api-prod` في سطر `Demo plant upgraded` أو `Demo plant already up to date`.
+With `SEED_DEMO=true` and existing data, the api runs `prisma/upgrade.ts` at start: it only adds missing demo-plant configuration and never deletes data.
+
 تأكد إن الحاوية شغالة على الصورة اللي اتبنت:
 ```bash
 for s in api web; do

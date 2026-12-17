@@ -1,0 +1,71 @@
+/**
+ * SWG360 demo-plant upgrade for databases seeded before 17 Dec 2026.
+ *
+ * The seed wipes and refills, so it never runs on a database that already holds
+ * data. This script adds what later versions of the MV demo plant configure,
+ * without touching anything else: it only creates rows that are missing.
+ *
+ *  - Electrical CTQ checkpoint on EA-04 (UC-042) and the step marked critical
+ *  - Self-inspection checklists on LVC-05 and DA-03 (UC-064)
+ *  - Bay D crew stations, so final-assembly steps record their workstation (ST-02)
+ *
+ * Run: npx ts-node --transpile-only prisma/upgrade.ts   (safe to run any number of times)
+ */
+import { PrismaClient, type CheckpointType, type StationType } from '@prisma/client';
+
+const prisma = new PrismaClient();
+
+const CHECKPOINTS: Array<{ step: string; code: string; name: string; nameAr: string; type: CheckpointType; isCtq: boolean; clause: string | null }> = [
+  { step: 'EA-04', code: 'CP-MV-DEV', name: 'Electrical CTQ: device ratings, positions and labels match the drawing', nameAr: 'خاصية جودة حرجة كهربائية: قيم الأجهزة ومواقعها وعلاماتها مطابقة للمخطط', type: 'CHECKLIST', isCtq: true, clause: 'IEC 62271-200' },
+  { step: 'LVC-05', code: 'CP-MV-SELF-LV', name: 'Self-inspection: LV box complete, fixings tight, gland plate fitted, no debris', nameAr: 'فحص ذاتي: صندوق الجهد المنخفض مكتمل والتثبيت محكم ولوحة المداخل مركبة ولا مخلفات', type: 'CHECKLIST', isCtq: false, clause: null },
+  { step: 'DA-03', code: 'CP-MV-SELF-DOOR', name: 'Self-inspection: door devices, lighting wiring and labels per the drawing', nameAr: 'فحص ذاتي: أجهزة الباب وتوصيلات الإنارة والعلامات حسب المخطط', type: 'CHECKLIST', isCtq: false, clause: null },
+];
+
+const BAY_D_STATIONS: Array<{ code: string; name: string; nameAr: string; type: StationType }> = [
+  { code: 'FAS-BB', name: 'Final assembly: busbar and torque crew', nameAr: 'التجميع النهائي: فريق القضبان والعزم', type: 'BUSBAR' },
+  { code: 'FAS-WR', name: 'Final assembly: wiring crew', nameAr: 'التجميع النهائي: فريق التوصيلات', type: 'WIRING' },
+  { code: 'FAS-ME', name: 'Final assembly: mechanical crew', nameAr: 'التجميع النهائي: الفريق الميكانيكي', type: 'MECHANICAL' },
+];
+
+async function main() {
+  const changes: string[] = [];
+  const routings = await prisma.routingTemplate.findMany({ where: { code: 'RT-MV-SWG' }, include: { routingOperations: true } });
+  for (const routing of routings) {
+    const factoryId = routing.factoryId;
+    for (const c of CHECKPOINTS) {
+      const op = routing.routingOperations.find((o) => o.clientStep === c.step);
+      if (!op) continue;
+      let cp = await prisma.checkpointDefinition.findFirst({ where: { factoryId, code: c.code } });
+      if (!cp) {
+        cp = await prisma.checkpointDefinition.create({ data: { factoryId, code: c.code, name: c.name, nameAr: c.nameAr, type: c.type, isCtq: c.isCtq, clause: c.clause, requiresSecondPerson: false } });
+        changes.push(`checkpoint ${c.code}`);
+      }
+      const linked = await prisma.checkpointMatrix.findFirst({ where: { routingOperationId: op.id, checkpointId: cp.id } });
+      if (!linked) {
+        const sortOrder = await prisma.checkpointMatrix.count({ where: { routingOperationId: op.id } });
+        await prisma.checkpointMatrix.create({ data: { routingOperationId: op.id, checkpointId: cp.id, isMandatory: true, sortOrder } });
+        changes.push(`${c.code} on ${routing.code} ${c.step}`);
+      }
+      const flags = c.isCtq ? { isCritical: true } : { selfInspection: true };
+      if (c.isCtq ? !op.isCritical : !op.selfInspection) {
+        await prisma.routingOperation.update({ where: { id: op.id }, data: flags });
+        changes.push(`${c.step} marked ${c.isCtq ? 'critical' : 'self-inspection'}`);
+      }
+    }
+    const bayD = await prisma.area.findFirst({ where: { factoryId, code: 'BAY-D' } });
+    if (bayD) {
+      for (const s of BAY_D_STATIONS) {
+        const exists = await prisma.station.findFirst({ where: { factoryId, code: s.code } });
+        if (!exists) {
+          await prisma.station.create({ data: { factoryId, areaId: bayD.id, code: s.code, name: s.name, nameAr: s.nameAr, type: s.type, capacity: 4 } });
+          changes.push(`station ${s.code}`);
+        }
+      }
+    }
+  }
+  console.log(changes.length ? `Demo plant upgraded: ${changes.join(', ')}` : 'Demo plant already up to date.');
+}
+
+main()
+  .catch((e) => { console.error(e); process.exitCode = 1; })
+  .finally(() => prisma.$disconnect());

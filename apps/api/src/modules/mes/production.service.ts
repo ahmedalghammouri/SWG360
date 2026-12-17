@@ -496,8 +496,9 @@ export class ProductionService {
 
     if (op.clientStep) problems.push(...(await this.floor.completionProblems(op)));
     // Self-inspection (UC-064): on a step marked for self-inspection, the operator who did
-    // the work records the self-inspection checklist before the step can close.
-    if (op.routingOperation.selfInspection) {
+    // the work records the self-inspection checklist before the step can close. A step with
+    // no checklist configured cannot be self-inspected, so the rule waits for one.
+    if (op.routingOperation.selfInspection && op.routingOperation.checkpointMatrices.length) {
       const own = await this.prisma.checkpointResult.count({ where: { operationId: op.id, performedById: op.performedById ?? user.id, result: { in: ['PASS', 'NA'] } } });
       if (!own) problems.push('Self-inspection not recorded: the operator who did the work records the self-inspection checklist first');
     }
