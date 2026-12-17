@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { applyWriteRules } from './data.rules';
 import {
   REGISTRY, HIDDEN_FIELDS, RESTRICTED_FIELDS, SERVER_FIELDS, WORKFLOW_ONLY,
   findModel, permissionResource, searchFields, slugOf, tenantWhere,
@@ -190,6 +191,7 @@ export class DataService {
       if (!user.factoryId && !data.factoryId) throw new BadRequestException('Select a factory first');
       data.factoryId = user.factoryId ?? data.factoryId;
     }
+    await applyWriteRules(this.prisma, m.name, user, data, null);
     const row = await this.write(() => this.delegate(m).create({ data, include: this.refInclude(m) }));
     await this.audit(user, m, 'CREATE', row.id as string, null, data);
     this.emit(m, user, 'created', row.id as string);
@@ -203,6 +205,7 @@ export class DataService {
     const before = await this.delegate(m).findFirst({ where: { ...this.baseWhere(m, user), id } });
     if (!before) throw new NotFoundException(`${m.name} not found`);
     const data = await this.coerce(m, user, body, 'update');
+    await applyWriteRules(this.prisma, m.name, user, data, before);
     const row = await this.write(() => this.delegate(m).update({ where: { id }, data, include: this.refInclude(m) }));
     const old: Record<string, unknown> = {};
     for (const k of Object.keys(data)) old[k] = before[k];

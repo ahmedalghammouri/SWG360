@@ -1,7 +1,6 @@
-import { UsersView } from '@/features/users/users-view';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Users & Roles' };
-
+/** Users moved into Administration; old links and bookmarks still land on the right screen. */
 export default function UsersPage() {
-  return <UsersView />;
+  redirect('/admin/users');
 }

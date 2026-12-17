@@ -12,7 +12,6 @@ import {
   LogOut,
   User,
   Settings,
-  HelpCircle,
   Wifi,
   WifiOff,
   Activity,
@@ -39,6 +38,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { api } from '@/services/api.client';
 import { useLocale } from '@/lib/use-locale';
+import { routePermission } from '@/lib/nav-permissions';
 import { useWebSocketStatus } from '@/hooks/use-websocket';
 import { useBreadcrumbStore } from '@/store/breadcrumb-store';
 import { NotificationBell } from './notification-bell';
@@ -49,10 +49,16 @@ const breadcrumbLabels: Record<string, string> = {
   fat: 'Factory acceptance', quality: 'NCR & holds', ncr: 'NCR', trace: 'Traceability', databook: 'Data books',
   dispatch: 'Dispatch', safety: 'Permits, LOTO & alerts', vision: 'AI vision', data: 'Records', 'data-model': 'Data model',
   integration: 'Oracle integration', notifications: 'Notifications', rules: 'Notification rules', preferences: 'Preferences',
-  users: 'Users & Roles', panel: 'Panel',
+  users: 'Users', panel: 'Panel', account: 'My account',
   preparation: 'Production preparation', copper: 'Copper and busbar shop', approvals: 'Approvals and shift handover',
   equipment: 'Equipment and calibration', iqi: 'Integrated quality inspection', shipping: 'Shipping preparation',
   dashboards: 'Department dashboards', kpis: 'KPIs', reports: 'Reports', insights: 'Insights',
+};
+
+/** Inside Administration the same words name other screens (Quality is the quality setup there). */
+const adminLabels: Record<string, string> = {
+  admin: 'Administration', plant: 'Plant', people: 'People', users: 'Users', roles: 'Roles', process: 'Process',
+  quality: 'Quality setup', business: 'Customers and items', modules: 'Modules',
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -73,9 +79,10 @@ function Breadcrumb() {
     <nav className="flex items-center gap-1.5 text-sm min-w-0">
       {segments.map((seg, i) => {
         // Resolve label: dynamic store (e.g. JO title) → static map → titlecase → "Details" for bare UUIDs
+        const fixed = (segments[0] === 'admin' && adminLabels[seg]) || breadcrumbLabels[seg];
         const label =
           dynamicLabels[seg] ||
-          (breadcrumbLabels[seg] ? tswg(breadcrumbLabels[seg], { keySeparator: false, nsSeparator: false, defaultValue: breadcrumbLabels[seg] }) : undefined) ||
+          (fixed ? tswg(fixed, { keySeparator: false, nsSeparator: false, defaultValue: fixed }) : undefined) ||
           (UUID_RE.test(seg) ? t('details') : titleCase(seg));
         const isLast = i === segments.length - 1;
         const href = '/' + segments.slice(0, i + 1).join('/');
@@ -226,9 +233,11 @@ function FactoryChip() {
 
 export function Topbar() {
   const { t } = useTranslation('shell');
-  const { user, logout } = useAuthStore();
+  const { user, logout, hasPermission } = useAuthStore();
   const router = useRouter();
   const [searchOpen, setSearchOpen] = useState(false);
+  const adminNeed = routePermission('/admin');
+  const canAdmin = !adminNeed || hasPermission(adminNeed);
 
   return (
     <header className="h-14 border-b border-border/50 bg-background/80 backdrop-blur-xl flex items-center px-4 gap-3 shrink-0 sticky top-0 z-40">
@@ -292,22 +301,22 @@ export function Topbar() {
               </div>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem className="gap-2">
+            <DropdownMenuItem className="gap-2" onClick={() => router.push('/account')}>
               <User size={14} />
               {t('profile')}
             </DropdownMenuItem>
-            <DropdownMenuItem className="gap-2">
-              <Settings size={14} />
-              {t('settings')}
-            </DropdownMenuItem>
-            <DropdownMenuItem className="gap-2">
-              <Activity size={14} />
-              {t('activityLog')}
-            </DropdownMenuItem>
-            <DropdownMenuItem className="gap-2">
-              <HelpCircle size={14} />
-              {t('help')}
-            </DropdownMenuItem>
+            {canAdmin && (
+              <DropdownMenuItem className="gap-2" onClick={() => router.push('/admin')}>
+                <Settings size={14} />
+                {t('settings')}
+              </DropdownMenuItem>
+            )}
+            {hasPermission('admin:read') && (
+              <DropdownMenuItem className="gap-2" onClick={() => router.push('/data/audit-logs')}>
+                <Activity size={14} />
+                {t('activityLog')}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem
               className="gap-2 text-destructive focus:text-destructive"

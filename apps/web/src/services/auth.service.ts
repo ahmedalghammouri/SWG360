@@ -82,7 +82,7 @@ export const authService = {
     api.post('/auth/forgot-password', { email }),
 
   resetPassword: (token: string, password: string) =>
-    api.post('/auth/reset-password', { token, password }),
+    api.post('/auth/reset-password', { token, newPassword: password }),
 
   changePassword: (currentPassword: string, newPassword: string) =>
     api.patch('/auth/change-password', { currentPassword, newPassword }),

@@ -1,10 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Database, History, Link2, Lock, Pencil, Save, X } from 'lucide-react';
+import { Database, History, Link2, Lock, Pencil, Save, Trash2, X } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Empty, Loading, Mono, Page, PageHeader, Problems, Section } from '@/components/swg/ui';
 import { CellValue } from '@/components/swg/cell-value';
 import { RecordFields, editableFields, initialValues, toPayload } from '@/components/swg/record-form';
+import { ConfirmDialog } from '@/components/swg/form-bits';
 
 type Row = Record<string, unknown> & { id: string; _count?: Record<string, number> };
 interface AuditRow { id: string; action: string; createdAt: string; user?: { name: string } | null; oldValues?: unknown; newValues?: unknown }
@@ -22,12 +23,14 @@ interface AuditRow { id: string; action: string; createdAt: string; user?: { nam
 export default function RecordPage() {
   const { resource, id } = useParams<{ resource: string; id: string }>();
   const { tx } = useTx();
+  const router = useRouter();
   const qc = useQueryClient();
   const has = useAuthStore((s) => s.hasPermission);
   const { data: meta } = useMeta();
   const model = meta?.models.find((m) => m.slug === resource);
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
+  const [deleting, setDeleting] = useState(false);
 
   const auditPerm = `${meta?.models.find((m) => m.name === 'AuditLog')?.permission ?? 'admin'}:read`;
   const canAudit = has(auditPerm);
@@ -43,6 +46,11 @@ export default function RecordPage() {
   const save = useMutation({
     mutationFn: () => api.patch<Row>(`/data/${resource}/${id}`, toPayload(fields, values)),
     onSuccess: () => { setEditing(false); qc.invalidateQueries({ queryKey: ['data', resource] }); qc.invalidateQueries({ queryKey: ['audit'] }); },
+  });
+
+  const remove = useMutation({
+    mutationFn: () => api.delete(`/data/${resource}/${id}`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['data', resource] }); router.replace(`/data/${resource}`); },
   });
 
   if (!meta || rec.isLoading) return <Page><Loading /></Page>;
@@ -66,7 +74,12 @@ export default function RecordPage() {
           model.readOnly ? <span className="inline-flex items-center gap-1.5 rounded-md border px-2.5 h-9 text-xs text-muted-foreground"><Lock className="w-3.5 h-3.5" />{tx('Written by its workflow')}</span>
             : canWrite && (editing
               ? <div className="flex gap-2"><Button variant="outline" onClick={() => setEditing(false)}><X className="w-4 h-4" />{tx('Cancel')}</Button><Button disabled={save.isPending} onClick={() => save.mutate()}><Save className="w-4 h-4" />{tx('Save')}</Button></div>
-              : <Button variant="outline" onClick={() => { setValues(initialValues(fields, row)); setEditing(true); }}><Pencil className="w-4 h-4" />{tx('Edit')}</Button>)
+              : (
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => { setValues(initialValues(fields, row)); setEditing(true); }}><Pencil className="w-4 h-4" />{tx('Edit')}</Button>
+                  <Button variant="outline" className="text-rose-600 hover:text-rose-600" onClick={() => { remove.reset(); setDeleting(true); }}><Trash2 className="w-4 h-4" />{tx('Delete')}</Button>
+                </div>
+              ))
         }
       />
 
@@ -135,6 +148,15 @@ export default function RecordPage() {
           </Section>
         </div>
       </div>
+      <ConfirmDialog
+        open={deleting} onOpenChange={(o) => { if (!o) setDeleting(false); }}
+        title={`${tx('Delete')}: ${title}`} confirmLabel={tx('Delete')} busy={remove.isPending}
+        body={tx('“{{name}}” will be deleted. This cannot be undone.', { name: title })}
+        error={remove.error ? (/referenced/i.test(apiProblem(remove.error).message)
+          ? tx('Other records use this one, so it cannot be deleted. Remove them first, or switch it off instead.')
+          : tx(apiProblem(remove.error).message)) : null}
+        onConfirm={() => remove.mutate()}
+      />
     </Page>
   );
 }

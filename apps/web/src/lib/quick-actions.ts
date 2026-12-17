@@ -8,7 +8,7 @@ import {
   GitPullRequest, MessageSquareWarning, Route, ListChecks, ClipboardCheck, TestTube2, Wrench, UserCog, Award, Factory,
   Package, Building2, Camera, Archive, CalendarClock, Cable, Map,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  ChartGantt, Tablet, Workflow,
+  ChartGantt, Tablet, Workflow, SlidersHorizontal, KeyRound,
 } from 'lucide-react';
 
 export interface QuickAction { label: string; href: string; icon: React.ElementType; tone: string; newTab?: boolean }
@@ -105,7 +105,9 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
       { label: 'Integration endpoints', href: '/data/integration-endpoints', icon: Cable, tone: 'text-red-500' },
       { label: 'Retention policies', href: '/data/retention-policies', icon: Archive, tone: 'text-stone-600' },
       { label: 'Digital twin scenes', href: '/data/twin-scenes', icon: Map, tone: 'text-teal-600' },
-      { label: 'Users & Roles', href: '/users', icon: Users, tone: 'text-blue-600' },
+      { label: 'Administration', href: '/admin', icon: SlidersHorizontal, tone: 'text-brand-600' },
+      { label: 'Users and sign-in', href: '/admin/users', icon: Users, tone: 'text-blue-600' },
+      { label: 'Roles and permissions', href: '/admin/roles', icon: KeyRound, tone: 'text-blue-700' },
       { label: 'Notifications', href: '/notifications', icon: Bell, tone: 'text-yellow-600' },
     ],
   },

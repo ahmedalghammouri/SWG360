@@ -16,6 +16,7 @@ import { QUICK_ACTION_GROUPS as ALL_GROUPS } from '@/lib/quick-actions';
 import { routePermission } from '@/lib/nav-permissions';
 import { domainPermission, modelBySlug } from '@/lib/registry';
 import { useAuthStore } from '@/store/auth-store';
+import { useModules } from '@/lib/plant';
 import { cn } from '@/lib/utils';
 
 const container = {
@@ -38,14 +39,17 @@ export function AppsLauncherView() {
   const hasPermission = useAuthStore((s) => s.hasPermission);
   // Show only what this user may open: workspace routes by their route
   // permission, record lists by the read permission of their data domain.
+  // ... and only the modules this plant has switched on.
+  const { isOn } = useModules();
   const QUICK_ACTION_GROUPS = useMemo(() => ALL_GROUPS.map((g) => ({
     ...g,
     actions: g.actions.filter((a) => {
+      if (!isOn(a.href)) return false;
       const m = a.href.startsWith('/data/') ? modelBySlug(a.href.slice(6)) : undefined;
       const need = m ? `${domainPermission(m.domain, m.name)}:read` : routePermission(a.href);
       return !need || hasPermission(need);
     }),
-  })).filter((g) => g.actions.length > 0), [hasPermission]);
+  })).filter((g) => g.actions.length > 0), [hasPermission, isOn]);
 
   const groups = useMemo(() => {
     const needle = q.trim().toLowerCase();

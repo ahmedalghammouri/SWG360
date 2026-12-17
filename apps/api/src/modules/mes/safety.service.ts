@@ -1,9 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { AlertType, AlarmSeverity, Prisma, UserRole, VisionVerdict } from '@prisma/client';
 
 import { MesCore } from './core.service';
 import { QualityService } from './quality.service';
-import { type Actor, factoryOf, nextNo, requirePermission } from './common';
+import { type Actor, can, factoryOf, nextNo, requirePermission } from './common';
 
 /** Approval steps per permit type: the area owner, then HSE. */
 const PERMIT_STEPS: Record<string, UserRole[]> = {
@@ -114,6 +114,8 @@ export class SafetyService {
    * is logged as information. Snapshots are stored blurred by the edge.
    */
   async ingestAlert(user: Actor, body: { cameraCode: string; type: AlertType; confidence?: number; note?: string; snapshotAttachmentId?: string }) {
+    // An event from the vision edge or from HSE; not something every signed-in user may raise.
+    if (!can(user, 'safety:write') && !can(user, 'vision:write')) throw new ForbiddenException('Missing permission safety:write');
     const factoryId = factoryOf(user);
     const cam = await this.prisma.camera.findFirst({ where: { factoryId, code: body.cameraCode }, include: { area: true } });
     if (!cam) throw new NotFoundException('Camera not found');
@@ -137,6 +139,8 @@ export class SafetyService {
   }
 
   async alertAction(user: Actor, id: string, body: { action: 'acknowledge' | 'escalate' | 'close' | 'false_positive'; note?: string }) {
+    requirePermission(user, 'safety:write');
+    if (!['acknowledge', 'escalate', 'close', 'false_positive'].includes(body?.action)) throw new BadRequestException('Unknown alert action');
     const factoryId = factoryOf(user);
     const a = await this.prisma.safetyAlert.findFirst({ where: { id, factoryId } });
     if (!a) throw new NotFoundException('Alert not found');
@@ -155,6 +159,7 @@ export class SafetyService {
 
   /** Vision result from a station camera: a confirmed defect opens an NCR. */
   async ingestVision(user: Actor, body: { panelId: string; operationId?: string; cameraCode?: string; modelCode: string; verdict: VisionVerdict; findings: Array<{ label: string; confidence: number; bbox: number[]; isDefect?: boolean }>; imageAttachmentId?: string }) {
+    if (!can(user, 'vision:write') && !can(user, 'quality:write')) throw new ForbiddenException('Missing permission vision:write');
     const factoryId = factoryOf(user);
     const model = await this.prisma.visionModel.findFirst({ where: { factoryId, code: body.modelCode, isActive: true } });
     if (!model) throw new NotFoundException('Vision model not found or not active');

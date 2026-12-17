@@ -65,6 +65,10 @@ services:
       DEMO_PLANT_LOAD: ${DEMO_PLANT_LOAD:-on}
       # Largest 3D model or site scan the digital twin accepts, in MB (kept on the uploads volume).
       TWIN_MODEL_MAX_MB: ${TWIN_MODEL_MAX_MB:-400}
+      # With SEED_DEMO=false the first-run setup page creates the plant; it asks for this code when set.
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      # Links in emails (password reset) point here.
+      APP_URL: ${APP_URL:-http://localhost:8080}
     volumes:
       - uploads:/repo/apps/api/uploads
     ports:

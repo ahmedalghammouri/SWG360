@@ -121,6 +121,20 @@ export class NotificationsListener {
 
   constructor(private readonly notifications: NotificationsService) {}
 
+  /**
+   * "Forgot password": the link goes to the person's own mailbox. Without a mail
+   * server nothing is sent; the sign-in page then points people to their
+   * administrator instead (see /setup/status).
+   */
+  @OnEvent('auth.password-reset.requested')
+  async passwordReset(payload: { email: string; resetToken: string; resetUrl: string }) {
+    try {
+      await this.notifications.sendPasswordResetEmail(payload.email, payload.resetToken, payload.resetUrl);
+    } catch (e) {
+      this.logger.error(`Password reset email was not sent: ${(e as Error).message}`);
+    }
+  }
+
   @OnEvent('swg.**')
   async handle(payload: SwgEvent & { event?: string }, ...rest: unknown[]) {
     const event = payload.event ?? (rest[0] as string | undefined);

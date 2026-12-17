@@ -10,8 +10,9 @@ import * as crypto from 'crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../database/prisma.service';
 import { resolveRolePermissions } from '../../common/rbac/permission-cache';
+import { safeUser } from '../users/users.service';
 import { KpiService } from '../mes/kpi.service';
-import type { User } from '@prisma/client';
+import type { User, Factory } from '@prisma/client';
 
 export interface JwtPayload {
   sub: string;
@@ -101,9 +102,14 @@ export class AuthService {
       effectiveFactoryCode = factory?.code ?? null;
     }
 
-    // SUPER_ADMIN without factoryCode → no factory context (sees enterprise dashboard)
+    // An enterprise administrator who names no plant: with one plant, that is the
+    // plant they work in; with several, they pick one on the map (no plant context yet).
+    let sessionFactory: Factory | null = null;
     if (user.role === 'SUPER_ADMIN' && !effectiveFactoryCode) {
-      effectiveFactoryId = null;
+      const plants = await this.prisma.factory.findMany({ where: { isActive: true }, take: 2, orderBy: { createdAt: 'asc' } });
+      sessionFactory = plants.length === 1 ? plants[0] : null;
+      effectiveFactoryId = sessionFactory?.id ?? null;
+      effectiveFactoryCode = sessionFactory?.code ?? null;
     }
 
     const tokens = await this.generateTokens(user, effectiveFactoryId, effectiveFactoryCode);
@@ -119,8 +125,10 @@ export class AuthService {
     });
     const permissions = await resolveRolePermissions(this.prisma, user.role);
 
+    const profile = this.sanitizeUser(userWithFactory!) as Record<string, unknown>;
     return {
-      user: { ...this.sanitizeUser(userWithFactory!), permissions },
+      // The plant of the session, when the person has no plant of their own.
+      user: { ...profile, factory: profile.factory ?? sessionFactory, permissions },
       ...tokens,
     };
   }
@@ -375,8 +383,8 @@ export class AuthService {
     }
   }
 
+  /** A user as the client may see it: no hash, secret or reset token; `hasPin` says whether a signature PIN is set. */
   sanitizeUser(user: any) {
-    const { passwordHash, mfaSecret, ...safeUser } = user;
-    return safeUser;
+    return safeUser(user);
   }
 }

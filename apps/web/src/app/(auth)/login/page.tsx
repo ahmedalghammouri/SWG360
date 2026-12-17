@@ -4,7 +4,7 @@ import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Eye, EyeOff, Loader2, Shield, AlertCircle, ArrowLeft, MapPin } from 'lucide-react';
+import { Eye, EyeOff, Languages, Loader2, AlertCircle, ArrowLeft, ArrowRight, MapPin } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -15,12 +15,12 @@ import { authService, type FactoriesOverview } from '@/services/auth.service';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
+import { useTx } from '@/lib/swg';
+import { setLocale } from '@/lib/use-locale';
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  rememberMe: z.boolean().optional(),
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
@@ -38,6 +38,8 @@ function LoginPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const factoryCode = searchParams.get('factory');
+  const { tx, lang, pick } = useTx();
+  const BackArrow = lang === 'ar' ? ArrowRight : ArrowLeft;
 
   const { setAuth } = useAuthStore();
   const { setFactory, allFactories } = useFactoryStore();
@@ -105,7 +107,6 @@ function LoginPageInner() {
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { rememberMe: false },
   });
 
   const onSubmit = async (data: LoginFormData) => {
@@ -142,7 +143,7 @@ function LoginPageInner() {
       const message =
         (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
         'Invalid credentials. Please try again.';
-      setError(message);
+      setError(Array.isArray(message) ? message.join(' · ') : message);
     } finally {
       setIsLoading(false);
     }
@@ -176,12 +177,12 @@ function LoginPageInner() {
               transition={{ duration: 0.6 }}
             >
               <h1 className="text-5xl font-bold text-white leading-tight">
-                Every panel,
+                {tx('Every panel,')}
                 <br />
-                <span className="gradient-text">built right and proven</span>
+                <span className="gradient-text">{tx('built right and proven')}</span>
               </h1>
               <p className="mt-6 text-lg text-white/50 max-w-lg leading-relaxed">
-                Release gate, e-traveler with scan-to-verify and torque, routine tests to IEC 62271-200 and IEC 61439, FAT, data books, dispatch and safety: one record per panel, from drawing to site.
+                {tx('Release gate, e-traveler with scan-to-verify and torque, routine tests to IEC 62271-200 and IEC 61439, FAT, data books, dispatch and safety: one record per panel, from drawing to site.')}
               </p>
             </motion.div>
 
@@ -198,14 +199,14 @@ function LoginPageInner() {
               ]).map((stat) => (
                 <div key={stat.label} className="glass-card rounded-xl p-4">
                   <div className="text-2xl font-bold gradient-text">{stat.value}</div>
-                  <div className="text-xs text-white/40 mt-1">{stat.label}</div>
+                  <div className="text-xs text-white/40 mt-1">{tx(stat.label)}</div>
                 </div>
               ))}
             </motion.div>
           </div>
 
           <div className="text-white/20 text-sm">
-            © 2026 Industry360 — SWG360 switchgear assembly execution, Kingdom of Saudi Arabia
+            © 2026 Industry360 · {tx('SWG360 switchgear assembly execution')}
           </div>
         </div>
       </div>
@@ -218,12 +219,17 @@ function LoginPageInner() {
           transition={{ duration: 0.5 }}
           className="w-full max-w-sm space-y-8"
         >
-          {/* Mobile logo */}
-          <div className="flex items-center gap-3 lg:hidden">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[12px] tracking-tight text-brand-800">
-              SWG
+          <div className="flex items-center justify-between gap-3">
+            {/* Mobile logo */}
+            <div className="flex items-center gap-3 lg:invisible">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[12px] tracking-tight text-brand-800">
+                SWG
+              </div>
+              <div className="font-bold text-lg" dir="ltr"><span>SWG</span><span className="text-accent-600">360°</span></div>
             </div>
-            <div className="font-bold text-lg"><span>SWG</span><span className="text-accent-600">360°</span></div>
+            <button type="button" onClick={() => setLocale(lang === 'ar' ? 'en' : 'ar')} className="flex items-center gap-1.5 h-9 px-3 rounded-lg border text-sm font-medium hover:bg-muted transition">
+              <Languages className="w-4 h-4" />{lang === 'ar' ? 'English' : 'العربية'}
+            </button>
           </div>
 
           {/* Factory context badge */}
@@ -241,7 +247,7 @@ function LoginPageInner() {
                   <div className="text-xs font-bold font-mono" style={{ color: factory.color }}>
                     {factory.code}
                   </div>
-                  <div className="text-[11px] text-muted-foreground leading-tight">{factory.name}</div>
+                  <div className="text-[11px] text-muted-foreground leading-tight">{pick(factory)}</div>
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -254,10 +260,10 @@ function LoginPageInner() {
                 <button
                   type="button"
                   onClick={() => router.push('/')}
-                  className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors ml-2"
+                  className="flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground transition-colors ms-2"
                 >
-                  <ArrowLeft size={12} />
-                  Change
+                  <BackArrow size={12} />
+                  {tx('Change')}
                 </button>
               </div>
             </div>
@@ -267,41 +273,42 @@ function LoginPageInner() {
               onClick={() => router.push('/')}
               className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors"
             >
-              <ArrowLeft size={14} />
-              Back to factory selection
+              <BackArrow size={14} />
+              {tx('Back to plant selection')}
             </button>
           )}
 
           <div>
             <h2 className="text-2xl font-bold text-foreground">
-              {factory ? `Sign in to ${factory.code}` : 'Welcome back'}
+              {factory ? tx('Sign in to {{code}}', { code: factory.code }) : tx('Welcome back')}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {factory
-                ? `Sign in to SWG360 for ${factory.name}`
-                : 'Sign in to your SWG360 account to continue'}
+                ? tx('Sign in to SWG360 for {{plant}}', { plant: pick(factory) })
+                : tx('Sign in to your SWG360 account to continue')}
             </p>
           </div>
 
           <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div className="space-y-2">
-              <Label htmlFor="email">Email address</Label>
+              <Label htmlFor="email">{tx('Email address')}</Label>
               <Input
                 id="email"
                 type="email"
-                placeholder={factory ? `you@${factory.code.toLowerCase()}.com.sa` : 'you@company.com'}
+                placeholder="name@company.com"
                 autoComplete="email"
                 className="h-11"
+                dir="ltr"
                 {...register('email')}
               />
-              {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+              {errors.email && <p className="text-xs text-destructive">{tx(errors.email.message ?? '')}</p>}
             </div>
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
+                <Label htmlFor="password">{tx('Password')}</Label>
                 <Link href="/forgot-password" className="text-xs text-primary hover:text-primary/80 transition-colors">
-                  Forgot password?
+                  {tx('Forgot password?')}
                 </Link>
               </div>
               <div className="relative">
@@ -310,25 +317,20 @@ function LoginPageInner() {
                   type={showPassword ? 'text' : 'password'}
                   placeholder="••••••••"
                   autoComplete="current-password"
-                  className="h-11 pr-11"
+                  className="h-11 pe-11"
+                  dir="ltr"
                   {...register('password')}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  aria-label={tx(showPassword ? 'Hide' : 'Show')}
+                  className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
-            </div>
-
-            <div className="flex items-center gap-2">
-              <Checkbox id="rememberMe" {...register('rememberMe')} />
-              <Label htmlFor="rememberMe" className="text-sm font-normal cursor-pointer">
-                Remember me for 30 days
-              </Label>
+              {errors.password && <p className="text-xs text-destructive">{tx(errors.password.message ?? '')}</p>}
             </div>
 
             <AnimatePresence>
@@ -340,7 +342,7 @@ function LoginPageInner() {
                   className="flex items-start gap-2 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-sm text-destructive"
                 >
                   <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
-                  <span>{error}</span>
+                  <span>{tx(error)}</span>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -348,33 +350,17 @@ function LoginPageInner() {
             <Button type="submit" className="w-full h-11 font-semibold" disabled={isLoading || !hydrated}>
               {isLoading ? (
                 <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Signing in...
+                  <Loader2 className="w-4 h-4 me-2 animate-spin" />
+                  {tx('Signing in…')}
                 </>
               ) : (
-                'Sign in'
+                tx('Sign in')
               )}
             </Button>
           </form>
 
-          <div className="relative">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-background px-3 text-muted-foreground">Or continue with</span>
-            </div>
-          </div>
-
-          <Button variant="outline" className="w-full h-11 gap-2" type="button">
-            <Shield className="w-4 h-4" />
-            Single Sign-On (SSO)
-          </Button>
-
           <p className="text-center text-xs text-muted-foreground">
-            Protected by enterprise-grade security.
-            <br />
-            All activity is logged and audited.
+            {tx('Every sign-in and every change is recorded in the audit trail.')}
           </p>
         </motion.div>
       </div>

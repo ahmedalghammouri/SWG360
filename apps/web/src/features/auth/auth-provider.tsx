@@ -9,6 +9,7 @@ const isPublicRoute = (pathname: string) =>
   pathname === '/' ||
   pathname.startsWith('/passport') ||
   pathname.startsWith('/login') ||
+  pathname.startsWith('/setup') ||
   pathname.startsWith('/forgot-password') ||
   pathname.startsWith('/reset-password');
 

@@ -9,8 +9,12 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { AUDIT_LOG_KEY } from '../decorators/audit-log.decorator';
 
-/** Request body keys whose values must never be written to the audit trail. */
-const SENSITIVE_KEYS = /password|token|secret|authorization|apiKey|refreshToken/i;
+/**
+ * Request body keys whose values must never be written to the audit trail.
+ * A signature PIN is a credential: signed steps send it as `pin`, and anyone
+ * who may read the audit trail could otherwise sign as someone else.
+ */
+export const SENSITIVE_KEYS = /password|token|secret|authorization|apiKey|refreshToken|^pin$|Pin$/i;
 
 /**
  * Persists an audit trail row to `audit_logs` for every handler annotated with
@@ -96,11 +100,14 @@ export class AuditInterceptor implements NestInterceptor {
 }
 
 /** Strips sensitive fields from a request body before it is persisted. */
-function sanitize(body: unknown): Record<string, unknown> | null {
-  if (!body || typeof body !== 'object') return null;
+function sanitize(body: unknown, depth = 0): Record<string, unknown> | null {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return null;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(body as Record<string, unknown>)) {
-    out[k] = SENSITIVE_KEYS.test(k) ? '[redacted]' : v;
+    if (SENSITIVE_KEYS.test(k)) out[k] = '[redacted]';
+    // One level down is enough for the bodies the API takes (e.g. { admin: { password } }).
+    else if (v && typeof v === 'object' && !Array.isArray(v) && depth < 2) out[k] = sanitize(v, depth + 1);
+    else out[k] = v;
   }
   return out;
 }

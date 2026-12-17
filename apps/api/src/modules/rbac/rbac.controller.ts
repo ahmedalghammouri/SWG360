@@ -1,9 +1,11 @@
-import { Controller, Get, Put, Patch, Param, Body } from '@nestjs/common';
+import { Controller, Get, Put, Patch, Post, Param, Body, HttpCode } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import type { UserRole } from '@prisma/client';
 
 import { RbacService } from './rbac.service';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import { AuditLog } from '../../common/decorators/audit-log.decorator';
 
 /**
  * Access Control admin — read the permission catalog + role matrix and edit which
@@ -19,8 +21,8 @@ export class RbacController {
 
   @Get('permissions')
   @ApiOperation({ summary: 'Permission catalog grouped by category + the role list' })
-  catalog() {
-    return this.rbac.getCatalog();
+  catalog(@CurrentUser() user: { enterpriseId: string; factoryId: string | null }) {
+    return this.rbac.getCatalog(user);
   }
 
   @Get('matrix')
@@ -30,12 +32,22 @@ export class RbacController {
   }
 
   @Put('roles/:role')
+  @AuditLog('ROLE_PERMISSIONS_SET')
   @ApiOperation({ summary: "Replace a role's entire permission set" })
   setRole(@Param('role') role: string, @Body() body: { permissionIds: string[] }) {
     return this.rbac.setRoleGrants(role as UserRole, body?.permissionIds ?? []);
   }
 
+  @Post('roles/:role/reset')
+  @HttpCode(200)
+  @AuditLog('ROLE_PERMISSIONS_RESET')
+  @ApiOperation({ summary: 'Put a role back to the standard permission set it ships with' })
+  reset(@Param('role') role: string) {
+    return this.rbac.resetRole(role as UserRole);
+  }
+
   @Patch('roles/:role/permissions/:permissionId')
+  @AuditLog('ROLE_PERMISSION_SET')
   @ApiOperation({ summary: 'Grant or revoke a single permission for a role' })
   toggle(
     @Param('role') role: string,

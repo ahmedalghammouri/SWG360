@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { Factory } from './factories';
 import { SaudiMap } from './saudi-map';
+import { DEFAULT_PLANT_POSITION } from '@/lib/plant';
 import { authService, type FactoriesOverview } from '@/services/auth.service';
 import { useFactoryStore } from '@/store/factory-store';
 
@@ -161,7 +162,7 @@ export function FactorySelector() {
 
   const factories = useMemo<Factory[]>(() =>
     (overview?.factories ?? [])
-      .filter((f) => f.lat != null && f.lng != null)
+      // A plant without coordinates still has to be reachable: it sits at the map's centre until it gets its own.
       .map((f) => ({
         id: f.id,
         code: f.code,
@@ -171,8 +172,8 @@ export function FactorySelector() {
         cityAr: f.cityAr ?? undefined,
         areaM2: f.areaM2,
         twinLevel: f.twinLevel,
-        lat: f.lat!,
-        lng: f.lng!,
+        lat: f.lat ?? DEFAULT_PLANT_POSITION.lat,
+        lng: f.lng ?? DEFAULT_PLANT_POSITION.lng,
         color: f.color,
         glowColor: f.glowColor,
         isActive: f.isActive,
