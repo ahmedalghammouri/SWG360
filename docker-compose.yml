@@ -65,6 +65,8 @@ services:
       DEMO_PLANT_LOAD: ${DEMO_PLANT_LOAD:-on}
       # Largest 3D model or site scan the digital twin accepts, in MB (kept on the uploads volume).
       TWIN_MODEL_MAX_MB: ${TWIN_MODEL_MAX_MB:-400}
+      # How many times the digital twin runs the plant to find the early and the safe date of a forecast (20 to 1000).
+      TWIN_FORECAST_RUNS: ${TWIN_FORECAST_RUNS:-200}
     volumes:
       - uploads:/repo/apps/api/uploads
     ports:

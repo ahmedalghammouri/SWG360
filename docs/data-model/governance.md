@@ -13,6 +13,7 @@ erDiagram
     Station |o--o{ TwinObject : "station"
     PanelUnit |o--o{ TwinObject : "panel"
     Machine |o--o{ TwinObject : "machine"
+    PanelUnit ||--o{ ForecastSnapshot : "panel"
     RetentionPolicy {
         String id PK
         String factoryId FK
@@ -97,6 +98,29 @@ erDiagram
         String panelId FK
         String machineId FK
         Json transform
+    }
+    TwinScenario {
+        String id PK
+        String factoryId FK
+        String name
+        String note
+        Json changes
+        Json result
+        String createdById FK
+        String createdByName
+    }
+    ForecastSnapshot {
+        String id PK
+        String factoryId FK
+        String panelId FK
+        DateTime day
+        DateTime takenAt
+        DateTime finish
+        DateTime safe
+        DateTime due
+        Float remainingMin
+        DateTime actualFinish
+        Float errorDays
     }
 ```
 
@@ -219,3 +243,35 @@ Table `twin_objects`. Object in the twin bound to exactly one MES record (area, 
 | panelId | String | FK → PanelUnit |  |
 | machineId | String | FK → Machine |  |
 | transform | Json |  |  |
+
+## TwinScenario
+
+Table `twin_scenarios`. A saved what-if scenario of the digital twin (level T2): the changes tried against the plan, such as one more crew, overtime, late material, a station down or a new order, with the key figures of the result when it was saved.
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| name | String | required |  |
+| note | String |  |  |
+| changes | Json | required | the list of changes, each with its kind and figures |
+| result | Json |  | key figures of the forecast when the scenario was saved |
+| createdById | String | FK → User |  |
+| createdByName | String |  |  |
+
+## ForecastSnapshot
+
+Table `forecast_snapshots`. The forecast finish of a unit as it stood on one day (level T3), kept so the forecast can be checked against what happened.
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| panelId | String | FK → PanelUnit, required |  |
+| day | DateTime | required | plant-local day of the forecast |
+| takenAt | DateTime | required |  |
+| finish | DateTime | required | most likely finish |
+| safe | DateTime | required | finish reached in 8 of 10 runs |
+| due | DateTime |  |  |
+| remainingMin | Float |  | standard minutes still to do |
+| actualFinish | DateTime |  | filled when the unit finishes |
+| errorDays | Float |  | forecast finish minus actual finish, in days |
+| *unique* | | panelId, day | |

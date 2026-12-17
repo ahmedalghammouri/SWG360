@@ -16,7 +16,7 @@ import { cn } from '@/lib/utils';
 import { Bar, Mono, StatusPill } from '@/components/swg/ui';
 import { Attachments } from '@/components/ui/attachments';
 import {
-  ALERT_LABEL, DEPT_COLOR, DUE_LEGEND, HEAT_FLOOR, HEAT_LABELS, HEAT_RAMP, HOLD_COLOR, MACHINE_COLOR, PERSON_STATE, SEVERITY_COLOR, STATION_COLOR, UNIT_COLOR, jobColor, progressColor, unitColor,
+  ALERT_LABEL, DEPT_COLOR, DUE_LEGEND, HEAT_FLOOR, HEAT_LABELS, HEAT_RAMP, HOLD_COLOR, MACHINE_COLOR, PERSON_STATE, PLANNED_COLOR, SEVERITY_COLOR, STATION_COLOR, UNIT_COLOR, jobColor, progressColor, unitColor,
   type AlertKind, type AreaMode, type ColorMode, type TwinAlert, type TwinArea, type TwinCamera, type TwinMachine, type TwinPerson, type TwinPick, type TwinState, type TwinStation, type TwinUnit,
 } from './types';
 import type { Frame, ReplayIndex } from './frame';
@@ -32,8 +32,22 @@ export const fmtTime = (d: string | number | Date, seconds = false) => new Date(
 export const fmtDay = (d: string | number | Date) => new Date(d).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short', timeZone: plantZone });
 /** The day in few letters, for where there is little room: the weekday and the day of the month. */
 export const fmtDayShort = (d: string | number | Date) => new Date(d).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', timeZone: plantZone });
+/** A day as its number and month, for a narrow place: 4 Jan. */
+export const fmtDayMonth = (d: string | number | Date) => new Date(d).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', timeZone: plantZone });
+/** The day of the month alone, for the narrowest places: many days side by side on a time line. */
+export const fmtDayNumber = (d: string | number | Date) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', timeZone: plantZone });
 /** A time of the day, with its day in front when the replay holds more than one. */
 export const fmtWhen = (d: string | number | Date, withDay: boolean) => (withDay ? `${fmtDay(d)} ${fmtTime(d)}` : fmtTime(d));
+/**
+ * The face of a run that may hold a day's name beside its figures (Sun 20 Dec 16:42). In English it is the
+ * fixed-pitch face, so rows line up. Arabic words keep the text face: a typewriter face spreads Arabic letters apart.
+ */
+export const dayFace = () => (dateLocale().startsWith('ar') ? 'tabular-nums' : 'font-mono');
+
+/** A number with its unit. The number is written left to right and the unit follows the page, so that in Arabic the unit comes after the number as it is read. */
+export function Qty({ n, unit, className }: { n: string | number; unit: string; className?: string }) {
+  return <span className={cn('whitespace-nowrap', className)}><span dir="ltr" className="font-mono">{n}</span> {unit}</span>;
+}
 
 // ─────────────────────────────────────────────────────────── small parts
 
@@ -231,7 +245,7 @@ export function StationCard({ station, areaName, onClose, onPick }: { station: T
   const { tx, pick, lang } = useTx();
   return (
     <Card title={<><Mono>{station.code}</Mono> {pick(station)}</>} onClose={onClose} icon={MonitorSmartphone}>
-      <Row k={tx('State')}><span className="font-semibold" style={{ color: STATION_COLOR[station.state] }}>{tx(cap(station.state))}</span> · {areaName}{station.loadToday != null && <span className="ms-2 text-xs text-muted-foreground" dir="ltr">{tx('load today')} {station.loadToday}%</span>}</Row>
+      <Row k={tx('State')}><span className="font-semibold" style={{ color: STATION_COLOR[station.state] }}>{tx(cap(station.state))}</span> · {areaName}{station.loadToday != null && <span className="ms-2 whitespace-nowrap text-xs text-muted-foreground">{tx('load today')} <span dir="ltr">{station.loadToday}%</span></span>}</Row>
       {station.andon && <div className="rounded-md border border-rose-500/40 bg-rose-500/5 p-2 text-xs"><AlertTriangle className="inline w-3.5 h-3.5 text-rose-600 me-1" />{tx('Andon call')}: {lang === 'ar' ? station.andon.reasonAr ?? station.andon.reason : station.andon.reason} · {station.andon.minutes} {tx('min')}</div>}
       {station.downtime && <div className="rounded-md border border-rose-500/40 bg-rose-500/5 p-2 text-xs">{tx('Down')}: {lang === 'ar' ? station.downtime.reasonAr ?? station.downtime.reason : station.downtime.reason} · {station.downtime.minutes} {tx('min')}</div>}
       {station.current.length ? station.current.map((c) => (
@@ -336,7 +350,7 @@ export function ReplayUnitCard({ id, replay, ix, t, frame, areaName, onClose, on
       {crew.length > 0 && <Row k={tx('Crew on it')}><span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" />{crew.map((p) => (lang === 'ar' && p.nameAr) || p.name).join('، ')}</span></Row>}
       {fu?.held && <div className="rounded-md border border-rose-500/40 bg-rose-500/5 p-2 text-xs"><PauseOctagon className="inline w-3.5 h-3.5 text-rose-600 me-1" />{u.holds.filter((h) => +new Date(h.from) <= t && t < +new Date(h.to)).map((h) => h.reason).join(' · ')}</div>}
       <Row k={multi ? tx('Where it stood that week') : tx('Where it stood that day')}>
-        {u.stays.map((s) => <div key={s.from} className="text-xs"><span dir="ltr" className="font-mono">{fmtWhen(s.from, multi)}–{fmtWhen(s.to, multi && fmtDay(s.to) !== fmtDay(s.from))}</span> {areaName(s.area)} · <Mono className="text-xs">{s.slot.id}</Mono></div>)}
+        {u.stays.map((s) => <div key={s.from} className="text-xs"><span dir="ltr" className={dayFace()}>{fmtWhen(s.from, multi)}–{fmtWhen(s.to, multi && fmtDay(s.to) !== fmtDay(s.from))}</span> {areaName(s.area)} · <Mono className="text-xs">{s.slot.id}</Mono></div>)}
       </Row>
       <div className="flex flex-wrap gap-2 pt-1">
         <LinkBtn href={`/station/traveler/${u.id}`}>{tx('Open traveler')}</LinkBtn>
@@ -357,12 +371,12 @@ export function ReplayPersonCard({ id, replay, t, onClose }: { id: string; repla
     <Card title={pick(p)} onClose={onClose} icon={HardHat}>
       <div className="text-xs"><Mono className="text-xs">{p.no}</Mono> <span className="text-muted-foreground">{p.department ? tx(humanize(p.department)) : ''}</span></div>
       {multi
-        ? <Row k={tx('On the floor')}><div className="space-y-0.5">{present.map((x) => <div key={x.from} dir="ltr" className="font-mono text-xs">{fmtDay(x.from)} {fmtTime(x.from)} – {fmtTime(x.to)}</div>)}{!present.length && <span className="text-xs text-muted-foreground">—</span>}</div></Row>
+        ? <Row k={tx('On the floor')}><div className="space-y-0.5">{present.map((x) => <div key={x.from} dir="ltr" className={cn(dayFace(), 'text-xs')}>{fmtDay(x.from)} {fmtTime(x.from)} – {fmtTime(x.to)}</div>)}{!present.length && <span className="text-xs text-muted-foreground">—</span>}</div></Row>
         : <Row k={tx('Shift')}><span dir="ltr" className="font-mono text-xs">{p.in ? fmtTime(p.in) : '—'} – {p.out ? fmtTime(p.out) : '…'}</span></Row>}
       <Row k={tx('At this time')}>{seg ? <><Mono className="text-xs">{seg.subject}</Mono> {pick(seg, 'label')}</> : <span className="text-muted-foreground">{tx('No booking')}</span>}</Row>
       <Row k={multi ? tx('Bookings that week') : tx('Bookings that day')}>
         <div className="max-h-48 overflow-y-auto space-y-0.5 pe-1">
-          {p.work.map((w) => <div key={w.from + w.subject} className={cn('text-xs', w === seg && 'font-semibold')}><span dir="ltr" className="font-mono">{fmtWhen(w.from, multi)}–{fmtTime(w.to)}</span> <Mono className="text-xs">{w.subject}</Mono> <span className="text-muted-foreground">{pick(w, 'label')}</span></div>)}
+          {p.work.map((w) => <div key={w.from + w.subject} className={cn('text-xs', w === seg && 'font-semibold')}><span dir="ltr" className={dayFace()}>{fmtWhen(w.from, multi)}–{fmtTime(w.to)}</span> <Mono className="text-xs">{w.subject}</Mono> <span className="text-muted-foreground">{pick(w, 'label')}</span></div>)}
         </div>
       </Row>
       <div className="rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground flex gap-1.5"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Position by task: the person is shown at the unit or machine of the current booking. Nobody is tracked.')}</div>
@@ -418,13 +432,13 @@ const STATUS_LEGEND: Array<[string, string]> = [
   ['RELEASED', 'Released / kitted'], ['IN_ASSEMBLY', 'In assembly'], ['INSPECTED', 'Inspected'], ['IN_TEST', 'In test'], ['TESTED', 'Tested'], ['FAT_PASSED', 'FAT passed'], ['RELEASED_FOR_DISPATCH', 'Released for dispatch'],
 ];
 
-export function Legend({ mode, jobs, replay, areaMode = 'type', dark = false }: { mode: ColorMode; jobs: string[]; replay: boolean; areaMode?: AreaMode; dark?: boolean }) {
+export function Legend({ mode, jobs, replay, areaMode = 'type', dark = false, forecast = false }: { mode: ColorMode; jobs: string[]; replay: boolean; areaMode?: AreaMode; dark?: boolean; forecast?: boolean }) {
   const { tx } = useTx();
   const dot = (c: string, l: string, round = false) => <span key={l} className="inline-flex items-center gap-1"><span className={cn('w-2.5 h-2.5', round ? 'rounded-full' : 'rounded-sm')} style={{ background: c }} />{l}</span>;
   return (
     <div className="pointer-events-none flex flex-wrap gap-x-3 gap-y-1 rounded-lg bg-background/85 px-3 py-2 text-[11px] shadow backdrop-blur-sm">
       {mode === 'status' && !replay && STATUS_LEGEND.map(([k, l]) => dot(UNIT_COLOR[k], tx(l)))}
-      {mode === 'status' && replay && [dot('#10b981', tx('In work')), dot('#64748b', tx('Waiting'))]}
+      {mode === 'status' && replay && [dot('#10b981', tx('In work')), dot('#64748b', tx('Waiting')), ...(forecast ? [dot(PLANNED_COLOR, tx('Not released yet'))] : [])]}
       {mode === 'job' && jobs.slice(0, 12).map((j) => dot(jobColor(j, jobs), j))}
       {mode === 'progress' && (
         <span className="inline-flex items-center gap-1.5">{tx('Progress')} <span dir="ltr" className="inline-flex items-center gap-1">0%<span className="h-2.5 w-24 rounded-sm" style={{ background: `linear-gradient(90deg, ${progressColor(0)}, ${progressColor(50)}, ${progressColor(100)})` }} />100%</span></span>

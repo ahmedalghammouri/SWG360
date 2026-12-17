@@ -487,7 +487,7 @@ export function ModelsPanel({ data, models, draft, setDraft, onTool, onFly, laye
                           <li key={i} className={cn('flex items-center gap-1.5', i === step && 'font-semibold text-foreground', i > step && 'text-muted-foreground')}>
                             {i < step ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <span className="grid h-3.5 w-3.5 place-items-center rounded-full border text-[9px]" dir="ltr">{i + 1}</span>}
                             <span>{l}</span>
-                            {align.pts[i] && <span className="ms-auto font-mono text-[10px] text-muted-foreground" dir="ltr">{align.pts[i][0].toFixed(2)} · {align.pts[i][1].toFixed(2)}</span>}
+                            {align.pts[i] && <span className="ms-auto font-mono text-[10px] text-muted-foreground"><span dir="ltr">{align.pts[i][0].toFixed(2)} · {align.pts[i][1].toFixed(2)}</span></span>}
                           </li>
                         ))}
                       </ol>
