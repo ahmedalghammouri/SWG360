@@ -30,6 +30,7 @@ export default function AdminBusinessPage() {
             resource="customers" title="Customers" icon={Building2} noun="customer"
             hint="Who the panels are built for. Open a customer to manage its projects."
             columns={['code', 'name', 'country', 'specRef', 'portalAccess']} fields={['code', 'name', 'nameAr', 'country', 'specRef', 'portalAccess', 'oracleId']}
+            hints={{ specRef: "The specification set this customer's panels must meet." }}
             labels={{ specRef: 'Customer specification', portalAccess: 'May follow orders online', oracleId: 'ERP reference' }}
             children={[{
               title: 'Projects', resource: 'projects', parentField: 'customerId', noun: 'project',
@@ -59,6 +60,7 @@ export default function AdminBusinessPage() {
             hint="Breakers, busbars, relays, wire and every other part or material. Tracking decides whether a part is followed by serial number, by lot, or not at all."
             columns={['itemNo', 'description', 'itemClassId', 'uomId', 'tracking', 'criticality', 'isActive']}
             fields={['itemNo', 'description', 'descriptionAr', 'itemClassId', 'uomId', 'manufacturerId', 'mpn', 'tracking', 'criticality', 'ratingA', 'ratingV', 'poles', 'breakingKa', 'shelfLifeDays', 'barcodePattern', 'source', 'isActive']}
+            hints={{ barcodePattern: 'The pattern a supplier label must match when it is scanned (a regular expression). Leave empty to accept any label.' }}
             labels={{ itemNo: 'Item number', itemClassId: 'Item class', uomId: 'Unit', manufacturerId: 'Manufacturer', mpn: 'Manufacturer part number', ratingA: 'Rated current (A)', ratingV: 'Rated voltage (V)', breakingKa: 'Breaking capacity (kA)', shelfLifeDays: 'Shelf life (days)', barcodePattern: 'Barcode pattern', source: 'Comes from', isActive: 'In use' }}
             filters={['tracking', 'criticality']}
           />
@@ -68,6 +70,7 @@ export default function AdminBusinessPage() {
             resource="item-classes" title="Item classes" icon={Shapes} noun="item class"
             hint="Groups of items that are handled the same way: tracking, incoming inspection, scan-to-verify at installation."
             columns={['code', 'name', 'tracking', 'criticality', 'iqcRequired', 'scanToVerify']} fields={['code', 'name', 'nameAr', 'tracking', 'criticality', 'iqcRequired', 'scanToVerify']}
+            hints={{ scanToVerify: 'Items of this class should be scanned when they are installed.' }}
             labels={{ iqcRequired: 'Incoming inspection', scanToVerify: 'Scan when installed' }}
           />
         )}

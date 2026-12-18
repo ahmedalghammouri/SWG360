@@ -311,13 +311,13 @@ function LoginPageInner() {
                   {tx('Forgot password?')}
                 </Link>
               </div>
-              <div className="relative">
+              <div className="relative" dir="ltr">
                 <Input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="••••••••"
                   autoComplete="current-password"
-                  className="h-11 pe-11"
+                  className="h-11 pr-11"
                   dir="ltr"
                   {...register('password')}
                 />
@@ -325,7 +325,7 @@ function LoginPageInner() {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={tx(showPassword ? 'Hide' : 'Show')}
-                  className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>

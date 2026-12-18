@@ -27,7 +27,7 @@ export default function AdminQualityPage() {
             columns={['code', 'name', 'type', 'unit', 'lowerLimit', 'upperLimit', 'isCtq', 'requiresSecondPerson']}
             fields={['code', 'name', 'nameAr', 'type', 'unit', 'lowerLimit', 'target', 'upperLimit', 'isCtq', 'requiresSecondPerson', 'requiresPhoto', 'clause', 'instructions']}
             labels={{ type: 'Kind of check', lowerLimit: 'Lowest allowed', upperLimit: 'Highest allowed', target: 'Target value', isCtq: 'Critical to quality', requiresSecondPerson: 'Second person signs', requiresPhoto: 'Photo needed', clause: 'Standard clause', instructions: 'How to check' }}
-            hints={{ isCtq: 'Critical checks feed the quality KPIs and block the step when they fail.', requiresSecondPerson: 'Someone other than the person who did the work must confirm it.' }}
+            hints={{ clause: 'The clause of the standard this check proves, for example IEC 61439-1 11.4.', isCtq: 'Critical checks feed the quality KPIs and block the step when they fail.', requiresSecondPerson: 'Someone other than the person who did the work must confirm it.' }}
             filters={['type', 'isCtq']}
           />
         )}
@@ -62,7 +62,8 @@ export default function AdminQualityPage() {
               title: 'Tests', resource: 'test-plan-items', parentField: 'testPlanId', noun: 'test', sort: 'seq:asc', autoNumber: { field: 'seq', step: 1 },
               columns: ['seq', 'clause', 'name', 'unit', 'lowerLimit', 'upperLimit', 'instrumentType', 'isMandatory'],
               fields: ['seq', 'clause', 'name', 'nameAr', 'method', 'unit', 'lowerLimit', 'upperLimit', 'expectedText', 'instrumentType', 'isMandatory'],
-              labels: { seq: 'Order', clause: 'Standard clause', lowerLimit: 'Lowest allowed', upperLimit: 'Highest allowed', expectedText: 'Expected result (text)', instrumentType: 'Instrument', isMandatory: 'Must be run' },
+              hints: { expectedText: 'For a pass or fail item: the result that counts as a pass.' },
+                labels: { seq: 'Order', clause: 'Standard clause', lowerLimit: 'Lowest allowed', upperLimit: 'Highest allowed', expectedText: 'Expected result (text)', instrumentType: 'Instrument', isMandatory: 'Must be run' },
             }]}
           />
         )}

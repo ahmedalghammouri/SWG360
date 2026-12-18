@@ -41,7 +41,7 @@ export default function AdminPlantPage() {
             columns={['code', 'name', 'type', 'areaM2', 'craneCapacityT', 'isRestricted', 'isActive']}
             fields={['code', 'name', 'nameAr', 'type', 'areaM2', 'craneCapacityT', 'isRestricted', 'sortOrder', 'description', 'isActive']}
             labels={{ areaM2: 'Floor area (m²)', craneCapacityT: 'Crane capacity (t)', isRestricted: 'Restricted zone', isActive: 'In use', sortOrder: 'Order on screens' }}
-            hints={{ type: 'The kind of work done here. Routing steps look for a bay of their kind.', isRestricted: 'Entry needs a permit, as in the high-voltage test area.' }}
+            hints={{ craneCapacityT: 'The largest crane that serves this bay, in tonnes.', type: 'The kind of work done here. Routing steps look for a bay of their kind.', isRestricted: 'Entry needs a permit, as in the high-voltage test area.' }}
             filters={['type']}
             children={[{
               title: 'Workstations of this bay', resource: 'stations', parentField: 'areaId', noun: 'workstation',
@@ -76,7 +76,7 @@ export default function AdminPlantPage() {
 }
 
 const STATION_LABELS = { areaId: 'Bay', capacity: 'People at once', hasScanner: 'Scanner', hasPrinter: 'Label printer', hasCamera: 'Camera', deviceId: 'Tablet or device ID', isActive: 'In use' };
-const STATION_HINTS = { type: 'The kind of work done here. A routing step of this kind can be given to this workstation.', capacity: 'How many people can work here at the same time.' };
+const STATION_HINTS = { type: 'The kind of work done here. A routing step of this kind can be given to this workstation.', capacity: 'How many people can work here at the same time.', deviceId: 'The asset tag of the tablet or terminal at this workstation.' };
 
 function ProfileAndHours() {
   const { tx } = useTx();

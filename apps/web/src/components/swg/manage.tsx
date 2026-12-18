@@ -147,7 +147,8 @@ function useFriendly(model: MetaModel, labels?: Record<string, string>) {
       return { title: tx('{{fields}} is already used. Choose another value.', { fields: (fields.length ? fields : [model.display]).map(name).join(', ') }), problems: [] };
     }
     if (/referenced by other records/.test(p.message)) {
-      return { title: tx('Other records use this one, so it cannot be deleted. Remove them first, or switch it off instead.'), problems: [] };
+      const canSwitchOff = model.fields.some((f) => f.name === 'isActive');
+      return { title: tx(canSwitchOff ? 'Other records use this one, so it cannot be deleted. Remove them first, or switch it off instead.' : 'Other records use this one, so it cannot be deleted. Remove them first.'), problems: [] };
     }
     if (/ is required(;|$)/.test(p.message)) {
       const missing = p.message.split(';').map((s) => /^\s*(\w+) is required/.exec(s)?.[1]).filter((s): s is string => !!s);
@@ -319,7 +320,7 @@ function ManageList(props: ManageProps & { meta: Meta; model: MetaModel }) {
                 <tr key={r.id} className={cn('border-b last:border-0 group', (kids?.length || canWrite) && 'cursor-pointer hover:bg-muted/50', hasActive && r.isActive === false && 'opacity-60')}
                   onClick={() => { if (kids?.length) setOpened(r.id); else if (canWrite) setForm({ row: r }); }}>
                   {columns.map((c) => (
-                    <td key={c.name} className="px-4 py-2 align-middle">
+                    <td key={c.name} className={cn('px-4 py-2 align-middle', (c.name === model.display || c.name === 'name' || c.name === 'title') && 'min-w-[16ch]')}>
                       {c.name === 'isActive' && canWrite && !props.render?.isActive ? (
                         <span onClick={(e) => e.stopPropagation()}><Toggle checked={r.isActive !== false} disabled={toggleActive.isPending} onChange={() => toggleActive.mutate(r)} label={tx('Active')} /></span>
                       ) : <Cell meta={meta} f={c} row={r} wording={props} twin={!twins.has(`${c.name}Ar`)} />}
@@ -410,7 +411,7 @@ function RecordDialog({ meta, model, row, noun, fields: only, fixed, defaults, p
           {row && <DialogDescription><bdi>{pick(row, model.display)}</bdi></DialogDescription>}
         </DialogHeader>
         <form onSubmit={(e) => { e.preventDefault(); if (!missing.length) save.mutate(); }} className="space-y-4">
-          <RecordFields meta={meta} model={model} only={names} pickers={pickers} labels={labels} hints={hints} choices={choices} values={values} onChange={(n, v) => setValues((x) => ({ ...x, [n]: v }))} />
+          <RecordFields meta={meta} model={model} only={names} pickers={pickers} labels={labels} hints={hints} choices={choices} docs={false} values={values} onChange={(n, v) => setValues((x) => ({ ...x, [n]: v }))} />
           {err && <Problems title={err.title} problems={err.problems} />}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>{tx('Cancel')}</Button>

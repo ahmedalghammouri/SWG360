@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import * as Popover from '@radix-ui/react-popover';
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
@@ -130,25 +130,29 @@ export function formFields(model: MetaModel, only?: string[]): RegField[] {
  * text field that holds another record's id into a search box for that table;
  * `labels` and `hints` word a field the way the screen's reader says it.
  */
-export function RecordFields({ meta, model, values, onChange, only, pickers, labels, hints, choices }: {
+export function RecordFields({ meta, model, values, onChange, only, pickers, labels, hints, choices, docs = true }: {
   meta: Meta; model: MetaModel; values: Record<string, string>; onChange: (name: string, v: string) => void;
   only?: string[]; pickers?: Record<string, string>; labels?: Record<string, string>; hints?: Record<string, string>;
+  /** false = show only the hints the screen wrote, not the data model's own notes (which are written for integrators). */
+  docs?: boolean;
   /** Field name → the values a free-text field may take here, as a drop-down. */
   choices?: Record<string, Array<{ value: string; label: string }>>;
 }) {
   const { tx } = useTx();
   const fields = useMemo(() => formFields(model, only), [model, only]);
+  const base = useId();
   return (
     <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       {fields.map((f) => {
+        const id = `${base}-${f.name}`;
         const label = (
-          <Label className="text-xs font-medium">
+          <Label htmlFor={id} className="text-xs font-medium">
             {tx(labels?.[f.name] ?? fieldLabel(f.name))}{isRequired(f) && <span className="text-rose-500"> *</span>}
           </Label>
         );
         const v = values[f.name] ?? '';
         const wide = f.kind === 'json' || (f.type === 'String' && LONG_TEXT.test(f.name));
-        const hint = hints?.[f.name] ?? f.doc;
+        const hint = hints?.[f.name] ?? (docs ? f.doc : undefined);
         let control: React.ReactNode;
         if (pickers?.[f.name]) {
           control = <RefPicker meta={meta} target={pickers[f.name]} value={v || null} onChange={(id) => onChange(f.name, id ?? '')} />;
@@ -165,17 +169,17 @@ export function RecordFields({ meta, model, values, onChange, only, pickers, lab
         } else if (f.type === 'Boolean') {
           control = (
             <label className="flex items-center gap-2 h-9 text-sm">
-              <input type="checkbox" className="w-4 h-4 accent-brand-600" checked={v === 'true'} onChange={(e) => onChange(f.name, e.target.checked ? 'true' : 'false')} />
+              <input id={id} type="checkbox" className="w-4 h-4 accent-brand-600" checked={v === 'true'} onChange={(e) => onChange(f.name, e.target.checked ? 'true' : 'false')} />
               {tx('Yes')}
             </label>
           );
         } else if (f.kind === 'json') {
-          control = <Textarea rows={4} className="font-mono text-xs" value={v} onChange={(e) => onChange(f.name, e.target.value)} />;
+          control = <Textarea id={id} rows={4} className="font-mono text-xs" value={v} onChange={(e) => onChange(f.name, e.target.value)} />;
         } else if (wide) {
-          control = <Textarea rows={3} value={v} onChange={(e) => onChange(f.name, e.target.value)} />;
+          control = <Textarea id={id} rows={3} value={v} onChange={(e) => onChange(f.name, e.target.value)} />;
         } else {
           const type = f.type === 'DateTime' ? 'datetime-local' : ['Int', 'Float', 'Decimal', 'BigInt'].includes(f.type) ? 'number' : /^(start|end)Time$/.test(f.name) ? 'time' : 'text';
-          control = <Input type={type} step={f.type === 'Int' ? 1 : 'any'} value={v} onChange={(e) => onChange(f.name, e.target.value)} dir={/Ar$/.test(f.name) ? 'rtl' : undefined} />;
+          control = <Input id={id} type={type} step={f.type === 'Int' ? 1 : 'any'} value={v} onChange={(e) => onChange(f.name, e.target.value)} dir={/Ar$/.test(f.name) ? 'rtl' : undefined} />;
         }
         return (
           <div key={f.name} className={cn('space-y-1.5', wide && 'sm:col-span-2')}>

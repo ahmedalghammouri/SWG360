@@ -325,8 +325,14 @@ function UserDialog({ user, roles, isSelf, onClose }: { user: UserRow | null; ro
     if ((employee?.id ?? null) !== (user?.employee?.id ?? null)) body.employeeId = employee?.id ?? null;
     if (creating) return api.post('/users', { ...body, password: v.password, ...(v.pin ? { pin: v.pin } : {}) });
     return api.patch(`/users/${user.id}`, body);
-  }, { success: tx(creating ? 'User added' : 'Saved'), quiet: true, onDone: onClose });
+  }, { success: tx(creating ? 'User added' : 'Saved'), quiet: true, onDone: () => { if (creating) setCreated(true); else onClose(); } });
   const failure = save.error ? apiProblem(save.error) : null;
+  // A new sign-in ends on a hand-over step: the administrator sees what to give the person.
+  const [created, setCreated] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(v.password); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* the field stays visible to copy by hand */ }
+  };
 
   /** Choosing the employee record fills what the form does not have yet. */
   const chooseEmployee = (e: EmployeeRow | null) => {
@@ -343,6 +349,25 @@ function UserDialog({ user, roles, isSelf, onClose }: { user: UserRow | null; ro
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !save.isPending) onClose(); }}>
       <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-y-auto">
+        {created ? (
+          <>
+            <DialogHeader>
+              <DialogTitle>{tx('The sign-in is ready')}</DialogTitle>
+              <DialogDescription>{tx('Hand these over in person. {{name}} can change the password from My account after the first sign-in.', { name: v.name.trim() })}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <Field label={tx('Email')}><Input readOnly value={v.email.trim().toLowerCase()} dir="ltr" onFocus={(e) => e.currentTarget.select()} /></Field>
+              <Field label={tx('First password')}>
+                <div className="flex gap-2">
+                  <Input readOnly value={v.password} dir="ltr" className="font-mono" onFocus={(e) => e.currentTarget.select()} />
+                  <Button type="button" variant="outline" className="shrink-0" onClick={copy}>{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}{tx(copied ? 'Copied' : 'Copy')}</Button>
+                </div>
+              </Field>
+              {!v.pin && <p className="text-xs text-muted-foreground">{tx('No signature PIN yet: the person sets one from My account before signing inspections, tests or approvals.')}</p>}
+              <DialogFooter><Button type="button" onClick={onClose}>{tx('Done')}</Button></DialogFooter>
+            </div>
+          </>
+        ) : (<>
         <DialogHeader>
           <DialogTitle>{creating ? tx('Add user') : `${tx('Edit')}: ${user.name}`}</DialogTitle>
           <DialogDescription>{creating ? tx('The person signs in with the email and the password you set here, and can change the password afterwards.') : tx('Change the details, the role or the employee link. Password and signature PIN have their own actions.')}</DialogDescription>
@@ -412,6 +437,7 @@ function UserDialog({ user, roles, isSelf, onClose }: { user: UserRow | null; ro
             <Button type="submit" disabled={save.isPending}>{save.isPending && <Loader2 className="w-4 h-4 animate-spin" />}{tx(creating ? 'Add user' : 'Save')}</Button>
           </DialogFooter>
         </form>
+        </>)}
       </DialogContent>
     </Dialog>
   );

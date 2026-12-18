@@ -11,12 +11,17 @@
  *  - Bay D crew stations, so final-assembly steps record their workstation (ST-02)
  *  - Twin level T3 on a plant still marked T1: the twin now forecasts and runs scenarios
  *
+ * It acts on the demo plant only (the plant of the ...@swg360.demo sign-ins) and leaves a real plant alone.
+ *
  * Run: npx ts-node --transpile-only prisma/upgrade.ts   (safe to run any number of times)
  */
 import { PrismaClient, type CheckpointType, type StationType } from '@prisma/client';
 import { EMPLOYEE_NAME_AR } from './seeds/names-ar';
 
 const prisma = new PrismaClient();
+
+/** The demo sign-ins end with this; a database without them holds a real plant. */
+const DEMO_DOMAIN = '@swg360.demo';
 
 const CHECKPOINTS: Array<{ step: string; code: string; name: string; nameAr: string; type: CheckpointType; isCtq: boolean; clause: string | null }> = [
   { step: 'EA-04', code: 'CP-MV-DEV', name: 'Electrical CTQ: device ratings, positions and labels match the drawing', nameAr: 'خاصية جودة حرجة كهربائية: قيم الأجهزة ومواقعها وعلاماتها مطابقة للمخطط', type: 'CHECKLIST', isCtq: true, clause: 'IEC 62271-200' },
@@ -32,7 +37,15 @@ const BAY_D_STATIONS: Array<{ code: string; name: string; nameAr: string; type: 
 
 async function main() {
   const changes: string[] = [];
-  const routings = await prisma.routingTemplate.findMany({ where: { code: 'RT-MV-SWG' }, include: { routingOperations: true } });
+  // Only the demo plant is touched: the plant the demo sign-ins belong to. A real plant that loaded the starter
+  // library has a routing with the same code, and SEED_DEMO=true left on by mistake must never change it.
+  const demoUsers = await prisma.user.findMany({ where: { email: { endsWith: DEMO_DOMAIN }, factoryId: { not: null } }, select: { factoryId: true }, distinct: ['factoryId'] });
+  const demoPlants = demoUsers.map((u) => u.factoryId as string);
+  if (!demoPlants.length) {
+    console.log('No demo plant in this database: nothing to upgrade.');
+    return;
+  }
+  const routings = await prisma.routingTemplate.findMany({ where: { code: 'RT-MV-SWG', factoryId: { in: demoPlants } }, include: { routingOperations: true } });
   for (const routing of routings) {
     const factoryId = routing.factoryId;
     for (const c of CHECKPOINTS) {
@@ -73,7 +86,7 @@ async function main() {
     if (raised) changes.push('twin level T3');
   }
   let named = 0;
-  for (const [name, nameAr] of Object.entries(EMPLOYEE_NAME_AR)) named += (await prisma.employee.updateMany({ where: { name, nameAr: null }, data: { nameAr } })).count;
+  for (const [name, nameAr] of Object.entries(EMPLOYEE_NAME_AR)) named += (await prisma.employee.updateMany({ where: { name, nameAr: null, factoryId: { in: demoPlants } }, data: { nameAr } })).count;
   if (named) changes.push(`${named} Arabic crew names`);
   console.log(changes.length ? `Demo plant upgraded: ${changes.join(', ')}` : 'Demo plant already up to date.');
 }

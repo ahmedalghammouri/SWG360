@@ -3,6 +3,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
+import { createHash, timingSafeEqual } from 'crypto';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
@@ -13,6 +14,13 @@ import { MODULE_KEYS, PLANT_MODULES, moduleStates } from './plant-modules';
 import { applyBase, applyLayout, applyProcess, type PackCounts } from './starter';
 
 interface Actor { id: string; role: string; factoryId: string | null; permissions?: string[] }
+
+/** Compares two secrets without telling, by the time it takes, how much of a guess was right. */
+function sameText(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
+}
 
 export interface SetupInput {
   token?: string;
@@ -103,8 +111,11 @@ export class SetupService implements OnModuleInit {
    * user at all; after that it answers 409 for ever.
    */
   async run(input: SetupInput) {
+    // Closed first: once anybody can sign in, setup answers the same thing whatever is sent,
+    // so it can neither be replayed nor used to try setup codes.
+    if (await this.prisma.user.count()) throw new ConflictException('Setup has already been completed. Sign in instead');
     const token = this.setupToken();
-    if (token && (input?.token ?? '').trim() !== token) throw new ForbiddenException('The setup code is not correct');
+    if (token && !sameText((input?.token ?? '').trim(), token)) throw new ForbiddenException('The setup code is not correct');
 
     const errors: string[] = [];
     const company = input?.company ?? {};
@@ -177,7 +188,7 @@ export class SetupService implements OnModuleInit {
           newValues: { company: companyName, plant: plantName, code: plantCode, administrator: email, packs, created } as Prisma.InputJsonValue,
         },
       });
-      return { factory: { id: factory.id, code: factory.code, name: factory.name }, admin: { email: user.email, name: user.name }, created };
+      return { factory: { id: factory.id, code: factory.code, name: factory.name, nameAr: factory.nameAr }, admin: { email: user.email, name: user.name }, created };
     }, { timeout: 60_000, maxWait: 15_000 });
 
     // The catalogue is applied at start; make sure it is there for the very first sign-in.

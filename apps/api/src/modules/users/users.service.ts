@@ -67,11 +67,14 @@ const PUBLIC_SELECT = {
   employee: { select: { id: true, employeeNo: true, name: true, nameAr: true } },
 } satisfies Prisma.UserSelect;
 
-/** Drop every credential from a full user row, and say whether a signature PIN is set. */
+/**
+ * Drop every credential from a full user row, and say whether a signature PIN is set.
+ * Safe to apply twice: a row that was already cleaned keeps what it says about the PIN.
+ */
 export function safeUser<T extends Record<string, unknown>>(user: T) {
   const { passwordHash, pinHash, mfaSecret, passwordResetToken, passwordResetExpiry, ...safe } = user;
   void passwordHash; void mfaSecret; void passwordResetToken; void passwordResetExpiry;
-  return { ...safe, hasPin: !!pinHash };
+  return { ...safe, hasPin: 'pinHash' in user ? !!pinHash : (user as { hasPin?: unknown }).hasPin === true };
 }
 
 export interface UserInput {

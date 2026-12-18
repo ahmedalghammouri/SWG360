@@ -26,6 +26,7 @@
     "db:push": "pnpm --filter @swg360/api exec prisma db push",
     "datamodel": "python3 tools/datamodel/gen.py",
     "demo:story": "node scripts/story.mjs",
+    "check:readiness": "node scripts/readiness.mjs",
     "demo:reset": "pnpm db:push && pnpm db:seed"
   },
   "devDependencies": {

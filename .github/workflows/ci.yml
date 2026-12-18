@@ -1,7 +1,9 @@
 # Checks every push to main and every pull request:
 #   1. the data model files match tools/datamodel/model.py, both apps type-check and build;
 #   2. on a fresh demo database, the demo story (93 checks) and the requirement
-#      acceptance suite (374 checks in the client's numbering) pass.
+#      acceptance suite (374 checks in the client's numbering) pass;
+#   3. a real plant can start from an empty database (first-time setup, users, roles,
+#      guided records) and the permission rules hold on the demo plant (readiness checks).
 name: CI
 
 on:
@@ -133,3 +135,85 @@ jobs:
           name: acceptance-results
           path: docs/acceptance/
           if-no-files-found: ignore
+
+  readiness:
+    name: readiness on an empty database, then on the demo plant
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: swg360
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      TZ: Asia/Riyadh
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/swg360?schema=public
+      # Throwaway values for this run only; the database is deleted with the runner.
+      JWT_SECRET: ci-access-${{ github.run_id }}-${{ github.run_attempt }}-not-a-real-secret
+      JWT_REFRESH_SECRET: ci-refresh-${{ github.run_id }}-${{ github.run_attempt }}-not-a-real-secret
+      NODE_ENV: development
+      API_PORT: '3001'
+      CORS_ORIGINS: http://localhost:4000
+      LOG_DIR: /tmp/swglogs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Create an empty database (tables only, as a real plant starts)
+        working-directory: apps/api
+        run: |
+          for i in 1 2 3; do pnpm exec prisma generate && break || sleep 10; done
+          pnpm exec prisma db push --skip-generate
+      - name: Start the API on the empty database
+        working-directory: apps/api
+        run: |
+          pnpm build
+          mkdir -p /tmp/swglogs
+          nohup node dist/main.js > /tmp/swglogs/api-empty.out 2>&1 &
+          echo $! > /tmp/api.pid
+          for i in $(seq 1 120); do
+            grep -q "API running on port" /tmp/swglogs/api-empty.out && break
+            sleep 1
+          done
+          grep "API running on port" /tmp/swglogs/api-empty.out
+      - name: A real plant starts from nothing
+        run: node scripts/readiness.mjs --phase fresh
+      - name: The demo upgrade leaves a real plant alone
+        working-directory: apps/api
+        run: |
+          pnpm exec ts-node --transpile-only prisma/upgrade.ts | tee /tmp/upgrade.out
+          grep -q "No demo plant in this database" /tmp/upgrade.out
+      - name: Load the demo plant in its place
+        working-directory: apps/api
+        run: |
+          kill "$(cat /tmp/api.pid)" || true
+          sleep 2
+          pnpm exec ts-node --transpile-only prisma/seed.ts
+          nohup node dist/main.js > /tmp/swglogs/api.out 2>&1 &
+          for i in $(seq 1 300); do
+            grep -q "Demo flow done" /tmp/swglogs/api.out && break
+            sleep 1
+          done
+          grep "Demo flow done" /tmp/swglogs/api.out
+      - name: Permissions and secrets on the demo plant
+        run: node scripts/readiness.mjs --phase demo
+      - name: API logs
+        if: always()
+        run: |
+          tail -n 80 /tmp/swglogs/api-empty.out || true
+          tail -n 120 /tmp/swglogs/api.out || true

@@ -33,8 +33,8 @@ export default function AdminPeoplePage() {
             hint="Everyone whose work is booked: operators, technicians, inspectors, leaders. Open an employee to record skills, team and training. A sign-in is given under Users."
             columns={['employeeNo', 'name', 'jobTitle', 'department', 'employmentType', 'supervisorId', 'userId', 'isActive']}
             fields={['employeeNo', 'name', 'nameAr', 'jobTitle', 'department', 'employmentType', 'badgeNo', 'supervisorId', 'costCenterId', ...(seeCost ? ['hourlyCost'] : []), 'hiredAt', 'language', 'isActive']}
-            labels={{ employeeNo: 'Employee number', badgeNo: 'Badge number', supervisorId: 'Reports to', userId: 'Sign-in', hourlyCost: 'Hourly cost (SAR)', hiredAt: 'Joined on', language: 'Language on the tablet', isActive: 'Working here' }}
-            hints={{ department: 'Work in a bay is offered to the people of its department.', badgeNo: 'The number on the badge the employee scans.' }}
+            labels={{ employeeNo: 'Employee number', badgeNo: 'Badge number', supervisorId: 'Reports to', costCenterId: 'Cost centre', userId: 'Sign-in', hourlyCost: 'Hourly cost (SAR)', hiredAt: 'Joined on', language: 'Language on the tablet', isActive: 'Working here' }}
+            hints={{ hourlyCost: 'Used for labour costing. Only roles that may see costs see this field.', department: 'Work in a bay is offered to the people of its department.', badgeNo: 'The number on the badge the employee scans.' }}
             choices={{ department: DEPARTMENTS, language: LANGUAGES }}
             filters={['employmentType', 'isActive']}
             children={[

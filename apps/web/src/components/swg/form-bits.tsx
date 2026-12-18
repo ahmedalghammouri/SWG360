@@ -5,7 +5,7 @@
  * administration screens: a labelled field, password and PIN inputs with their
  * rules, an on/off switch and a confirmation dialog.
  */
-import React, { useState } from 'react';
+import React, { useState, cloneElement, isValidElement, useId } from 'react';
 import { AlertTriangle, Check, Eye, EyeOff, Loader2, X } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
@@ -18,10 +18,14 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 export function Field({ label, hint, error, required, children, className }: {
   label: React.ReactNode; hint?: React.ReactNode; error?: React.ReactNode; required?: boolean; children: React.ReactNode; className?: string;
 }) {
+  // The label names its control for screen readers and focuses it on click, when the control is one input.
+  const auto = useId();
+  const single = isValidElement<{ id?: string }>(children) ? children : null;
+  const id = single ? single.props.id ?? auto : undefined;
   return (
     <div className={cn('space-y-1.5', className)}>
-      <Label className="text-xs font-medium">{label}{required && <span className="text-rose-500"> *</span>}</Label>
-      {children}
+      <Label htmlFor={id} className="text-xs font-medium">{label}{required && <span className="text-rose-500"> *</span>}</Label>
+      {single && !single.props.id ? cloneElement(single, { id }) : children}
       {error ? <p className="text-[11px] text-rose-600">{error}</p> : hint ? <p className="text-[11px] text-muted-foreground">{hint}</p> : null}
     </div>
   );
@@ -81,9 +85,9 @@ export function PasswordInput({ value, onChange, placeholder, autoComplete = 'ne
   const { tx } = useTx();
   const [show, setShow] = useState(false);
   return (
-    <div className="relative">
-      <Input id={id} type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoComplete={autoComplete} className={cn('pe-10', className)} dir="ltr" />
-      <button type="button" onClick={() => setShow((s) => !s)} aria-label={tx(show ? 'Hide' : 'Show')} className="absolute end-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground">
+    <div className="relative" dir="ltr">
+      <Input id={id} type={show ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} autoComplete={autoComplete} className={cn('pr-10', className)} dir="ltr" />
+      <button type="button" onClick={() => setShow((s) => !s)} aria-label={tx(show ? 'Hide' : 'Show')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-muted-foreground hover:text-foreground">
         {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
       </button>
     </div>

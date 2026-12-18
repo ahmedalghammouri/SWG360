@@ -25,7 +25,7 @@ import { Problems } from '@/components/swg/ui';
 import { Field, PasswordInput, PasswordRules, PinInput, passwordOk, pinOk } from '@/components/swg/form-bits';
 
 interface Status { needsSetup: boolean; demo: boolean; factories: number; tokenRequired: boolean }
-interface Result { factory: { id: string; code: string; name: string }; admin: { email: string; name: string }; created: Record<string, number> }
+interface Result { factory: { id: string; code: string; name: string; nameAr?: string | null }; admin: { email: string; name: string }; created: Record<string, number> }
 
 const STEPS = [
   { key: 'plant', title: 'Company and plant', hint: 'Who you are and where you build', icon: Building2 },
@@ -180,7 +180,7 @@ export default function SetupPage() {
                 <div className="flex items-start gap-4">
                   <span className="w-12 h-12 rounded-2xl bg-emerald-500/15 text-emerald-600 flex items-center justify-center shrink-0"><BadgeCheck className="w-6 h-6" /></span>
                   <div>
-                    <h1 className="text-2xl font-bold tracking-tight">{tx('{{plant}} is ready to sign in', { plant: done.factory.name })}</h1>
+                    <h1 className="text-2xl font-bold tracking-tight">{tx('{{plant}} is ready to sign in', { plant: (lang === 'ar' && done.factory.nameAr) || done.factory.name })}</h1>
                     <p className="text-sm text-muted-foreground mt-1">{tx('Sign in as {{email}} with the password you chose.', { email: done.admin.email })}</p>
                   </div>
                 </div>
@@ -321,8 +321,8 @@ export default function SetupPage() {
                     <div className="rounded-xl border p-4 text-sm">
                       <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">{tx('You are about to create')}</div>
                       <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
-                        <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{tx('Company')}</dt><dd className="font-medium truncate">{f.companyName}</dd></div>
-                        <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{tx('Plant')}</dt><dd className="font-medium truncate"><bdi>{f.plantCode}</bdi> · {f.plantName}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{tx('Company')}</dt><dd className="font-medium truncate">{(lang === 'ar' && f.companyNameAr.trim()) || f.companyName}</dd></div>
+                        <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{tx('Plant')}</dt><dd className="font-medium truncate"><bdi>{f.plantCode}</bdi> · {(lang === 'ar' && f.plantNameAr.trim()) || f.plantName}</dd></div>
                         <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{tx('Working hours')}</dt><dd className="font-medium" dir="ltr">{f.shiftStart} – {f.shiftEnd}</dd></div>
                         <div className="flex justify-between gap-3"><dt className="text-muted-foreground">{tx('Administrator')}</dt><dd className="font-medium truncate"><bdi>{f.email}</bdi></dd></div>
                       </dl>

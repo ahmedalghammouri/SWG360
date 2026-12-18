@@ -153,7 +153,7 @@ export default function RecordPage() {
         title={`${tx('Delete')}: ${title}`} confirmLabel={tx('Delete')} busy={remove.isPending}
         body={tx('“{{name}}” will be deleted. This cannot be undone.', { name: title })}
         error={remove.error ? (/referenced/i.test(apiProblem(remove.error).message)
-          ? tx('Other records use this one, so it cannot be deleted. Remove them first, or switch it off instead.')
+          ? tx(model.fields.some((f) => f.name === 'isActive') ? 'Other records use this one, so it cannot be deleted. Remove them first, or switch it off instead.' : 'Other records use this one, so it cannot be deleted. Remove them first.')
           : tx(apiProblem(remove.error).message)) : null}
         onConfirm={() => remove.mutate()}
       />

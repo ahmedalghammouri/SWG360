@@ -29,7 +29,7 @@ export default function AdminProcessPage() {
             fields={['code', 'name', 'nameAr', 'standard', 'defaultRoutingId', 'defaultTestPlanId', 'requiresCustomerTag', 'isActive']}
             pickers={{ defaultRoutingId: 'RoutingTemplate', defaultTestPlanId: 'TestPlan' }}
             labels={{ defaultRoutingId: 'Routing', defaultTestPlanId: 'Test plan', requiresCustomerTag: 'Customer tag needed', isActive: 'In use', standard: 'Standard' }}
-            hints={{ defaultRoutingId: 'The routing new orders of this family follow.', requiresCustomerTag: 'A unit cannot be released until the customer tag is entered.' }}
+            hints={{ standard: 'For example IEC 61439-2 or IEC 62271-200.', defaultRoutingId: 'The routing new orders of this family follow.', requiresCustomerTag: 'A unit cannot be released until the customer tag is entered.' }}
           />
         )}
         {tab === 'routings' && (
@@ -53,6 +53,7 @@ export default function AdminProcessPage() {
                 requiresPermit: 'Permit needed', parallelGroup: 'Parallel group', clientStep: 'Customer step code', notifyOnComplete: 'Tell this role when done', instructionsDocId: 'Work instruction',
               },
               hints: {
+                parallelGroup: "Steps that carry the same group may run at the same time.", clientStep: "The customer's own code for this task, for example PCA-03.", isCritical: "The step is marked as critical on the unit traveler.", selfInspection: "The operator who did the work records the checklist of the step before it can be completed.", notifyOnComplete: "The role that is told when this step is completed, for example PRODUCTION_SUPERVISOR.",
                 isHoldPoint: 'Work stops here until quality verifies the step.', requiresApproval: 'The next step waits until the supervisor approves this one.',
                 stationType: 'Leave empty when any workstation of the bay will do.', stdMinutes: 'Planned time for one unit; the schedule and the labour variance use it.',
               },
@@ -62,6 +63,7 @@ export default function AdminProcessPage() {
                 hint: 'The checks the operator or the inspector records before the step can be finished.',
                 columns: ['checkpointId', 'isMandatory', 'sampling', 'customerId', 'sortOrder'],
                 fields: ['checkpointId', 'isMandatory', 'sampling', 'itemClassId', 'customerId', 'sortOrder'],
+                hints: { sampling: 'How many units are checked: ALL, 1_IN_N or FIRST_ARTICLE.' },
                 labels: { checkpointId: 'Checkpoint', isMandatory: 'Must be recorded', sampling: 'Sampling', itemClassId: 'Only for item class', customerId: 'Only for customer', sortOrder: 'Order' },
               }],
             }]}
@@ -91,6 +93,7 @@ export default function AdminProcessPage() {
             columns={['assetNo', 'name', 'type', 'serialNo', 'calibrationDue', 'calibrationStatus', 'stationId', 'isActive']}
             fields={['assetNo', 'name', 'type', 'make', 'model', 'serialNo', 'rangeMin', 'rangeMax', 'unit', 'calibrationIntervalDays', 'calibrationDue', 'alertDaysBefore', 'calibrationStatus', 'stationId', 'department', 'location', 'isActive']}
             labels={{ assetNo: 'Asset number', serialNo: 'Serial number', rangeMin: 'Range from', rangeMax: 'Range to', calibrationIntervalDays: 'Calibrate every (days)', calibrationDue: 'Next calibration', alertDaysBefore: 'Warn (days before)', stationId: 'Kept at workstation', isActive: 'In use' }}
+            hints={{ alertDaysBefore: 'How many days before the due date the calibration warning starts.' }}
             filters={['type', 'calibrationStatus']}
           />
         )}

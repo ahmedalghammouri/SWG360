@@ -64,7 +64,7 @@ cat .env.hostinger
 ```
 - `APP_DOMAIN` = الدومين الفرعي من غير `https://`، ونفس الاسم اللي عليه الـ A record.
 - استخدم `openssl rand -hex` مش `-base64`: كلمة سر الداتابيز بتدخل في رابط الاتصال، والحروف `/` و `+` بتبوّظه.
-- `SEED_DEMO=true` في أول تشغيل لو عايز بيانات العرض (المستخدمين التجريبيين، أوامر MV، ورشة النحاس). خليها `false` لقاعدة بيانات إنتاج نظيفة.
+- `SEED_DEMO=true` في أول تشغيل لو عايز بيانات العرض (المستخدمين التجريبيين، أوامر MV، ورشة النحاس). للمصنع الحقيقي خليها `false` واتبع فقرة [تشغيل مصنع حقيقي](#تشغيل-مصنع-حقيقي--starting-a-real-plant) قبل أول تشغيل.
 - `DEMO_FLOW=off` (اختياري): يمنع تشغيل الأوامر الحية للعرض تلقائيًا في أول تشغيل.
 - `DEMO_PLANT_LOAD=off` (اختياري): يمنع إضافة «حِمل المصنع» لبيانات العرض (وحدات في كل العنابر والاختبار والشحن عشان التوأم الرقمي يظهر شغّال). بيتضاف مرة واحدة، وكمان على قاعدة عرض اتعملت بنسخة أقدم، ومن غير مسح أي حاجة.
 - `TWIN_MODEL_MAX_MB=400` (اختياري): أكبر حجم بالميجابايت لملف نموذج 3D أو مسح للموقع يرفعه مدير المصنع للتوأم الرقمي. الملفات بتتحفظ على نفس volume الملفات المرفوعة (`uploads_data`)، والخادم بيسيب دايمًا 512 ميجابايت فاضية على القرص.
@@ -90,7 +90,7 @@ NODE_OPTIONS=--max-old-space-size=3072 \
 docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger build web
 ```
 
-أول تشغيل للـ api بيطبّق الـ schema (168 جدول) وبعدين يحمّل بيانات العرض لو `SEED_DEMO=true` والقاعدة فاضية. تابع:
+أول تشغيل للـ api بيطبّق الـ schema (170 جدول) وبعدين يحمّل بيانات العرض لو `SEED_DEMO=true` والقاعدة فاضية. تابع:
 ```bash
 docker logs -f swg-api-prod
 ```
@@ -103,7 +103,60 @@ docker exec swg-api-prod wget -qO- http://localhost:3001/health; echo
 curl -s -o /dev/null -w '%{http_code}\n' https://$(grep ^APP_DOMAIN .env.hostinger | cut -d= -f2)/api/v1/docs   # 200
 ```
 افتح `https://APP_DOMAIN` في المتصفح: خريطة المصنع ← تسجيل الدخول.
-حسابات العرض (لو `SEED_DEMO=true`): `<login>@swg360.demo` وكلمة السر `Swg360!demo` و PIN التوقيع `1234`. **غيّرها أو اعمل `SEED_DEMO=false` قبل أي استخدام حقيقي.**
+حسابات العرض (لو `SEED_DEMO=true`): `<login>@swg360.demo` وكلمة السر `Swg360!demo` و PIN التوقيع `1234`. **بيانات العرض للتجربة بس: الاستخدام الحقيقي بيبدأ من الفقرة اللي بعدها.**
+
+---
+
+## تشغيل مصنع حقيقي / Starting a real plant
+
+المصنع الحقيقي بيبدأ بقاعدة بيانات فاضية: من غير بيانات عرض ولا حسابات تجريبية. أول واحد يفتح الدومين بيتحوّل على **صفحة الإعداد الأولي**، وهي اللي بتعمل الشركة والمصنع وأول مدير للنظام.
+
+**1. قبل أول تشغيل** (بعد الخطوة 4):
+```bash
+cd /opt/swg360
+sed -i "s|^SEED_DEMO=.*|SEED_DEMO=false|" .env.hostinger
+echo "SETUP_TOKEN=$(openssl rand -hex 8)" >> .env.hostinger
+grep ^SETUP_TOKEN .env.hostinger      # كود الإعداد: هتكتبه في صفحة الإعداد
+```
+`SETUP_TOKEN` بيقفل صفحة الإعداد بكود. من غيره أي حد يوصل للعنوان قبلك يقدر يعمل حساب المدير الأول، فما تسيبوش فاضي على سيرفر مفتوح على الإنترنت.
+
+**2. ابنِ وشغّل** زي الخطوة 5، وافتح `https://APP_DOMAIN`. الصفحة بتتحول لوحدها على `/setup` وفيها أربع خطوات:
+
+| الخطوة | بتكتب إيه |
+|---|---|
+| الشركة والمصنع | اسم الشركة واسم المصنع بالإنجليزي وبالعربي، كود قصير للمصنع (مثلًا `DMM`، وما بيتغيرش بعدين)، المدينة والمنطقة الزمنية |
+| ساعات العمل | أيام العمل، بداية ونهاية الوردية، ودقائق الاستراحة. الجدولة بتتحسب عليها |
+| مدير النظام | الاسم، الإيميل (هو اسم الدخول)، كلمة السر (8 حروف على الأقل فيها حرف كبير ورقم وواحد من `!@#$%^&*`)، ورمز التوقيع PIN لو عايز (4 إلى 8 أرقام) |
+| المكتبة الجاهزة | الأساسيات بتتضاف دايمًا. واختياري: مخطط المصنع (9 عنابر، 16 محطة، 9 مواقع تخزين) ومكتبة عمليات لوحات التوزيع (4 عائلات منتجات، 4 مسارات، 18 نقطة فحص، خطتين اختبار). كله بيتعدل أو يتمسح بعدين من «الإدارة». وفي نفس الخطوة بتكتب رمز الإعداد |
+
+أول ما المصنع يتعمل صفحة الإعداد بتتقفل نهائيًا، وأي محاولة تانية بترجع إن النظام متجهز بالفعل. بعدها ممكن تشيل سطر `SETUP_TOKEN` من الملف.
+
+**3. بعد الدخول** افتح **الإدارة** (Administration). صفحة «نظرة عامة» فيها قائمة باللي المصنع لسه محتاجه قبل أول أمر حقيقي (موظفين، حساب دخول لكل دور، عملاء ومشاريع، مسار تصنيع معتمد، وغيرها) وكل بند بيفتح مكانه. وباقي أقسام المركز:
+
+- **المستخدمون**: حساب دخول من سجل الموظف، كلمة سر أولى تتسلّم لصاحبها، رمز التوقيع، إيقاف وتفعيل، وفك القفل.
+- **الأدوار**: صلاحيات كل دور، وزر يرجّع الدور لوضعه القياسي. كل تغيير بيتسجل في سجل المراجعة.
+- **وحدات النظام**: إخفاء الشاشات اللي المصنع مش بيستخدمها من القوائم، وتحميل المكتبة الجاهزة لو ما اتحمّلتش في الإعداد.
+- **المصنع، الأشخاص، العملية، إعداد الجودة، العملاء والأصناف**: البيانات الأساسية بنماذج إضافة وتعديل وحذف.
+
+**4. إيميل «نسيت كلمة السر» (اختياري):** اكتب `SMTP_HOST` وباقي سطور البريد و `EMAIL_FROM` في `.env.hostinger` وبعدين `up -d api`. من غيرهم الصفحة بتقول للمستخدم يطلب من مدير النظام، والمدير بيحط كلمة سر جديدة من «الإدارة» ثم «المستخدمون».
+
+### لو السيرفر عليه بيانات العرض دلوقتي
+تغيير `SEED_DEMO` لـ `false` ما بيمسحش حاجة، وصفحة الإعداد مش بتفتح طول ما في مستخدمين. المصنع الحقيقي بياخد قاعدة بيانات جديدة جنب بيانات العرض على نفس خدمة PostgreSQL، وبيانات العرض بتفضل زي ما هي:
+
+```bash
+cd /opt/swg360
+DC="docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger"
+/opt/swg360/scripts/backup.sh                                          # نسخة احتياطية أولًا
+$DC exec -T postgres sh -c 'createdb -U "$POSTGRES_USER" swg360_plant'
+sed -i "s|^POSTGRES_DB=.*|POSTGRES_DB=swg360_plant|" .env.hostinger
+sed -i "s|^SEED_DEMO=.*|SEED_DEMO=false|" .env.hostinger
+echo "SETUP_TOKEN=$(openssl rand -hex 8)" >> .env.hostinger
+$DC up -d
+grep ^SETUP_TOKEN .env.hostinger
+```
+افتح الدومين وكمّل من رقم 2. للرجوع لبيانات العرض رجّع `POSTGRES_DB=swg360` و `SEED_DEMO=true` وبعدين `$DC up -d`. النسخ الاحتياطي بياخد القاعدة المكتوبة في `POSTGRES_DB` وقت التشغيل.
+
+A real plant starts on an empty database. Before the first start set `SEED_DEMO=false` and a `SETUP_TOKEN`, then open the domain: the setup page creates the company, the plant with its working hours, the first administrator and, if wanted, a starter library, and closes for good once the plant exists. Administration then lists what the plant still needs before its first order. On a server that already shows the demo plant, give the real plant its own database (`createdb`, then `POSTGRES_DB=swg360_plant`); the demo data stays untouched and you can switch back.
 
 ---
 
@@ -122,7 +175,7 @@ docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger up -d a
 لو `SEED_DEMO=true` والقاعدة فيها بيانات، الـ api بيشغّل `prisma/upgrade.ts` وهو بيبدأ: بيضيف إعدادات مصنع العرض الجديدة
 (فحص CTQ الكهربائي في EA-04، الفحص الذاتي في LVC-05 و DA-03، ومحطات فرق Bay D) من غير ما يمسح أو يغيّر أي بيانات موجودة.
 تشوف النتيجة في `docker logs swg-api-prod` في سطر `Demo plant upgraded` أو `Demo plant already up to date`.
-With `SEED_DEMO=true` and existing data, the api runs `prisma/upgrade.ts` at start: it only adds missing demo-plant configuration and never deletes data.
+With `SEED_DEMO=true` and existing data, the api runs `prisma/upgrade.ts` at start: it only adds missing demo-plant configuration and never deletes data. It acts on the demo plant only; on a real plant it prints `No demo plant in this database` and changes nothing.
 
 تأكد إن الحاوية شغالة على الصورة اللي اتبنت:
 ```bash

@@ -21,7 +21,14 @@ export interface JwtPayload {
   enterpriseId: string;
   factoryId: string | null;
   factoryCode: string | null;
+  /** Issued at, in seconds: set by the signer. */
+  iat?: number;
+  /** The password this token was issued under (the time it was last changed, 0 if never). */
+  pv?: number;
 }
+
+/** A password change ends every token issued under the old password: this value is what a token is checked against. */
+export const passwordVersion = (user: { passwordChangedAt?: Date | null }): number => user.passwordChangedAt?.getTime() ?? 0;
 
 export interface AuthTokens {
   accessToken: string;
@@ -158,6 +165,8 @@ export class AuthService {
         where: { id: payload.sub },
         include: { factory: true, enterprise: true },
       });
+      // A removed or deactivated account gets no new token, whatever its sessions say.
+      if (user.deletedAt || !user.isActive) throw new UnauthorizedException('User account is not active');
 
       const tokens = await this.generateTokens(user, payload.factoryId, payload.factoryCode);
 
@@ -220,7 +229,7 @@ export class AuthService {
       },
     });
 
-    const baseUrl = this.config.get<string>('APP_URL', 'http://localhost:3000');
+    const baseUrl = (this.config.get<string>('appUrl') || 'http://localhost:4000').replace(/\/+$/, '');
     const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
 
     this.logger.log(`Password reset requested for ${email}, reset URL generated`);
@@ -333,6 +342,7 @@ export class AuthService {
       enterpriseId: user.enterpriseId,
       factoryId,
       factoryCode,
+      pv: passwordVersion(user),
     };
 
     const [accessToken, refreshToken] = await Promise.all([

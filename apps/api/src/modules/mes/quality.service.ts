@@ -68,6 +68,7 @@ export class QualityService {
     const t = target[input.target];
     if (!t) throw new BadRequestException('Hold target is required');
     if (!t[0] || !(await t[1]())) throw new NotFoundException('The record to hold was not found');
+    if (input.ncrId && !(await this.prisma.ncr.count({ where: { id: input.ncrId, factoryId } }))) throw new NotFoundException('The NCR named on the hold was not found');
     // Only the fields of a hold: nothing else from the request body reaches the record.
     return this.hold(user, {
       type: input.type, target: input.target, reason: input.reason.trim(), panelId: input.panelId, productionOrderId: input.productionOrderId,

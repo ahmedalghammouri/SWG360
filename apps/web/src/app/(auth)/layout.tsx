@@ -1,3 +1,5 @@
+import { ClientOnly } from '@/components/client-only';
+
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
-  return <div className="min-h-screen">{children}</div>;
+  return <ClientOnly className="min-h-screen bg-background">{children}</ClientOnly>;
 }
