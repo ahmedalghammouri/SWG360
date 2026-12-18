@@ -20,9 +20,9 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     actions: [
       { label: 'Main dashboard', href: '/cockpit', icon: Gauge, tone: 'text-emerald-600' },
       { label: 'Shop floor', href: '/shop-floor', icon: Factory, tone: 'text-emerald-700' },
-      { label: 'Production schedule', href: '/schedule', icon: ChartGantt, tone: 'text-sky-600' },
+      { label: 'Orders and planning', href: '/orders', icon: ClipboardList, tone: 'text-sky-600' },
       { label: 'Production preparation', href: '/preparation', icon: PackageSearch, tone: 'text-sky-700' },
-      { label: 'Orders & release gate', href: '/orders', icon: ClipboardList, tone: 'text-sky-600' },
+      { label: 'Production schedule', href: '/schedule', icon: ChartGantt, tone: 'text-sky-600' },
       { label: 'WIP board', href: '/wip', icon: LayoutGrid, tone: 'text-indigo-500' },
       { label: 'Labour tracking', href: '/labour', icon: Clock, tone: 'text-amber-600' },
       { label: 'Projects', href: '/data/projects', icon: FolderKanban, tone: 'text-sky-500' },

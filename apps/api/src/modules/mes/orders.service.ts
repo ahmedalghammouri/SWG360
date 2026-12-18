@@ -132,7 +132,8 @@ export class OrdersService {
       create: can(user, 'master:write'),
       plan: can(user, 'production:write'),
       hold: can(user, 'production:write'),
-      resume: can(user, 'production:release'),
+      // whoever may release work to the floor, by either road, may let a stopped order go again
+      resume: can(user, 'production:release') || can(user, 'prep:approve'),
       cancel: can(user, 'production:release'),
       release: can(user, 'production:release'),
       pkg: can(user, 'engineering:write'),
@@ -234,6 +235,20 @@ export class OrdersService {
     const [row] = await this.rows(user, { id }, 1);
     if (!row) throw new NotFoundException('Work order not found');
     return row;
+  }
+
+  /** What was done to an order, by whom and when: the entries of the audit trail that name it, newest first. */
+  async history(user: Actor, id: string) {
+    requirePermission(user, 'production:read');
+    const factoryId = factoryOf(user);
+    const o = await this.prisma.productionOrder.findFirst({ where: { id, factoryId, deletedAt: null }, select: { id: true, prifId: true } });
+    if (!o) throw new NotFoundException('Work order not found');
+    const rows = await this.prisma.auditLog.findMany({
+      where: { factoryId, OR: [{ entityId: id }, ...(o.prifId ? [{ entityId: o.prifId, action: 'JOB_CREATE' }] : [])] },
+      orderBy: { createdAt: 'desc' }, take: 60,
+      select: { id: true, action: true, createdAt: true, oldValues: true, newValues: true, user: { select: { name: true, nameAr: true } } },
+    });
+    return rows.map((r) => ({ id: r.id, action: r.action, at: r.createdAt, by: r.user, before: r.oldValues, after: r.newValues }));
   }
 
   // ═════════════════════════════════════════════════════════ a job entered by hand
@@ -503,11 +518,12 @@ export class OrdersService {
 
   /**
    * Resume an order: planning's holds are lifted; a quality or safety hold
-   * stays with quality. A role that may release work lifts every planning
-   * hold; a planner without that right lifts the holds they placed themselves.
+   * stays with quality. A role that may release work (or approve an order for
+   * production) lifts every planning hold; a planner without that right lifts
+   * the holds they placed themselves.
    */
   async resume(user: Actor, id: string, body: { note?: string }) {
-    const all = can(user, 'production:release');
+    const all = this.may(user).resume;
     if (!all) requirePermission(user, can(user, 'production:write') ? 'production:write' : 'production:release');
     const res = await this.quality.resumeOrder(user, id, body?.note, all ? {} : { placedBy: user.id });
     if (res.legacy) await this.prep.restoreStage(id);

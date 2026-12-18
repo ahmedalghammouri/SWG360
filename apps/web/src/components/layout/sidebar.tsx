@@ -60,9 +60,9 @@ const navItems: NavItem[] = [
   {
     label: 'Planning and scheduling', icon: CalendarRange, appHref: '/schedule',
     children: [
-      { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },
+      { label: 'Orders and planning', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
       { label: 'Production preparation', href: '/preparation', icon: PackageSearch },
-      { label: 'Orders & release gate', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
+      { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },
       { label: 'Labour tracking', href: '/labour', icon: Clock },
     ],
   },

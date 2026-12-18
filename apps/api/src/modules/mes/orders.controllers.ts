@@ -34,6 +34,10 @@ export class OrdersController {
   @ApiOperation({ summary: 'One order as the planning board shows it' })
   one(@CurrentUser() u: Actor, @Param('id') id: string) { return this.svc.one(u, id); }
 
+  @Get('orders/:id/history')
+  @ApiOperation({ summary: 'What was done to an order, by whom and when (audit trail entries that name it)' })
+  history(@CurrentUser() u: Actor, @Param('id') id: string) { return this.svc.history(u, id); }
+
   @Patch('orders/:id')
   @ApiOperation({ summary: 'Change the priority, planned start and due date; quantity and tag while nothing depends on them' })
   update(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.svc.update(u, id, b); }
