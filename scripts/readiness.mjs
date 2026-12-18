@@ -282,7 +282,9 @@ async function fresh() {
   check(ready1.data.required.done > ready0.data.required.done && !['employees', 'planner', 'customers', 'projects'].some((k) => missing1.includes(k)), 'Adding people, a planner, a customer and a project moves the readiness', `${ready0.data.required.done} → ${ready1.data.required.done} of ${ready1.data.required.total}; still needed: ${missing1.join(', ') || 'nothing'}`);
   check((await planner.get('/plant/readiness')).status === 403, 'Readiness is an administrator view');
 
-  await firstOrder({ admin, planner });
+  const first = await firstOrder({ admin, planner });
+  await qualityFirst({ admin, planner, ...first });
+  await firstShift({ admin, ...first });
 }
 
 // ───────────────────────────────────────────────────────────── demo plant
@@ -384,6 +386,7 @@ async function demo() {
   await admin.patch('/users/me/pin', { currentPassword: DEMO_PASSWORD, pin: process.env.SEED_PIN ?? '1234' });
 
   await ordersOnDemo({ admin, op, qc, who });
+  await qualityOnDemo({ op, qc, who });
 }
 
 // ───────────────────────────────────────────────────────────── the first order of a new plant
@@ -401,7 +404,7 @@ async function firstOrder({ admin, planner }) {
     const u = await admin.post('/users', { name, email, role, password, language: 'en' });
     if (u.ok && pin) await admin.post(`/users/${u.data.id}/pin`, { pin });
     const { r, s } = u.ok ? await signIn(email, password) : { r: u, s: null };
-    return { ok: u.ok && r.ok, s, error: `${u.status} ${u.error} ${r.status} ${r.error}` };
+    return { ok: u.ok && r.ok, s, id: u.data?.id, error: `${u.status} ${u.error} ${r.status} ${r.error}` };
   };
 
   section('People for the first order');
@@ -674,7 +677,7 @@ async function firstOrder({ admin, planner }) {
   const acts2 = h2.ok ? h2.data.map((h) => h.action) : [];
   check(acts2.includes('ORDER_CANCEL') && acts2.includes('ORDER_REOPEN') && h2.data.find((h) => h.action === 'ORDER_CANCEL')?.after?.reason === WHY, 'The cancelled and reopened order keeps both in its history, with the reason', [...new Set(acts2)].join(', '));
 
-  await firstShift({ admin, sup, jobNo });
+  return { jobNo, o1, sup };
 }
 
 // ───────────────────────────────────────────────────────────── the first shift on the tablet
@@ -686,9 +689,9 @@ async function firstOrder({ admin, planner }) {
  */
 async function firstShift({ admin, sup, jobNo }) {
   section('The operator signs in on the tablet');
-  const emp = await admin.post('/data/employees', { employeeNo: 'E-2001', name: 'Khalid Al-Mutairi', nameAr: 'خالد المطيري', jobTitle: 'Assembly technician', department: 'PRODUCTION' });
-  const u = await admin.post('/users', { name: 'Khalid Al-Mutairi', nameAr: 'خالد المطيري', email: 'khalid.op@plant.test', role: 'OPERATOR', password: 'Floor!2026x', employeeId: emp.data?.id, language: 'ar' });
-  const { r: opLogin, s: op } = u.ok ? await signIn('khalid.op@plant.test', 'Floor!2026x') : { r: u, s: null };
+  const emp = await admin.post('/data/employees', { employeeNo: 'E-2001', name: 'Saleh Al-Ghamdi', nameAr: 'صالح الغامدي', jobTitle: 'Assembly technician', department: 'PRODUCTION' });
+  const u = await admin.post('/users', { name: 'Saleh Al-Ghamdi', nameAr: 'صالح الغامدي', email: 'saleh.op@plant.test', role: 'OPERATOR', password: 'Floor!2026x', employeeId: emp.data?.id, language: 'ar' });
+  const { r: opLogin, s: op } = u.ok ? await signIn('saleh.op@plant.test', 'Floor!2026x') : { r: u, s: null };
   check(emp.ok && u.ok && opLogin.ok, 'An operator gets a sign-in linked to their employee record', `${emp.status} ${u.status} ${u.error} ${opLogin.status}`);
   if (!op) throw new Error('The operator cannot sign in, the rest cannot run');
   const me0 = await op.get('/shop-floor/me');
@@ -706,7 +709,7 @@ async function firstShift({ admin, sup, jobNo }) {
   const me1 = await op.get('/shop-floor/me');
   check(me1.ok && me1.data.attendance?.clockIn && !me1.data.attendance.clockOut, 'The tablet home shows since when the person is clocked in');
   const crew = await sup.s.get('/shop-floor');
-  check(crew.ok && JSON.stringify(crew.data.crew ?? []).includes('Khalid'), 'And the supervisor sees them on shift on the shop floor', crew.ok ? `${crew.data.kpis?.onShift} on shift` : `${crew.status} ${crew.error}`);
+  check(crew.ok && JSON.stringify(crew.data.crew ?? []).includes('Saleh'), 'And the supervisor sees them on shift on the shop floor', crew.ok ? `${crew.data.kpis?.onShift} on shift` : `${crew.status} ${crew.error}`);
 
   section('The step screen');
   const tr = await op.get(`/production/traveler/${jobNo}M002`);
@@ -761,7 +764,7 @@ async function firstShift({ admin, sup, jobNo }) {
   check(selfAnswer.status === 403 || selfAnswer.status === 409, 'The operator cannot answer their own call', `${selfAnswer.status}`);
   const board = await sup.s.get('/shop-floor');
   const onBoard = board.ok ? board.data.areas.flatMap((a) => a.stations).find((s) => s.andon?.id === call.data?.id) : null;
-  check(board.ok && board.data.canAnswerAndon === true && onBoard?.andon.raisedBy?.name === 'Khalid Al-Mutairi', 'The supervisor sees the call on the shop floor, with who called, and may answer it');
+  check(board.ok && board.data.canAnswerAndon === true && onBoard?.andon.raisedBy?.name === 'Saleh Al-Ghamdi', 'The supervisor sees the call on the shop floor, with who called, and may answer it');
   const ack = call.ok ? await sup.s.post(`/production/andon/${call.data.id}/acknowledge`) : { ok: false };
   const mine = await op.get('/production/andon/mine');
   const mc = mine.ok ? mine.data.find((x) => x.id === call.data?.id) : null;
@@ -876,6 +879,175 @@ async function ordersOnDemo({ admin, op, qc, who }) {
   check(copy.ok && copy.data.from === source.orderNo && copy.data.bom?.lines.length > 0 && copy.data.documents.every((d) => d.revision === '0' && !d.customerCode)
     && JSON.stringify(still.data?.documents) === JSON.stringify(open.pkg.documents) && JSON.stringify(still.data?.bom) === JSON.stringify(open.pkg.bom),
     'For an order in preparation, the package of an earlier order of the family is offered, renumbered; looking at it saves nothing', open ? `${open.orderNo} from ${source.orderNo}: ${copy.data?.bom?.lines?.length} lines, ${copy.data?.documents?.length} documents` : `${copy.error}`);
+}
+
+// ───────────────────────────────────────────────────────────── quality on the first order
+/**
+ * The quality control centre on a plant that started from nothing: quality
+ * raises an NCR on a unit of the first order and the unit stops; an NCR raised
+ * in error is cancelled and its hold lifted; the real one gets its disposition,
+ * its rework and its closure; a CAPA removes the cause; holds are placed and
+ * released from the centre; every refusal can be said in Arabic.
+ */
+async function qualityFirst({ admin, planner, jobNo, o1, sup }) {
+  const QM_PIN = '8642';
+  const QC_PIN = '7531';
+  const person = async (name, email, role, password, pin) => {
+    const u = await admin.post('/users', { name, email, role, password, language: 'en' });
+    if (u.ok && pin) await admin.post(`/users/${u.data.id}/pin`, { pin });
+    const { r, s } = u.ok ? await signIn(email, password) : { r: u, s: null };
+    return { ok: u.ok && r.ok, s, id: u.data?.id, error: `${u.status} ${u.error} ${r.status} ${r.error}` };
+  };
+
+  section('People of quality');
+  const qm = await person('Noura Al-Dossary', 'noura.quality@plant.test', 'QUALITY_MANAGER', 'Quality!2026x', QM_PIN);
+  const qc = await person('Khalid Al-Mutairi', 'khalid.qc@plant.test', 'QC_INSPECTOR', 'Inspect!2026x', QC_PIN);
+  check(qm.ok && qc.ok, 'A quality manager and a QC inspector get their sign-ins and their signature PINs', [qm, qc].filter((x) => !x.ok).map((x) => x.error).join(' / '));
+  if (!qm.ok || !qc.ok) throw new Error('Quality cannot sign in, the rest cannot run');
+  const U1 = `${jobNo}M001`, U2 = `${jobNo}M002`;
+
+  section('The quality control centre of a new plant');
+  const c0 = await qm.s.get('/quality/centre');
+  check(c0.ok && c0.data.counts.openNcrs === 0 && c0.data.counts.activeHolds === 0 && c0.data.can.approve === true && c0.data.can.hold.length === 5, 'The quality manager opens the centre: nothing open yet, and every kind of hold may be placed', c0.ok ? JSON.stringify(c0.data.can) : `${c0.status} ${c0.error}`);
+  const pc = await planner.get('/quality/centre');
+  check(pc.ok && pc.data.can.raise === false && pc.data.can.approve === false && pc.data.can.hold.join() === 'CUSTOMER', 'A planner reads it, raises no NCR and places only a customer hold', pc.ok ? JSON.stringify(pc.data.can) : `${pc.status} ${pc.error}`);
+  const found = await qc.s.get(`/quality/targets?q=${jobNo}M00`);
+  const p1 = found.ok ? found.data.panels.find((p) => p.serialNo === U1) : null;
+  const p2 = found.ok ? found.data.panels.find((p) => p.serialNo === U2) : null;
+  const byJob = await qc.s.get(`/quality/targets?q=${jobNo}`);
+  check(p1 && p2 && byJob.ok && byJob.data.orders.some((o) => o.id === o1.id), 'Typing part of a serial number finds the units of the first order; the job number finds the order', found.ok ? `${found.data.panels.map((p) => p.serialNo).join(', ')}; ${byJob.data?.orders?.map((o) => o.orderNo).join(', ')}` : `${found.status} ${found.error}`);
+  if (!p1 || !p2) throw new Error('The units of the first order were not found, the rest cannot run');
+
+  section('Raise an NCR');
+  const empty = await qc.s.post('/quality/ncr', {});
+  check(empty.status === 400 && empty.problems.length >= 2 && told(empty).i18nProblems?.length === empty.problems.length, 'An empty NCR is refused with every missing item, each of them translatable', empty.problems.join('; '));
+  const foreign = await qc.s.post('/quality/ncr', { title: 'Readiness check', panelId: '00000000-0000-0000-0000-000000000000' });
+  check(foreign.status === 400 && told(foreign).i18n?.key === 'The unit was not found in this plant', 'An NCR cannot name a unit of another plant', `${foreign.status} ${foreign.error}`);
+  const plannerNcr = await planner.post('/quality/ncr', { title: 'Readiness check', panelId: p1.id });
+  check(plannerNcr.status === 403, 'A planner cannot raise an NCR', `${plannerNcr.status}`);
+  const n1 = await qc.s.post('/quality/ncr', { title: 'Busbar joint J-17 under torque', description: 'Measured 62 Nm against 80 Nm', source: 'IN_PROCESS', severity: 'MAJOR', panelId: p1.id, ncrId: 'ignored', status: 'CLOSED' });
+  check(n1.ok && n1.data.status === 'OPEN' && n1.data.panelId === p1.id && n1.data.raisedById === qc.id, 'The QC inspector raises an NCR on the first unit; what is not a field of an NCR is ignored', `${n1.status} ${n1.error} ${n1.data?.ncrNo}`);
+  const t1 = await sup.s.get(`/production/traveler/${U1}`);
+  const step1 = t1.ok ? t1.data.operations.find((x) => x.status === 'IN_PROGRESS') ?? t1.data.operations.find((x) => x.status === 'READY') : null;
+  const blocked = step1 ? await sup.s.post(`/production/operations/${step1.id}/${step1.status === 'READY' ? 'start' : 'complete'}`, {}) : { status: 0, error: 'no step of the unit is open', problems: [] };
+  check(t1.ok && t1.data.panel?.status === 'ON_HOLD' && blocked.status === 409 && says(blocked, /On hold/i), 'The unit is on hold at once: its step cannot go on', `${t1.data?.panel?.status} ${blocked.status} ${blocked.error}`);
+  const c1 = await qm.s.get('/quality/centre');
+  const q1 = c1.ok ? c1.data.queue.find((x) => x.id === n1.data?.id) : null;
+  check(c1.ok && c1.data.counts.openNcrs === 1 && c1.data.counts.unitsOnHold === 1 && q1?.kind === 'disposition' && q1.mine === true && c1.data.queue[0].mine === true, 'The centre counts it, and lists it first for the quality manager: a disposition to decide', c1.ok ? JSON.stringify(c1.data.counts) : `${c1.status} ${c1.error}`);
+  const qcView = await qc.s.get('/quality/centre');
+  check(qcView.ok && qcView.data.queue.find((x) => x.id === n1.data?.id)?.mine === false, 'For the inspector the same item waits for somebody else');
+  const crit = await qc.s.patch(`/quality/ncr/${n1.data?.id}`, { severity: 'CRITICAL' });
+  check(crit.ok && crit.data.severity === 'CRITICAL' && crit.data.status === 'UNDER_REVIEW', 'The inspector classifies it again: critical, under review', `${crit.status} ${crit.error}`);
+
+  section('An NCR raised in error');
+  const n2 = await qc.s.post('/quality/ncr', { title: 'Door seal missing', severity: 'MINOR', panelId: p2.id });
+  const qcCancel = await qc.s.post(`/quality/ncr/${n2.data?.id}/cancel`, { reason: 'Readiness check' });
+  check(n2.ok && qcCancel.status === 403, 'An NCR on the second unit; the inspector cannot cancel it', `${n2.status} ${n2.error} / ${qcCancel.status}`);
+  const noWhy = await qm.s.post(`/quality/ncr/${n2.data?.id}/cancel`, {});
+  check(noWhy.status === 400 && told(noWhy).i18n?.key === 'A reason is required', 'The quality manager cancels it only with a reason', `${noWhy.status} ${noWhy.error}`);
+  const gone = await qm.s.post(`/quality/ncr/${n2.data?.id}/cancel`, { reason: 'The seal was in the kit, fitted at the next step' });
+  const t2 = await sup.s.get(`/production/traveler/${U2}`);
+  check(gone.ok && gone.data.holdsReleased.length === 1 && t2.data?.panel?.status !== 'ON_HOLD', 'Cancelled, its hold is lifted and the unit goes on', `${gone.status} ${gone.error} ${t2.data?.panel?.status}`);
+  const again = await qm.s.post(`/quality/ncr/${n2.data?.id}/cancel`, { reason: 'Again' });
+  check(again.status === 409 && told(again).i18n?.key === '{{1}} is {{2}}' && told(again).i18n?.vars?.['2']?.key === 'cancelled', 'Cancelling it again is refused, in words the screen translates', `${again.status} ${again.error}`);
+
+  section('Disposition, rework and closure');
+  const h1 = c1.ok ? c1.data.holds.find((h) => h.ncr?.id === n1.data?.id) : null;
+  const early = h1 ? await qm.s.post(`/quality/holds/${h1.id}/release`, { pin: QM_PIN }) : { status: 0, error: 'no hold of the NCR in the centre' };
+  check(early.status === 409 && String(told(early).i18n?.key).includes('waits for'), 'Its hold is not released before the NCR has its disposition', `${early.status} ${early.error}`);
+  const qcDisp = await qc.s.post(`/quality/ncr/${n1.data?.id}/disposition`, { disposition: 'REWORK', note: 'Re-torque', pin: QC_PIN });
+  check(qcDisp.status === 403, 'The inspector does not decide the disposition', `${qcDisp.status}`);
+  const noNote = await qm.s.post(`/quality/ncr/${n1.data?.id}/disposition`, { disposition: 'REWORK', pin: QM_PIN });
+  check(noNote.status === 400 && told(noNote).i18n?.key.startsWith('Say why'), 'A disposition needs its reason', `${noNote.status} ${noNote.error}`);
+  const disp = await qm.s.post(`/quality/ncr/${n1.data?.id}/disposition`, { disposition: 'REWORK', note: 'Joint can be re-made', instruction: 'Clean the joint, re-torque to 80 Nm, mark it', pin: QM_PIN });
+  check(disp.ok && disp.data.ncr.status === 'IN_REWORK' && disp.data.rework?.reworkNo, 'The quality manager decides rework, signed: a rework order is raised', `${disp.status} ${disp.error}`);
+  const twice = await qm.s.post(`/quality/ncr/${n1.data?.id}/disposition`, { disposition: 'SCRAP', note: 'Changed my mind', pin: QM_PIN });
+  check(twice.status === 409 && told(twice).i18n?.key === '{{1}} already has its disposition', 'A disposition is given once: a second one is refused', `${twice.status} ${twice.error}`);
+  const soon = await qm.s.post(`/quality/ncr/${n1.data?.id}/close`, { pin: QM_PIN });
+  check(soon.status === 409 && String(told(soon).i18n?.key).startsWith('The rework of'), 'It cannot be closed before the rework is done', `${soon.status} ${soon.error}`);
+  const reworked = disp.ok ? await sup.s.post(`/quality/rework/${disp.data.rework.id}/complete`, { note: 'Re-made and re-torqued to 80 Nm' }) : { ok: false };
+  const c2 = await qm.s.get('/quality/centre');
+  check(reworked.ok && c2.data?.queue.some((x) => x.kind === 'close' && x.id === n1.data?.id), 'The supervisor reports the rework done; the NCR waits in the centre to be verified and closed', `${reworked.status} ${reworked.error}`);
+  const closed = await qm.s.post(`/quality/ncr/${n1.data?.id}/close`, { pin: QM_PIN, note: 'Torque checked 80 Nm' });
+  const t3 = await sup.s.get(`/production/traveler/${U1}`);
+  check(closed.ok && closed.data.holdsReleased === 1 && t3.data?.panel?.status !== 'ON_HOLD', 'Closed with the signature: its hold is released and the unit goes on', `${closed.status} ${closed.error} ${t3.data?.panel?.status}`);
+
+  section('A CAPA removes the cause');
+  const capa = await qc.s.post('/quality/capa', { title: 'Busbar joints found under torque', ncrIds: [n1.data?.id] });
+  check(capa.ok && capa.data.capaNo && capa.data.ownerId === qc.id && String(capa.data.problem).includes(n1.data?.ncrNo), 'The inspector opens a CAPA for the NCR; the problem is taken from it', `${capa.status} ${capa.error}`);
+  const dup = await qc.s.post('/quality/capa', { title: 'Again', ncrIds: [n1.data?.id] });
+  check(dup.status === 400 && told(dup).i18n?.key === '{{1}} already has a CAPA', 'An NCR has one CAPA', `${dup.status} ${dup.error}`);
+  const cid = capa.data?.id;
+  const tooSoon = await qc.s.post(`/quality/capa/${cid}/actions`, { title: 'Torque wrench check at the start of each shift' });
+  check(tooSoon.status === 400 && String(told(tooSoon).i18n?.key).startsWith('Find the root cause'), 'An action waits for the root cause', `${tooSoon.status} ${tooSoon.error}`);
+  const rc = await qc.s.patch(`/quality/capa/${cid}`, { rootCause: 'The torque wrench at the busbar station was out of calibration and nobody checked it at the start of the shift' });
+  check(rc.ok && rc.data.status === 'ROOT_CAUSE', 'With the root cause written, the CAPA moves on', `${rc.status} ${rc.error} ${rc.data?.status}`);
+  const act = await qc.s.post(`/quality/capa/${cid}/actions`, { title: 'Torque wrench check at the start of each shift', ownerId: sup.id ?? undefined, dueDate: day(14) });
+  const supAction = act.ok ? act.data.correctiveActions.find((a) => a.title.startsWith('Torque wrench')) : null;
+  check(act.ok && act.data.status === 'ACTION' && supAction, 'An action with an owner and a due date: the actions are in work', `${act.status} ${act.error}`);
+  const qcClose = await qc.s.post(`/quality/capa/${cid}/close`, { effectiveness: 'x', pin: QC_PIN });
+  check(qcClose.status === 403, 'The inspector cannot close a CAPA', `${qcClose.status}`);
+  const notYet = await qm.s.post(`/quality/capa/${cid}/close`, { pin: QM_PIN });
+  check(notYet.status === 409 && notYet.problems.length >= 3 && told(notYet).i18nProblems?.length === notYet.problems.length, 'Closing too early answers with every reason: nothing done, an action open, no check of effectiveness', notYet.problems.join('; '));
+  const plannerDone = supAction ? await planner.post(`/quality/actions/${supAction.id}/done`, {}) : { status: 0 };
+  check(plannerDone.status === 403, 'Somebody who neither owns the action nor works in quality cannot report it done', `${plannerDone.status}`);
+  const supDone = supAction ? await sup.s.post(`/quality/actions/${supAction.id}/done`, {}) : { ok: false };
+  check(supDone.ok && supDone.data.status === 'VERIFICATION', 'Its owner reports it done: the CAPA waits for the check that it worked', `${supDone.status} ${supDone.error} ${supDone.data?.status}`);
+  const done = await qm.s.post(`/quality/capa/${cid}/close`, { pin: QM_PIN, effectiveness: 'Two units built since with every joint in tolerance' });
+  check(done.ok && done.data.status === 'CLOSED' && done.data.correctiveActions.every((a) => a.status === 'VERIFIED') && done.data.signatures.length === 1, 'The quality manager closes it with the signature: the actions are verified', `${done.status} ${done.error}`);
+  const steps = ['CAPA_OPEN', 'CAPA_UPDATE', 'CAPA_ACTION_ADD', 'CAPA_ACTION_DONE', 'CAPA_CLOSE'];
+  check(done.ok && steps.every((a) => done.data.history.some((h) => h.action === a && h.by?.name)) && !JSON.stringify(done.data.history).includes(`"${QM_PIN}"`), 'Its history names every step and who took it, and no PIN', done.ok ? [...new Set(done.data.history.map((h) => h.action))].join(', ') : '');
+
+  section('Holds from the centre');
+  const pq = await planner.post('/quality/holds', { type: 'QUALITY', target: 'PANEL', panelId: p1.id, reason: 'Readiness check' });
+  check(pq.status === 403 && told(pq).i18n?.key === 'You may not place a {{1}} hold' && told(pq).i18n?.vars?.['1']?.key === 'quality', 'A planner may not place a quality hold, and is told so in words the screen translates', `${pq.status} ${pq.error}`);
+  const hc = await planner.post('/quality/holds', { type: 'CUSTOMER', target: 'PANEL', panelId: p1.id, reason: 'The customer asked to wait for the site survey' });
+  const hcAgain = await planner.post('/quality/holds', { type: 'CUSTOMER', target: 'PANEL', panelId: p1.id, reason: 'Twice' });
+  check(hc.ok && hcAgain.status === 409, 'A planner stops the unit for the customer, once', `${hc.status} ${hc.error} / ${hcAgain.status} ${hcAgain.error}`);
+  const freed = hc.ok ? await qm.s.post(`/quality/holds/${hc.data.id}/release`, { pin: QM_PIN, note: 'Site survey done' }) : { ok: false };
+  const c3 = await qm.s.get('/quality/centre');
+  const old = await qm.s.get('/quality/centre?scope=closed');
+  check(freed.ok && c3.data?.counts.activeHolds === 0 && c3.data.counts.openNcrs === 0 && old.ok && old.data.ncrs.length === 2 && old.data.capas.some((x) => x.id === cid) && old.data.holds.length >= 3,
+    'Released: nothing is open, and the closed lists keep both NCRs, the CAPA and the released holds', `${freed.status} ${freed.error} ${JSON.stringify(c3.data?.counts)}`);
+}
+
+// ───────────────────────────────────────────────────────────── quality on the demo plant
+/**
+ * The quality control centre on a running plant: who may open it and act in
+ * it, the search stays in the plant, and an NCR raised and cancelled puts the
+ * unit back as it was (the NCR stays in the records as cancelled).
+ */
+async function qualityOnDemo({ op, qc, who }) {
+  section('The quality control centre follows the role');
+  const { s: qm } = await who('quality.manager');
+  const { s: viewer } = await who('viewer');
+  const oc = await op.get('/quality/centre');
+  check(oc.ok && oc.data.can.raise === false && oc.data.can.approve === false && oc.data.can.verify === false && oc.data.can.hold.length === 0, 'An operator may read it but raises no NCR, places no hold and verifies nothing', oc.ok ? JSON.stringify(oc.data.can) : `${oc.status} ${oc.error}`);
+  const vc = await viewer.get('/quality/centre');
+  check(vc.ok && vc.data.can.raise === false && vc.data.can.approve === false && vc.data.can.hold.length === 0 && vc.data.queue.every((x) => !x.mine), 'A viewer reads it, may do nothing in it, and nothing waits for them', vc.ok ? JSON.stringify(vc.data.can) : `${vc.status} ${vc.error}`);
+  const c = await qm.get('/quality/centre');
+  const firstOthers = c.ok ? c.data.queue.findIndex((x) => !x.mine) : -1;
+  check(c.ok && c.data.counts && (firstOthers === -1 || c.data.queue.slice(firstOthers).every((x) => !x.mine)) && c.data.defects.total >= 0, 'For the quality manager what waits for them comes first', c.ok ? `${c.data.queue.length} waiting, ${c.data.counts.mine} for the quality manager; ${c.data.defects.total} NCRs in ${c.data.defects.days} days` : `${c.status} ${c.error}`);
+  const capaQc = await qc.get('/quality/capa/00000000-0000-0000-0000-000000000000');
+  check(capaQc.status === 404 && told(capaQc).i18n?.key === 'CAPA not found', 'A CAPA that is not in the plant is not found');
+
+  section('An NCR on a running plant, raised and cancelled');
+  const pick = await qc.get('/data/panel-units?pageSize=50&status__in=IN_ASSEMBLY,KITTED,RELEASED');
+  const free = [];
+  for (const p of pick.data?.rows ?? []) {
+    if (free.length) break;
+    const h = await qc.get(`/data/holds?pageSize=1&status=ACTIVE&panelId=${p.id}`);
+    if (h.ok && h.data.total === 0) free.push(p);
+  }
+  const unit = free[0];
+  if (!unit) { check(false, 'A unit in work without a hold was found on the demo plant'); return; }
+  const search = await qc.get(`/quality/targets?q=${encodeURIComponent(unit.serialNo)}`);
+  check(search.ok && search.data.panels.some((p) => p.id === unit.id), 'The search finds a unit by its serial number', unit.serialNo);
+  const n = await qc.post('/quality/ncr', { title: 'Readiness check: raised to be cancelled', severity: 'MINOR', panelId: unit.id });
+  const held = await qc.get(`/production/traveler/${unit.serialNo}`);
+  const gone = n.ok ? await qm.post(`/quality/ncr/${n.data.id}/cancel`, { reason: 'Readiness check done' }) : { ok: false, status: n.status, error: n.error };
+  const back = await qc.get(`/production/traveler/${unit.serialNo}`);
+  check(n.ok && held.data?.panel?.status === 'ON_HOLD' && gone.ok && back.data?.panel?.status === unit.status, 'The unit stops while the NCR stands, and is as it was found once it is cancelled', `${unit.serialNo}: ${unit.status} → ${held.data?.panel?.status} → ${back.data?.panel?.status}`);
 }
 
 // ───────────────────────────────────────────────────────────── run

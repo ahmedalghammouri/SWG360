@@ -18,7 +18,7 @@ English and Arabic (full RTL) throughout.
 | Plan | Orders and planning: new job, priority, dates, hold, cancel, engineering package, release gate (BR-01); WIP board, labour and capacity | `/production/planning`, `/production/jobs`, `/production/orders`, `/cockpit/wip`, `/cockpit/labour`, `/cockpit/capacity` |
 | Build | Operator tablet (`/hub`): clock in and out, my work and tasks, the station and its queue, one step at a time with what is left before Complete, andon with who answered; station terminal and e-traveler on the desktop: scan-to-verify, torque, wiring, checkpoints, hold points | `/shop-floor/me*`, `/production/operations/*`, `/production/traveler/:panel`, `/production/andon*` |
 | Materials | IQC (accept, concession, reject), serials and lots, kits, shortages, receipts | `/quality/iqc/:id`, data API |
-| Prove | Test bay and test runs, FAT with punch list and witness signature, NCRs with disposition and rework, holds with hold-trace | `/test/*`, `/quality/*` |
+| Prove | Quality control centre: what waits for quality and for whom, NCRs raised, classified, decided, reworked, closed or cancelled, holds on a unit, an order, a lot (with everything built from it) or an item, hold points to verify, incoming inspection, CAPA with root cause, actions and a signed check that they worked, the defects that come back; test bay and test runs, FAT with punch list and witness signature | `/quality/*`, `/test/*` |
 | Trace | Backward genealogy graph per panel, forward trace per lot or serial | `/trace/*` |
 | Release | Data book (12 sections, printable), release with e-signature, public passport | `/databook/*`, `/passport/:token` |
 | Ship | Shipments, loading scan (only released panels), dispatch | `/dispatch/*` |
@@ -54,7 +54,7 @@ apps/web   Next.js 15 + React 19 + Tailwind + Radix + TanStack Query + i18next (
 tools/datamodel   the model and its generator
 scripts/story.mjs       end-to-end story over HTTP (93 checks)
 scripts/acceptance.mjs  requirement acceptance suite in the client's own numbering
-scripts/readiness.mjs   a real plant starts from an empty database (81 checks) and the permission rules hold on the demo plant (34 checks)
+scripts/readiness.mjs   a real plant starts from an empty database, takes its first order and its first NCR and CAPA (202 checks); the permission rules hold on the demo plant (58 checks)
 ```
 
 Workflow events (`swg.*`) feed notifications, the live cockpit and the Oracle outbox. Oracle stays the master of items, costs and stock; SWG360 sends what happened on the floor through an idempotent outbox with retries.

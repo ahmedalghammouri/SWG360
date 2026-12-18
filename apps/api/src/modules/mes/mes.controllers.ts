@@ -95,7 +95,7 @@ export class ProductionController {
 export class QualityController {
   constructor(private readonly svc: QualityService) {}
 
-  @Post('ncr') @AuditLog('NCR_OPEN') open(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.openNcr(u, b as never); }
+  @Post('ncr') @AuditLog('NCR_OPEN') open(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.raiseNcr(u, b); }
   @Get('ncr/:id') detail(@CurrentUser() u: Actor, @Param('id') id: string) { return this.svc.ncrDetail(u, id); }
   @Post('ncr/:id/disposition') @AuditLog('NCR_DISPOSITION') disposition(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.svc.disposition(u, id, b as never); }
   @Post('ncr/:id/close') @AuditLog('NCR_CLOSE') close(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.svc.closeNcr(u, id, b); }
