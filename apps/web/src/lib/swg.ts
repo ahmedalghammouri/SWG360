@@ -138,12 +138,26 @@ export function fmtAgo(d: unknown) {
 
 export interface ApiProblem { status: number; message: string; problems: string[] }
 
-/** The API answers a refused workflow step with a message and, often, every reason. */
+/** A sentence of the API with numbered blanks and what goes in them (apps/api/src/common/say.ts). */
+interface SaidKey { key: string; vars?: Record<string, string | number | SaidKey> }
+const sayIn = (k: SaidKey): string => {
+  const vars: Record<string, unknown> = {};
+  // A value from the records (a serial, a position like -K1) keeps its own direction inside an Arabic sentence.
+  for (const [n, v] of Object.entries(k.vars ?? {})) vars[n] = v && typeof v === 'object' ? sayIn(v as SaidKey) : isAr() ? `\u2068${v}\u2069` : v;
+  return i18n.t(k.key, { ns: 'swg', keySeparator: false, nsSeparator: false, defaultValue: k.key, ...vars }) as string;
+};
+
+/**
+ * The API answers a refused workflow step with a message and, often, every
+ * reason. Where it also sends the sentence with its blanks (`i18n`), the reason
+ * is given in the language of the screen.
+ */
 export function apiProblem(e: unknown): ApiProblem {
-  const ax = e as AxiosError<{ message?: string | string[]; problems?: string[] }>;
+  const ax = e as AxiosError<{ message?: string | string[]; problems?: string[]; i18n?: SaidKey; i18nProblems?: Array<SaidKey | null> }>;
   const body = ax?.response?.data;
   const msg = Array.isArray(body?.message) ? body!.message.join('; ') : body?.message ?? ax?.message ?? 'Request failed';
-  return { status: ax?.response?.status ?? 0, message: String(msg), problems: body?.problems ?? [] };
+  const problems = (body?.problems ?? []).map((text, i) => { const k = body?.i18nProblems?.[i]; return k?.key ? sayIn(k) : text; });
+  return { status: ax?.response?.status ?? 0, message: body?.i18n?.key ? sayIn(body.i18n) : String(msg), problems };
 }
 
 /** Rows of a paged data-API answer, whatever the shape. */

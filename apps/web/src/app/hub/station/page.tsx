@@ -1,0 +1,171 @@
+'use client';
+
+/**
+ * The station on the operator tablet: choose the station this tablet stands at
+ * (remembered on the device), see the work waiting there, scan a unit to open
+ * its step, and call for help, with the calls already made and who answered.
+ */
+import Link from 'next/link';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronRight, Flame, Loader2, MapPin, Megaphone, PauseOctagon, ScanLine } from 'lucide-react';
+
+import { api } from '@/services/api.client';
+import { useAuthStore } from '@/store/auth-store';
+import { useStationChoice } from '@/lib/station';
+import { apiProblem, fmtAgo, rowsOf, useTx } from '@/lib/swg';
+import { cn } from '@/lib/utils';
+import { Mono, StatusPill } from '@/components/swg/ui';
+import { AndonButtons, MyCalls, useMyCalls } from '@/components/swg/andon';
+
+interface StationRow { id: string; code: string; name: string; nameAr?: string; type: string; areaId: string; isActive?: boolean }
+interface QueueOp {
+  id: string; opNo: number; name: string; nameAr?: string; status: string; startedAt?: string;
+  panel: { id: string; serialNo: string; tag: string; status: string; productionOrder: { orderNo: string; priority: number; plannedEnd?: string }; holds: Array<{ holdNo: string }> };
+  stage: { code: string; name: string; nameAr?: string; color?: string }; performedBy?: { name: string; nameAr?: string | null } | null;
+}
+
+export default function TabletStationPage() {
+  return <Suspense><StationScreen /></Suspense>;
+}
+
+function StationScreen() {
+  const { tx, pick } = useTx();
+  const router = useRouter();
+  const search = useSearchParams();
+  const can = useAuthStore((s) => s.hasPermission);
+  const { stationId, choose } = useStationChoice();
+  const [choosing, setChoosing] = useState(false);
+  const [code, setCode] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const andonRef = useRef<HTMLDivElement>(null);
+
+  const stations = useQuery({ queryKey: ['stations'], queryFn: () => api.get('/data/stations', { params: { pageSize: 200, sort: 'code:asc' } }).then((d) => rowsOf<StationRow>(d)) });
+  const areas = useQuery({ queryKey: ['areas'], queryFn: () => api.get('/data/areas', { params: { pageSize: 100, sort: 'code:asc' } }).then((d) => rowsOf<{ id: string; code: string; name: string; nameAr?: string }>(d)) });
+  const station = stations.data?.find((s) => s.id === stationId);
+  const queue = useQuery({ queryKey: ['queue', stationId], queryFn: () => api.get<{ queue: QueueOp[] }>(`/production/stations/${stationId}/queue`), enabled: !!station, refetchInterval: 15_000 });
+  const calls = useMyCalls();
+
+  const wantsHelp = search.get('andon') === '1';
+  useEffect(() => { if (wantsHelp && station) andonRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, [wantsHelp, station]);
+
+  const open = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const c = code.trim();
+    if (!c) return;
+    setBusy(true); setErr('');
+    try {
+      const r = await api.get<{ kind: string; id: string; label: string }>('/trace/resolve', { params: { code: c } });
+      if (r.kind === 'panel') router.push(`/hub/unit/${r.id}`);
+      else setErr(tx('{{c}} is a part or lot, not a unit. Scan the unit label.', { c: r.label ?? c }));
+    } catch (x) { setErr(apiProblem(x).message); } finally { setBusy(false); setCode(''); }
+  };
+
+  if (stations.isLoading) return <div className="py-24 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
+
+  if (!station || choosing) {
+    return (
+      <div className="mx-auto max-w-6xl p-4 sm:p-6 space-y-4">
+        <div>
+          <h1 className="text-2xl font-bold">{tx('Which station is this tablet at?')}</h1>
+          <p className="text-muted-foreground">{tx('Tap your station. The tablet remembers it.')}</p>
+        </div>
+        {(areas.data ?? []).map((a) => {
+          const list = (stations.data ?? []).filter((s) => s.areaId === a.id && s.isActive !== false);
+          if (!list.length) return null;
+          return (
+            <div key={a.id} className="rounded-2xl border bg-card p-4 shadow-sm">
+              <div className="flex items-center gap-2 font-semibold mb-3"><MapPin className="w-5 h-5 text-brand-600" /><Mono>{a.code}</Mono> · {pick(a)}</div>
+              <div className="grid gap-2.5 grid-cols-2 sm:grid-cols-3 lg:grid-cols-4">
+                {list.map((s) => (
+                  <button key={s.id} type="button" onClick={() => { choose(s.id); setChoosing(false); }}
+                    className={cn('min-h-20 rounded-xl border-2 px-4 py-3 text-start hover:border-brand-500 hover:bg-brand-500/5 active:scale-[0.98] transition', s.id === stationId && 'border-brand-500 bg-brand-500/10')}>
+                    <Mono className="text-lg font-bold">{s.code}</Mono>
+                    <div className="text-sm text-muted-foreground">{pick(s)}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        {station && <button type="button" onClick={() => setChoosing(false)} className="h-12 px-5 rounded-xl border font-semibold hover:bg-accent">{tx('Keep {{code}}', { code: station.code })}</button>}
+      </div>
+    );
+  }
+
+  const ops = queue.data?.queue ?? [];
+  return (
+    <div className="mx-auto max-w-6xl p-4 sm:p-6 space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="text-sm text-muted-foreground">{tx('Station')}</div>
+          <h1 className="text-2xl sm:text-3xl font-bold"><Mono>{station.code}</Mono> · {pick(station)}</h1>
+        </div>
+        <button type="button" onClick={() => setChoosing(true)} className="h-12 px-5 rounded-xl border text-sm font-semibold hover:bg-accent active:scale-95 transition">{tx('Change station')}</button>
+      </div>
+
+      <form onSubmit={open} className="rounded-2xl border-2 border-brand-500/40 bg-card p-3 sm:p-4 flex gap-3 items-center shadow-sm">
+        <ScanLine className="w-8 h-8 text-brand-600 shrink-0" />
+        <input value={code} onChange={(e) => setCode(e.target.value)} autoFocus={!wantsHelp} placeholder={tx('Scan or type the unit, cell or customer tag')}
+          className="flex-1 min-w-0 h-14 bg-transparent text-xl font-mono placeholder:font-sans placeholder:text-base outline-none" />
+        <button type="submit" disabled={busy || !code.trim()} className="h-14 px-6 rounded-xl bg-brand-600 text-white text-lg font-semibold disabled:opacity-50 active:scale-95 transition">
+          {busy ? <Loader2 className="w-6 h-6 animate-spin" /> : tx('Open', { context: 'action' })}
+        </button>
+      </form>
+      {err && <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-rose-700 dark:text-rose-300">{err}</div>}
+
+      {station.type === 'BUSBAR' && can('copper:execute') && (
+        <Link href="/station/copper" className="flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-sm hover:bg-muted/40 active:scale-[0.99] transition">
+          <Flame className="w-7 h-7 text-amber-700" /><div className="flex-1"><div className="font-semibold">{tx('Open copper work orders')}</div><div className="text-sm text-muted-foreground">{tx('Busbar cutting, punching, bending, plating and finishing for the copper work orders')}</div></div>
+          <ChevronRight className="w-5 h-5 rtl:rotate-180 text-muted-foreground" />
+        </Link>
+      )}
+
+      <div className="grid gap-5 lg:grid-cols-5 items-start">
+        <div className="lg:col-span-3 rounded-2xl border bg-card p-4 shadow-sm">
+          <div className="font-semibold">{tx('Work waiting at this station')}</div>
+          <div className="text-sm text-muted-foreground">{tx('Ready and running steps here, the most urgent order first')}</div>
+          {queue.isLoading ? <div className="py-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div> : !ops.length ? (
+            <div className="mt-3 rounded-xl border border-dashed p-6 text-center text-muted-foreground">{tx('Nothing waiting at this station')}</div>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {ops.map((o) => {
+                const held = o.panel.holds.length > 0;
+                return (
+                  <li key={o.id}>
+                    <Link href={`/hub/unit/${o.panel.id}?op=${o.id}`} className={cn('flex items-center gap-3 rounded-xl border-2 px-4 py-3 min-h-[76px] hover:bg-muted/40 active:scale-[0.99] transition', held && 'border-rose-500/40')}>
+                      <span className="w-1.5 self-stretch rounded-full" style={{ background: o.stage.color ?? '#1f8a5c' }} />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap"><Mono className="text-lg font-bold">{o.panel.serialNo}</Mono><span className="text-sm text-muted-foreground">{o.panel.tag} · {o.panel.productionOrder.orderNo}</span></div>
+                        <div className="text-base"><span className="font-mono text-sm text-muted-foreground">{o.opNo}</span> {pick(o)}</div>
+                      </div>
+                      <div className="text-end shrink-0">
+                        {held ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-rose-600"><PauseOctagon className="w-4 h-4" />{tx('On hold')}</span> : <StatusPill status={o.status} className="text-xs" />}
+                        {o.performedBy && <div className="text-xs text-muted-foreground mt-1">{pick(o.performedBy)} · {fmtAgo(o.startedAt)}</div>}
+                      </div>
+                      <ChevronRight className="w-5 h-5 text-muted-foreground rtl:rotate-180" />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        <div ref={andonRef} className={cn('lg:col-span-2 rounded-2xl border bg-card p-4 shadow-sm space-y-4 scroll-mt-4', wantsHelp && 'ring-2 ring-amber-500/60')}>
+          <div>
+            <div className="flex items-center gap-2 font-semibold"><Megaphone className="w-5 h-5 text-amber-600" />{tx('Call for help (andon)')}</div>
+            <div className="text-sm text-muted-foreground">{tx('Your supervisor is told at once. If nobody answers in 15 minutes, the managers are told too.')}</div>
+          </div>
+          <AndonButtons stationId={station.id} />
+          <div>
+            <div className="text-sm font-semibold mb-2">{tx('My calls')}</div>
+            {calls.data ? <MyCalls calls={calls.data} /> : <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

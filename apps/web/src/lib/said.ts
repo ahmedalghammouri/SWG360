@@ -8,22 +8,15 @@ import { apiProblem, useTx } from '@/lib/swg';
 export interface SaidKey { key: string; vars?: Record<string, string | number | SaidKey> }
 
 /**
- * Why the API refused, in the language of the screen. A refusal written with
- * `say` carries its sentence with blanks beside the English text; an older
- * refusal has the text only and is looked up as it is.
+ * Why the API refused, in the language of the screen. apiProblem() already
+ * reads a refusal written with `say` (its sentence with blanks) in the
+ * screen's language; an older refusal has the English text only and is looked
+ * up here as it is.
  */
 export function useRefusal() {
   const { tx } = useTx();
-  const said = useCallback((k: SaidKey): string => {
-    const vars: Record<string, unknown> = {};
-    for (const [n, v] of Object.entries(k.vars ?? {})) vars[n] = v && typeof v === 'object' ? said(v) : v;
-    return tx(k.key, vars);
-  }, [tx]);
   return useCallback((error: unknown) => {
     const p = apiProblem(error);
-    const body = (error as { response?: { data?: { i18n?: SaidKey; i18nProblems?: Array<SaidKey | null> } } })?.response?.data;
-    const title = body?.i18n?.key ? said(body.i18n) : tx(p.message);
-    const problems = p.problems.map((text, i) => { const k = body?.i18nProblems?.[i]; return k?.key ? said(k) : tx(text); });
-    return { status: p.status, title, problems };
-  }, [said, tx]);
+    return { status: p.status, title: tx(p.message), problems: p.problems.map((x) => tx(x)) };
+  }, [tx]);
 }

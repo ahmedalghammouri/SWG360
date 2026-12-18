@@ -83,6 +83,8 @@ export class ProductionController {
 
   @Post('checkpoint-results/:id/verify') verifyCp(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.svc.verifyCheckpoint(u, id, b); }
 
+  @Get('andon/mine') myAndon(@CurrentUser() u: Actor) { return this.svc.myAndon(u); }
+  @Get('operations/:id/left') @ApiOperation({ summary: 'What is still left before the step can be completed (nothing is changed)' }) left(@CurrentUser() u: Actor, @Param('id') id: string) { return this.svc.completionLeft(u, id); }
   @Post('andon') andon(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.andon(u, b as never); }
   @Post('andon/:id/:action') andonAction(@CurrentUser() u: Actor, @Param('id') id: string, @Param('action') a: 'acknowledge' | 'resolve') { return this.svc.andonAction(u, id, a); }
 }

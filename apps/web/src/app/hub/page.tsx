@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   BadgeCheck, CalendarRange, ClipboardSignature, Cog, Factory, Flame, Gauge, Loader2, Megaphone, PlayCircle, ScanLine, ScanSearch,
-  TabletSmartphone, Timer, Workflow, ListChecks, Clock, Award,
+  TabletSmartphone, Timer, Workflow, ListChecks, Clock, Award, LogIn, LogOut,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
@@ -20,10 +20,12 @@ import { routePermission } from '@/lib/nav-permissions';
 import { useModules } from '@/lib/plant';
 import { apiProblem, fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
+import { useAction } from '@/lib/actions';
+import { MyCalls, useMyCalls } from '@/components/swg/andon';
 
 interface Me {
   employee: null | { id: string; employeeNo: string; name: string; nameAr: string | null; jobTitle: string | null; team: { code: string; name: string; area: { code: string; name: string; nameAr: string | null } | null } | null; skills: Array<{ code: string; name: string; nameAr: string | null; level: number; validUntil: string | null }> };
-  shift: { start: string; end: string; working: boolean; timeZone: string };
+  shift: { start: string | null; end: string | null; working: boolean; dayOff?: boolean; timeZone: string };
   current: Array<{ labourType: string; since: string; operationId: string; opNo: number; name: string; nameAr: string | null; clientStep: string | null; std: number | null; elapsed: number; station: string | null; unitId: string; serial: string; tag: string; status: string }>;
   tasks: Array<{ operationId: string; unitId: string | null; serial: string; orderNo: string; opNo: number; name: string; nameAr: string | null; station: string; start: string; end: string; minutes: number; status: string; color: string }>;
   hours: { direct: number; rework: number; waiting: number };
@@ -31,8 +33,8 @@ interface Me {
 }
 
 const TILES = [
-  { href: '/station', label: 'Station terminal', sub: 'Start, pause and finish steps; checks, torque and scans', icon: TabletSmartphone, color: '#1f8a5c' },
-  { href: '/station?andon=1', label: 'Call for help (andon)', sub: 'Material, quality, tool or power problem at your station', icon: Megaphone, color: '#e11d48', perm: '/station' },
+  { href: '/hub/station', label: 'My station', sub: 'The work waiting at your station; start, pause and finish steps', icon: TabletSmartphone, color: '#1f8a5c', perm: '/station' },
+  { href: '/hub/station?andon=1', label: 'Call for help (andon)', sub: 'Material, quality, tool or power problem at your station', icon: Megaphone, color: '#e11d48', perm: '/station' },
   { href: '/copper', label: 'Copper and busbar shop', sub: 'Copper work orders, heat numbers, CNC steps', icon: Flame, color: '#b45309' },
   { href: '/iqi', label: 'Quality inspection', sub: 'In-process and integrated inspection', icon: ScanSearch, color: '#0891b2' },
   { href: '/approvals', label: 'Approvals and handover', sub: 'Stage approvals and the shift handover', icon: ClipboardSignature, color: '#6366f1' },
@@ -53,6 +55,10 @@ export default function HubHome() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const me = useQuery({ queryKey: ['hub-me'], queryFn: () => api.get<Me>('/shop-floor/me'), refetchInterval: 30_000, retry: false, enabled: hasPermission('station:operate') });
+  const calls = useMyCalls();
+  const clock = useAction((dir: 'in' | 'out') => api.post<{ clockIn: string; clockOut: string | null }>(`/shop-floor/me/clock-${dir}`), {
+    success: (r) => (r.clockOut ? tx('Clocked out. Have a good rest.') : tx('Clocked in. Have a safe shift.')),
+  });
   const m = me.data;
   const tz = m?.shift.timeZone ?? 'Asia/Riyadh';
   const hm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
@@ -75,7 +81,7 @@ export default function HubHome() {
     setBusy(true); setErr('');
     try {
       const r = await api.get<{ kind: string; id: string; label: string }>('/trace/resolve', { params: { code: c } });
-      if (r.kind === 'panel') router.push(`/station/traveler/${r.id}`);
+      if (r.kind === 'panel') router.push(`/hub/unit/${r.id}`);
       else if (!locked) router.push(`/genealogy?code=${encodeURIComponent(c)}`);
       else setErr(tx('{{c}} is a part or lot, not a unit. Scan the unit label.', { c: r.label ?? c }));
     } catch (x) {
@@ -83,7 +89,8 @@ export default function HubHome() {
     } finally { setBusy(false); setCode(''); }
   };
 
-  const shiftLeft = m ? Math.max(0, Math.round((new Date(m.shift.end).getTime() - Date.now()) / 60000)) : 0;
+  const shiftLeft = m?.shift.end ? Math.max(0, Math.round((new Date(m.shift.end).getTime() - Date.now()) / 60000)) : 0;
+  const clockedIn = !!m?.attendance && !m.attendance.clockOut;
 
   return (
     <div className="mx-auto max-w-6xl p-4 sm:p-6 space-y-5">
@@ -95,15 +102,34 @@ export default function HubHome() {
           {m?.employee && <div className="text-sm text-muted-foreground mt-0.5">{m.employee.employeeNo}{m.employee.jobTitle ? ` · ${tx(m.employee.jobTitle)}` : ''}{m.employee.team ? ` · ${tx(m.employee.team.name)}` : ''}</div>}
         </div>
         {m && (
-          <div className={cn('rounded-2xl border px-4 py-2.5 flex items-center gap-3', m.shift.working ? 'border-emerald-500/40 bg-emerald-500/10' : 'bg-muted/40')}>
-            <Clock className={cn('w-6 h-6', m.shift.working ? 'text-emerald-600' : 'text-muted-foreground')} />
-            <div className="leading-tight">
-              <div className="text-sm font-semibold">{tx('Shift')} {hm(m.shift.start)} – {hm(m.shift.end)}</div>
-              <div className="text-xs text-muted-foreground">{m.shift.working ? `${Math.floor(shiftLeft / 60)} ${tx('h')} ${shiftLeft % 60} ${tx('min left')}` : tx('Outside shift hours')}{m.attendance ? ` · ${tx('Clocked in')} ${hm(m.attendance.clockIn)}` : ''}</div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className={cn('rounded-2xl border px-4 py-2.5 flex items-center gap-3', m.shift.working ? 'border-emerald-500/40 bg-emerald-500/10' : 'bg-muted/40')}>
+              <Clock className={cn('w-6 h-6', m.shift.working ? 'text-emerald-600' : 'text-muted-foreground')} />
+              <div className="leading-tight">
+                <div className="text-sm font-semibold">{m.shift.start && m.shift.end ? `${tx('Shift')} ${hm(m.shift.start)} – ${hm(m.shift.end)}` : tx('No shift today')}</div>
+                <div className="text-xs text-muted-foreground">
+                  {m.shift.working ? `${Math.floor(shiftLeft / 60)} ${tx('h')} ${shiftLeft % 60} ${tx('min left')}` : m.shift.dayOff ? tx('A day off in the plant calendar') : tx('Outside shift hours')}
+                  {m.attendance ? ` · ${tx('Clocked in')} ${hm(m.attendance.clockIn)}${m.attendance.clockOut ? ` · ${tx('Clocked out')} ${hm(m.attendance.clockOut)}` : ''}` : ''}
+                </div>
+              </div>
             </div>
+            {m.employee && (
+              <button type="button" disabled={clock.isPending} onClick={() => clock.mutate(clockedIn ? 'out' : 'in')}
+                className={cn('h-14 px-5 rounded-2xl border-2 flex items-center gap-2 text-base font-bold active:scale-95 disabled:opacity-50 transition', clockedIn ? 'hover:bg-accent' : 'border-emerald-600 bg-emerald-600 text-white hover:bg-emerald-700')}>
+                {clockedIn ? <LogOut className="w-5 h-5 rtl:rotate-180" /> : <LogIn className="w-5 h-5 rtl:rotate-180" />}{clockedIn ? tx('Clock out') : tx('Clock in')}
+              </button>
+            )}
           </div>
         )}
       </div>
+
+      {/* Calls for help that are still open */}
+      {calls.data && calls.data.some((c) => c.status !== 'RESOLVED') && (
+        <div className="space-y-2">
+          <div className="text-sm font-semibold flex items-center gap-2"><Megaphone className="w-4 h-4 text-amber-600" />{tx('My calls for help')}</div>
+          <MyCalls calls={calls.data} compact />
+        </div>
+      )}
 
       {/* Scan */}
       <form onSubmit={scan} className="rounded-2xl border-2 border-brand-500/40 bg-card p-3 sm:p-4 flex gap-3 items-center shadow-sm">
@@ -131,7 +157,7 @@ export default function HubHome() {
                 {m.current.map((c) => {
                   const pct = c.std ? Math.min(100, Math.round((c.elapsed / c.std) * 100)) : null;
                   return (
-                    <Link key={c.operationId} href={`/station/traveler/${c.unitId}`} className="block rounded-xl border p-3 hover:bg-muted/40 active:scale-[0.99] transition">
+                    <Link key={c.operationId} href={`/hub/unit/${c.unitId}?op=${c.operationId}`} className="block rounded-xl border p-3 hover:bg-muted/40 active:scale-[0.99] transition">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-lg font-bold">{c.serial}</span>
                         <span className="text-xs text-muted-foreground">{c.station ?? ''}</span>
@@ -180,7 +206,7 @@ export default function HubHome() {
             <ul className="mt-3 space-y-2">
               {m.tasks.map((t) => (
                 <li key={t.operationId}>
-                  <Link href={t.unitId ? `/station/traveler/${t.unitId}` : '/station'} className="flex items-center gap-3 rounded-xl border p-3 hover:bg-muted/40 active:scale-[0.99] transition">
+                  <Link href={t.unitId ? `/hub/unit/${t.unitId}?op=${t.operationId}` : '/hub/station'} className="flex items-center gap-3 rounded-xl border p-3 hover:bg-muted/40 active:scale-[0.99] transition">
                     <span className="w-1.5 self-stretch rounded-full" style={{ background: t.color }} />
                     <div className="w-24 shrink-0 tabular-nums">
                       <div className="text-base font-semibold">{hm(t.start)}</div>
