@@ -112,11 +112,14 @@ export class PrepService {
    * routing, BOM, CTQs, wire list and nameplate schedule, flagging anything
    * missing or obsolete to Engineering.
    */
-  async intake(user: Actor, orderId: string, opts: { trusted?: boolean } = {}) {
+  async intake(user: Actor, orderId: string, opts: { trusted?: boolean; db?: Prisma.TransactionClient; later?: Array<() => void> } = {}) {
+    // Inside a job being written, the records are read and written with it, and the notifications wait for it.
+    const db = opts.db ?? this.prisma;
+    const emit: MesCore['emit'] = (...a) => { if (opts.later) opts.later.push(() => this.core.emit(...a)); else this.core.emit(...a); };
     // A job entered by hand, or an engineering package changed, rebuilds the checklist on the system's behalf.
     if (!opts.trusted) requirePermission(user, 'prep:write');
     const factoryId = factoryOf(user);
-    const order = await this.prisma.productionOrder.findFirst({
+    const order = await db.productionOrder.findFirst({
       where: { id: orderId, factoryId },
       include: { prif: true, routing: { include: { routingOperations: { include: { checkpointMatrices: true } } } }, designBom: { include: { _count: { select: { designBomLines: true, wireListLines: true } } } }, itp: true, testPlan: true, nameplateLines: true },
     });
@@ -124,15 +127,15 @@ export class PrepService {
     if (!['PENDING_PREPARATION', 'PACKAGE_REVIEW'].includes(order.prepStatus)) throw new ConflictException(`Preparation is already ${order.prepStatus}`);
     if (order.jobNo && !order.prif) throw new ConflictException('PRIF information must be available before production preparation begins (PP-01)');
 
-    const docs = await this.prisma.document.findMany({
+    const docs = await db.document.findMany({
       where: { factoryId, salesOrderLineId: order.salesOrderLineId },
       include: { documentRevisions: { orderBy: { createdAt: 'desc' } } },
     });
-    const wi = await this.prisma.document.findMany({ where: { factoryId, type: 'WORK_INSTRUCTION', OR: [{ salesOrderLineId: order.salesOrderLineId }, { salesOrderLineId: null }] }, include: { documentRevisions: { orderBy: { createdAt: 'desc' } } } });
+    const wi = await db.document.findMany({ where: { factoryId, type: 'WORK_INSTRUCTION', OR: [{ salesOrderLineId: order.salesOrderLineId }, { salesOrderLineId: null }] }, include: { documentRevisions: { orderBy: { createdAt: 'desc' } } } });
     const ctqCount = order.routing.routingOperations.reduce((n, r) => n + r.checkpointMatrices.length, 0);
     const now = new Date();
 
-    await this.prisma.productionPackageItem.deleteMany({ where: { productionOrderId: orderId } });
+    await db.productionPackageItem.deleteMany({ where: { productionOrderId: orderId } });
     const problems: string[] = [];
     for (const def of PACKAGE_TYPES) {
       let status: 'PRESENT' | 'MISSING' | 'OBSOLETE' = 'PRESENT';
@@ -179,15 +182,15 @@ export class PrepService {
       }
       if (def.type === 'WIRE_MARKER_TABLE' && status === 'PRESENT' && order.designBom && order.designBom._count.wireListLines === 0) status = 'MISSING';
       if (def.mandatory && status !== 'PRESENT') problems.push(`${def.title}: ${waiting ? 'not approved for construction yet' : status.toLowerCase()}`);
-      await this.prisma.productionPackageItem.create({
+      await db.productionPackageItem.create({
         data: { productionOrderId: orderId, type: def.type, title: def.title, documentRevisionId: revisionId, revision, status, isMandatory: def.mandatory, checkedAt: now, comment: waiting ? WAITING_APPROVAL : undefined },
       });
     }
-    await this.prisma.productionOrder.update({ where: { id: orderId }, data: { prepStatus: 'PACKAGE_REVIEW', edcSteelParts: order.edcSteelParts ?? order.prif?.edcSteelParts, etaPurchased: order.etaPurchased ?? order.prif?.etaPurchased } });
+    await db.productionOrder.update({ where: { id: orderId }, data: { prepStatus: 'PACKAGE_REVIEW', edcSteelParts: order.edcSteelParts ?? order.prif?.edcSteelParts, etaPurchased: order.etaPurchased ?? order.prif?.etaPurchased } });
     if (problems.length) {
-      this.core.emit('swg.package.incomplete', { factoryId, title: `${order.orderNo}: production package incomplete`, message: problems.join('; '), link: `/preparation?id=${orderId}` });
+      emit('swg.package.incomplete', { factoryId, title: `${order.orderNo}: production package incomplete`, message: problems.join('; '), link: `/preparation?id=${orderId}` });
     } else {
-      this.core.emit('swg.package.ready', { factoryId, title: `${order.orderNo}: production package ready for review`, message: 'All mandatory documents are present and approved', link: `/preparation?id=${orderId}` });
+      emit('swg.package.ready', { factoryId, title: `${order.orderNo}: production package ready for review`, message: 'All mandatory documents are present and approved', link: `/preparation?id=${orderId}` });
     }
     return { ok: true, problems };
   }

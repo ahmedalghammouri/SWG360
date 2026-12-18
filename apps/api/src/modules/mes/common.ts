@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
 
 export interface Actor {
@@ -31,7 +32,7 @@ type CountDelegate = { count: (a: unknown) => Promise<number> };
  * people raise the same kind of record in the same millisecond.
  */
 export async function nextNo(
-  prisma: PrismaService,
+  prisma: PrismaService | Prisma.TransactionClient,
   delegate: string,
   field: string,
   factoryId: string,
