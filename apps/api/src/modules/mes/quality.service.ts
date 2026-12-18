@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { Hold, HoldTarget, HoldType, NcrDisposition, NcrSeverity, NcrSource } from '@prisma/client';
+import { Prisma, type Hold, type HoldTarget, type HoldType, type NcrDisposition, type NcrSeverity, type NcrSource } from '@prisma/client';
 
 import { MesCore } from './core.service';
 import { type Actor, can, factoryOf, nextNo, requirePermission } from './common';
-import { refusal, say, word } from '../../common/say';
+import { refusal, type Said, say, word } from '../../common/say';
 
 export interface HoldInput {
   type: HoldType;
@@ -16,6 +16,10 @@ export interface HoldInput {
   operationId?: string;
   ncrId?: string;
 }
+
+const NCR_SOURCES: NcrSource[] = ['IQC', 'IN_PROCESS', 'TEST', 'FAT', 'CUSTOMER', 'SUPPLIER', 'VISION', 'AUDIT'];
+const NCR_SEVERITIES: NcrSeverity[] = ['MINOR', 'MAJOR', 'CRITICAL'];
+const DISPOSITIONS: NcrDisposition[] = ['REWORK', 'REPAIR', 'USE_AS_IS', 'CONCESSION', 'RETURN_TO_VENDOR', 'SCRAP'];
 
 export interface OpenNcrInput {
   source: NcrSource;
@@ -63,9 +67,10 @@ export class QualityService {
   async placeHold(user: Actor, input: HoldInput) {
     const factoryId = factoryOf(user);
     const allowed = QualityService.HOLD_PERMISSION[input?.type];
-    if (!allowed) throw new BadRequestException('Hold type is required');
-    if (!allowed.some((p) => can(user, p))) throw new ForbiddenException(`Missing permission ${allowed[0]}`);
-    if (!input.reason?.trim()) throw new BadRequestException('Reason is required');
+    if (!allowed) throw new BadRequestException(word('Hold type is required'));
+    if (!allowed.some((p) => can(user, p))) throw new ForbiddenException(say`You may not place a ${word(input.type.toLowerCase())} hold`);
+    if (typeof input.reason !== 'string' || !input.reason.trim()) throw new BadRequestException(word('A reason is required'));
+    if (input.reason.trim().length > 500) throw new BadRequestException(word('The reason holds at most 500 characters'));
     const target: Partial<Record<HoldTarget, [string | undefined, () => Promise<number>]>> = {
       PANEL: [input.panelId, () => this.prisma.panelUnit.count({ where: { id: input.panelId, factoryId } })],
       PRODUCTION_ORDER: [input.productionOrderId, () => this.prisma.productionOrder.count({ where: { id: input.productionOrderId, factoryId } })],
@@ -74,9 +79,12 @@ export class QualityService {
       OPERATION: [input.operationId, () => this.prisma.panelOperation.count({ where: { id: input.operationId, factoryId } })],
     };
     const t = target[input.target];
-    if (!t) throw new BadRequestException('Hold target is required');
-    if (!t[0] || !(await t[1]())) throw new NotFoundException('The record to hold was not found');
-    if (input.ncrId && !(await this.prisma.ncr.count({ where: { id: input.ncrId, factoryId } }))) throw new NotFoundException('The NCR named on the hold was not found');
+    if (!t) throw new BadRequestException(word('Say what is held: a unit, an order, a lot or serial, an item or a step'));
+    if (!t[0] || !(await t[1]())) throw new NotFoundException(word('The record to hold was not found'));
+    if (input.target === 'PANEL' && (await this.prisma.panelUnit.count({ where: { id: input.panelId, status: { in: ['SHIPPED', 'SCRAPPED'] } } }))) throw new ConflictException(word('A unit that has shipped or was scrapped cannot be put on hold'));
+    const same = await this.prisma.hold.findFirst({ where: { factoryId, status: 'ACTIVE', target: input.target, type: input.type, ncrId: input.ncrId ?? null, panelId: input.panelId ?? null, productionOrderId: input.target === 'PRODUCTION_ORDER' ? input.productionOrderId : undefined, inventoryUnitId: input.inventoryUnitId ?? undefined, itemId: input.target === 'ITEM' ? input.itemId : undefined, operationId: input.target === 'OPERATION' ? input.operationId : undefined }, select: { holdNo: true } });
+    if (same) throw new ConflictException(say`It is already on hold for this reason (${same.holdNo})`);
+    if (input.ncrId && !(await this.prisma.ncr.count({ where: { id: input.ncrId, factoryId } }))) throw new NotFoundException(word('The NCR named on the hold was not found'));
     // Only the fields of a hold: nothing else from the request body reaches the record.
     return this.hold(user, {
       type: input.type, target: input.target, reason: input.reason.trim(), panelId: input.panelId, productionOrderId: input.productionOrderId,
@@ -99,12 +107,12 @@ export class QualityService {
     requirePermission(user, 'quality:approve');
     const factoryId = factoryOf(user);
     const h = await this.prisma.hold.findFirst({ where: { id, factoryId } });
-    if (!h) throw new NotFoundException('Hold not found');
-    if (h.status !== 'ACTIVE') throw new ConflictException('Hold is already released');
+    if (!h) throw new NotFoundException(word('Hold not found'));
+    if (h.status !== 'ACTIVE') throw new ConflictException(say`${h.holdNo} is already released`);
     if (h.ncrId) {
       const ncr = await this.prisma.ncr.findUnique({ where: { id: h.ncrId } });
       if (ncr && !['CLOSED', 'VERIFICATION', 'DISPOSITIONED', 'CANCELLED'].includes(ncr.status)) {
-        throw new ConflictException(`${ncr.ncrNo} has no disposition yet`);
+        throw new ConflictException(say`${h.holdNo} waits for ${ncr.ncrNo}: it is released when the NCR has its disposition`);
       }
     }
     if (pin) await this.core.sign(user, pin, 'RELEASED', 'Hold', h.id, h, note);
@@ -140,12 +148,12 @@ export class QualityService {
   async holdOrder(user: Actor, orderId: string, type: HoldType | undefined, reason: string | undefined) {
     const factoryId = factoryOf(user);
     const kind = type ?? 'CUSTOMER';
-    if (!PLANNING_HOLDS.includes(kind)) throw new BadRequestException('Planning places customer, material and engineering holds; a quality or safety hold is placed by quality or safety');
+    if (!PLANNING_HOLDS.includes(kind)) throw new BadRequestException(word('Planning places customer, material and engineering holds; a quality or safety hold is placed by quality or safety'));
     const text = typeof reason === 'string' ? reason.trim() : '';
-    if (!text) throw new BadRequestException('A reason is required');
-    if (text.length > 500) throw new BadRequestException('The reason holds at most 500 characters');
+    if (!text) throw new BadRequestException(word('A reason is required'));
+    if (text.length > 500) throw new BadRequestException(word('The reason holds at most 500 characters'));
     const o = await this.prisma.productionOrder.findFirst({ where: { id: orderId, factoryId, deletedAt: null }, select: { id: true, orderNo: true, status: true, _count: { select: { panelUnits: true } } } });
-    if (!o) throw new NotFoundException('Work order not found');
+    if (!o) throw new NotFoundException(word('Work order not found'));
     if (['COMPLETED', 'CLOSED', 'CANCELLED'].includes(o.status)) throw new ConflictException(say`${o.orderNo} is ${word(o.status.toLowerCase())} and cannot be put on hold`);
     const same = await this.prisma.hold.findFirst({ where: { productionOrderId: orderId, panelId: null, status: 'ACTIVE', type: kind }, select: { holdNo: true } });
     if (same) throw new ConflictException(say`${o.orderNo} is already on hold for this reason (${same.holdNo}): resume it first, or pick another kind of hold`);
@@ -156,7 +164,7 @@ export class QualityService {
         hold = await this.prisma.hold.create({ data: { factoryId, holdNo, type: kind, target: 'PRODUCTION_ORDER', productionOrderId: orderId, reason: text, placedById: user.id } });
       } catch (e) { if (i === 2) throw e; }
     }
-    if (!hold) throw new ConflictException('Could not number the hold');
+    if (!hold) throw new ConflictException(word('Could not number the hold'));
     await this.prisma.productionOrder.update({ where: { id: orderId }, data: { holdReason: text } });
     this.core.emit('swg.order.held', {
       factoryId, title: `${o.orderNo} put on hold (${hold.holdNo})`, message: text, link: `/orders?id=${orderId}`, data: { orderId, holdNo: hold.holdNo, type: kind },
@@ -176,7 +184,7 @@ export class QualityService {
   async resumeOrder(user: Actor, orderId: string, note: string | undefined, opts: { placedBy?: string } = {}) {
     const factoryId = factoryOf(user);
     const o = await this.prisma.productionOrder.findFirst({ where: { id: orderId, factoryId, deletedAt: null }, select: { id: true, orderNo: true, prepStatus: true } });
-    if (!o) throw new NotFoundException('Work order not found');
+    if (!o) throw new NotFoundException(word('Work order not found'));
     const active = await this.prisma.hold.findMany({ where: { productionOrderId: orderId, panelId: null, status: 'ACTIVE' }, orderBy: { createdAt: 'asc' } });
     const mine = active.filter((h) => planningMayLift(h) && (!opts.placedBy || h.placedById === opts.placedBy));
     const left = active.filter((h) => !mine.includes(h));
@@ -204,10 +212,10 @@ export class QualityService {
    */
   async holdWithTrace(user: Actor, input: { inventoryUnitId: string; reason: string; type?: HoldType }) {
     requirePermission(user, 'quality:write');
-    if (!input?.reason?.trim()) throw new BadRequestException('Reason is required');
+    if (typeof input?.reason !== 'string' || !input.reason.trim()) throw new BadRequestException(word('A reason is required'));
     const factoryId = factoryOf(user);
     const unit = await this.prisma.inventoryUnit.findFirst({ where: { id: input.inventoryUnitId, factoryId }, include: { item: true } });
-    if (!unit) throw new NotFoundException('Serial or lot not found');
+    if (!unit) throw new NotFoundException(word('Serial or lot not found'));
     const family = [unit.id, ...(await this.prisma.inventoryUnit.findMany({ where: { parentLotId: unit.id }, select: { id: true } })).map((u) => u.id)];
     const unitHold = await this.hold(user, { type: input.type ?? 'QUALITY', target: 'INVENTORY_UNIT', inventoryUnitId: unit.id, reason: input.reason });
     const installs = await this.prisma.installedComponent.findMany({
@@ -234,7 +242,7 @@ export class QualityService {
   async openNcr(user: Actor, input: OpenNcrInput) {
     requirePermission(user, 'quality:write');
     const factoryId = factoryOf(user);
-    if (!input.title) throw new BadRequestException('Title is required');
+    if (!input.title) throw new BadRequestException(word('Say what is wrong in the title'));
     let ncr;
     for (let i = 0; i < 3; i++) {
       try {
@@ -249,7 +257,7 @@ export class QualityService {
         break;
       } catch (e) { if (i === 2) throw e; }
     }
-    if (!ncr) throw new ConflictException('Could not number the NCR');
+    if (!ncr) throw new ConflictException(word('Could not number the NCR'));
     if (input.hold !== false) {
       if (input.panelId) await this.hold(user, { type: 'QUALITY', target: 'PANEL', panelId: input.panelId, ncrId: ncr.id, reason: `${ncr.ncrNo}: ${ncr.title}` });
       else if (input.inventoryUnitId) await this.hold(user, { type: 'QUALITY', target: 'INVENTORY_UNIT', inventoryUnitId: input.inventoryUnitId, ncrId: ncr.id, reason: `${ncr.ncrNo}: ${ncr.title}` });
@@ -267,14 +275,17 @@ export class QualityService {
     requirePermission(user, 'quality:approve');
     const factoryId = factoryOf(user);
     const ncr = await this.prisma.ncr.findFirst({ where: { id, factoryId } });
-    if (!ncr) throw new NotFoundException('NCR not found');
-    if (['CLOSED', 'CANCELLED'].includes(ncr.status)) throw new ConflictException(`${ncr.ncrNo} is ${ncr.status}`);
+    if (!ncr) throw new NotFoundException(word('NCR not found'));
+    if (['CLOSED', 'CANCELLED'].includes(ncr.status)) throw new ConflictException(say`${ncr.ncrNo} is ${word(ncr.status.toLowerCase())}`);
+    if (ncr.disposition) throw new ConflictException(say`${ncr.ncrNo} already has its disposition`);
+    if (!DISPOSITIONS.includes(body?.disposition)) throw new BadRequestException(word('Pick a disposition'));
+    if (![body.note, body.instruction].some((x) => typeof x === 'string' && x.trim())) throw new BadRequestException(word('Say why: the reason of the decision is required'));
+    if ((body.disposition === 'REWORK' || body.disposition === 'REPAIR') && !ncr.panelId) throw new BadRequestException(say`${word(body.disposition === 'REWORK' ? 'Rework' : 'Repair')} is done on a unit, and ${ncr.ncrNo} names none`);
     await this.core.sign(user, body.pin, 'APPROVED', 'Ncr', ncr.id, { ncr: ncr.ncrNo, disposition: body.disposition }, body.note);
 
     let status: 'IN_REWORK' | 'VERIFICATION' | 'DISPOSITIONED' = 'DISPOSITIONED';
     let rework = null;
-    if (body.disposition === 'REWORK' || body.disposition === 'REPAIR') {
-      if (!ncr.panelId) throw new BadRequestException('Rework needs a panel');
+    if ((body.disposition === 'REWORK' || body.disposition === 'REPAIR') && ncr.panelId) {
       const reworkNo = await nextNo(this.prisma, 'reworkOrder', 'reworkNo', factoryId, 'RW');
       // Client rule (Q8): rework runs on its own work order, charged to the parent work order.
       const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: ncr.panelId }, include: { productionOrder: true } });
@@ -320,8 +331,8 @@ export class QualityService {
     requirePermission(user, 'production:execute');
     const factoryId = factoryOf(user);
     const rw = await this.prisma.reworkOrder.findFirst({ where: { id, factoryId } });
-    if (!rw) throw new NotFoundException('Rework order not found');
-    if (rw.status === 'DONE') throw new ConflictException(`${rw.reworkNo} is already done`);
+    if (!rw) throw new NotFoundException(word('Rework order not found'));
+    if (rw.status !== 'OPEN' && rw.status !== 'IN_PROGRESS') throw new ConflictException(say`${rw.reworkNo} is already ${word(rw.status.toLowerCase())}`);
     const now = new Date();
     const minutes = body.labourMinutes ?? Math.round(((+now - +rw.createdAt) / 60000) * 10) / 10;
     await this.prisma.reworkOrder.update({ where: { id }, data: { status: 'DONE', completedAt: now, labourMinutes: minutes, materialCostSar: body.materialCostSar != null ? String(body.materialCostSar) : undefined } });
@@ -336,23 +347,126 @@ export class QualityService {
     requirePermission(user, 'quality:approve');
     const factoryId = factoryOf(user);
     const ncr = await this.prisma.ncr.findFirst({ where: { id, factoryId }, include: { reworkOrders: true } });
-    if (!ncr) throw new NotFoundException('NCR not found');
-    if (!ncr.disposition) throw new ConflictException('Give a disposition before closing');
-    if (ncr.reworkOrders.some((r) => r.status !== 'DONE' && r.status !== 'VERIFIED' && r.status !== 'CANCELLED')) throw new ConflictException('Rework is not finished');
+    if (!ncr) throw new NotFoundException(word('NCR not found'));
+    if (['CLOSED', 'CANCELLED'].includes(ncr.status)) throw new ConflictException(say`${ncr.ncrNo} is ${word(ncr.status.toLowerCase())}`);
+    if (!ncr.disposition) throw new ConflictException(say`${ncr.ncrNo} has no disposition yet: decide it before closing`);
+    const unfinished = ncr.reworkOrders.filter((r) => r.status !== 'DONE' && r.status !== 'VERIFIED' && r.status !== 'CANCELLED');
+    if (unfinished.length) throw new ConflictException(say`The rework of ${ncr.ncrNo} is not finished (${unfinished.map((r) => r.reworkNo).join(', ')})`);
     await this.core.sign(user, body.pin, 'APPROVED', 'Ncr', ncr.id, { ncr: ncr.ncrNo, close: true }, body.note);
     await this.prisma.reworkOrder.updateMany({ where: { ncrId: id, status: 'DONE' }, data: { status: 'VERIFIED', verifiedById: user.id } });
     await this.prisma.ncr.update({ where: { id }, data: { status: 'CLOSED', closedById: user.id, closedAt: new Date() } });
     const holds = await this.prisma.hold.findMany({ where: { ncrId: id, status: 'ACTIVE' } });
-    for (const h of holds) {
-      await this.prisma.hold.update({ where: { id: h.id }, data: { status: 'RELEASED', releasedById: user.id, releasedAt: new Date(), releaseNote: `${ncr.ncrNo} closed` } });
-      if (h.inventoryUnitId) {
-        const u = await this.prisma.inventoryUnit.findUnique({ where: { id: h.inventoryUnitId } });
-        if (u?.status === 'ON_HOLD') await this.prisma.inventoryUnit.update({ where: { id: u.id }, data: { status: 'AVAILABLE' } });
-      }
-      if (h.panelId) await this.core.recomputePanel(h.panelId);
-    }
+    for (const h of holds) await this.lift(user, h, `${ncr.ncrNo} closed`);
     this.core.emit('swg.ncr.closed', { factoryId, title: `${ncr.ncrNo} closed`, message: ncr.title, link: `/quality/ncr/${ncr.id}` });
     return { ok: true, holdsReleased: holds.length };
+  }
+
+  /**
+   * An NCR raised by a person from the quality centre. Only the fields of an
+   * NCR are read from the request, and every record it names must be in the
+   * caller's plant. The unit or the lot is put on hold unless the person says
+   * not to (BR-12).
+   */
+  async raiseNcr(user: Actor, body: Record<string, unknown>) {
+    requirePermission(user, 'quality:write');
+    const factoryId = factoryOf(user);
+    const text = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined);
+    const id = (v: unknown) => (typeof v === 'string' && v ? v : undefined);
+    const title = text(body?.title, 200);
+    const problems: Said[] = [];
+    if (!title) problems.push(word('Say what is wrong in the title'));
+    const source = body?.source ?? 'IN_PROCESS';
+    if (!NCR_SOURCES.includes(source as NcrSource)) problems.push(word('Pick where the nonconformance was found'));
+    const severity = body?.severity ?? 'MAJOR';
+    if (!NCR_SEVERITIES.includes(severity as NcrSeverity)) problems.push(word('Pick the severity: minor, major or critical'));
+    const panelId = id(body?.panelId);
+    const inventoryUnitId = id(body?.inventoryUnitId);
+    let itemId = id(body?.itemId);
+    let supplierId = id(body?.supplierId);
+    const operationId = id(body?.operationId);
+    const defectCodeId = id(body?.defectCodeId);
+    if (!panelId && !inventoryUnitId && !itemId && !supplierId) problems.push(word('Name what is nonconforming: a unit, a lot or serial, an item or a supplier'));
+    if (panelId && inventoryUnitId) problems.push(word('An NCR names a unit or a lot, not both'));
+    if (panelId) {
+      const p = await this.prisma.panelUnit.findFirst({ where: { id: panelId, factoryId }, select: { serialNo: true, status: true } });
+      if (!p) problems.push(word('The unit was not found in this plant'));
+      else if (body?.hold !== false && ['SHIPPED', 'SCRAPPED'].includes(p.status)) problems.push(say`${p.serialNo} is ${word(p.status.toLowerCase())}: it cannot be put on hold. Raise the NCR without a hold`);
+    }
+    if (inventoryUnitId) {
+      const u = await this.prisma.inventoryUnit.findFirst({ where: { id: inventoryUnitId, factoryId }, select: { itemId: true, supplierId: true } });
+      if (!u) problems.push(word('The lot or serial was not found in this plant'));
+      else { itemId = itemId ?? u.itemId; supplierId = supplierId ?? u.supplierId ?? undefined; }
+    }
+    if (itemId && !(await this.prisma.item.count({ where: { id: itemId, factoryId } }))) problems.push(word('The item was not found in this plant'));
+    if (supplierId && !(await this.prisma.supplier.count({ where: { id: supplierId, factoryId } }))) problems.push(word('The supplier was not found in this plant'));
+    if (operationId && !(await this.prisma.panelOperation.count({ where: { id: operationId, factoryId, ...(panelId ? { panelId } : {}) } }))) problems.push(word('The step was not found on this unit'));
+    if (defectCodeId && !(await this.prisma.defectCode.count({ where: { id: defectCodeId, factoryId } }))) problems.push(word('The defect code was not found in this plant'));
+    if (problems.length) throw new BadRequestException(refusal(problems.length === 1 ? problems[0] : word('The NCR cannot be raised yet'), problems.length === 1 ? [] : problems));
+    return this.openNcr(user, {
+      source: source as NcrSource, severity: severity as NcrSeverity, title: title!, description: text(body?.description, 2000),
+      panelId, inventoryUnitId, itemId, supplierId, operationId, defectCodeId, hold: body?.hold !== false,
+    });
+  }
+
+  /** Classify an NCR again while it waits for its disposition: title, description, severity, defect code. */
+  async updateNcr(user: Actor, id: string, body: Record<string, unknown>) {
+    requirePermission(user, 'quality:write');
+    const factoryId = factoryOf(user);
+    const ncr = await this.prisma.ncr.findFirst({ where: { id, factoryId } });
+    if (!ncr) throw new NotFoundException(word('NCR not found'));
+    if (ncr.disposition || !['OPEN', 'UNDER_REVIEW'].includes(ncr.status)) throw new ConflictException(say`${ncr.ncrNo} has its disposition: what it says is kept as it was decided`);
+    const data: { title?: string; description?: string | null; severity?: NcrSeverity; defectCodeId?: string | null; status?: 'UNDER_REVIEW' } = {};
+    if (body?.title !== undefined) {
+      const t = typeof body.title === 'string' ? body.title.trim() : '';
+      if (!t) throw new BadRequestException(word('Say what is wrong in the title'));
+      data.title = t.slice(0, 200);
+    }
+    if (body?.description !== undefined) data.description = typeof body.description === 'string' && body.description.trim() ? body.description.trim().slice(0, 2000) : null;
+    if (body?.severity !== undefined) {
+      if (!NCR_SEVERITIES.includes(body.severity as NcrSeverity)) throw new BadRequestException(word('Pick the severity: minor, major or critical'));
+      data.severity = body.severity as NcrSeverity;
+    }
+    if (body?.defectCodeId !== undefined) {
+      const d = typeof body.defectCodeId === 'string' && body.defectCodeId ? body.defectCodeId : null;
+      if (d && !(await this.prisma.defectCode.count({ where: { id: d, factoryId } }))) throw new BadRequestException(word('The defect code was not found in this plant'));
+      data.defectCodeId = d;
+    }
+    if (!Object.keys(data).length) throw new BadRequestException(word('Nothing to change'));
+    data.status = 'UNDER_REVIEW';
+    const before = { title: ncr.title, description: ncr.description, severity: ncr.severity, defectCodeId: ncr.defectCodeId };
+    const updated = await this.prisma.ncr.update({ where: { id }, data });
+    await this.audit(user, 'NCR_UPDATE', 'Ncr', id, before, data);
+    return updated;
+  }
+
+  /**
+   * Cancel an NCR raised in error, with a reason, before it has a
+   * disposition. The holds it placed are lifted; the NCR keeps its number.
+   */
+  async cancelNcr(user: Actor, id: string, body: { reason?: unknown }) {
+    requirePermission(user, 'quality:approve');
+    const factoryId = factoryOf(user);
+    const ncr = await this.prisma.ncr.findFirst({ where: { id, factoryId } });
+    if (!ncr) throw new NotFoundException(word('NCR not found'));
+    if (['CLOSED', 'CANCELLED'].includes(ncr.status)) throw new ConflictException(say`${ncr.ncrNo} is ${word(ncr.status.toLowerCase())}`);
+    if (ncr.disposition) throw new ConflictException(say`${ncr.ncrNo} has its disposition: it is closed after verification, not cancelled`);
+    const reason = typeof body?.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+    if (!reason) throw new BadRequestException(word('A reason is required'));
+    await this.prisma.ncr.update({ where: { id }, data: { status: 'CANCELLED', closedById: user.id, closedAt: new Date(), dispositionNote: `Cancelled: ${reason}` } });
+    const holds = await this.prisma.hold.findMany({ where: { ncrId: id, status: 'ACTIVE' } });
+    for (const h of holds) await this.lift(user, h, `${ncr.ncrNo} cancelled: ${reason}`);
+    await this.audit(user, 'NCR_CANCEL', 'Ncr', id, { status: ncr.status }, { status: 'CANCELLED', reason, holdsReleased: holds.map((h) => h.holdNo) });
+    this.core.emit('swg.ncr.closed', { factoryId, title: `${ncr.ncrNo} cancelled`, message: reason, link: `/quality/ncr/${ncr.id}` });
+    return { ok: true, holdsReleased: holds.map((h) => h.holdNo) };
+  }
+
+  private async audit(user: Actor, action: string, entityType: string, entityId: string, oldValues: unknown, newValues: unknown) {
+    await this.prisma.auditLog.create({
+      data: {
+        factoryId: user.factoryId, userId: user.id, action, module: 'quality', entityType, entityId,
+        oldValues: (oldValues ?? undefined) as Prisma.InputJsonValue | undefined, newValues: (newValues ?? undefined) as Prisma.InputJsonValue | undefined,
+      },
+    }).catch(() => undefined);
   }
 
   async ncrDetail(user: Actor, id: string) {
@@ -361,12 +475,12 @@ export class QualityService {
       where: { id, factoryId },
       include: {
         panel: true, operation: true, inventoryUnit: { include: { item: true } }, item: true, supplier: true, defectCode: true,
-        testResult: { include: { testPlanItem: true, testRun: true } }, raisedBy: { select: { name: true } }, dispositionBy: { select: { name: true } },
-        closedBy: { select: { name: true } }, reworkOrders: true, holds: true, capa: true, correctiveActions: true, visionFindings: true,
+        testResult: { include: { testPlanItem: true, testRun: true } }, raisedBy: { select: { name: true, nameAr: true } }, dispositionBy: { select: { name: true, nameAr: true } },
+        closedBy: { select: { name: true, nameAr: true } }, reworkOrders: true, holds: true, capa: true, correctiveActions: true, visionFindings: true,
       },
     });
-    if (!ncr) throw new NotFoundException('NCR not found');
-    const signatures = await this.prisma.eSignature.findMany({ where: { entityType: 'Ncr', entityId: id }, include: { user: { select: { name: true } } }, orderBy: { signedAt: 'asc' } });
+    if (!ncr) throw new NotFoundException(word('NCR not found'));
+    const signatures = await this.prisma.eSignature.findMany({ where: { entityType: 'Ncr', entityId: id }, include: { user: { select: { name: true, nameAr: true } } }, orderBy: { signedAt: 'asc' } });
     return { ...ncr, signatures };
   }
 
@@ -375,7 +489,7 @@ export class QualityService {
     requirePermission(user, 'quality:write');
     const factoryId = factoryOf(user);
     const unit = await this.prisma.inventoryUnit.findFirst({ where: { id: inventoryUnitId, factoryId }, include: { item: true } });
-    if (!unit) throw new NotFoundException('Serial or lot not found');
+    if (!unit) throw new NotFoundException(word('Serial or lot not found'));
     const inspectionNo = await nextNo(this.prisma, 'inspection', 'inspectionNo', factoryId, 'IQC');
     await this.prisma.inspection.create({ data: { factoryId, inspectionNo, type: 'IQC', inventoryUnitId: unit.id, receiptLineId: unit.receiptLineId, result: body.result === 'FAILED' ? 'FAIL' : 'PASS', inspectorId: user.id, completedAt: new Date(), note: body.note } });
     await this.prisma.inventoryUnit.update({ where: { id: unit.id }, data: { iqcStatus: body.result, status: body.result === 'FAILED' ? 'REJECTED' : unit.status === 'QUARANTINE' ? 'AVAILABLE' : unit.status } });
