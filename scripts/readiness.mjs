@@ -8,17 +8,22 @@
  *   --phase fresh   an EMPTY database (schema only, no seed). Walks the first
  *                   day of a real plant: setup, the first administrator,
  *                   module switches, people and sign-ins, roles, guided
- *                   records and the rules that keep them consistent.
+ *                   records and the rules that keep them consistent. Then
+ *                   the first order: the planner enters the job, plans,
+ *                   holds, cancels and reopens it, Engineering enters and
+ *                   approves the package, and the order is released.
  *   --phase demo    the seeded demo plant. Checks the permission fixes on
  *                   live data (who may read users, place holds, act on
- *                   alerts) and that nothing secret leaves the server.
+ *                   alerts), that nothing secret leaves the server, and
+ *                   who may plan, hold and resume an order.
  *
  * Without --phase the script asks the API which one applies.
  *
  * Usage: node scripts/readiness.mjs [--phase fresh|demo] [baseUrl]
  *        (default http://localhost:3001/api/v1)
  * The fresh phase creates one plant and can run once per empty database.
- * The demo phase puts back everything it changes.
+ * The demo phase puts back everything it changes (a hold it placed stays in
+ * the records as a released hold).
  */
 
 const args = process.argv.slice(2);
@@ -72,6 +77,11 @@ async function signIn(email, password, factoryCode) {
   return { r, s: r.ok ? session(r.data.accessToken) : null };
 }
 const says = (r, re) => re.test(`${r.error} ${(r.problems ?? []).join(' ')}`);
+/** The whole answer of a refusal: beside the English sentence it may carry `i18n` (the sentence and its values apart). */
+const told = (r) => { try { return JSON.parse(r.text) ?? {}; } catch { return {}; } };
+/** A calendar day n days from now, as the forms send it. */
+const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const dayOf = (iso) => String(iso ?? '').slice(0, 10);
 /** No field that could be turned back into a password or a signature. */
 const SECRET_KEYS = /passwordHash|pinHash|mfaSecret|passwordResetToken|refreshTokenHash/;
 const leaks = (value) => SECRET_KEYS.test(JSON.stringify(value ?? null));
@@ -187,7 +197,7 @@ async function fresh() {
   check(nopin.ok && !nopin.data.data.some((u) => u.id === plannerId), 'The "no signature PIN" list no longer shows that user');
   const audit = await admin.get('/data/audit-logs?pageSize=200&sort=createdAt:desc');
   const auditText = JSON.stringify(audit.data?.rows ?? []);
-  check(audit.ok && audit.data.rows.length > 0 && !auditText.includes('2468') && !auditText.includes('Plan!2026x') && !auditText.includes(ADMIN.password) && !auditText.includes('"4321"'), 'The audit trail records these actions without the PIN or the password', `${audit.data?.rows?.length} entries`);
+  check(audit.ok && audit.data.rows.length > 0 && !auditText.includes('"2468"') && !auditText.includes('Plan!2026x') && !auditText.includes(ADMIN.password) && !auditText.includes('"4321"'), 'The audit trail records these actions without the PIN or the password', `${audit.data?.rows?.length} entries`);
   check(audit.data.rows.some((a) => a.action === 'SETUP_COMPLETE' || /SETUP/.test(a.action)), 'The setup itself is in the audit trail', [...new Set(audit.data.rows.map((a) => a.action))].slice(0, 8).join(', '));
 
   const reset = await admin.post(`/users/${plannerId}/password`, { password: 'Plan!2027y' });
@@ -269,6 +279,8 @@ async function fresh() {
   const missing1 = ready1.data.checks.filter((x) => !x.ok && x.level === 'required').map((x) => x.key);
   check(ready1.data.required.done > ready0.data.required.done && !['employees', 'planner', 'customers', 'projects'].some((k) => missing1.includes(k)), 'Adding people, a planner, a customer and a project moves the readiness', `${ready0.data.required.done} → ${ready1.data.required.done} of ${ready1.data.required.total}; still needed: ${missing1.join(', ') || 'nothing'}`);
   check((await planner.get('/plant/readiness')).status === 403, 'Readiness is an administrator view');
+
+  await firstOrder({ admin, planner });
 }
 
 // ───────────────────────────────────────────────────────────── demo plant
@@ -368,6 +380,392 @@ async function demo() {
   const trail = JSON.stringify((await admin.get('/data/audit-logs?pageSize=100&sort=createdAt:desc')).data.rows);
   check(!trail.includes('864213') && !trail.includes(DEMO_PASSWORD), 'Neither the PIN nor the password is written to the audit trail');
   await admin.patch('/users/me/pin', { currentPassword: DEMO_PASSWORD, pin: process.env.SEED_PIN ?? '1234' });
+
+  await ordersOnDemo({ admin, op, qc, who });
+}
+
+// ───────────────────────────────────────────────────────────── the first order of a new plant
+/**
+ * The road of the first order on a plant that started from nothing: the
+ * planner enters the job, sets what the schedule works to, stops and resumes
+ * it, cancels and reopens one; Engineering enters the package and approves it
+ * for construction; the supervisor and the warehouse do their part; the order
+ * is released; and every step is in the history of the order.
+ */
+async function firstOrder({ admin, planner }) {
+  const ENG_PIN = '1357';
+  const SUP_PIN = '9753';
+  const person = async (name, email, role, password, pin) => {
+    const u = await admin.post('/users', { name, email, role, password, language: 'en' });
+    if (u.ok && pin) await admin.post(`/users/${u.data.id}/pin`, { pin });
+    const { r, s } = u.ok ? await signIn(email, password) : { r: u, s: null };
+    return { ok: u.ok && r.ok, s, error: `${u.status} ${u.error} ${r.status} ${r.error}` };
+  };
+
+  section('People for the first order');
+  const eng = await person('Huda Al-Otaibi', 'huda.design@plant.test', 'DESIGN_ENGINEER', 'Design!2026x', ENG_PIN);
+  const sup = await person('Fahad Al-Shehri', 'fahad.supervisor@plant.test', 'PRODUCTION_SUPERVISOR', 'Super!2026x', SUP_PIN);
+  const store = await person('Majed Al-Anazi', 'majed.store@plant.test', 'STOREKEEPER', 'Store!2026x');
+  check(eng.ok && sup.ok && store.ok, 'A design engineer, a production supervisor and a storekeeper get their sign-ins', [eng, sup, store].filter((x) => !x.ok).map((x) => x.error).join(' / '));
+  if (!eng.ok || !sup.ok || !store.ok) throw new Error('The people of the first order cannot sign in, the rest cannot run');
+
+  section('The planner enters the first job by hand');
+  const form = await planner.get('/production/order-form');
+  const fams = form.ok ? form.data.families : [];
+  check(form.ok && form.data.may.create === true && form.data.projects.some((p) => p.code === 'P-2601') && fams.length >= 4 && fams.every((f) => f.routing?.steps > 0),
+    'The job form offers the projects and the product families of the plant, each with its routing', fams.map((f) => `${f.code} ${f.routing?.code}`).join(', '));
+  const fam = fams.find((f) => f.code === 'LV-MDB' && f.itp && f.testPlan) ?? fams.find((f) => f.routing && f.itp && f.testPlan);
+  const otherFam = fams.find((f) => f.code !== fam?.code && f.routing);
+  if (!fam || !otherFam) throw new Error('The starter library has no product family with a routing, an ITP and a test plan: the first order cannot be walked');
+  const jobNo = form.data.suggestedJobNo;
+  check(/^\d{5}$/.test(jobNo) && form.data.jobs.length === 0, 'It proposes the number of the first job', jobNo);
+
+  const START = day(40), DUE = day(100);
+  const item = (over = {}) => ({ itemNo: '1', tag: 'MDB-01', familyCode: fam.code, quantity: 2, description: 'Main distribution board 4000 A', ratedCurrentA: 4000, shortCircuitKa: 65, plannedStart: START, ...over });
+  const job = (items, over = {}) => ({ jobNo, projectCode: 'P-2601', title: 'Substation 12 LV boards', priority: 2, requiredDate: DUE, items, ...over });
+  const noItems = await planner.post('/production/jobs', job([]));
+  const noTag = await planner.post('/production/jobs', job([item({ tag: ' ' })]));
+  check(noItems.status === 400 && noTag.status === 400 && says(noTag, /tag is required/i), 'A job without items, or an item without its tag, is refused in words', `${noItems.error} / ${noTag.error}`);
+  const tooMany = await planner.post('/production/jobs', job([item({ quantity: 99 })]));
+  const said = told(tooMany).i18n;
+  check(tooMany.status === 400 && said?.key === '{{1}} must be a whole number from {{2}} to {{3}}' && typeof said.vars?.['1']?.key === 'string' && said.vars['3'] === form.data.maxQuantity,
+    'A refusal carries its sentence and its values apart, so the screen can say it in the reader\'s language', `${tooMany.error} · ${JSON.stringify(said)}`);
+  const backwards = await planner.post('/production/jobs', job([item({ plannedStart: day(60), plannedEnd: day(50) })]));
+  check(backwards.status === 400 && says(backwards, /after the planned start/i), 'A due date before the planned start is refused', `${backwards.status} ${backwards.error}`);
+  const noProject = await planner.post('/production/jobs', job([item()], { projectCode: 'NO-SUCH' }));
+  check(noProject.status === 404, 'So is a job for a project the plant does not have', `${noProject.status} ${noProject.error}`);
+  check((await planner.get('/production/planning')).data?.totals?.open === 0, 'A refused job creates nothing');
+
+  const made = await planner.post('/production/jobs', job([item(), item({ itemNo: '3', tag: 'MDB-03', quantity: 1, description: 'Main distribution board 2500 A', ratedCurrentA: 2500 })]));
+  if (!made.ok) { check(false, 'The job is entered', `${made.status} ${made.error} ${made.problems.join('; ')}`); throw new Error('The first job could not be entered, the rest cannot run'); }
+  const [o1, o2] = made.data.orders;
+  check(made.data.prifNo && made.data.orders.length === 2 && o1.orderNo === `WO-${jobNo}-001` && o2.orderNo === `WO-${jobNo}-003`, 'The job is entered: a PRIF and one work order per item, numbered by job and item', `${made.data.prifNo}: ${made.data.orders.map((o) => o.orderNo).join(', ')}`);
+  check(o1.packageComplete === false && o1.packageProblems.some((p) => /Bill of materials/i.test(p)), 'It says at once what Engineering still owes for each order', o1.packageProblems.join('; '));
+  const taken = await planner.post('/production/jobs', job([item({ itemNo: '2', tag: 'MDB-02X', quantity: 1 })]));
+  check(taken.status === 409 && says(taken, /serial numbers/i), 'An item number that the second unit of another item will carry is refused', `${taken.status} ${taken.error}`);
+  const twice = await planner.post('/production/jobs', job([item()]));
+  check(twice.status === 409 && says(twice, /already has item/i), 'The same job and item cannot be entered twice', `${twice.status} ${twice.error}`);
+  const engJob = await eng.s.post('/production/jobs', job([item({ itemNo: '9', tag: 'MDB-09' })]));
+  const storeJob = await store.s.post('/production/jobs', job([item({ itemNo: '9', tag: 'MDB-09' })]));
+  check(engJob.status === 403 && storeJob.status === 403, 'Only planning enters a job: an engineer or a storekeeper cannot', `${engJob.status} ${storeJob.status}`);
+
+  section('The planning board');
+  const board = await planner.get('/production/planning');
+  const rows = board.ok ? board.data.orders : [];
+  const r1 = rows.find((o) => o.id === o1.id);
+  check(board.ok && board.data.totals.open === 2 && rows.length === 2 && rows.every((o) => o.status === 'PLANNED' && o.customer?.name === 'National Grid Company' && o.project?.code === 'P-2601' && o.family?.code === fam.code),
+    'Both orders are on the board with their project, customer and product family', rows.map((o) => `${o.orderNo} ${o.status}`).join(', '));
+  check(r1 && r1.priority === 2 && r1.quantity === 2 && r1.tag === 'MDB-01' && dayOf(r1.plannedStart) === START && dayOf(r1.plannedEnd) === DUE, 'With the priority, the planned start and the due date the schedule works to', r1 ? `priority ${r1.priority}, ${dayOf(r1.plannedStart)} to ${dayOf(r1.plannedEnd)}` : '');
+  check(r1?.package && r1.package.ready === false && !r1.package.bom && ['SLD', 'GA', 'SCHEMATIC', 'WIRE_LIST'].every((t) => r1.package.missing.includes(t)), 'And with what the release gate will ask of the engineering package', JSON.stringify(r1?.package));
+  const c1 = r1?.can ?? {};
+  check(c1.plan && c1.start && c1.tag && c1.quantity && c1.hold && c1.cancel && c1.release && !c1.pkg && !c1.approvePkg && !c1.resume && !c1.reopen, 'The planner is offered what a planner may do: plan, hold, cancel, release; not the engineering package', JSON.stringify(c1));
+  const engRow = await eng.s.get(`/production/orders/${o1.id}`);
+  check(engRow.ok && engRow.data.can.pkg && engRow.data.can.approvePkg && !engRow.data.can.plan && !engRow.data.can.hold && !engRow.data.can.cancel && !engRow.data.can.release, 'The engineer is offered the package and nothing of the plan', JSON.stringify(engRow.data?.can));
+
+  section('Priority, dates, quantity and tag');
+  const up = await planner.patch(`/production/orders/${o2.id}`, { priority: 1, plannedStart: day(30), plannedEnd: day(90) });
+  check(up.ok && ['priority', 'plannedStart', 'plannedEnd'].every((k) => up.data.changed.includes(k)) && up.data.order.priority === 1 && dayOf(up.data.order.plannedEnd) !== DUE, 'The planner sets the priority, the planned start and the due date of an order', `${up.status} ${up.error} ${up.data?.changed}`);
+  const seq = ((await planner.get('/production/planning')).data?.orders ?? []).map((o) => o.orderNo);
+  check(seq[0] === o2.orderNo && seq[1] === o1.orderNo, 'The board follows: the order with the higher priority comes first', seq.join(', '));
+  const same = await planner.patch(`/production/orders/${o2.id}`, { priority: 1 });
+  check(same.ok && same.data.changed.length === 0, 'Saving what is already there changes nothing');
+  const p9 = await planner.patch(`/production/orders/${o2.id}`, { priority: 9 });
+  check(p9.status === 400 && told(p9).i18n?.vars?.['1']?.key === 'The priority', 'A priority outside 1 to 5 is refused', `${p9.status} ${p9.error}`);
+  const dueFirst = await planner.patch(`/production/orders/${o2.id}`, { plannedEnd: day(10) });
+  check(dueFirst.status === 400 && says(dueFirst, /after the planned start/i), 'So is a due date before the planned start', `${dueFirst.status} ${dueFirst.error}`);
+  const q3 = await planner.patch(`/production/orders/${o1.id}`, { quantity: 3 });
+  check(q3.status === 409 && says(q3, /serial numbers/i), 'A quantity that would take the serial numbers of the next item is refused', `${q3.status} ${q3.error}`);
+  const tag = await planner.patch(`/production/orders/${o2.id}`, { quantity: 2, tag: 'MDB-03A' });
+  check(tag.ok && tag.data.order.quantity === 2 && tag.data.order.tag === 'MDB-03A', 'Quantity and tag can be changed while nothing depends on them', `${tag.status} ${tag.error}`);
+  const engPlan = await eng.s.patch(`/production/orders/${o1.id}`, { priority: 1 });
+  const storePlan = await store.s.patch(`/production/orders/${o1.id}`, { priority: 1 });
+  check(engPlan.status === 403 && storePlan.status === 403, 'An engineer or a storekeeper cannot change the plan of an order', `${engPlan.status} ${storePlan.status}`);
+
+  section('Hold and resume');
+  const noWhy = await planner.post(`/production/orders/${o1.id}/hold`, { type: 'CUSTOMER', reason: ' ' });
+  const notPlanning = await planner.post(`/production/orders/${o1.id}/hold`, { type: 'QUALITY', reason: 'Readiness check' });
+  check(noWhy.status === 400 && notPlanning.status === 400, 'A hold needs a reason, and planning places customer, material and engineering holds only', `${noWhy.error} / ${notPlanning.error}`);
+  const storeHold = await store.s.post(`/production/orders/${o1.id}/hold`, { type: 'MATERIAL', reason: 'Readiness check' });
+  check(storeHold.status === 403, 'A storekeeper cannot stop an order from the planning board', `${storeHold.status}`);
+  const held = await planner.post(`/production/orders/${o1.id}/hold`, { type: 'CUSTOMER', reason: 'The customer asked to wait for a design change' });
+  const h1 = held.ok ? held.data.order.holds[0] : null;
+  check(held.ok && /^HLD-/.test(held.data.holdNo) && held.data.order.onHold === true && h1?.type === 'CUSTOMER' && h1.by?.name === 'Sara Al-Qahtani' && held.data.order.can.resume === true,
+    'The planner puts the order on hold: the board shows the hold, its reason and who placed it', `${held.status} ${held.error} ${JSON.stringify(h1)}`);
+  const again = await planner.post(`/production/orders/${o1.id}/hold`, { type: 'CUSTOMER', reason: 'Again' });
+  check(again.status === 409 && String(told(again).i18n?.key).includes('already on hold'), 'A second hold of the same kind is refused', `${again.status} ${again.error}`);
+  const gateHeld = await planner.get(`/production/orders/${o1.id}/gate`);
+  check(gateHeld.ok && gateHeld.data.checks.find((x) => x.key === 'holds')?.ok === false && gateHeld.data.canRelease === false, 'The release gate sees the hold');
+  const resumed = await planner.post(`/production/orders/${o1.id}/resume`, { note: 'The customer confirmed the design' });
+  check(resumed.ok && resumed.data.released.includes(held.data?.holdNo) && resumed.data.remaining.length === 0 && resumed.data.order.onHold === false, 'Resuming lifts it', `${resumed.status} ${resumed.error}`);
+  const notHeld = await planner.post(`/production/orders/${o1.id}/resume`, {});
+  check(notHeld.status === 409 && told(notHeld).i18n?.key === '{{1}} is not on hold', 'An order that is not on hold cannot be resumed', `${notHeld.status} ${notHeld.error}`);
+
+  section('Cancel and reopen');
+  const noReason = await planner.post(`/production/orders/${o2.id}/cancel`, { reason: '' });
+  check(noReason.status === 400, 'Cancelling needs a reason', `${noReason.status} ${noReason.error}`);
+  const engCancel = await eng.s.post(`/production/orders/${o2.id}/cancel`, { reason: 'Readiness check' });
+  check(engCancel.status === 403, 'An engineer cannot cancel an order', `${engCancel.status}`);
+  const WHY = 'The customer removed this board from the job';
+  const cancelled = await planner.post(`/production/orders/${o2.id}/cancel`, { reason: WHY });
+  check(cancelled.ok && cancelled.data.order.status === 'CANCELLED' && cancelled.data.order.can.reopen === true && !cancelled.data.order.can.plan && !cancelled.data.order.can.hold, 'The planner cancels an order that has not reached the floor', `${cancelled.status} ${cancelled.error}`);
+  const working = await planner.get('/production/planning');
+  const dropped = await planner.get('/production/planning?scope=cancelled');
+  const c2 = dropped.ok ? dropped.data.orders.find((o) => o.id === o2.id) : null;
+  check(working.ok && !working.data.orders.some((o) => o.id === o2.id) && working.data.totals.cancelled === 1 && c2?.cancelled?.reason === WHY && c2.cancelled.by?.name === 'Sara Al-Qahtani',
+    'It leaves the working list and stays under the cancelled orders with the reason and who did it', JSON.stringify(c2?.cancelled));
+  const dead = await planner.patch(`/production/orders/${o2.id}`, { priority: 3 });
+  const deadHold = await planner.post(`/production/orders/${o2.id}/hold`, { type: 'CUSTOMER', reason: 'Readiness check' });
+  check(dead.status === 409 && deadHold.status === 409 && !!told(dead).i18n && !!told(deadHold).i18n, 'A cancelled order can no longer be planned or put on hold', `${dead.error} / ${deadHold.error}`);
+  const reopened = await planner.post(`/production/orders/${o2.id}/reopen`, { note: 'The customer wants it after all' });
+  check(reopened.ok && reopened.data.order.status === 'PLANNED' && reopened.data.order.prepStatus === 'PACKAGE_REVIEW' && reopened.data.order.orderNo === o2.orderNo && reopened.data.packageProblems.length > 0,
+    'It can be reopened: it keeps its number and starts preparation again', `${reopened.status} ${reopened.error}`);
+  const notCancelled = await planner.post(`/production/orders/${o2.id}/reopen`, {});
+  check(notCancelled.status === 409, 'An order that is not cancelled cannot be reopened', `${notCancelled.status} ${notCancelled.error}`);
+
+  section('Engineering enters the package');
+  const uoms = await admin.get('/data/uoms?pageSize=20');
+  const uom = uoms.ok ? uoms.data.rows.find((x) => x.code === 'EA') ?? uoms.data.rows[0] : null;
+  const steel = await admin.post('/data/item-classes', { code: 'ENCL', name: 'Enclosures and steel parts' });
+  const gear = await admin.post('/data/item-classes', { code: 'BREAKER', name: 'Circuit breakers' });
+  const i1 = await admin.post('/data/items', { itemNo: 'ENC-2000', description: 'Enclosure 2000 x 800 x 600', uomId: uom?.id, itemClassId: steel.data?.id });
+  const i2 = await admin.post('/data/items', { itemNo: 'ACB-4000', description: 'Air circuit breaker 4000 A', uomId: uom?.id, itemClassId: gear.data?.id });
+  check(steel.ok && gear.ok && i1.ok && i2.ok, 'The item master gets its first items, each in its class (Administration, Business)', [steel, gear, i1, i2].filter((x) => !x.ok).map((x) => `${x.status} ${x.error}`).join(' / '));
+  const LINES = [{ itemNo: 'ENC-2000', quantity: 1, position: 'A1' }, { itemNo: 'ACB-4000', quantity: 1, position: 'Q1', mustScan: true }];
+  const WIRES = [{ wireNo: 'W001', fromTerminal: 'X1:1', toTerminal: 'Q1:A1', crossSectionMm2: 2.5, color: 'BK' }, { wireNo: 'W002', fromTerminal: 'X1:2', toTerminal: 'Q1:A2', crossSectionMm2: 2.5, color: 'BK' }];
+  const KINDS = [['SLD', 'Single line diagram'], ['GA', 'General arrangement'], ['SCHEMATIC', 'Schematic diagram'], ['WIRE_LIST', 'Wire list'], ['WORK_INSTRUCTION', 'Assembly work instructions']];
+  const pkg = (over = {}) => ({
+    bom: { revision: '0', lines: LINES, wires: WIRES },
+    documents: KINDS.map(([type, title]) => ({ docNo: `${jobNo}-001-${type}`, title, type, revision: 'A' })),
+    nameplates: [{ position: 'PANEL', designation: 'MDB-01', textEn: 'MAIN DISTRIBUTION BOARD MDB-01', textAr: 'لوحة التوزيع الرئيسية', quantity: 1 }],
+    ...over,
+  });
+  const empty = await eng.s.get(`/production/orders/${o1.id}/package`);
+  check(empty.ok && empty.data.canEdit === true && empty.data.canApprove === true && empty.data.bom === null && empty.data.missingTypes.length === 4 && empty.data.checklist.length > 5,
+    'The engineer opens the package of the order: nothing entered yet, and the list of what a production package asks for', `${empty.status} ${empty.error}`);
+  const plannerPkg = await planner.put(`/production/orders/${o1.id}/package`, pkg());
+  check(plannerPkg.status === 403, 'A planner cannot write the engineering package', `${plannerPkg.status}`);
+  const unknown = await eng.s.put(`/production/orders/${o1.id}/package`, pkg({ bom: { revision: '0', lines: [LINES[0], { itemNo: 'NO-SUCH-ITEM', quantity: 2 }] } }));
+  check(unknown.status === 400 && unknown.problems.some((p) => /NO-SUCH-ITEM/.test(p)) && told(unknown).i18nProblems?.[0]?.key === 'Unknown item {{1}}', 'A BOM line whose item is not in the item master is refused, and the answer names the item', `${unknown.status} ${unknown.error}: ${unknown.problems.join('; ')}`);
+  const untouched = await eng.s.get(`/production/orders/${o1.id}/package`);
+  check(untouched.ok && untouched.data.bom === null && untouched.data.documents.length === 0, 'A refused package saves none of its parts');
+  const saved = await eng.s.put(`/production/orders/${o1.id}/package`, pkg());
+  const p1 = saved.ok ? saved.data.package : null;
+  check(saved.ok && saved.data.saved.bom.lines === 2 && saved.data.saved.documents === 5 && p1.bom.status === 'IN_REVIEW' && p1.bom.wires.length === 2 && p1.documents.every((d) => d.status === 'IN_REVIEW') && p1.nameplates.length === 1 && p1.missingTypes.length === 0,
+    'The engineer saves the BOM with its wire marker table, the drawings and the name plates', `${saved.status} ${saved.error} ${saved.problems.join('; ')}`);
+  check(saved.ok && saved.data.packageProblems.length > 0 && saved.data.packageProblems.every((p) => /not approved for construction yet/i.test(p)), 'What is entered waits for approval: nothing can be built from it yet', saved.data?.packageProblems?.join('; '));
+  const stolen = await eng.s.put(`/production/orders/${o2.id}/package`, { documents: [{ docNo: `${jobNo}-001-SLD`, title: 'Single line diagram', type: 'SLD', revision: 'A' }] });
+  check(stolen.status === 409 && stolen.problems.length === 1, 'A document number that belongs to another order is refused', `${stolen.status} ${stolen.error}: ${stolen.problems.join('; ')}`);
+
+  section('Engineering approves for construction');
+  const plannerSign = await planner.post(`/production/orders/${o1.id}/package/approve`, { pin: '2468' });
+  check(plannerSign.status === 403, 'A planner cannot approve the package', `${plannerSign.status}`);
+  const wrongPin = await eng.s.post(`/production/orders/${o1.id}/package/approve`, { pin: '0000' });
+  check(wrongPin.status === 401 && (await eng.s.get(`/production/orders/${o1.id}/package`)).data?.bom?.status === 'IN_REVIEW', 'The approval is a signature: with a wrong PIN nothing is approved', `${wrongPin.status} ${wrongPin.error}`);
+  const afc = await eng.s.post(`/production/orders/${o1.id}/package/approve`, { pin: ENG_PIN });
+  check(afc.ok && afc.data.approved.bom === true && afc.data.approved.documents === 5 && afc.data.package.bom.status === 'AFC' && afc.data.package.documents.every((d) => d.status === 'AFC' && d.approvedRevision === 'A'),
+    'With the PIN, the BOM and every drawing are approved for construction', `${afc.status} ${afc.error}`);
+  check(afc.ok && afc.data.packageProblems.length === 0, 'The production package is complete: nothing is missing for the supervisor', afc.data?.packageProblems?.join('; '));
+  const afcTwice = await eng.s.post(`/production/orders/${o1.id}/package/approve`, { pin: ENG_PIN });
+  check(afcTwice.status === 409, 'What is approved is not approved twice', `${afcTwice.status} ${afcTwice.error}`);
+  const MORE = [...LINES, { itemNo: 'ENC-2000', quantity: 1, position: 'A2' }];
+  const sameRev = await eng.s.put(`/production/orders/${o1.id}/package`, { bom: { revision: '0', lines: MORE, wires: WIRES } });
+  check(sameRev.status === 409 && says(sameRev, /new revision/i), 'An approved BOM is never overwritten: a change needs a new revision', `${sameRev.status} ${sameRev.error}`);
+  const revA = await eng.s.put(`/production/orders/${o1.id}/package`, { bom: { revision: 'A', lines: MORE, wires: WIRES } });
+  check(revA.ok && revA.data.package.bom.revision === 'A' && revA.data.package.bom.status === 'IN_REVIEW' && revA.data.package.bom.lines.length === 3 && revA.data.package.documents.every((d) => d.status === 'AFC'),
+    'Revision A is saved beside it and waits for its own approval; the drawings stay approved', `${revA.status} ${revA.error}`);
+  const afcA = await eng.s.post(`/production/orders/${o1.id}/package/approve`, { pin: ENG_PIN });
+  check(afcA.ok && afcA.data.approved.bom === true && afcA.data.approved.documents === 0 && afcA.data.package.bom.status === 'AFC', 'And approved in its turn', `${afcA.status} ${afcA.error}`);
+  const ready = await planner.get(`/production/orders/${o1.id}`);
+  check(ready.ok && ready.data.package.ready === true && ready.data.package.bom.revision === 'A' && ready.data.package.approved === 5, 'The board shows the package as ready for the supervisor', JSON.stringify(ready.data?.package));
+
+  section('A repeat product starts from the package of an earlier order');
+  const form2 = await planner.get('/production/order-form');
+  const job2 = form2.data?.suggestedJobNo;
+  const sources = form2.ok ? form2.data.families.find((f) => f.code === fam.code).sources : [];
+  check(form2.ok && job2 === String(Number(jobNo) + 1) && sources.some((s) => s.id === o1.id && s.approved === true && s.lines === 3), 'The job form proposes the next job number and offers the first order as a source', `${job2}: ${sources.map((s) => `${s.orderNo} ${s.lines} lines`).join(', ')}`);
+  const wrongFam = await planner.post('/production/jobs', job([item({ tag: 'MCC-01', quantity: 1, familyCode: otherFam.code, copyPackageFrom: o1.id })], { jobNo: job2 }));
+  check(wrongFam.status === 400 && says(wrongFam, /same product family/i), 'A package is copied only within one product family', `${wrongFam.status} ${wrongFam.error}`);
+  const repeat = await planner.post('/production/jobs', job([item({ tag: 'MDB-11', quantity: 1, copyPackageFrom: o1.id })], { jobNo: job2, title: 'Substation 14 LV boards' }));
+  const o3 = repeat.ok ? repeat.data.orders[0] : null;
+  check(repeat.ok && o3.packageCopiedFrom === o1.orderNo && o3.packageProblems.length > 0 && o3.packageProblems.every((p) => /not approved for construction yet/i.test(p)), 'The new order arrives with the copied package, waiting for Engineering to approve it', `${repeat.status} ${repeat.error} ${o3?.packageProblems?.join('; ')}`);
+  const p3 = o3 ? (await eng.s.get(`/production/orders/${o3.id}/package`)).data : null;
+  check(p3?.bom?.lines.length === 3 && p3.bom.revision === '0' && p3.bom.status === 'IN_REVIEW' && p3.bom.wires.length === 2 && p3.documents.length === 5
+    && p3.documents.every((d) => d.docNo.startsWith(`${job2}-001-`) && d.revision === '0' && d.status === 'IN_REVIEW' && d.customerCode === null) && p3.nameplates[0]?.designation === 'MDB-11' && p3.nameplates[0].textEn.endsWith('MDB-11'),
+    'The copy is a package of its own: numbered for the new order, revision 0, not reviewed by the customer, the tag replaced', p3 ? `${p3.documents.map((d) => `${d.docNo} rev ${d.revision}`).join(', ')}; plate ${p3.nameplates[0]?.designation}` : '');
+
+  section('Supervisor, warehouse and release');
+  const plannerReview = await planner.post(`/prep/orders/${o1.id}/review`, { decision: 'APPROVE', pin: '2468' });
+  check(plannerReview.status === 403, 'A planner cannot approve the production package: that is the supervisor', `${plannerReview.status}`);
+  const review = await sup.s.post(`/prep/orders/${o1.id}/review`, { decision: 'APPROVE', pin: SUP_PIN });
+  check(review.ok && review.data.prepStatus === 'MATERIAL_REQUESTED' && review.data.requests.length === 2, 'The Production Supervisor approves the production package with the PIN: material is requested from the steel and the material warehouse', `${review.status} ${review.error} ${review.problems.join('; ')}`);
+  const closed = await eng.s.put(`/production/orders/${o1.id}/package`, { nameplates: [] });
+  const closedPkg = await eng.s.get(`/production/orders/${o1.id}/package`);
+  check(closed.status === 409 && String(told(closed).i18n?.key).startsWith('The Production Supervisor has approved') && closedPkg.data?.locked === 'approved' && closedPkg.data.canEdit === false && closedPkg.data.nameplates.length === 1,
+    'From then on the engineering package is closed here: a change is an engineering change', `${closed.status} ${closed.error}`);
+  const lateQty = await planner.patch(`/production/orders/${o1.id}`, { quantity: 1 });
+  check(lateQty.status === 409 && says(lateQty, /already requested/i), 'And the quantity is fixed: material is requested for it', `${lateQty.status} ${lateQty.error}`);
+  const prep = await store.s.get(`/prep/orders/${o1.id}`);
+  const requests = prep.ok ? prep.data.order.materialRequests : [];
+  const lines = requests.flatMap((r) => r.materialRequestLines);
+  check(prep.ok && requests.length === 2 && lines.length === 2 && lines.every((l) => l.availability === 'PENDING') && lines.map((l) => Number(l.requiredQty)).sort().join() === '2,4',
+    'The storekeeper sees the requests: every item of the BOM, times the units of the order', requests.map((r) => `${r.mrNo} ${r.warehouse}`).join(', '));
+  for (const l of lines) await store.s.post(`/prep/lines/${l.id}`, { availability: 'AVAILABLE' });
+  const confirms = [];
+  for (const r of requests) confirms.push(await store.s.post(`/prep/requests/${r.id}/confirm`));
+  const stocked = await planner.get(`/production/orders/${o1.id}`);
+  check(confirms.length === 2 && confirms.every((x) => x.ok && x.data.status === 'CONFIRMED') && stocked.data?.prepStatus === 'MATERIAL_READY', 'The warehouses confirm the material: the order is ready for production', `${confirms.map((x) => `${x.status} ${x.error}`).join(' / ')} ${stocked.data?.prepStatus}`);
+  const gate = await planner.get(`/production/orders/${o1.id}/gate`);
+  check(gate.ok && gate.data.canRelease === true && gate.data.checks.filter((x) => x.blocking).every((x) => x.ok), 'Every check of the release gate is green', gate.ok ? gate.data.checks.filter((x) => !x.ok).map((x) => x.label).join('; ') : `${gate.status} ${gate.error}`);
+  const stop = await planner.post(`/production/orders/${o1.id}/hold`, { type: 'MATERIAL', reason: 'The breakers arrived damaged' });
+  const blocked = await planner.post(`/production/orders/${o1.id}/release`);
+  const blockedRow = await planner.get(`/production/orders/${o1.id}`);
+  check(stop.ok && blocked.ok && blocked.data.released === false && blockedRow.data?.status === 'RELEASE_BLOCKED' && blockedRow.data.units.length === 0, 'An order on hold is not released, whatever the rest of the gate says', `${blocked.status} ${blocked.error} ${blockedRow.data?.status}`);
+  await planner.post(`/production/orders/${o1.id}/resume`, { note: 'Replaced by the supplier' });
+  const engRelease = await eng.s.post(`/production/orders/${o1.id}/release`);
+  check(engRelease.status === 403, 'An engineer cannot release an order', `${engRelease.status}`);
+  const released = await planner.post(`/production/orders/${o1.id}/release`);
+  const live = await planner.get(`/production/orders/${o1.id}`);
+  const units = live.data?.units ?? [];
+  check(released.ok && released.data.released === true && live.data.status === 'RELEASED' && units.length === 2 && units[0].serialNo === `${jobNo}M001` && units[1].serialNo === `${jobNo}M002`,
+    'Resumed, it is released: two units with their serial numbers and their travelers', `${released.status} ${released.error} ${units.map((x) => x.serialNo).join(', ')}`);
+
+  section('An order on the floor');
+  const cf = live.data?.can ?? {};
+  check(cf.plan && cf.start && cf.hold && !cf.cancel && !cf.tag && !cf.quantity && !cf.pkg && !cf.release, 'On the floor the board offers the priority, the dates and the hold; no longer cancel, tag, quantity or package', JSON.stringify(cf));
+  const noCancel = await planner.post(`/production/orders/${o1.id}/cancel`, { reason: 'Readiness check' });
+  check(noCancel.status === 409 && told(noCancel).i18n?.vars?.['2'] === 2 && says(noCancel, /Put it on hold/i), 'It cannot be cancelled any more: the answer says to put it on hold and decide with quality', `${noCancel.status} ${noCancel.error}`);
+  const NEW_START = day(45);
+  const move = await planner.patch(`/production/orders/${o1.id}`, { plannedStart: NEW_START, priority: 1 });
+  check(move.ok && move.data.changed.includes('plannedStart') && move.data.changed.includes('priority') && dayOf(move.data.order.plannedStart) === NEW_START, 'Until work starts, its planned start can still be moved', `${move.status} ${move.error}`);
+  const fixedTag = await planner.patch(`/production/orders/${o1.id}`, { tag: 'MDB-01B' });
+  check(fixedTag.status === 409 && says(fixedTag, /already carry the tag/i), 'The tag is fixed: the units carry it', `${fixedTag.status} ${fixedTag.error}`);
+
+  section('The schedule and the forecast read the same records');
+  const fc = await planner.get('/twin/forecast?fresh=1');
+  const f1 = fc.ok ? fc.data.orders.find((o) => o.id === o1.id) : null;
+  check(fc.ok && f1 && f1.released === true && f1.units === 2 && f1.priority === 1 && f1.finish && new Date(f1.finish) > new Date(NEW_START), 'The forecast plans the released order from its planned start and gives its finish date', f1 ? `finish ${dayOf(f1.finish)}, due ${dayOf(f1.due)}` : `${fc.status} ${fc.error}`);
+  const trial = await planner.post('/twin/forecast', { changes: [{ kind: 'delay', order: o1.id, days: 60 }] });
+  const t1 = trial.ok ? trial.data.orders.find((o) => o.id === o1.id) : null;
+  const kept = await planner.get(`/production/orders/${o1.id}`);
+  check(trial.ok && t1 && f1 && new Date(t1.finish) > new Date(f1.finish) && dayOf(kept.data?.plannedStart) === NEW_START, 'The effect of a change can be tried before it is saved: the trial moves the forecast and saves nothing', t1 ? `finish ${dayOf(f1?.finish)} becomes ${dayOf(t1.finish)}` : `${trial.status} ${trial.error}`);
+
+  section('A hold reaches the floor');
+  const traveler = await sup.s.get(`/production/traveler/${jobNo}M001`);
+  const first = traveler.ok ? traveler.data.operations.find((x) => x.status === 'READY') : null;
+  const floorHold = await planner.post(`/production/orders/${o1.id}/hold`, { type: 'CUSTOMER', reason: 'The customer stopped the job' });
+  const tryStart = first ? await sup.s.post(`/production/operations/${first.id}/start`, {}) : { status: 0, error: 'no step of the unit is ready', problems: [] };
+  check(floorHold.ok && tryStart.status === 409 && says(tryStart, new RegExp(`On hold: ${floorHold.data?.holdNo}`)), 'While the order is on hold, no step of its units can start', `${tryStart.status} ${tryStart.error}`);
+  const floorResume = await planner.post(`/production/orders/${o1.id}/resume`, {});
+  const tryAgain = first ? await sup.s.post(`/production/operations/${first.id}/start`, {}) : { status: 0, error: '', problems: [] };
+  check(floorResume.ok && first && !says(tryAgain, /On hold/i), 'After the resume the hold no longer stands in the way', `${tryAgain.status} ${tryAgain.error}`);
+
+  section('Who changed what');
+  const hist = await planner.get(`/production/orders/${o1.id}/history`);
+  const acts = hist.ok ? hist.data.map((h) => h.action) : [];
+  const steps = ['JOB_CREATE', 'ORDER_PLAN_UPDATE', 'ORDER_HOLD', 'ORDER_RESUME', 'ORDER_PACKAGE_SAVE', 'ORDER_PACKAGE_APPROVE', 'PACKAGE_REVIEW', 'ORDER_RELEASE'];
+  check(hist.ok && steps.every((a) => hist.data.some((h) => h.action === a && h.by?.name && h.at)), 'The history of the order names every step and who took it: entry, plan, holds, package, approvals, release', [...new Set(acts)].join(', '));
+  const planned = hist.ok ? hist.data.find((h) => h.action === 'ORDER_PLAN_UPDATE') : null;
+  check(planned && planned.before?.priority === 2 && planned.after?.priority === 1 && planned.by?.name === 'Sara Al-Qahtani', 'A change of plan is kept with the value before and after', JSON.stringify({ before: planned?.before, after: planned?.after }));
+  const histText = JSON.stringify(hist.data ?? []);
+  check(hist.ok && !histText.includes(`"${ENG_PIN}"`) && !histText.includes(`"${SUP_PIN}"`), 'No signature PIN is written into it');
+  const h2 = await planner.get(`/production/orders/${o2.id}/history`);
+  const acts2 = h2.ok ? h2.data.map((h) => h.action) : [];
+  check(acts2.includes('ORDER_CANCEL') && acts2.includes('ORDER_REOPEN') && h2.data.find((h) => h.action === 'ORDER_CANCEL')?.after?.reason === WHY, 'The cancelled and reopened order keeps both in its history, with the reason', [...new Set(acts2)].join(', '));
+}
+
+// ───────────────────────────────────────────────────────────── orders on the demo plant
+/**
+ * Order control on a running plant: what each role is offered and refused,
+ * a change of plan and its trial, and who may lift which hold. Everything is
+ * put back: the priority as it was, every hold released.
+ */
+async function ordersOnDemo({ admin, op, qc, who }) {
+  section('The planning board follows the role');
+  const { s: planner } = await who('planner');
+  const { s: master } = await who('master.planner');
+  const { s: viewer } = await who('viewer');
+  const { s: eng } = await who('design.engineer');
+  if (!planner || !master || !viewer || !eng) throw new Error('Demo sign-in failed for the planning roles');
+  const inSequence = (list) => list.every((o, i) => i === 0 || list[i - 1].priority <= o.priority);
+  const board = await planner.get('/production/planning');
+  const rows = board.ok ? board.data.orders : [];
+  check(board.ok && rows.length > 5 && board.data.totals.open === rows.length && inSequence(rows) && rows.every((o) => o.project?.code && o.family?.code && typeof o.progress === 'number'),
+    'The planner sees every open order in working sequence, with its project, family and progress', `${rows.length} open, ${board.data?.totals?.done} done`);
+  const m = board.data?.may ?? {};
+  check(m.create && m.plan && m.hold && m.resume && m.cancel && m.release && !m.pkg && !m.approvePkg, 'A planner may enter, plan, hold, resume, cancel and release; the engineering package is not theirs', JSON.stringify(m));
+  const offered = (b) => b.ok && b.data.orders.length === rows.length && Object.values(b.data.may).every((v) => v === false) && b.data.orders.every((o) => Object.values(o.can).every((v) => v === false));
+  check(offered(await viewer.get('/production/planning')) && offered(await op.get('/production/planning')), 'A viewer and an operator read the same board and are offered no change at all');
+  const floor = rows.find((o) => o.units.length > 0 && o.can.hold && !o.onHold);
+  // An order still to be released, and by preference one with no copper work, whose priority would follow.
+  const quiet = (o) => o.units.length === 0 && o.can.plan && o.can.hold && o.can.cancel && !o.onHold && o.fromErp;
+  const waiting = rows.find((o) => quiet(o) && !o.copper.length) ?? rows.find(quiet);
+  if (!floor || !waiting) throw new Error('The demo plant has no order on the floor, or none waiting for release, to test with');
+  const writes = async (s) => [
+    (await s.post('/production/jobs', { jobNo: '99990', projectCode: waiting.project.code, items: [{ itemNo: '1', tag: 'X-1', familyCode: waiting.family.code }] })).status,
+    (await s.patch(`/production/orders/${waiting.id}`, { priority: 1 })).status,
+    (await s.post(`/production/orders/${waiting.id}/hold`, { type: 'CUSTOMER', reason: 'Readiness check' })).status,
+    (await s.post(`/production/orders/${waiting.id}/cancel`, { reason: 'Readiness check' })).status,
+    (await s.put(`/production/orders/${waiting.id}/package`, { nameplates: [] })).status,
+  ];
+  const vw = await writes(viewer);
+  const ow = await writes(op);
+  check([...vw, ...ow].every((x) => x === 403), 'And the API refuses each of them: enter a job, change the plan, hold, cancel, write the package', `viewer ${vw.join(' ')}, operator ${ow.join(' ')}`);
+
+  section('A change of plan on a running plant');
+  const p0 = waiting.priority;
+  const p1 = p0 === 1 ? 2 : 1;
+  const trial = await planner.post('/twin/forecast', { changes: [{ kind: 'priority', order: waiting.id, priority: p1 }] });
+  const untouched = await planner.get(`/production/orders/${waiting.id}`);
+  check(trial.ok && trial.data.orders.some((o) => o.id === waiting.id && o.finish) && untouched.data?.priority === p0, 'The effect of a new priority can be tried first: the trial answers with the forecast and saves nothing', `${trial.status} ${trial.error}`);
+  const up = await planner.patch(`/production/orders/${waiting.id}`, { priority: p1 });
+  const after = (await planner.get('/production/planning')).data?.orders ?? [];
+  check(up.ok && up.data.changed.join() === 'priority' && after.find((o) => o.id === waiting.id)?.priority === p1 && inSequence(after), 'A new priority is saved and the board is in the new sequence', `${waiting.orderNo}: ${p0} to ${p1} (${up.status} ${up.error})`);
+  const back = await planner.patch(`/production/orders/${waiting.id}`, { priority: p0 });
+  const hist = await planner.get(`/production/orders/${waiting.id}/history`);
+  const entries = hist.ok ? hist.data.filter((h) => h.action === 'ORDER_PLAN_UPDATE') : [];
+  check(back.ok && back.data.order.priority === p0 && entries.length >= 2 && entries[0].before?.priority === p1 && entries[0].after?.priority === p0 && entries[0].by?.name,
+    'It is put back, and both changes are in the history of the order with the values before and after', `${entries.length} entries`);
+  const noCancel = await planner.post(`/production/orders/${floor.id}/cancel`, { reason: 'Readiness check' });
+  const refusal = told(noCancel);
+  check(noCancel.status === 409 && String(refusal.i18n?.key).includes('on the floor') && refusal.i18n.vars?.['1'] === floor.orderNo, 'An order with units on the floor cannot be cancelled; the refusal can be shown in the reader\'s language', `${noCancel.status} ${noCancel.error}`);
+
+  section('Who may lift a hold');
+  const h1 = await planner.post(`/production/orders/${waiting.id}/hold`, { type: 'CUSTOMER', reason: 'Readiness check: the customer asked to wait' });
+  check(h1.ok && h1.data.order.onHold === true, 'The planner puts an order on hold', `${waiting.orderNo}: ${h1.status} ${h1.error}`);
+  const notMine = await master.post(`/production/orders/${waiting.id}/resume`, {});
+  check(notMine.status === 403 && String(told(notMine).i18n?.key).includes('put on hold by someone else'), 'A master planner, who may not release work, cannot lift a hold somebody else placed', `${notMine.status} ${notMine.error}`);
+  const h2 = await master.post(`/production/orders/${waiting.id}/hold`, { type: 'ENGINEERING', reason: 'Readiness check: waiting for a drawing' });
+  const mine = await master.post(`/production/orders/${waiting.id}/resume`, { note: 'Readiness check' });
+  check(h2.ok && mine.ok && mine.data.released.join() === h2.data.holdNo && mine.data.remaining.length === 1 && mine.data.remaining[0].holdNo === h1.data?.holdNo && mine.data.order.onHold === true,
+    'But lifts the hold they placed themselves; the other hold stays', `${mine.status} ${mine.error}`);
+  const masterCancel = await master.post(`/production/orders/${waiting.id}/cancel`, { reason: 'Readiness check' });
+  check(masterCancel.status === 403, 'Nor can a master planner cancel an order', `${masterCancel.status}`);
+  const q = await qc.post('/quality/holds', { type: 'QUALITY', target: 'PRODUCTION_ORDER', productionOrderId: waiting.id, reason: 'Readiness check: quality stops the order' });
+  const lift = await planner.post(`/production/orders/${waiting.id}/resume`, { note: 'Readiness check' });
+  check(q.ok && lift.ok && lift.data.released.join() === h1.data?.holdNo && lift.data.remaining.length === 1 && lift.data.remaining[0].type === 'QUALITY' && lift.data.order.onHold === true && lift.data.order.can.resume === false,
+    'The planner lifts the hold of planning; a quality hold on the same order stays with quality', `${q.status} ${q.error} / ${lift.status} ${lift.error}`);
+  const stuck = await planner.post(`/production/orders/${waiting.id}/resume`, {});
+  check(stuck.status === 409 && stuck.problems.length === 1 && told(stuck).i18nProblems?.length === 1, 'Asked again, the answer names the quality hold that is left', `${stuck.error}: ${stuck.problems.join('; ')}`);
+  const freed = q.ok ? await admin.post(`/quality/holds/${q.data.id}/release`, { note: 'Readiness check done' }) : { ok: false, status: 0, error: 'no hold to release' };
+  const clean = await planner.get(`/production/orders/${waiting.id}`);
+  check(freed.ok && clean.data?.onHold === false && clean.data.holds.length === 0 && clean.data.priority === p0 && clean.data.status === waiting.status, 'Quality releases it, and the order is as it was found', `${freed.status} ${freed.error}`);
+
+  section('The engineering package on a running plant');
+  const fp = await eng.get(`/production/orders/${floor.id}/package`);
+  check(fp.ok && fp.data.locked === 'released' && fp.data.canEdit === false && fp.data.canApprove === false && fp.data.bom?.lines.length > 0 && fp.data.documents.length > 0, 'The package of a released order is shown, and closed', `${floor.orderNo}: ${fp.data?.bom?.lines?.length} BOM lines, ${fp.data?.documents?.length} documents`);
+  const late = await eng.put(`/production/orders/${floor.id}/package`, { nameplates: [] });
+  check(late.status === 409 && !!told(late).i18n, 'Saving it is refused', `${late.status} ${late.error}`);
+  let open = null;
+  for (const o of rows.filter((x) => x.package && !x.package.supervisorApproved).slice(0, 8)) {
+    const p = await eng.get(`/production/orders/${o.id}/package`);
+    if (p.ok && p.data.canEdit && p.data.sources.length) { open = { id: o.id, orderNo: o.orderNo, jobNo: o.jobNo, pkg: p.data }; break; }
+  }
+  const source = open?.pkg.sources[0];
+  const copy = open ? await eng.get(`/production/orders/${open.id}/package/copy?from=${source.id}`) : { ok: false, status: 0, error: 'no order in preparation has an earlier order of its family with a BOM' };
+  const still = open ? await eng.get(`/production/orders/${open.id}/package`) : { ok: false };
+  check(copy.ok && copy.data.from === source.orderNo && copy.data.bom?.lines.length > 0 && copy.data.documents.every((d) => d.revision === '0' && !d.customerCode)
+    && JSON.stringify(still.data?.documents) === JSON.stringify(open.pkg.documents) && JSON.stringify(still.data?.bom) === JSON.stringify(open.pkg.bom),
+    'For an order in preparation, the package of an earlier order of the family is offered, renumbered; looking at it saves nothing', open ? `${open.orderNo} from ${source.orderNo}: ${copy.data?.bom?.lines?.length} lines, ${copy.data?.documents?.length} documents` : `${copy.error}`);
 }
 
 // ───────────────────────────────────────────────────────────── run

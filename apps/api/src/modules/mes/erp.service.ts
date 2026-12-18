@@ -254,7 +254,7 @@ export class ErpService {
         docNo: numberOf(d), title: swap(d.title) ?? d.title, titleAr: swap(d.titleAr), type: d.type, revision: '0',
         changeSummary: `Copied from ${d.docNo} rev ${d.documentRevisions[0].revision} (${src.orderNo})`,
       })) satisfies ErpDocument[],
-      nameplates: src.nameplateLines.map((p) => ({ position: p.position, designation: p.designation, textEn: swap(p.textEn) ?? p.textEn, textAr: swap(p.textAr), quantity: p.quantity })) satisfies ErpNameplate[],
+      nameplates: src.nameplateLines.map((p) => ({ position: p.position, designation: swap(p.designation) ?? p.designation, textEn: swap(p.textEn) ?? p.textEn, textAr: swap(p.textAr), quantity: p.quantity })) satisfies ErpNameplate[],
       busbar: cw
         ? ({ pieces: cw.quantity, finish: cw.finish ?? undefined, lengthMm: cw.requiredLengthMm && cw.quantity ? Math.round(cw.requiredLengthMm / cw.quantity) : undefined, materialItemNo: cw.materialItem?.itemNo } satisfies ErpBusbar)
         : undefined,
