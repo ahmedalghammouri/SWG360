@@ -25,6 +25,8 @@ import { DashboardService } from './dashboard.service';
 import { TwinService } from './twin.service';
 import { TwinModelsService } from './twin-models.service';
 import { ForecastService } from './forecast.service';
+import { OrdersService } from './orders.service';
+import { OrdersController } from './orders.controllers';
 import { DashboardController, GenealogyController, ScheduleController, ShopFloorController, TwinController } from './plan.controllers';
 import {
   PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
@@ -40,12 +42,12 @@ import {
     CockpitController, ProductionController, QualityController, TestController, TraceController,
     DossierController, PassportController, DispatchController, SafetyController, IntegrationController,
     PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
-    ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController,
+    ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController, OrdersController,
   ],
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, ErpService, WatchdogService, DemoFlowService,
-    ScheduleService, ShopFloorService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService,
+    ScheduleService, ShopFloorService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService,
   ],
   exports: [KpiService, MesCore, AnalyticsService, ScheduleService],
 })
