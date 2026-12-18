@@ -6,7 +6,7 @@ import { MesCore } from './core.service';
 import { CopperService } from './copper.service';
 import { PrepService } from './prep.service';
 import { type Actor, factoryOf, nextNo, requirePermission } from './common';
-import { say } from '../../common/say';
+import { refusal, say } from '../../common/say';
 
 export interface ErpWorkOrderFeed {
   /** ERP job number, e.g. 12579 */
@@ -104,17 +104,26 @@ export class ErpService {
    * the BOM and the drawings wait in review for Engineering.
    */
   async createJob(user: Actor, body: ErpWorkOrderFeed, opts: { source: 'ERP' | 'MANUAL'; packageStatus?: RevisionStatus; note?: string }) {
+    // All or nothing: a job that fails on its fifth item leaves no PRIF and no work order behind.
+    // Notifications go out once the job is saved.
+    const later: Array<() => void> = [];
+    const res = await this.prisma.$transaction((tx) => this.writeJob(tx, later, user, body, opts), { timeout: 120_000, maxWait: 10_000 });
+    for (const f of later) f();
+    return res;
+  }
+
+  private async writeJob(db: Prisma.TransactionClient, later: Array<() => void>, user: Actor, body: ErpWorkOrderFeed, opts: { source: 'ERP' | 'MANUAL'; packageStatus?: RevisionStatus; note?: string }) {
     const factoryId = factoryOf(user);
     const manual = opts.source === 'MANUAL';
     const pkgStatus: RevisionStatus = manual ? opts.packageStatus ?? 'IN_REVIEW' : 'AFC';
-    const project = await this.prisma.project.findFirst({ where: { factoryId, code: body.projectCode } });
+    const project = await db.project.findFirst({ where: { factoryId, code: body.projectCode } });
     if (!project) throw new NotFoundException(`Project ${body.projectCode} is not known to the MES`);
     // One job belongs to one project: its sales order is JOB-<job number>.
-    const so = await this.prisma.salesOrder.findFirst({ where: { factoryId, orderNo: `JOB-${body.jobNo}` }, include: { project: { select: { code: true } } } });
+    const so = await db.salesOrder.findFirst({ where: { factoryId, orderNo: `JOB-${body.jobNo}` }, include: { project: { select: { code: true } } } });
     if (so && so.projectId !== project.id) throw new ConflictException(say`Job ${body.jobNo} belongs to project ${so.project.code}`);
-    const families = await this.prisma.productFamily.findMany({ where: { factoryId, code: { in: [...new Set(body.items.map((i) => i.familyCode))] } } });
+    const families = await db.productFamily.findMany({ where: { factoryId, code: { in: [...new Set(body.items.map((i) => i.familyCode))] } } });
     const routingCodes = [...new Set(body.items.map((i) => i.routingCode).filter((c): c is string => !!c))];
-    const routings = routingCodes.length ? await this.prisma.routingTemplate.findMany({ where: { factoryId, code: { in: routingCodes } }, select: { id: true, code: true } }) : [];
+    const routings = routingCodes.length ? await db.routingTemplate.findMany({ where: { factoryId, code: { in: routingCodes } }, select: { id: true, code: true } }) : [];
     for (const i of body.items) {
       const f = families.find((x) => x.code === i.familyCode);
       if (!f) throw new BadRequestException(`Unknown product family ${i.familyCode}`);
@@ -126,17 +135,22 @@ export class ErpService {
 
     // Every BOM line must name an item the MES already knows (item master comes from ERP first).
     const itemNos = [...new Set(body.items.flatMap((i) => i.bom?.lines.map((l) => l.itemNo) ?? []))];
-    const known = itemNos.length ? await this.prisma.item.findMany({ where: { factoryId, itemNo: { in: itemNos } }, select: { id: true, itemNo: true } }) : [];
+    const known = itemNos.length ? await db.item.findMany({ where: { factoryId, itemNo: { in: itemNos } }, select: { id: true, itemNo: true } }) : [];
     const itemId = new Map(known.map((k) => [k.itemNo, k.id]));
     const unknown = itemNos.filter((n) => !itemId.has(n));
     if (unknown.length) throw new BadRequestException(`Unknown item number(s) in the BOM: ${unknown.slice(0, 20).join(', ')}`);
     const docNos = body.items.flatMap((i) => i.documents?.map((d) => d.docNo) ?? []);
     if (new Set(docNos).size !== docNos.length) throw new BadRequestException('A document number appears twice in the message');
+    // A job entered by hand never takes over a document of another order: the ERP is the master of its own numbers, a planner is not.
+    if (manual && docNos.length) {
+      const taken = await db.document.findMany({ where: { factoryId, docNo: { in: docNos } }, select: { docNo: true } });
+      if (taken.length) throw new ConflictException(refusal('A document number is already used by another order', taken.map((d) => say`${d.docNo} already exists: give the copied document another number, or enter the job under another job or item number`)));
+    }
     // The ITP of each item: the one named, else the approved ITP of the product family.
     const itps = new Map<string, { id: string } | null>();
     for (const i of body.items) {
       const f = families.find((x) => x.code === i.familyCode)!;
-      const itp = await this.prisma.itp.findFirst({
+      const itp = await db.itp.findFirst({
         where: i.itpCode ? { factoryId, code: i.itpCode } : { factoryId, familyId: f.id, status: { in: ['APPROVED', 'AFC'] } },
         orderBy: { version: 'desc' }, select: { id: true },
       });
@@ -144,26 +158,26 @@ export class ErpService {
       itps.set(i.itemNo, itp);
     }
 
-    const prifNo = body.prifNo ?? (await nextNo(this.prisma, 'prif', 'prifNo', factoryId, 'PRIF'));
-    const prif = await this.prisma.prif.create({
+    const prifNo = body.prifNo ?? (await nextNo(db, 'prif', 'prifNo', factoryId, 'PRIF'));
+    const prif = await db.prif.create({
       data: {
         factoryId, prifNo, projectId: project.id, jobNo: body.jobNo, title: body.title ?? `Job ${body.jobNo}`, priority: body.priority ?? 3, status: 'RELEASED',
         scheduledAt: new Date(), edcSteelParts: body.edcSteelParts ? new Date(body.edcSteelParts) : null, etaPurchased: body.etaPurchased ? new Date(body.etaPurchased) : null,
         requiredDate: body.requiredDate ? new Date(body.requiredDate) : null, oracleRef: manual ? null : body.jobNo, masterPlannerId: user.id, notes: manual ? opts.note ?? 'Entered by hand on the planning board' : undefined,
       },
     });
-    const order = so ?? (await this.prisma.salesOrder.create({ data: { factoryId, projectId: project.id, orderNo: `JOB-${body.jobNo}`, orderDate: new Date() } }));
-    let lineNo = (await this.prisma.salesOrderLine.aggregate({ where: { salesOrderId: order.id }, _max: { lineNo: true } }))._max.lineNo ?? 0;
+    const order = so ?? (await db.salesOrder.create({ data: { factoryId, projectId: project.id, orderNo: `JOB-${body.jobNo}`, orderDate: new Date() } }));
+    let lineNo = (await db.salesOrderLine.aggregate({ where: { salesOrderId: order.id }, _max: { lineNo: true } }))._max.lineNo ?? 0;
     const created: Array<{ orderNo: string; itemNo: string; id: string; packageComplete: boolean; packageProblems: string[]; copperWorkOrder?: string }> = [];
     for (const i of body.items) {
       const f = families.find((x) => x.code === i.familyCode)!;
-      const line = await this.prisma.salesOrderLine.create({
+      const line = await db.salesOrderLine.create({
         data: { salesOrderId: order.id, lineNo: ++lineNo, tag: i.tag, description: i.description, familyId: f.id, quantity: i.quantity ?? 1, ratedCurrentA: i.ratedCurrentA, shortCircuitKa: i.shortCircuitKa, standard: f.standard, requiredDate: body.requiredDate ? new Date(body.requiredDate) : null },
       });
       const now = new Date();
       const released = pkgStatus === 'AFC';
       const bom = i.bom
-        ? await this.prisma.designBom.create({
+        ? await db.designBom.create({
             data: {
               factoryId, salesOrderLineId: line.id, revision: i.bom.revision, status: pkgStatus, lineCount: i.bom.lines.length, releasedAt: released ? now : null, releasedById: released ? user.id : null,
               designBomLines: { create: i.bom.lines.map((l, n) => ({ lineNo: n + 1, position: l.position, itemId: itemId.get(l.itemNo)!, quantity: String(l.quantity), section: l.section, operationCode: l.operationCode, mustScan: !!l.mustScan, torqueNm: l.torqueNm, notes: l.notes })) },
@@ -173,23 +187,23 @@ export class ErpService {
         : null;
       const itp = itps.get(i.itemNo) ?? null;
       for (const d of i.documents ?? []) {
-        const doc = await this.prisma.document.upsert({
+        const doc = await db.document.upsert({
           where: { factoryId_docNo: { factoryId, docNo: d.docNo } },
           update: { title: d.title, titleAr: d.titleAr, type: d.type, salesOrderLineId: line.id, projectId: project.id },
           create: { factoryId, docNo: d.docNo, title: d.title, titleAr: d.titleAr, type: d.type, projectId: project.id, salesOrderLineId: line.id, familyId: f.id, isControlled: true },
         });
         const status = manual ? pkgStatus : d.status ?? 'AFC';
-        await this.prisma.documentRevision.updateMany({ where: { documentId: doc.id, status: 'AFC' }, data: status === 'AFC' ? { status: 'SUPERSEDED', supersededAt: now } : {} });
-        await this.prisma.documentRevision.create({
+        await db.documentRevision.updateMany({ where: { documentId: doc.id, status: 'AFC' }, data: status === 'AFC' ? { status: 'SUPERSEDED', supersededAt: now } : {} });
+        await db.documentRevision.create({
           data: { documentId: doc.id, revision: d.revision, status, customerCode: d.customerCode, changeSummary: d.changeSummary ?? (manual ? 'Entered on the planning board' : 'Received from ERP / Engineering'), issuedAt: now, afcAt: status === 'AFC' ? now : null },
         });
       }
       // Work orders are numbered by ERP job and item (WO-12579-001), like the serials (12579M001).
       const wanted = `WO-${body.jobNo}-${i.itemNo}`;
-      const orderNo = (await this.prisma.productionOrder.findFirst({ where: { factoryId, orderNo: wanted }, select: { id: true } }))
-        ? await nextNo(this.prisma, 'productionOrder', 'orderNo', factoryId, `WO-${String(new Date().getFullYear()).slice(2)}`)
+      const orderNo = (await db.productionOrder.findFirst({ where: { factoryId, orderNo: wanted }, select: { id: true } }))
+        ? await nextNo(db, 'productionOrder', 'orderNo', factoryId, `WO-${String(new Date().getFullYear()).slice(2)}`)
         : wanted;
-      const o = await this.prisma.productionOrder.create({
+      const o = await db.productionOrder.create({
         data: {
           factoryId, orderNo, salesOrderLineId: line.id, familyId: f.id, routingId: routings.find((r) => r.code === i.routingCode)?.id ?? f.defaultRoutingId!, testPlanId: f.defaultTestPlanId, quantity: i.quantity ?? 1,
           priority: body.priority ?? 3, plannedStart: i.plannedStart ? new Date(i.plannedStart) : null, plannedEnd: i.plannedEnd ? new Date(i.plannedEnd) : null,
@@ -198,10 +212,10 @@ export class ErpService {
         },
       });
       if (i.nameplates?.length) {
-        await this.prisma.nameplateLine.createMany({ data: i.nameplates.map((n) => ({ factoryId, productionOrderId: o.id, position: n.position, designation: n.designation, textEn: n.textEn, textAr: n.textAr, quantity: n.quantity ?? 1 })) });
+        await db.nameplateLine.createMany({ data: i.nameplates.map((n) => ({ factoryId, productionOrderId: o.id, position: n.position, designation: n.designation, textEn: n.textEn, textAr: n.textAr, quantity: n.quantity ?? 1 })) });
       }
-      const pkg = await this.prep.intake(user, o.id, { trusted: manual });
-      const cwo = i.busbar ? await this.copper.generateForOrder(factoryId, o.id, i.busbar) : null;
+      const pkg = await this.prep.intake(user, o.id, { trusted: manual, db, later });
+      const cwo = i.busbar ? await this.copper.generateForOrder(factoryId, o.id, i.busbar, { db, later }) : null;
       created.push({ orderNo, itemNo: i.itemNo, id: o.id, packageComplete: pkg.problems.length === 0, packageProblems: pkg.problems, copperWorkOrder: cwo?.cwoNo });
     }
     return { prif, prifNo, created };
