@@ -64,7 +64,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
       { label: 'Integrated quality inspection', href: '/iqi', icon: ScanSearch, tone: 'text-teal-600' },
       { label: 'Test bay', href: '/test', icon: FlaskConical, tone: 'text-cyan-600' },
       { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck, tone: 'text-emerald-600' },
-      { label: 'NCR & holds', href: '/quality', icon: ShieldAlert, tone: 'text-rose-600' },
+      { label: 'Quality control centre', href: '/quality', icon: ShieldAlert, tone: 'text-rose-600' },
       { label: 'Genealogy', href: '/genealogy', icon: Workflow, tone: 'text-indigo-500' },
       { label: 'Traceability', href: '/trace', icon: GitBranch, tone: 'text-indigo-600' },
       { label: 'Data books', href: '/databook', icon: BookOpen, tone: 'text-emerald-700' },

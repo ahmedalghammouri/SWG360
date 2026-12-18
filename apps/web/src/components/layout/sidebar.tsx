@@ -90,7 +90,7 @@ const navItems: NavItem[] = [
       { label: 'Integrated quality inspection', href: '/iqi', icon: ScanSearch },
       { label: 'Test bay', href: '/test', icon: FlaskConical },
       { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck },
-      { label: 'NCR & holds', href: '/quality', icon: ShieldAlert, dynamicKey: 'openNcrs', badgeVariant: 'destructive' },
+      { label: 'Quality control centre', href: '/quality', icon: ShieldAlert, dynamicKey: 'openNcrs', badgeVariant: 'destructive' },
     ],
   },
   {

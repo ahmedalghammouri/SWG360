@@ -11,10 +11,10 @@ import { ArrowRight, CalendarCheck, CalendarClock, Loader2, TrendingDown, Trendi
 
 import { api } from '@/services/api.client';
 import { useToast } from '@/components/ui/use-toast';
-import { apiProblem, fmtNum, useTx } from '@/lib/swg';
+import { fmtNum, useTx } from '@/lib/swg';
 import { fmtDay } from './types';
 import { cn } from '@/lib/utils';
-import { Mono, Problems, StatusPill } from '@/components/swg/ui';
+import { Mono, StatusPill } from '@/components/swg/ui';
 import type { ForecastChange, ForecastOrder, TwinForecast } from '@/components/twin/types';
 
 // After a change the forecast is worked out again instead of read from the minute-old copy the server keeps.
@@ -57,28 +57,8 @@ export function usePreview() {
   return useMutation({ mutationFn: (changes: ForecastChange[]) => api.post<TwinForecast>('/twin/forecast', { changes }) });
 }
 
-/** A sentence of the API with numbered blanks and what goes in them (apps/api/src/common/say.ts). */
-interface SaidKey { key: string; vars?: Record<string, string | number | SaidKey> }
-
-/**
- * Why the API refused, in the language of the screen. The orders API sends its
- * sentence with blanks beside the English text; an older refusal has the text
- * only and is looked up as it is.
- */
-export function ApiRefusal({ error }: { error: unknown }) {
-  const { tx } = useTx();
-  if (!error) return null;
-  const p = apiProblem(error);
-  const body = (error as { response?: { data?: { i18n?: SaidKey; i18nProblems?: Array<SaidKey | null> } } })?.response?.data;
-  const said = (k: SaidKey): string => {
-    const vars: Record<string, unknown> = {};
-    for (const [n, v] of Object.entries(k.vars ?? {})) vars[n] = v && typeof v === 'object' ? said(v) : v;
-    return tx(k.key, vars);
-  };
-  const title = body?.i18n?.key ? said(body.i18n) : p.message;
-  const problems = p.problems.map((text, i) => { const k = body?.i18nProblems?.[i]; return k?.key ? said(k) : text; });
-  return <Problems title={title} problems={problems} />;
-}
+// Why the API refused, in the language of the screen: shared with the quality centre.
+export { ApiRefusal } from '@/components/swg/refusal';
 
 const signed = (n: number) => `${n > 0 ? '+' : '−'}${fmtNum(Math.abs(n), 1)}`;
 

@@ -198,7 +198,7 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
                   <div className="space-y-2">
                     {o.holds.map((h) => <HoldLine key={h.id} h={h} />)}
                     {o.holdNote && !o.holds.length && <HoldLine h={{ holdNo: '', type: 'CUSTOMER', reason: o.holdNote }} />}
-                    {o.holds.some((h) => !h.planning) && <p className="text-xs text-muted-foreground">{tx('A quality or safety hold is released from the quality screen, after its cause is settled.')} <Link href="/quality" className="font-medium text-brand-700 dark:text-brand-300 underline underline-offset-2">{tx('NCR & holds')}</Link></p>}
+                    {o.holds.some((h) => !h.planning) && <p className="text-xs text-muted-foreground">{tx('A quality or safety hold is released from the quality screen, after its cause is settled.')} <Link href="/quality" className="font-medium text-brand-700 dark:text-brand-300 underline underline-offset-2">{tx('Quality control centre')}</Link></p>}
                   </div>
                 )}
                 {o.unitsOnHold > 0 && <Problems tone="warn" title={tx('{{n}} unit(s) of this order are on hold on the floor', { n: o.unitsOnHold })} />}
