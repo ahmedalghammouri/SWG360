@@ -97,7 +97,7 @@ export class PrepService {
         productionPackageItems: { include: { documentRevision: { include: { document: true } }, reviewedBy: { select: { name: true } } }, orderBy: { createdAt: 'asc' } },
         materialRequests: { include: { materialRequestLines: { include: { item: { select: { itemNo: true, description: true } } } }, confirmedBy: { select: { name: true } } }, orderBy: { warehouse: 'asc' } },
         shortageItems: { include: { item: { select: { itemNo: true, description: true } }, owner: { select: { name: true } } }, orderBy: { createdAt: 'asc' } },
-        holds: { where: { status: 'ACTIVE' } },
+        holds: { where: { status: 'ACTIVE' }, include: { placedBy: { select: { name: true, nameAr: true } } } },
       },
     });
     if (!order) throw new NotFoundException('Work order not found');

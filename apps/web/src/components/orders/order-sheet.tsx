@@ -249,7 +249,7 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
 
                 {unreleased && pkg && (
                   <Block title={tx('Engineering package')} icon={FileStack}
-                    actions={has('engineering:read') ? <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setDoing('package')}>{o.can.pkg ? tx('Enter or change') : tx('Open')}</Button> : undefined}>
+                    actions={has('engineering:read') ? <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setDoing('package')}>{o.can.pkg ? tx('Enter or change') : tx('Open the package')}</Button> : undefined}>
                     <div className="rounded-lg border px-3 py-2.5 space-y-1.5 text-sm">
                       <div className="flex flex-wrap items-center gap-2">
                         <span>{tx('Bill of materials')}</span>
@@ -296,10 +296,10 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
                 <div className="flex flex-wrap gap-2">
                   {unreleased && has('prep:read') && <Button asChild size="sm" variant="outline"><Link href={`/preparation?id=${o.id}`}><PackageSearch className="w-4 h-4" />{tx('Open in preparation')}</Link></Button>}
                   {!['COMPLETED', 'CLOSED', 'CANCELLED'].includes(o.status) && <Button asChild size="sm" variant="outline"><Link href="/schedule"><CalendarRange className="w-4 h-4" />{tx('Open the schedule')}</Link></Button>}
-                  <Button asChild size="sm" variant="ghost"><Link href={`/data/production-orders/${o.id}`}><ExternalLink className="w-4 h-4" />{tx('Record')}</Link></Button>
+                  <Button asChild size="sm" variant="ghost"><Link href={`/data/production-orders/${o.id}`}><ExternalLink className="w-4 h-4" />{tx('Full record')}</Link></Button>
                 </div>
 
-                <Block title={tx('History')} icon={History}><HistoryList orderId={o.id} /></Block>
+                <Block title={tx('Who changed what')} icon={History}><HistoryList orderId={o.id} /></Block>
               </div>
             </>
           )}

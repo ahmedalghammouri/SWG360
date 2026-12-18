@@ -123,7 +123,7 @@ function OrderPrep({ id, canWrite, canApprove, canResume }: { id: string; canWri
   const blocking = (r?.checks ?? []).filter((c: Any) => c.blocking && !c.ok).length;
   // Holds on the whole order (a hold on one unit belongs to the quality screen). Planning's own kinds are lifted with Resume.
   const holds: OrderHold[] = (o.holds ?? []).filter((h: Any) => !h.panelId).map((h: Any) => ({
-    id: h.id, holdNo: h.holdNo, type: h.type, reason: h.reason, since: h.createdAt, by: null,
+    id: h.id, holdNo: h.holdNo, type: h.type, reason: h.reason, since: h.createdAt, by: h.placedBy ?? null,
     planning: h.target === 'PRODUCTION_ORDER' && !h.ncrId && ['CUSTOMER', 'MATERIAL', 'ENGINEERING'].includes(h.type),
   }));
   const legacyHold = !holds.length && o.prepStatus === 'ON_HOLD';

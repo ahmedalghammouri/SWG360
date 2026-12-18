@@ -21,7 +21,7 @@
     "Completed orders": "الأوامر المكتملة",
     "Cancelled orders": "الأوامر الملغاة",
     "A cancelled order keeps its number and history. Open it to reopen it.": "الأمر الملغي يحتفظ برقمه وسجله. افتحه لإعادة فتحه.",
-    "Search order, job, tag, project or customer": "ابحث برقم الأمر أو الجوب أو رقم الوحدة أو المشروع أو العميل",
+    "Search order, job, tag, project or customer": "بحث: أمر، جوب، وحدة، مشروع، عميل",
     "Show all": "إظهار الكل",
     "No order matches": "لا يوجد أمر مطابق",
     "No order yet. A job arrives from the ERP link, or is entered here by hand: job number, project, and one item per panel type.": "لا يوجد أمر بعد. الجوب يصل من ربط ERP، أو يُدخل هنا يدوياً: رقم الجوب، والمشروع، وبند لكل نوع لوحة.",
@@ -30,7 +30,7 @@
     "{{a}} of {{b}} units": "{{a}} من {{b}} وحدة",
     "At risk: {{n}}%": "مهدد بالتأخير: {{n}}%",
     "Engineering package not entered": "الحزمة الهندسية لم تُدخل",
-    "Engineering: {{a}} of {{b}} documents approved": "الهندسة: {{a}} من {{b}} مستندات معتمدة",
+    "Engineering: {{a}} of {{b}} documents approved": "المستندات المعتمدة: {{a}} من {{b}}",
     "First": "أولاً",
     "Normal": "عادي",
     "Last": "أخيراً",
@@ -393,6 +393,9 @@
     "Starts when ready": "يبدأ فور جاهزيته",
     "By the forecast": "حسب التنبؤ",
     "Last finish": "آخر انتهاء",
+    "Open the package": "فتح الحزمة",
+    "Full record": "السجل الكامل",
+    "Who changed what": "من غيّر ماذا",
     "The forecast plans the new items into the plant as it is now. It counts the capacity of the floor, not the time engineering and material take. Nothing is saved by the check.": "التنبؤ يخطط البنود الجديدة داخل المصنع بوضعه الحالي. يحسب طاقة الأرضية فقط، وليس الوقت الذي تأخذه الهندسة والمواد. التحقق لا يحفظ شيئاً."
   },
   "nav": {

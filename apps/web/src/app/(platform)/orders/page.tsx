@@ -172,7 +172,7 @@ function Orders() {
         <button type="button" {...tile('floor')}><Kpi label={tx('On the floor')} value={fmtNum(counts.floor)} icon={Hammer} tone="progress" hint={tx('Released or in work')} /></button>
         <button type="button" {...tile('hold')}><Kpi label={tx('On hold')} value={fmtNum(counts.hold)} icon={PauseCircle} tone={counts.hold ? 'bad' : 'muted'} hint={tx('Stopped with a reason')} /></button>
         <button type="button" {...tile('late')}><Kpi label={tx('Late or at risk')} value={forecast.data ? fmtNum(counts.late) : '—'} icon={AlertTriangle} tone={!forecast.data ? 'muted' : counts.late ? 'bad' : 'good'} hint={tx('By the forecast')} /></button>
-        <Kpi label={tx('Last finish')} value={forecast.data?.kpis.lastFinish ? <span className="block text-lg leading-8 whitespace-nowrap">{fmtDay(forecast.data.kpis.lastFinish)}</span> : '—'} icon={Truck} hint={tx('Expected by the forecast')} />
+        <Kpi label={tx('Last finish')} value={forecast.data?.kpis.lastFinish ? <span className="block font-sans text-lg leading-8 whitespace-nowrap">{fmtDay(forecast.data.kpis.lastFinish)}</span> : '—'} icon={Truck} hint={tx('Expected by the forecast')} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
