@@ -5,7 +5,7 @@
  * sign in at, and the stock locations.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, Factory, LayoutGrid, Loader2, MapPin, MonitorSmartphone, Warehouse } from 'lucide-react';
+import { CalendarClock, LayoutGrid, Loader2, MapPin, MonitorSmartphone, Warehouse } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAction } from '@/lib/actions';
@@ -18,21 +18,15 @@ import { SelectMenu } from '@/components/ui/select-menu';
 import { Loading, Problems, Section } from '@/components/swg/ui';
 import { Field } from '@/components/swg/form-bits';
 import { Manage } from '@/components/swg/manage';
-import { AdminGuard, TabBar, useUrlTab } from '@/components/swg/admin';
+import { AdminGuard, useAdminTab } from '@/components/swg/admin';
 
 const TABS = ['profile', 'bays', 'stations', 'locations'] as const;
 
 export default function AdminPlantPage() {
-  const [tab, setTab] = useUrlTab(TABS, 'profile');
+  const tab = useAdminTab('/admin/plant', TABS, 'profile');
   return (
     <AdminGuard need={['plant:read']}>
       <div className="space-y-4">
-        <TabBar value={tab} onChange={setTab} tabs={[
-          { key: 'profile', label: 'Profile and hours', icon: Factory },
-          { key: 'bays', label: 'Bays and zones', icon: LayoutGrid },
-          { key: 'stations', label: 'Workstations', icon: MonitorSmartphone },
-          { key: 'locations', label: 'Stock locations', icon: Warehouse },
-        ]} />
         {tab === 'profile' && <ProfileAndHours />}
         {tab === 'bays' && (
           <Manage
