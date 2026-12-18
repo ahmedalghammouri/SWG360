@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { Department, NameplatePosition } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { refusal, say, word, type Said } from '../../common/say';
 import { MesCore } from './core.service';
 import { QualityService } from './quality.service';
 import { type Actor, factoryOf, nextNo, requirePermission } from './common';
@@ -123,7 +124,13 @@ export class FloorService {
   async verifyTools(user: Actor, body: { panelId?: string; operationId?: string; cwoId?: string; toolIds: string[] }) {
     requirePermission(user, 'station:operate');
     const t = await this.target(user, body);
-    if (!body.toolIds?.length) throw new BadRequestException('Select the tools you will use');
+    if (!body.toolIds?.length) {
+      // A plant that has not registered a tool for this work yet (a new plant, a step done by
+      // hand) must not lock its people out: with no tool to choose, there is none to verify.
+      const status = await this.precheck(user, body);
+      if (status.tools.length) throw new BadRequestException(word('Select the tools you will use'));
+      return this.upsertPrecheck(user, t.factoryId, t.panelId, t.cwoId, { toolsVerifiedAt: new Date(), toolIds: [] });
+    }
     const tools = await this.prisma.tool.findMany({ where: { id: { in: body.toolIds }, factoryId: t.factoryId } });
     const now = Date.now();
     const bad = tools.filter((x) => x.calibrationStatus === 'OVERDUE' || x.calibrationStatus === 'OUT_OF_SERVICE' || (x.calibrationDue && +x.calibrationDue < now));
@@ -159,7 +166,7 @@ export class FloorService {
     }
     const missing = [!pc?.docsReviewedAt && 'Review the drawings, work instructions and CTQs', !pc?.toolsVerifiedAt && 'Verify tools and calibration', !pc?.safetyAckAt && 'Acknowledge safety notices and PPE'].filter(Boolean) as string[];
     this.core.emit('swg.precheck.missing', { factoryId: t.factoryId, title: `${user.name ?? 'Operator'}: preparation not complete`, message: missing.join('; ') });
-    throw new ConflictException({ message: 'Operator preparation is not complete (OP-01..OP-04)', problems: missing });
+    throw new ConflictException(refusal('Operator preparation is not complete (OP-01..OP-04)', missing));
   }
 
   // ═════════════════════════════════════════════════════════ UC-016 / UC-017: approval and release
@@ -208,35 +215,35 @@ export class FloorService {
 
   /** Extra completion rules by client step: CTs, nameplates, interconnections (PX-08, PX-19, PX-22, DA-02). */
   async completionProblems(op: { id: string; panelId: string; clientStep: string | null }) {
-    const problems: string[] = [];
+    const problems: Said[] = [];
     const step = op.clientStep ?? '';
     const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: op.panelId } });
     if (step === 'PX-19') {
       const cts = await this.prisma.ctRecord.findMany({ where: { panelId: op.panelId } });
-      if (!cts.length) problems.push('No current transformers recorded');
-      for (const c of cts) if (c.result !== 'PASS') problems.push(`CT ${c.position} (${c.ratio}): wiring not verified`);
+      if (!cts.length) problems.push(word('No current transformers recorded'));
+      for (const c of cts) if (c.result !== 'PASS') problems.push(say`CT ${c.position} (${c.ratio}): wiring not verified`);
     }
     if (step === 'PX-16') {
       const cts = await this.prisma.ctRecord.findMany({ where: { panelId: op.panelId } });
-      if (!cts.length) problems.push('Record and label the CTs');
-      for (const c of cts) if (!c.idLabel) problems.push(`CT ${c.position}: identification label missing`);
+      if (!cts.length) problems.push(word('Record and label the CTs'));
+      for (const c of cts) if (!c.idLabel) problems.push(say`CT ${c.position}: identification label missing`);
     }
     if (step === 'PX-22' || step === 'DA-02' || step === 'PX-21') {
       const lines = await this.prisma.nameplateLine.findMany({ where: { OR: [{ panelId: op.panelId }, { productionOrderId: panel.productionOrderId, panelId: null }] } });
       const scope = step === 'DA-02' ? lines.filter((l) => l.position === 'DOOR') : step === 'PX-21' ? lines.filter((l) => l.position !== 'DOOR') : lines;
-      if (!scope.length) problems.push('Name plate schedule is empty');
+      if (!scope.length) problems.push(word('Name plate schedule is empty'));
       for (const l of scope) {
-        if (step === 'PX-22' && l.result !== 'PASS') problems.push(`Name plate ${l.designation}: accuracy not verified`);
-        else if (step !== 'PX-22' && !l.installedAt) problems.push(`Name plate ${l.designation} not installed`);
+        if (step === 'PX-22' && l.result !== 'PASS') problems.push(say`Name plate ${l.designation}: accuracy not verified`);
+        else if (step !== 'PX-22' && !l.installedAt) problems.push(say`Name plate ${l.designation} not installed`);
       }
     }
     if (step === 'PX-08') {
       const n = await this.prisma.wiringCheckRecord.count({ where: { panelId: op.panelId, circuitType: { in: ['INTERCONNECTION', 'FIBER', 'CAT6', 'RG58', 'ARC_FLASH', 'PATCH_PANEL'] }, result: 'PASS' } });
-      if (!n) problems.push('No interconnection or communication wiring verified');
+      if (!n) problems.push(word('No interconnection or communication wiring verified'));
       const failed = await this.prisma.wiringCheckRecord.findMany({ where: { panelId: op.panelId, circuitType: { in: ['INTERCONNECTION', 'FIBER', 'CAT6', 'RG58', 'ARC_FLASH', 'PATCH_PANEL'] } }, orderBy: { createdAt: 'asc' } });
       const latest = new Map<string, string>();
       for (const f of failed) latest.set(`${f.circuitType}:${f.wireNo}`, f.result);
-      for (const [k, r] of latest) if (r === 'FAIL') problems.push(`${k.replace(':', ' ')} failed verification`);
+      for (const [k, r] of latest) if (r === 'FAIL') problems.push(say`${k.replace(':', ' ')} failed verification`);
     }
     return problems;
   }

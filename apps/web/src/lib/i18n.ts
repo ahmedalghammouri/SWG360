@@ -25,6 +25,8 @@ import arSwg from '@/locales/ar/swg.json';
 import arAdmin from '@/locales/ar/admin.json';
 // The planning board (orders, holds, engineering package), in a file of its own for the same reason.
 import arOrders from '@/locales/ar/orders.json';
+// The operator tablet (step screen, station, andon, clock), in a file of its own for the same reason.
+import arTablet from '@/locales/ar/tablet.json';
 
 export const SUPPORTED_LOCALES = ['en', 'ar'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -49,7 +51,7 @@ if (!i18n.isInitialized) {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps },
         nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arTablet.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

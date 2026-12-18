@@ -34,7 +34,7 @@ interface StationRow {
   current: Current[];
   next: Array<{ taskId: string; operationId: string | null; serial: string; opNo: number; name: string; nameAr: string | null; start: string; end: string; status: string; assignee: string | null; assigneeAr?: string | null }>;
   loadToday: number;
-  andon: { id: string; status: string; reason: string; reasonAr: string | null; serial: string | null; minutes: number } | null;
+  andon: { id: string; status: string; reason: string; reasonAr: string | null; serial: string | null; minutes: number; raisedBy?: { name: string; nameAr: string | null } | null; answeredBy?: { name: string; nameAr: string | null } | null } | null;
   downtime: { id: string; kind: string; reason: string | null; reasonAr: string | null; machine: string | null; minutes: number } | null;
 }
 interface Area { code: string; name: string; nameAr: string | null; type: string; stations: StationRow[]; running: number; attention: number; units: number }
@@ -61,6 +61,7 @@ interface Board {
   areas: Area[]; crew: CrewRow[]; tasks: TaskRow[];
   orders: Array<{ id: string; orderNo: string; project: string; due: string | null; finish: string | null; late: boolean; slackDays: number | null; progress: number; units: number; forecast: boolean }>;
   canAssign: boolean;
+  canAnswerAndon?: boolean;
 }
 
 const STATE: Record<StationState, { label: string; ring: string; dot: string; icon: React.ElementType }> = {
@@ -176,7 +177,7 @@ function ShopFloor() {
                   </div>
                 </div>
                 <div className="grid gap-3 p-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {a.stations.map((s) => <StationTile key={s.id} s={s} tz={tz} />)}
+                  {a.stations.map((s) => <StationTile key={s.id} s={s} tz={tz} canAnswer={!!data.canAnswerAndon} />)}
                 </div>
               </section>
             ))}
@@ -322,8 +323,9 @@ function ShopFloor() {
   );
 }
 
-function StationTile({ s, tz }: { s: StationRow; tz: string }) {
+function StationTile({ s, tz, canAnswer }: { s: StationRow; tz: string; canAnswer: boolean }) {
   const { tx, pick, lang } = useTx();
+  const answer = useAction((v: { id: string; action: 'acknowledge' | 'resolve' }) => api.post(`/production/andon/${v.id}/${v.action}`), { success: tx('Andon call updated') });
   const st = STATE[s.state];
   const Icon = st.icon;
   return (
@@ -337,7 +339,19 @@ function StationTile({ s, tz }: { s: StationRow; tz: string }) {
       </div>
 
       {s.andon && (
-        <div className="rounded-md bg-rose-500/10 border border-rose-500/30 px-2 py-1 text-[11px] text-rose-500 flex items-center gap-1.5"><Siren className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{lang === 'ar' && s.andon.reasonAr ? s.andon.reasonAr : s.andon.reason} · {mins(s.andon.minutes)}</span></div>
+        <div className="rounded-md bg-rose-500/10 border border-rose-500/30 px-2 py-1 text-[11px] text-rose-500">
+          <div className="flex items-center gap-1.5"><Siren className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{lang === 'ar' && s.andon.reasonAr ? s.andon.reasonAr : s.andon.reason} · {mins(s.andon.minutes)}</span></div>
+          <div className="text-muted-foreground truncate">
+            {s.andon.raisedBy ? pick(s.andon.raisedBy) : ''}{s.andon.serial ? ` · ${s.andon.serial}` : ''}
+          </div>
+          {s.andon.status === 'ACKNOWLEDGED' && <div className="text-amber-600 truncate">{tx('answered by {{name}}', { name: s.andon.answeredBy ? pick(s.andon.answeredBy) : '' })}</div>}
+          {canAnswer && (
+            <div className="mt-1 flex gap-1.5">
+              {s.andon.status === 'OPEN' && <button type="button" disabled={answer.isPending} onClick={() => answer.mutate({ id: s.andon!.id, action: 'acknowledge' })} className="rounded border border-rose-500/40 px-2 py-0.5 font-medium text-rose-600 hover:bg-rose-500/10 disabled:opacity-50">{tx('I am coming')}</button>}
+              <button type="button" disabled={answer.isPending} onClick={() => answer.mutate({ id: s.andon!.id, action: 'resolve' })} className="rounded border px-2 py-0.5 font-medium text-foreground/80 hover:bg-muted disabled:opacity-50">{tx('Solved')}</button>
+            </div>
+          )}
+        </div>
       )}
       {s.downtime && (
         <div className="rounded-md bg-rose-500/10 border border-rose-500/30 px-2 py-1 text-[11px] text-rose-500 flex items-center gap-1.5"><Wrench className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{tx('Down')} · {(lang === 'ar' && s.downtime.reasonAr ? s.downtime.reasonAr : s.downtime.reason) ?? ''} · {mins(s.downtime.minutes)}</span></div>

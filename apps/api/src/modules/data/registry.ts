@@ -93,6 +93,8 @@ const MODEL_PERMISSION: Record<string, string> = {
   // Chemical waste is raised in the copper shop and approved by HSE.
   WasteDisposalRequest: 'copper',
   KpiSnapshot: 'cockpit',
+  // Current transformers are recorded and labelled by the operator at the step (PX-16..PX-19).
+  CtRecord: 'production',
 };
 
 export function permissionResource(m: ModelMeta): string {

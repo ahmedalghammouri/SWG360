@@ -11,7 +11,9 @@
  *                   records and the rules that keep them consistent. Then
  *                   the first order: the planner enters the job, plans,
  *                   holds, cancels and reopens it, Engineering enters and
- *                   approves the package, and the order is released.
+ *                   approves the package, and the order is released. Then an
+ *                   operator's first shift on the tablet: clock in, the step,
+ *                   a call for help, clock out.
  *   --phase demo    the seeded demo plant. Checks the permission fixes on
  *                   live data (who may read users, place holds, act on
  *                   alerts), that nothing secret leaves the server, and
@@ -671,6 +673,114 @@ async function firstOrder({ admin, planner }) {
   const h2 = await planner.get(`/production/orders/${o2.id}/history`);
   const acts2 = h2.ok ? h2.data.map((h) => h.action) : [];
   check(acts2.includes('ORDER_CANCEL') && acts2.includes('ORDER_REOPEN') && h2.data.find((h) => h.action === 'ORDER_CANCEL')?.after?.reason === WHY, 'The cancelled and reopened order keeps both in its history, with the reason', [...new Set(acts2)].join(', '));
+
+  await firstShift({ admin, sup, jobNo });
+}
+
+// ───────────────────────────────────────────────────────────── the first shift on the tablet
+/**
+ * An operator's first shift on the tablet of a new plant: the sign-in linked
+ * to the employee record, clock in, the step screen's list of what is left,
+ * a refusal in the reader's language, start, pause, a call for help that the
+ * supervisor answers, complete, and clock out.
+ */
+async function firstShift({ admin, sup, jobNo }) {
+  section('The operator signs in on the tablet');
+  const emp = await admin.post('/data/employees', { employeeNo: 'E-2001', name: 'Khalid Al-Mutairi', nameAr: 'خالد المطيري', jobTitle: 'Assembly technician', department: 'PRODUCTION' });
+  const u = await admin.post('/users', { name: 'Khalid Al-Mutairi', nameAr: 'خالد المطيري', email: 'khalid.op@plant.test', role: 'OPERATOR', password: 'Floor!2026x', employeeId: emp.data?.id, language: 'ar' });
+  const { r: opLogin, s: op } = u.ok ? await signIn('khalid.op@plant.test', 'Floor!2026x') : { r: u, s: null };
+  check(emp.ok && u.ok && opLogin.ok, 'An operator gets a sign-in linked to their employee record', `${emp.status} ${u.status} ${u.error} ${opLogin.status}`);
+  if (!op) throw new Error('The operator cannot sign in, the rest cannot run');
+  const me0 = await op.get('/shop-floor/me');
+  check(me0.ok && me0.data.employee?.employeeNo === 'E-2001' && me0.data.attendance === null && (me0.data.shift.dayOff ? me0.data.shift.start === null : !!me0.data.shift.start),
+    'The tablet home knows the person and the shift of the day (or that the plant does not work today)', me0.ok ? JSON.stringify(me0.data.shift) : `${me0.status} ${me0.error}`);
+  const noEmp = await sup.s.post('/shop-floor/me/clock-in');
+  check(noEmp.status === 409 && told(noEmp).i18n?.key?.startsWith('Your sign-in is not linked'), 'A sign-in without an employee record cannot clock in; the answer says to ask the supervisor', `${noEmp.status} ${noEmp.error}`);
+
+  section('Clock in and out');
+  const outFirst = await op.post('/shop-floor/me/clock-out');
+  check(outFirst.status === 409 && told(outFirst).i18n?.key === 'You are not clocked in', 'Clocking out before clocking in is refused', `${outFirst.status} ${outFirst.error}`);
+  const cin = await op.post('/shop-floor/me/clock-in');
+  const twice = await op.post('/shop-floor/me/clock-in');
+  check(cin.ok && cin.data.clockIn && !cin.data.clockOut && twice.status === 409, 'The operator clocks in once; a second clock-in is refused', `${cin.status} ${cin.error} / ${twice.status}`);
+  const me1 = await op.get('/shop-floor/me');
+  check(me1.ok && me1.data.attendance?.clockIn && !me1.data.attendance.clockOut, 'The tablet home shows since when the person is clocked in');
+  const crew = await sup.s.get('/shop-floor');
+  check(crew.ok && JSON.stringify(crew.data.crew ?? []).includes('Khalid'), 'And the supervisor sees them on shift on the shop floor', crew.ok ? `${crew.data.kpis?.onShift} on shift` : `${crew.status} ${crew.error}`);
+
+  section('The step screen');
+  const tr = await op.get(`/production/traveler/${jobNo}M002`);
+  const step = tr.ok ? tr.data.operations.find((x) => x.status === 'READY') : null;
+  check(tr.ok && step, 'The operator opens the second unit and its first ready step', tr.ok ? `${jobNo}M002 step ${step?.opNo}` : `${tr.status} ${tr.error}`);
+  if (!step) return;
+  const ct = await op.get(`/data/ct-records?panelId=${tr.data.panel.id}`);
+  check(ct.ok, 'The operator reads the current transformers of the unit, which they record at the step', `${ct.status}`);
+  const before = await op.get(`/production/operations/${step.id}/left`);
+  check(before.ok && before.data.canComplete === false && told(before).data?.i18n?.key === 'Operation is {{1}}', 'Before the start, the step screen says the step is not running yet', `${before.status} ${JSON.stringify(before.data?.i18n ?? before.error)}`);
+  const refused = await op.post(`/production/operations/${step.id}/start`, {});
+  const why = told(refused);
+  check(refused.status === 409 && why.i18n?.key && why.message, 'A start the plant does not allow yet is refused with its reason, and the reason comes with its sentence and values apart for the Arabic screen', `${refused.status} ${why.message} · ${why.i18n?.key}`);
+  // The operator does what the tablet asks before the first start of the shift: drawings, tools, safety notices.
+  const q = `panelId=${tr.data.panel.id}&operationId=${step.id}`;
+  const pc = await op.get(`/floor/precheck?${q}`);
+  const target = { panelId: tr.data.panel.id, operationId: step.id };
+  const docs = await op.post('/floor/precheck/docs', target);
+  const tools = await op.post('/floor/precheck/tools', { ...target, toolIds: (pc.data?.tools ?? []).filter((t) => t.ok).map((t) => t.id) });
+  check(pc.ok && docs.ok && tools.ok && (pc.data.tools.length || tools.data.toolIds.length === 0),
+    'The operator reviews the drawings and confirms the tools; a new plant with no tool registered for the work does not lock its people out', `${pc.data?.tools?.length} tools · ${docs.status} ${tools.status} ${tools.error}`);
+  await op.post('/floor/precheck/safety', { ...target, noticeIds: (pc.data?.notices ?? []).map((n) => n.id) });
+  // A step that needs a skill: the employee gets it, as the supervisor would record it.
+  const skillId = step.routingOperation?.skillId;
+  if (skillId) await admin.post('/data/employee-skills', { employeeId: emp.data.id, skillId, level: Math.max(3, step.routingOperation.minSkillLevel ?? 1) });
+  const started = await op.post(`/production/operations/${step.id}/start`, {});
+  check(started.ok, 'Prepared and qualified, the operator starts the step', `${started.status} ${started.error} ${started.problems.join('; ')}`);
+  const me2 = await op.get('/shop-floor/me');
+  check(me2.ok && me2.data.current.some((c) => c.operationId === step.id), 'The tablet home shows the step as "my work now"');
+  const left = await op.get(`/production/operations/${step.id}/left`);
+  const lt = told(left).data ?? {};
+  check(left.ok && typeof left.data.canComplete === 'boolean' && Array.isArray(left.data.problems) && (lt.i18nProblems ?? []).length === left.data.problems.length,
+    'The step screen lists what is left before Complete, each line translatable', left.ok ? (left.data.problems.join('; ') || 'nothing left') : `${left.status} ${left.error}`);
+  const out = await op.post('/shop-floor/me/clock-out');
+  check(out.status === 409 && told(out).i18nProblems?.[0]?.key === '{{1}} step {{2}} is running', 'Clocking out while the step runs is refused, naming the step', `${out.status} ${out.error} ${out.problems.join('; ')}`);
+
+  section('Pause and a call for help');
+  const reasons = await op.get('/data/reason-codes?pageSize=100');
+  const all = reasons.data?.rows ?? [];
+  const pauseReason = all.find((r) => r.kind === 'WAITING' || r.kind === 'PAUSE');
+  const andonReason = all.find((r) => r.kind === 'ANDON') ?? pauseReason;
+  const paused = pauseReason ? await op.post(`/production/operations/${step.id}/pause`, { reasonCodeId: pauseReason.id, note: pauseReason.name }) : { ok: false, status: 0, error: 'no pause reason in the starter library' };
+  check(paused.ok, 'The operator pauses with a reason', `${paused.status} ${paused.error}`);
+  const leftPaused = await op.get(`/production/operations/${step.id}/left`);
+  check(leftPaused.ok && leftPaused.data.status === 'PAUSED' && leftPaused.data.canComplete === false, 'A paused step cannot be completed; the list of what is left stays in view', `${leftPaused.status}`);
+  const stationId = started.ok ? (await op.get(`/production/traveler/${jobNo}M002`)).data.operations.find((x) => x.id === step.id)?.stationId : null;
+  const call = andonReason && stationId ? await op.post('/production/andon', { stationId, reasonCodeId: andonReason.id, panelId: tr.data.panel.id, operationId: step.id }) : { ok: false, status: 0, error: 'no station or reason' };
+  check(call.ok && call.data.panelId === tr.data.panel.id && call.data.operationId === step.id, 'The operator calls for help from the step: the call names the station, the unit and the step', `${call.status} ${call.error}`);
+  const again = call.ok ? await op.post('/production/andon', { stationId, reasonCodeId: andonReason.id }) : { status: 0 };
+  check(again.status === 409, 'Calling twice for the same reason at the same station is the same call', `${again.status}`);
+  const selfAnswer = call.ok ? await op.post(`/production/andon/${call.data.id}/acknowledge`) : { status: 0 };
+  check(selfAnswer.status === 403 || selfAnswer.status === 409, 'The operator cannot answer their own call', `${selfAnswer.status}`);
+  const board = await sup.s.get('/shop-floor');
+  const onBoard = board.ok ? board.data.areas.flatMap((a) => a.stations).find((s) => s.andon?.id === call.data?.id) : null;
+  check(board.ok && board.data.canAnswerAndon === true && onBoard?.andon.raisedBy?.name === 'Khalid Al-Mutairi', 'The supervisor sees the call on the shop floor, with who called, and may answer it');
+  const ack = call.ok ? await sup.s.post(`/production/andon/${call.data.id}/acknowledge`) : { ok: false };
+  const mine = await op.get('/production/andon/mine');
+  const mc = mine.ok ? mine.data.find((x) => x.id === call.data?.id) : null;
+  check(ack.ok && mc?.status === 'ACKNOWLEDGED' && mc.answeredBy?.name === 'Fahad Al-Shehri', 'The operator sees on the tablet who answered and is coming', mc ? `${mc.status} by ${mc.answeredBy?.name}` : `${mine.status} ${mine.error}`);
+  const solved = call.ok ? await op.post(`/production/andon/${call.data.id}/resolve`) : { ok: false };
+  const mine2 = await op.get('/production/andon/mine');
+  check(solved.ok && mine2.data.find((x) => x.id === call.data?.id)?.status === 'RESOLVED', 'The operator closes their own call once the problem is solved');
+
+  section('Back to work, and the end of the shift');
+  const resumed = await op.post(`/production/operations/${step.id}/start`, {});
+  check(resumed.ok, 'The operator resumes the step', `${resumed.status} ${resumed.error}`);
+  const leftNow = await op.get(`/production/operations/${step.id}/left`);
+  const done = await op.post(`/production/operations/${step.id}/complete`);
+  check(leftNow.ok && (leftNow.data.canComplete ? done.ok : done.status === 409 && JSON.stringify(done.problems) === JSON.stringify(leftNow.data.problems)),
+    'Complete does what the list said: it completes when nothing is left, and otherwise refuses with the same reasons', `${leftNow.data?.canComplete} ${done.status} ${done.error}`);
+  if (!done.ok) await op.post(`/production/operations/${step.id}/pause`, { reasonCodeId: pauseReason.id });
+  const bye = await op.post('/shop-floor/me/clock-out');
+  const me3 = await op.get('/shop-floor/me');
+  check(bye.ok && bye.data.clockOut && me3.data.attendance?.clockOut, 'With no step running, the operator clocks out; waiting time stops with the clock-out', `${bye.status} ${bye.error} waiting closed: ${bye.data?.waitingClosed}`);
 }
 
 // ───────────────────────────────────────────────────────────── orders on the demo plant

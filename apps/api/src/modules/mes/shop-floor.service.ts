@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../../database/prisma.service';
 import { type Actor, can, factoryOf, requirePermission, round1 } from './common';
 import { ScheduleService, type PlanTask } from './schedule.service';
+import { refusal, say, word } from '../../common/say';
 
 const MIN = 60_000;
 const WIP = ['RELEASED', 'KITTED', 'IN_ASSEMBLY', 'INSPECTED', 'IN_TEST', 'ON_HOLD', 'TESTED', 'FAT_PASSED', 'RELEASED_FOR_DISPATCH'] as const;
@@ -53,7 +54,7 @@ export class ShopFloorService {
         include: { reasonCode: { select: { name: true, nameAr: true } }, operation: { select: { id: true, opNo: true, name: true, nameAr: true, station: { select: { code: true } }, panel: { select: { serialNo: true } } } } },
       }),
       this.prisma.operationLabour.findMany({ where: { factoryId, startAt: { gte: new Date(dayStart) } }, select: { employeeId: true, type: true, minutes: true, startAt: true, endAt: true } }),
-      this.prisma.andonCall.findMany({ where: { factoryId, status: { not: 'RESOLVED' } }, include: { reasonCode: { select: { name: true, nameAr: true } }, panel: { select: { serialNo: true } } }, orderBy: { createdAt: 'asc' } }),
+      this.prisma.andonCall.findMany({ where: { factoryId, status: { not: 'RESOLVED' } }, include: { reasonCode: { select: { name: true, nameAr: true } }, panel: { select: { serialNo: true } }, raisedBy: { select: { name: true, nameAr: true } }, acknowledgedBy: { select: { name: true, nameAr: true } } }, orderBy: { createdAt: 'asc' } }),
       this.prisma.machineDowntime.findMany({ where: { factoryId, endAt: null }, include: { reasonCode: { select: { name: true, nameAr: true } }, machine: { select: { code: true, name: true } } } }),
       this.prisma.taskAssignment.findMany({
         where: { factoryId, isActive: true, employeeId: { not: null }, operation: { status: { in: ['WAITING', 'READY', 'IN_PROGRESS', 'PAUSED'] } } },
@@ -110,7 +111,7 @@ export class ShopFloorService {
           current: cur,
           next: nextTasks.filter((t) => t.resourceId === s.id).slice(0, 3).map((t) => ({ taskId: t.id, operationId: t.operationId, serial: t.serial, opNo: t.opNo, name: t.name, nameAr: t.nameAr, start: t.start, end: t.end, status: t.status, assignee: t.operationId ? assignedTo.get(t.operationId)?.name ?? null : null, assigneeAr: t.operationId ? (assignedTo.get(t.operationId)?.nameAr ?? assignedTo.get(t.operationId)?.name ?? null) : null })),
           loadToday: shiftMin ? Math.min(100, Math.round((plannedMin / shiftMin) * 100)) : 0,
-          andon: call ? { id: call.id, status: call.status, reason: call.reasonCode.name, reasonAr: call.reasonCode.nameAr, serial: call.panel?.serialNo ?? null, minutes: Math.round((now - call.createdAt.getTime()) / MIN) } : null,
+          andon: call ? { id: call.id, status: call.status, reason: call.reasonCode.name, reasonAr: call.reasonCode.nameAr, serial: call.panel?.serialNo ?? null, minutes: Math.round((now - call.createdAt.getTime()) / MIN), raisedBy: call.raisedBy, answeredBy: call.acknowledgedBy } : null,
           downtime: down ? { id: down.id, kind: down.kind, reason: down.reasonCode?.name ?? null, reasonAr: down.reasonCode?.nameAr ?? null, machine: down.machine?.code ?? null, minutes: Math.round((now - down.startAt.getTime()) / MIN) } : null,
         };
       });
@@ -195,6 +196,8 @@ export class ShopFloorService {
       tasks,
       orders: plan.orders.slice(0, 12),
       canAssign: can(user, 'production:write') || can(user, 'workforce:write'),
+      // who may answer an andon call (the same rule as POST /production/andon/:id/acknowledge)
+      canAnswerAndon: ['production:write', 'production:approve', 'workforce:write', 'quality:write', 'materials:write', 'equipment:write'].some((p) => can(user, p)),
     };
   }
 
@@ -220,10 +223,12 @@ export class ShopFloorService {
     const dayStart = today * 86_400_000 - cal.offset(now);
     const dayEnd = dayStart + 86_400_000;
     const windows = cal.windows(today);
+    // A day without working hours (the weekend, a holiday) has no shift: the tablet says so.
     const shift = {
-      start: new Date(windows[0]?.[0] ?? dayStart).toISOString(),
-      end: new Date(windows[windows.length - 1]?.[1] ?? dayEnd).toISOString(),
+      start: windows.length ? new Date(windows[0][0]).toISOString() : null,
+      end: windows.length ? new Date(windows[windows.length - 1][1]).toISOString() : null,
       working: windows.some(([a, b]) => now >= a && now < b),
+      dayOff: !windows.length,
       timeZone: plan.timeZone,
     };
     if (!employee) return { employee: null, shift, current: [], tasks: [], hours: { direct: 0, rework: 0, waiting: 0 }, attendance: null };
@@ -234,7 +239,7 @@ export class ShopFloorService {
         include: { operation: { select: { id: true, opNo: true, name: true, nameAr: true, clientStep: true, stdMinutes: true, startedAt: true, status: true, station: { select: { code: true } }, panel: { select: { id: true, serialNo: true, tag: true } } } } },
       }),
       this.prisma.operationLabour.findMany({ where: { employeeId: employee.id, startAt: { gte: new Date(dayStart) } }, select: { type: true, minutes: true, startAt: true, endAt: true } }),
-      this.prisma.attendance.findFirst({ where: { employeeId: employee.id, clockIn: { gte: new Date(dayStart), lt: new Date(dayEnd) } }, orderBy: { clockIn: 'desc' } }),
+      this.prisma.attendance.findFirst({ where: { employeeId: employee.id, OR: [{ clockIn: { gte: new Date(dayStart), lt: new Date(dayEnd) } }, { clockOut: null, clockIn: { gte: new Date(dayStart - 86_400_000) } }] }, orderBy: { clockIn: 'desc' } }),
       this.prisma.taskAssignment.findMany({ where: { employeeId: employee.id, isActive: true }, select: { operationId: true } }),
     ]);
     const mine = new Set(assigned.map((a) => a.operationId));
@@ -260,6 +265,54 @@ export class ShopFloorService {
       hours: { direct: sum('DIRECT'), rework: sum('REWORK'), waiting: sum('WAITING') },
       attendance: attendance ? { clockIn: attendance.clockIn, clockOut: attendance.clockOut } : null,
     };
+  }
+
+  /**
+   * Clock in at the tablet. One attendance at a time: a person already clocked
+   * in is told since when. The record is marked as made in the MES, so a time
+   * attendance system that sends its own records can be told apart.
+   */
+  async clockIn(user: Actor) {
+    requirePermission(user, 'station:operate');
+    const factoryId = factoryOf(user);
+    const employee = await this.employeeOf(user, factoryId);
+    const since = new Date(Date.now() - 20 * 3_600_000);
+    const open = await this.prisma.attendance.findFirst({ where: { employeeId: employee.id, clockOut: null, clockIn: { gte: since } }, orderBy: { clockIn: 'desc' } });
+    if (open) throw new ConflictException({ ...word('You are already clocked in'), clockIn: open.clockIn });
+    const a = await this.prisma.attendance.create({ data: { factoryId, employeeId: employee.id, clockIn: new Date(), source: 'MES_LOGIN' } });
+    return { clockIn: a.clockIn, clockOut: null };
+  }
+
+  /**
+   * Clock out. A step still running in the person's name must be paused or
+   * completed first, so no booked minute runs on after they leave. Waiting time
+   * of a paused step ends with the clock-out.
+   */
+  async clockOut(user: Actor) {
+    requirePermission(user, 'station:operate');
+    const factoryId = factoryOf(user);
+    const employee = await this.employeeOf(user, factoryId);
+    const since = new Date(Date.now() - 20 * 3_600_000);
+    const open = await this.prisma.attendance.findFirst({ where: { employeeId: employee.id, clockOut: null, clockIn: { gte: since } }, orderBy: { clockIn: 'desc' } });
+    if (!open) throw new ConflictException(word('You are not clocked in'));
+    const running = await this.prisma.operationLabour.findMany({
+      where: { employeeId: employee.id, endAt: null, type: { in: ['DIRECT', 'REWORK'] } },
+      include: { operation: { select: { opNo: true, name: true, panel: { select: { serialNo: true } } } } },
+    });
+    if (running.length) {
+      throw new ConflictException(refusal('Pause or complete your running step before you clock out', running.map((l) => say`${l.operation.panel.serialNo} step ${l.operation.opNo} is running`)));
+    }
+    const now = new Date();
+    const waiting = await this.prisma.operationLabour.findMany({ where: { employeeId: employee.id, endAt: null } });
+    for (const l of waiting) await this.prisma.operationLabour.update({ where: { id: l.id }, data: { endAt: now, minutes: round1((now.getTime() - l.startAt.getTime()) / MIN) } });
+    const a = await this.prisma.attendance.update({ where: { id: open.id }, data: { clockOut: now } });
+    return { clockIn: a.clockIn, clockOut: a.clockOut, waitingClosed: waiting.length };
+  }
+
+  private async employeeOf(user: Actor, factoryId: string) {
+    const employee = await this.prisma.employee.findFirst({ where: { factoryId, userId: user.id, isActive: true }, select: { id: true } });
+    if (!employee) throw new ConflictException(word('Your sign-in is not linked to an employee record yet. Ask your supervisor.'));
+    return employee;
   }
 
   /**

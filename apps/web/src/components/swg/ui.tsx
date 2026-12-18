@@ -224,7 +224,7 @@ export function ScanBox({ onScan, placeholder, busy, autoFocus = true }: { onSca
   const { tx } = useTx();
   const [v, setV] = useState('');
   const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => { if (autoFocus) ref.current?.focus(); }, [autoFocus, busy]);
+  useEffect(() => { if (autoFocus) ref.current?.focus({ preventScroll: true }); }, [autoFocus, busy]);
   return (
     <form
       className="flex gap-2"

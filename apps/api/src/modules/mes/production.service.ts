@@ -5,6 +5,7 @@ import { MesCore } from './core.service';
 import { FloorService } from './floor.service';
 import { QualityService } from './quality.service';
 import { type Actor, can, factoryOf, judge, minutesBetween, nextNo, requirePermission, round1 } from './common';
+import { refusal, say, word, type Said } from '../../common/say';
 
 export interface GateCheck {
   key: string;
@@ -326,7 +327,7 @@ export class ProductionService {
       },
       include: {
         panel: { include: { productionOrder: { select: { orderNo: true, priority: true, plannedEnd: true } }, holds: { where: { status: 'ACTIVE' } } } },
-        stage: true, performedBy: { select: { name: true } },
+        stage: true, performedBy: { select: { name: true, nameAr: true } },
       },
       orderBy: [{ status: 'asc' }, { opNo: 'asc' }],
       take: 100,
@@ -357,15 +358,15 @@ export class ProductionService {
   async start(user: Actor, opId: string, body: { stationId?: string; employeeId?: string }) {
     requirePermission(user, 'production:execute');
     const { op, factoryId } = await this.loadOp(user, opId);
-    if (!['READY', 'PAUSED'].includes(op.status)) throw new ConflictException(`Operation ${op.opNo} is ${op.status}`);
+    if (!['READY', 'PAUSED'].includes(op.status)) throw new ConflictException(say`Operation ${op.opNo} is ${word(statusWord(op.status))}`);
     const holds = [...op.panel.holds, ...op.panel.productionOrder.holds];
-    if (holds.length) throw new ConflictException(`On hold: ${holds.map((h) => `${h.holdNo} ${h.reason}`).join('; ')}`);
+    if (holds.length) throw new ConflictException(say`On hold: ${holds.map((h) => `${h.holdNo} ${h.reason}`).join('; ')}`);
     const open = op.panelOperationDependenciesAsOperation.filter((d) => d.predecessor.status !== 'COMPLETED' && d.predecessor.status !== 'SKIPPED');
-    if (open.length) throw new ConflictException(`Waiting for operation ${open.map((d) => d.predecessor.opNo).join(', ')}`);
+    if (open.length) throw new ConflictException(say`Waiting for operation ${open.map((d) => d.predecessor.opNo).join(', ')}`);
     // Client rule: the customer tag (one complete unit) is added by quality before the unit starts.
     if (!op.panel.customerTagAt) {
       const fam = await this.prisma.productFamily.findUnique({ where: { id: op.panel.productionOrder.familyId }, select: { requiresCustomerTag: true } });
-      if (fam?.requiresCustomerTag) throw new ConflictException({ message: 'Quality must add the customer tag before the unit starts', problems: [`${op.panel.serialNo}: customer tag not confirmed by quality`] });
+      if (fam?.requiresCustomerTag) throw new ConflictException(refusal('Quality must add the customer tag before the unit starts', [say`${op.panel.serialNo}: customer tag not confirmed by quality`]));
     }
 
     const employee = body.employeeId
@@ -374,10 +375,10 @@ export class ProductionService {
 
     const skillId = op.routingOperation.skillId;
     if (skillId) {
-      if (!employee) throw new ConflictException(`Needs skill ${op.routingOperation.skill?.code}; no employee record for this user`);
+      if (!employee) throw new ConflictException(say`Needs skill ${op.routingOperation.skill?.code ?? ''}; no employee record for this user`);
       const es = await this.prisma.employeeSkill.findFirst({ where: { employeeId: employee.id, skillId } });
       if (!es || es.level < op.routingOperation.minSkillLevel || (es.validUntil && es.validUntil < new Date())) {
-        throw new ConflictException(`${employee.name} is not qualified for ${op.routingOperation.skill?.name} (level ${op.routingOperation.minSkillLevel} needed)`);
+        throw new ConflictException(say`${employee.name} is not qualified for ${op.routingOperation.skill?.name ?? ''} (level ${op.routingOperation.minSkillLevel} needed)`);
       }
     }
     if (op.routingOperation.requiresPermit) {
@@ -385,7 +386,7 @@ export class ProductionService {
       const permit = await this.prisma.permit.findFirst({
         where: { factoryId, type: op.routingOperation.requiresPermit, status: 'ACTIVE', areaId: op.areaId ?? undefined, OR: [{ validTo: null }, { validTo: { gt: now } }] },
       });
-      if (!permit) throw new ConflictException(`An active ${op.routingOperation.requiresPermit} permit is required in this area`);
+      if (!permit) throw new ConflictException(say`An active ${word(humanWord(op.routingOperation.requiresPermit))} permit is required in this area`);
     }
     // OP-01..OP-05: in the client flow the operator reviews the documents, verifies the
     // tools and acknowledges safety before the unit can start.
@@ -420,7 +421,7 @@ export class ProductionService {
   async pause(user: Actor, opId: string, body: { reasonCodeId?: string; note?: string }) {
     requirePermission(user, 'production:execute');
     const { op, factoryId } = await this.loadOp(user, opId);
-    if (op.status !== 'IN_PROGRESS') throw new ConflictException(`Operation is ${op.status}`);
+    if (op.status !== 'IN_PROGRESS') throw new ConflictException(say`Operation is ${word(statusWord(op.status))}`);
     await this.closeLabour(op.id, body.reasonCodeId, body.note);
     await this.prisma.panelOperation.update({ where: { id: op.id }, data: { status: 'PAUSED', blockedReason: body.note ?? null } });
     // Waiting time is labour too: open a WAITING segment so lost time has a cause.
@@ -444,11 +445,71 @@ export class ProductionService {
   async verify(user: Actor, opId: string, body: { pin?: string; note?: string }) {
     requirePermission(user, 'quality:write');
     const { op, factoryId } = await this.loadOp(user, opId);
-    if (op.performedById === user.id) throw new ConflictException('The person who did the work cannot verify it (four-eyes rule)');
+    if (op.performedById === user.id) throw new ConflictException(word('The person who did the work cannot verify it (four-eyes rule)'));
     await this.core.sign(user, body.pin, 'VERIFIED', 'PanelOperation', op.id, { panel: op.panel.serialNo, opNo: op.opNo }, body.note);
     await this.prisma.panelOperation.update({ where: { id: op.id }, data: { verifiedById: user.id, holdReleasedById: op.isHoldPoint ? user.id : undefined } });
     this.core.emit('swg.op.verified', { factoryId, title: `${op.panel.serialNo} op ${op.opNo} verified`, message: op.name });
     return { ok: true };
+  }
+
+  /**
+   * What still stands between a step and its completion, in the words complete()
+   * refuses with: an active hold, a mandatory checkpoint not passed or not
+   * witnessed, a part not scanned in, a joint out of torque, a record of the
+   * client process, the self-inspection and the QC hold point. The tablet shows
+   * it before the operator presses Complete; nothing is changed by asking.
+   */
+  async completionLeft(user: Actor, opId: string) {
+    requirePermission(user, 'production:read');
+    const { op } = await this.loadOp(user, opId);
+    const open = op.status === 'IN_PROGRESS' || op.status === 'PAUSED';
+    const problems = open ? await this.completionProblems(op, user) : [];
+    const head = !open ? say`Operation is ${word(statusWord(op.status))}` : problems.length ? word('Before this step can be completed') : word('Nothing left: the step can be completed');
+    return { operationId: op.id, status: op.status, canComplete: op.status === 'IN_PROGRESS' && !problems.length, ...refusal(head, problems) };
+  }
+
+  private async completionProblems(op: LoadedOp, user: Actor): Promise<Said[]> {
+    const problems: Said[] = [];
+    const activeHolds = [...op.panel.holds, ...op.panel.productionOrder.holds];
+    if (activeHolds.length) problems.push(say`On hold: ${activeHolds.map((h) => `${h.holdNo} ${h.reason}`).join('; ')}`);
+
+    const mandatory = op.routingOperation.checkpointMatrices.filter((m) => m.isMandatory);
+    if (mandatory.length) {
+      const results = await this.prisma.checkpointResult.findMany({ where: { operationId: op.id }, include: { checkpoint: true }, orderBy: { createdAt: 'desc' } });
+      const defs = await this.prisma.checkpointDefinition.findMany({ where: { id: { in: mandatory.map((m) => m.checkpointId) } }, select: { id: true, name: true } });
+      for (const m of mandatory) {
+        const latest = results.find((r) => r.checkpointId === m.checkpointId);
+        const name = defs.find((d) => d.id === m.checkpointId)?.name ?? m.checkpointId.slice(0, 8);
+        if (!latest) problems.push(say`${name} not recorded`);
+        else if (latest.result !== 'PASS' && latest.result !== 'NA') problems.push(say`${latest.checkpoint.name}: ${word(latest.result === 'FAIL' ? 'Fail' : latest.result)}`);
+        else if (latest.checkpoint.requiresSecondPerson && !latest.verifiedById) problems.push(say`${latest.checkpoint.name}: needs second-person verification`);
+      }
+    }
+
+    const order = await this.prisma.productionOrder.findUniqueOrThrow({ where: { id: op.panel.productionOrderId }, select: { designBomId: true } });
+    if (order.designBomId) {
+      const lines = await this.prisma.designBomLine.findMany({ where: { designBomId: order.designBomId, operationCode: op.opNo, mustScan: true }, include: { item: true } });
+      for (const l of lines) {
+        const inst = await this.prisma.installedComponent.aggregate({ where: { panelId: op.panelId, designBomLineId: l.id, removedAt: null }, _sum: { quantity: true } });
+        if (Number(inst._sum.quantity ?? 0) < Number(l.quantity)) problems.push(say`${l.position ?? l.item.itemNo} not scanned in`);
+      }
+    }
+
+    const torque = await this.prisma.torqueRecord.findMany({ where: { operationId: op.id }, orderBy: { createdAt: 'asc' } });
+    const latestByJoint = new Map<string, (typeof torque)[number]>();
+    for (const t of torque) latestByJoint.set(t.jointRef, t);
+    for (const [joint, t] of latestByJoint) if (t.result !== 'PASS') problems.push(say`Torque ${joint} not in tolerance (${Number(t.actualNm)} Nm)`);
+
+    if (op.clientStep) problems.push(...(await this.floor.completionProblems(op)));
+    // Self-inspection (UC-064): on a step marked for self-inspection, the operator who did
+    // the work records the self-inspection checklist before the step can close. A step with
+    // no checklist configured cannot be self-inspected, so the rule waits for one.
+    if (op.routingOperation.selfInspection && op.routingOperation.checkpointMatrices.length) {
+      const own = await this.prisma.checkpointResult.count({ where: { operationId: op.id, performedById: op.performedById ?? user.id, result: { in: ['PASS', 'NA'] } } });
+      if (!own) problems.push(word('Self-inspection not recorded: the operator who did the work records the self-inspection checklist first'));
+    }
+    if (op.isHoldPoint && !op.verifiedById) problems.push(word('Hold point: QC verification required'));
+    return problems;
   }
 
   /**
@@ -459,55 +520,13 @@ export class ProductionService {
   async complete(user: Actor, opId: string) {
     requirePermission(user, 'production:execute');
     const { op, factoryId } = await this.loadOp(user, opId);
-    if (op.status !== 'IN_PROGRESS') throw new ConflictException(`Operation is ${op.status}`);
-    const problems: string[] = [];
-    const activeHolds = [...op.panel.holds, ...op.panel.productionOrder.holds];
-    if (activeHolds.length) problems.push(`On hold: ${activeHolds.map((h) => `${h.holdNo} ${h.reason}`).join('; ')}`);
-
-    const mandatory = op.routingOperation.checkpointMatrices.filter((m) => m.isMandatory);
-    if (mandatory.length) {
-      const results = await this.prisma.checkpointResult.findMany({ where: { operationId: op.id }, include: { checkpoint: true }, orderBy: { createdAt: 'desc' } });
-      for (const m of mandatory) {
-        const latest = results.find((r) => r.checkpointId === m.checkpointId);
-        if (!latest) problems.push(`Checkpoint ${m.checkpointId.slice(0, 4)} not recorded`);
-        else if (latest.result !== 'PASS' && latest.result !== 'NA') problems.push(`${latest.checkpoint.name}: ${latest.result}`);
-        else if (latest.checkpoint.requiresSecondPerson && !latest.verifiedById) problems.push(`${latest.checkpoint.name}: needs second-person verification`);
-      }
-      const defs = await this.prisma.checkpointDefinition.findMany({ where: { id: { in: mandatory.map((m) => m.checkpointId) } } });
-      for (let i = 0; i < problems.length; i++) {
-        const d = defs.find((x) => problems[i].includes(x.id.slice(0, 4)));
-        if (d) problems[i] = `${d.name} not recorded`;
-      }
-    }
-
-    const order = await this.prisma.productionOrder.findUniqueOrThrow({ where: { id: op.panel.productionOrderId } });
-    if (order.designBomId) {
-      const lines = await this.prisma.designBomLine.findMany({ where: { designBomId: order.designBomId, operationCode: op.opNo, mustScan: true }, include: { item: true } });
-      for (const l of lines) {
-        const inst = await this.prisma.installedComponent.aggregate({ where: { panelId: op.panelId, designBomLineId: l.id, removedAt: null }, _sum: { quantity: true } });
-        if (Number(inst._sum.quantity ?? 0) < Number(l.quantity)) problems.push(`${l.position ?? l.item.itemNo} not scanned in`);
-      }
-    }
-
-    const torque = await this.prisma.torqueRecord.findMany({ where: { operationId: op.id }, orderBy: { createdAt: 'asc' } });
-    const latestByJoint = new Map<string, (typeof torque)[number]>();
-    for (const t of torque) latestByJoint.set(t.jointRef, t);
-    for (const [joint, t] of latestByJoint) if (t.result !== 'PASS') problems.push(`Torque ${joint} not in tolerance (${t.actualNm} Nm)`);
-
-    if (op.clientStep) problems.push(...(await this.floor.completionProblems(op)));
-    // Self-inspection (UC-064): on a step marked for self-inspection, the operator who did
-    // the work records the self-inspection checklist before the step can close. A step with
-    // no checklist configured cannot be self-inspected, so the rule waits for one.
-    if (op.routingOperation.selfInspection && op.routingOperation.checkpointMatrices.length) {
-      const own = await this.prisma.checkpointResult.count({ where: { operationId: op.id, performedById: op.performedById ?? user.id, result: { in: ['PASS', 'NA'] } } });
-      if (!own) problems.push('Self-inspection not recorded: the operator who did the work records the self-inspection checklist first');
-    }
-
+    if (op.status !== 'IN_PROGRESS') throw new ConflictException(say`Operation is ${word(statusWord(op.status))}`);
+    const problems = await this.completionProblems(op, user);
     if (op.isHoldPoint && !op.verifiedById) {
-      problems.push('Hold point: QC verification required');
       this.core.emit('swg.holdpoint.waiting', { factoryId, title: `Hold point ${op.panel.serialNo} op ${op.opNo}`, message: `${op.name} is waiting for QC`, link: `/station/traveler/${op.panelId}` });
     }
-    if (problems.length) throw new ConflictException({ message: 'Operation cannot be completed', problems });
+    if (problems.length) throw new ConflictException(refusal('Operation cannot be completed', problems));
+    const order = await this.prisma.productionOrder.findUniqueOrThrow({ where: { id: op.panel.productionOrderId } });
 
     await this.closeLabour(op.id);
     const labour = await this.prisma.operationLabour.aggregate({ where: { operationId: op.id, type: 'DIRECT' }, _sum: { minutes: true } });
@@ -594,13 +613,13 @@ export class ProductionService {
   async recordCheckpoint(user: Actor, opId: string, body: { checkpointId: string; valueNum?: number; valueText?: string; result?: 'PASS' | 'FAIL' | 'NA'; toolId?: string; note?: string }) {
     requirePermission(user, 'production:execute');
     const { op, factoryId } = await this.loadOp(user, opId);
-    if (op.status !== 'IN_PROGRESS') throw new ConflictException('Start the operation first');
+    if (op.status !== 'IN_PROGRESS') throw new ConflictException(word('Start the operation first'));
     const cp = await this.prisma.checkpointDefinition.findFirst({ where: { id: body.checkpointId, factoryId } });
     if (!cp) throw new NotFoundException('Checkpoint not found');
     if (body.toolId) await this.assertToolUsable(factoryId, body.toolId, op.id, user.id);
     let result = body.result ?? 'PASS';
     if (cp.type === 'MEASUREMENT' || cp.type === 'TORQUE') {
-      if (body.valueNum == null) throw new BadRequestException('Enter the measured value');
+      if (body.valueNum == null) throw new BadRequestException(word('Enter the measured value'));
       result = judge(body.valueNum, cp.lowerLimit, cp.upperLimit);
     }
     const r = await this.prisma.checkpointResult.create({
@@ -625,7 +644,7 @@ export class ProductionService {
     const factoryId = factoryOf(user);
     const r = await this.prisma.checkpointResult.findFirst({ where: { id: resultId, factoryId } });
     if (!r) throw new NotFoundException('Result not found');
-    if (r.performedById === user.id) throw new ConflictException('Second person must be someone else');
+    if (r.performedById === user.id) throw new ConflictException(word('Second person must be someone else'));
     await this.core.sign(user, body.pin, 'VERIFIED', 'CheckpointResult', r.id, r);
     return this.prisma.checkpointResult.update({ where: { id: r.id }, data: { verifiedById: user.id, verifiedAt: new Date() } });
   }
@@ -636,7 +655,7 @@ export class ProductionService {
     if (!tool) throw new NotFoundException('Tool not found');
     const overdue = tool.calibrationDue && tool.calibrationDue < new Date();
     if (overdue || tool.calibrationStatus === 'OVERDUE' || tool.calibrationStatus === 'OUT_OF_SERVICE') {
-      throw new ConflictException(`${tool.assetNo} is out of calibration (due ${tool.calibrationDue?.toISOString().slice(0, 10) ?? '-'}) and cannot be used`);
+      throw new ConflictException(say`${tool.assetNo} is out of calibration (due ${tool.calibrationDue?.toISOString().slice(0, 10) ?? '-'}) and cannot be used`);
     }
     if (opId) await this.prisma.operationToolUse.create({ data: { operationId: opId, toolId, calibrationStatus: tool.calibrationStatus, usedById: userId } });
     return tool;
@@ -653,9 +672,9 @@ export class ProductionService {
   async scan(user: Actor, opId: string, body: { code: string; designBomLineId?: string }) {
     requirePermission(user, 'production:execute');
     const { op, factoryId } = await this.loadOp(user, opId);
-    if (op.status !== 'IN_PROGRESS') throw new ConflictException('Start the operation before scanning');
+    if (op.status !== 'IN_PROGRESS') throw new ConflictException(word('Start the operation before scanning'));
     const code = (body.code ?? '').trim();
-    if (!code) throw new BadRequestException('Nothing scanned');
+    if (!code) throw new BadRequestException(word('Nothing scanned'));
     const order = await this.prisma.productionOrder.findUniqueOrThrow({ where: { id: op.panel.productionOrderId } });
     const lines = order.designBomId
       ? await this.prisma.designBomLine.findMany({ where: { designBomId: order.designBomId, operationCode: op.opNo }, include: { item: true } })
@@ -753,10 +772,10 @@ export class ProductionService {
   async torque(user: Actor, opId: string, body: { jointRef: string; targetNm: number; actualNm: number; toleranceP?: number; toolId?: string; source?: string; checklistRef?: string }) {
     requirePermission(user, 'production:execute');
     const { op, factoryId } = await this.loadOp(user, opId);
-    if (op.status !== 'IN_PROGRESS') throw new ConflictException('Start the operation first');
-    if (!body.jointRef || body.targetNm == null || body.actualNm == null) throw new BadRequestException('Joint, target and actual torque are required');
+    if (op.status !== 'IN_PROGRESS') throw new ConflictException(word('Start the operation first'));
+    if (!body.jointRef || body.targetNm == null || body.actualNm == null) throw new BadRequestException(word('Joint, target and actual torque are required'));
     // PX-10/PX-12: in the client flow every value comes from a calibrated wrench (Q13: manual entry).
-    if (op.clientStep && !body.toolId) throw new BadRequestException('Select the torque wrench used');
+    if (op.clientStep && !body.toolId) throw new BadRequestException(word('Select the torque wrench used'));
     if (body.toolId) await this.assertToolUsable(factoryId, body.toolId, op.id, user.id);
     const tol = body.toleranceP ?? 10;
     const lo = body.targetNm * (1 - tol / 100);
@@ -801,27 +820,75 @@ export class ProductionService {
 
   // ═════════════════════════════════════════════════════════ andon
 
+  /**
+   * Call for help from a station. Anyone who works at a station may call; the
+   * unit and step the person is on travel with the call when the tablet sends them.
+   */
   async andon(user: Actor, body: { stationId: string; reasonCodeId: string; panelId?: string; operationId?: string; note?: string }) {
+    if (!can(user, 'station:operate') && !can(user, 'production:execute')) requirePermission(user, 'station:operate');
     const factoryId = factoryOf(user);
+    if (!body.stationId) throw new BadRequestException(word('Choose the station you are calling from'));
     const st = await this.prisma.station.findFirst({ where: { id: body.stationId, factoryId } });
-    if (!st) throw new NotFoundException('Station not found');
+    if (!st) throw new NotFoundException(word('Station not found'));
     const reason = await this.prisma.reasonCode.findFirst({ where: { id: body.reasonCodeId, factoryId } });
-    if (!reason) throw new NotFoundException('Reason not found');
-    const call = await this.prisma.andonCall.create({ data: { factoryId, stationId: st.id, panelId: body.panelId, operationId: body.operationId, reasonCodeId: reason.id, raisedById: user.id, note: body.note } });
-    this.core.emit('swg.andon.raised', { factoryId, title: `Andon at ${st.code}: ${reason.name}`, message: body.note ?? reason.name, link: '/cockpit' });
+    if (!reason) throw new NotFoundException(word('Reason not found'));
+    // The same person calling again for the same cause at the same station is the same call.
+    const same = await this.prisma.andonCall.findFirst({ where: { factoryId, stationId: st.id, reasonCodeId: reason.id, raisedById: user.id, status: { in: ['OPEN', 'ACKNOWLEDGED'] } } });
+    if (same) throw new ConflictException(say`You already called for help for this reason at ${st.code}; the call is ${word(statusWord(same.status))}`);
+    const panelId = body.panelId ? (await this.prisma.panelUnit.findFirst({ where: { id: body.panelId, factoryId }, select: { id: true } }))?.id : undefined;
+    const operationId = body.operationId ? (await this.prisma.panelOperation.findFirst({ where: { id: body.operationId, factoryId }, select: { id: true } }))?.id : undefined;
+    const call = await this.prisma.andonCall.create({ data: { factoryId, stationId: st.id, panelId, operationId, reasonCodeId: reason.id, raisedById: user.id, note: body.note } });
+    this.core.emit('swg.andon.raised', { factoryId, title: `Andon at ${st.code}: ${reason.name}`, message: body.note ?? reason.name, link: '/shop-floor' });
     return call;
   }
 
+  /**
+   * Answer a call: whoever comes to help acknowledges it (supervisors, leaders,
+   * quality, stores, maintenance), and resolves it once the problem is gone. The
+   * person who called may resolve their own call too, when it sorted itself out.
+   */
   async andonAction(user: Actor, id: string, action: 'acknowledge' | 'resolve') {
     const factoryId = factoryOf(user);
-    const call = await this.prisma.andonCall.findFirst({ where: { id, factoryId } });
-    if (!call) throw new NotFoundException('Andon call not found');
+    if (action !== 'acknowledge' && action !== 'resolve') throw new BadRequestException(word('Acknowledge or resolve'));
+    const call = await this.prisma.andonCall.findFirst({ where: { id, factoryId }, include: { station: { select: { code: true } } } });
+    if (!call) throw new NotFoundException(word('Andon call not found'));
+    const own = call.raisedById === user.id;
+    const helper = ['production:write', 'production:approve', 'workforce:write', 'quality:write', 'materials:write', 'equipment:write'].some((p) => can(user, p));
+    if (!helper && !(own && action === 'resolve')) requirePermission(user, 'production:write');
+    if (call.status === 'RESOLVED') throw new ConflictException(word('This call is already resolved'));
+    if (action === 'acknowledge' && call.status !== 'OPEN') throw new ConflictException(word('Somebody already answered this call'));
+    if (action === 'acknowledge' && own) throw new ConflictException(word('The person who called cannot answer their own call'));
     const data: Prisma.AndonCallUpdateInput = action === 'acknowledge'
       ? { status: 'ACKNOWLEDGED', acknowledgedBy: { connect: { id: user.id } }, acknowledgedAt: new Date() }
-      : { status: 'RESOLVED', resolvedAt: new Date() };
+      : { status: 'RESOLVED', resolvedAt: new Date(), ...(call.acknowledgedById ? {} : { acknowledgedBy: { connect: { id: user.id } }, acknowledgedAt: new Date() }) };
     const r = await this.prisma.andonCall.update({ where: { id }, data });
-    this.core.emit('swg.andon.changed', { factoryId, title: 'Andon', message: action });
+    this.core.emit('swg.andon.changed', { factoryId, title: 'Andon', message: action, data: { stationCode: call.station.code } });
     return r;
+  }
+
+  /**
+   * The calls the signed-in person made: every open one, and those answered
+   * today, with who answered and when. The tablet shows them so the caller
+   * knows help is coming.
+   */
+  async myAndon(user: Actor) {
+    const factoryId = factoryOf(user);
+    const since = new Date(Date.now() - 12 * 3_600_000);
+    const calls = await this.prisma.andonCall.findMany({
+      where: { factoryId, raisedById: user.id, OR: [{ status: { in: ['OPEN', 'ACKNOWLEDGED'] } }, { resolvedAt: { gte: since } }] },
+      include: {
+        station: { select: { code: true, name: true, nameAr: true } },
+        reasonCode: { select: { code: true, name: true, nameAr: true } },
+        acknowledgedBy: { select: { name: true, nameAr: true } },
+        panel: { select: { id: true, serialNo: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+    });
+    return calls.map((c) => ({
+      id: c.id, status: c.status, createdAt: c.createdAt, acknowledgedAt: c.acknowledgedAt, resolvedAt: c.resolvedAt, note: c.note,
+      station: c.station, reason: c.reasonCode, answeredBy: c.acknowledgedBy, panel: c.panel,
+    }));
   }
 
   /** Orders with progress for the planning board. */
@@ -852,3 +919,10 @@ export class ProductionService {
 
   async newOrderNo(factoryId: string) { return nextNo(this.prisma, 'productionOrder', 'orderNo', factoryId, `WO-${String(new Date().getFullYear()).slice(2)}`); }
 }
+
+type LoadedOp = Awaited<ReturnType<ProductionService['loadOp']>>['op'];
+
+/** A status as people say it: IN_PROGRESS -> "in progress". The web has these words in Arabic. */
+function statusWord(status: string) { return status.toLowerCase().replace(/_/g, ' '); }
+/** A code as a word: HOT_WORK -> "Hot work". */
+function humanWord(code: string) { const w = code.toLowerCase().replace(/_/g, ' '); return w.charAt(0).toUpperCase() + w.slice(1); }

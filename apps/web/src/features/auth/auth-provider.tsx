@@ -18,6 +18,13 @@ const isPublicRoute = (pathname: string) =>
 const HUB_ROUTE = '/hub';
 const isHubRoute = (pathname: string) => pathname.startsWith('/hub') || pathname.startsWith('/station');
 
+/** The tablet page of a desktop station page, if it has one. */
+const toTablet = (pathname: string) => {
+  if (pathname === '/station') return '/hub/station';
+  const m = /^\/station\/traveler\/([^/]+)$/.exec(pathname);
+  return m ? `/hub/unit/${m[1]}` : null;
+};
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { user, isAuthenticated, accessToken, refreshToken, setAuth, setUser, logout, hasPermission } = useAuthStore();
   const router = useRouter();
@@ -78,6 +85,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (hubLocked && !isHubRoute(pathname)) {
       router.replace(HUB_ROUTE);
       return;
+    }
+    // The station and the step pages of the desktop have their tablet versions: an
+    // operator who follows a link to them (a notification, a QR code) lands there.
+    if (hubLocked) {
+      const tablet = toTablet(pathname);
+      if (tablet) { router.replace(tablet + (typeof window !== 'undefined' ? window.location.search : '')); return; }
     }
 
     if (!isAuthenticated && !isPublic) {
