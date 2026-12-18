@@ -47,7 +47,7 @@ import { NotificationBell } from './notification-bell';
 const breadcrumbLabels: Record<string, string> = {
   apps: 'Apps', cockpit: 'Main dashboard', 'shop-floor': 'Shop floor', twin: 'Digital twin', schedule: 'Production schedule', genealogy: 'Genealogy', hub: 'Operator tablet', orders: 'Orders and planning', wip: 'WIP board', labour: 'Labour tracking',
   station: 'Station terminal', traveler: 'E-traveler', materials: 'Materials & IQC', test: 'Test bay', runs: 'Test runs',
-  fat: 'Factory acceptance', quality: 'NCR & holds', ncr: 'NCR', trace: 'Traceability', databook: 'Data books',
+  fat: 'Factory acceptance', quality: 'Quality control centre', ncr: 'NCR', capa: 'CAPA', trace: 'Traceability', databook: 'Data books',
   dispatch: 'Dispatch', safety: 'Permits, LOTO & alerts', vision: 'AI vision', data: 'Records', 'data-model': 'Data model',
   integration: 'Oracle integration', notifications: 'Notifications', rules: 'Notification rules', preferences: 'Preferences',
   users: 'Users', panel: 'Panel', account: 'My account',

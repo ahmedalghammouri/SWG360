@@ -112,6 +112,10 @@ export const EVENT_ROUTES: Record<string, Route> = {
   'swg.order.held':          { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.PRODUCTION_MANAGER, R.MASTER_PLANNER, R.PLANNER, R.PRODUCTION_SUPERVISOR] },
   'swg.order.resumed':       { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.SUCCESS, roles: [R.PRODUCTION_MANAGER, R.MASTER_PLANNER, R.PLANNER, R.PRODUCTION_SUPERVISOR] },
   'swg.order.cancelled':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.PRODUCTION_MANAGER, R.MASTER_PLANNER, R.PLANNER] },
+  // quality control centre: CAPA opened, an action given to somebody (userIds), CAPA closed
+  'swg.capa.opened':         { type: T.QUALITY, category: 'QUALITY', severity: S.INFO, roles: [R.QUALITY_MANAGER, R.QUALITY_ENGINEER] },
+  'swg.capa.action':         { type: T.QUALITY, category: 'QUALITY', severity: S.INFO, roles: [] },
+  'swg.capa.closed':         { type: T.QUALITY, category: 'QUALITY', severity: S.SUCCESS, roles: [R.QUALITY_MANAGER, R.QUALITY_ENGINEER] },
 
 };
 
