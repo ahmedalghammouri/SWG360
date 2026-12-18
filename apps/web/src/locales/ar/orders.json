@@ -14,7 +14,7 @@
     "Orders in working sequence": "الأوامر بتسلسل التنفيذ",
     "By priority, then due date. Open an order to change its plan or to stop it.": "حسب الأولوية ثم تاريخ الاستحقاق. افتح الأمر لتعديل خطته أو إيقافه.",
     "Released or in work": "محررة أو قيد العمل",
-    "Stopped with a reason": "موقوفة بسبب",
+    "Stopped with a reason": "موقوفة مع ذكر السبب",
     "Against the due date, by the forecast": "مقارنة بتاريخ الاستحقاق حسب التنبؤ",
     "Last order finishes": "انتهاء آخر أمر",
     "Expected by the forecast": "المتوقع حسب التنبؤ",

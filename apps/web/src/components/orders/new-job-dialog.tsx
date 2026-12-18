@@ -174,7 +174,7 @@ export function NewJobDialog({ base, onClose, onCreated }: { base?: TwinForecast
                 <Input type="date" value={required} onChange={(e) => { setRequired(e.target.value); preview.reset(); }} />
               </Field>
               <Field label={tx('Title')} className="sm:col-span-2" hint={tx('What the job is, in a few words (optional)')}>
-                <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+                <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} dir="auto" />
               </Field>
               <Field label={tx('Priority')} className="sm:col-span-2" hint={tx('1 is worked first. Orders of the same priority go by due date.')}>
                 <PriorityPicker value={priority} onChange={setPriority} />
@@ -223,7 +223,7 @@ export function NewJobDialog({ base, onClose, onCreated }: { base?: TwinForecast
                           options={[{ value: '', label: tx('Enter it after the job is saved') }, ...(fam?.sources ?? []).map((s) => ({ value: s.id, text: `${tx('Copy from')} ${s.orderNo}`, label: <span className="block py-0.5"><span className="block">{tx('Copy from')} <bdi className="font-mono text-[13px]">{s.orderNo}</bdi></span><span className="block text-[11px] text-muted-foreground"><bdi>{s.tag}</bdi> · {tx('{{n}} BOM lines', { n: s.lines })}{s.approved ? '' : ` · ${tx('not approved yet')}`}</span></span> }))]} />
                       </Field>
                       <Field label={tx('Description')} className="col-span-2 lg:col-span-12">
-                        <Input value={it.description} onChange={(e) => set(it.key, { description: e.target.value })} maxLength={200} />
+                        <Input value={it.description} onChange={(e) => set(it.key, { description: e.target.value })} maxLength={200} dir="auto" />
                       </Field>
                     </div>
                     {fam && <FamilyNote f={fam} />}

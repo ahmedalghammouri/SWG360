@@ -184,7 +184,7 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
                   {o.onHold && <StatusPill tone="bad" label={tx('On hold')} />}
                   {!['COMPLETED', 'CLOSED', 'CANCELLED'].includes(o.status) && <PriorityChip value={o.priority} />}
                 </SheetTitle>
-                <SheetDescription><bdi>{o.tag}</bdi>{o.description ? <> · {o.description}</> : null} · {pick(o.family)} × {o.quantity}</SheetDescription>
+                <SheetDescription><bdi>{o.tag}</bdi>{o.description ? <> · <bdi>{o.description}</bdi></> : null} · {pick(o.family)} × {o.quantity}</SheetDescription>
               </SheetHeader>
 
               <div className="px-6 py-4 space-y-5">

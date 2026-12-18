@@ -69,7 +69,7 @@ export function HoldDialog({ order, unitsOnFloor = 0, via = 'planning', onClose 
             </div>
           </Field>
           <Field label={tx('Reason')} required hint={tx('Everyone who opens the order reads this')} error={tried && !reason.trim() ? tx('A reason is required') : null}>
-            <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} autoFocus />
+            <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} dir="auto" autoFocus />
           </Field>
           <p className="text-[11px] text-muted-foreground">{tx('A quality or a safety hold is placed from the quality and safety screens.')}</p>
           <ApiRefusal error={hold.error} />
@@ -115,7 +115,7 @@ export function ResumeDialog({ order, holds, legacyNote, onClose }: { order: Ord
           </div>
           {!!stays.length && <p className="text-xs text-amber-700 dark:text-amber-300">{tx('A quality or safety hold is released from the quality screen, after its cause is settled.')}</p>}
           <Field label={tx('Note')} hint={tx('What changed, so the hold can be lifted (optional)')}>
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} />
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} dir="auto" />
           </Field>
           <ApiRefusal error={resume.error} />
           <DialogFooter>
@@ -162,7 +162,7 @@ export function CancelOrderDialog({ order, onClose }: { order: OrderRef & Pick<P
           )}
           {order.fromErp && <p className="text-xs text-muted-foreground">{tx('This order came from the ERP: the ERP is told that it will not be built.')}</p>}
           <Field label={tx('Reason')} required error={tried && !reason.trim() ? tx('Say why the order is cancelled') : null}>
-            <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} autoFocus />
+            <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} dir="auto" autoFocus />
           </Field>
           <ApiRefusal error={cancel.error} />
           <DialogFooter>
@@ -192,7 +192,7 @@ export function ReopenDialog({ order, onClose }: { order: OrderRef; onClose: () 
         </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); reopen.mutate(); }}>
           <Field label={tx('Note')} hint={tx('Why the order is back (optional)')}>
-            <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} autoFocus />
+            <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} dir="auto" autoFocus />
           </Field>
           <ApiRefusal error={reopen.error} />
           <DialogFooter>

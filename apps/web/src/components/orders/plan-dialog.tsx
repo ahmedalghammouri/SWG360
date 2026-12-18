@@ -120,7 +120,7 @@ export function ChangePlanDialog({ order, base, maxQuantity = 12, onClose }: { o
             <p className="text-xs text-muted-foreground">{tx('The quantity and the tag are fixed once the order is released: its units carry them.')}</p>
           )}
           <Field label={tx('Description')}>
-            <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} />
+            <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} dir="auto" />
           </Field>
 
           <div className="flex flex-wrap items-center gap-3">

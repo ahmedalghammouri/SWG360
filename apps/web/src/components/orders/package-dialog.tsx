@@ -99,7 +99,7 @@ function Grid<T extends object>({ rows, cols, edit, onChange, onRemove, canRemov
                     <td key={c.key} className={cn('px-1 py-1', c.className)}>
                       <Input value={value == null ? '' : String(value)} type={c.kind === 'number' ? 'number' : 'text'} step={c.kind === 'number' ? 'any' : undefined} min={c.kind === 'number' ? 0 : undefined}
                         onChange={(e) => onChange(index, { [c.key]: c.kind === 'number' ? (e.target.value === '' ? null : Number(e.target.value)) : e.target.value } as Partial<T>)}
-                        placeholder={c.placeholder} dir={c.rtl ? 'rtl' : c.ltr || c.mono || c.kind === 'number' ? 'ltr' : undefined} aria-label={tx(c.header)}
+                        placeholder={c.placeholder} dir={c.rtl ? 'rtl' : c.ltr || c.mono || c.kind === 'number' ? 'ltr' : 'auto'} aria-label={tx(c.header)}
                         className={cn('h-8 px-2 text-[13px]', c.mono && 'font-mono')} />
                     </td>
                   );
