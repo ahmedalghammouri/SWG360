@@ -383,7 +383,15 @@ export class OrdersService {
     const taken = await this.prisma.productionOrder.findFirst({ where: { factoryId, orderNo: { in: feed.items.map((i) => `WO-${jobNo}-${i.itemNo}`) } }, select: { orderNo: true } });
     if (taken) throw new ConflictException(say`${taken.orderNo} already exists`);
 
-    const { prif, prifNo, created } = await this.erp.createJob(user, feed, { source: 'MANUAL', packageStatus: 'IN_REVIEW' });
+    let job: Awaited<ReturnType<ErpService['createJob']>>;
+    try {
+      job = await this.erp.createJob(user, feed, { source: 'MANUAL', packageStatus: 'IN_REVIEW' });
+    } catch (e) {
+      // Someone saved the same job or document number a moment before: nothing of this one was saved.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException(say`A work order or document of job ${jobNo} was saved by someone else a moment ago: open the board again and check`);
+      throw e;
+    }
+    const { prif, prifNo, created } = job;
     await this.audit(user, 'JOB_CREATE', prif.id, null, {
       jobNo, project: project.code, priority, prifNo,
       items: feed.items.map((i) => ({ itemNo: i.itemNo, tag: i.tag, family: i.familyCode, quantity: i.quantity, plannedStart: i.plannedStart ?? null, due: i.plannedEnd ?? null, packageCopiedFrom: copied[i.itemNo] ?? null })),
@@ -512,6 +520,12 @@ export class OrdersService {
   /** Stop an order: it cannot be released, and none of its units can start a step, until it is resumed. */
   async hold(user: Actor, id: string, body: { reason?: string; type?: HoldType }) {
     requirePermission(user, 'production:write');
+    const { o, rules } = await this.load(factoryOf(user), id);
+    if (!rules.hold) {
+      throw new ConflictException(o.orderType === 'REWORK'
+        ? say`${o.orderNo} is a rework order: it is stopped from the quality screen, with its NCR`
+        : say`${o.orderNo} is ${word(o.status.toLowerCase().replace('_', ' '))} and cannot be put on hold`);
+    }
     const hold = await this.quality.holdOrder(user, id, body?.type, body?.reason);
     await this.audit(user, 'ORDER_HOLD', id, null, { holdNo: hold.holdNo, type: hold.type, reason: hold.reason });
     return { ok: true, holdNo: hold.holdNo, order: await this.one(user, id) };
@@ -561,6 +575,9 @@ export class OrdersService {
     const now = new Date();
     const note = `Order cancelled: ${reason}`.slice(0, 500);
     const counts = await this.prisma.$transaction(async (tx) => {
+      // Checked again where it is written: an order released a moment ago is not cancelled.
+      const marked = await tx.productionOrder.updateMany({ where: { id, status: { in: UNRELEASED as never }, panelUnits: { none: {} } }, data: { status: 'CANCELLED', holdReason: null } });
+      if (!marked.count) throw new ConflictException(say`${o.orderNo} changed while it was being cancelled: look at it again`);
       const scope = { OR: [{ productionOrderId: id }, ...(idle.length ? [{ copperWorkOrderId: { in: idle.map((c) => c.id) } }] : [])] };
       const requests = await tx.materialRequest.findMany({ where: { ...scope, status: { not: 'CANCELLED' } }, select: { id: true } });
       await tx.materialRequestLine.updateMany({ where: { requestId: { in: requests.map((r) => r.id) } }, data: { reservedQty: '0' } });
@@ -568,7 +585,6 @@ export class OrdersService {
       const shortages = await tx.shortageItem.updateMany({ where: { ...scope, status: { not: 'RESOLVED' } }, data: { status: 'RESOLVED', resolvedAt: now, note } });
       const holds = await tx.hold.updateMany({ where: { productionOrderId: id, panelId: null, ...ACTIVE_HOLD }, data: { status: 'RELEASED', releasedById: user.id, releasedAt: now, releaseNote: note } });
       await tx.copperWorkOrder.updateMany({ where: { id: { in: idle.map((c) => c.id) } }, data: { status: 'CLOSED' } });
-      await tx.productionOrder.update({ where: { id }, data: { status: 'CANCELLED', holdReason: null } });
       // The PRIF closes with its last work order.
       if (o.prifId && !(await tx.productionOrder.count({ where: { prifId: o.prifId, status: { not: 'CANCELLED' } } }))) await tx.prif.update({ where: { id: o.prifId }, data: { status: 'CLOSED' } });
       return { requests: requests.length, shortages: shortages.count, holds: holds.count };
@@ -597,6 +613,7 @@ export class OrdersService {
     if (!rules.reopen) throw new ConflictException(say`${o.orderNo} is not cancelled`);
     const copper = await this.prisma.copperWorkOrder.findMany({ where: { productionOrderId: id, status: 'CLOSED', startedAt: null, receivedById: null, transferredAt: null }, select: { id: true, cwoNo: true } });
     await this.prisma.$transaction(async (tx) => {
+      if (!(await tx.productionOrder.count({ where: { id, status: 'CANCELLED' } }))) throw new ConflictException(say`${o.orderNo} is not cancelled`);
       await tx.productionPackageItem.deleteMany({ where: { productionOrderId: id } });
       await tx.productionOrder.update({
         where: { id },
@@ -610,6 +627,8 @@ export class OrdersService {
     });
     const pkg = await this.prep.intake(user, id, { trusted: true });
     const note = str(body?.note, 500) || null;
+    // The ERP heard that the order was cancelled: it hears that it is back.
+    if (o.oracleJobId) await this.core.outbox(factoryId, 'ORDER_STATUS', 'ProductionOrder', id, { workOrderNumber: o.orderNo, oracleJobId: o.oracleJobId, jobNo: o.jobNo, status: 'REOPENED', note, at: new Date().toISOString() });
     await this.audit(user, 'ORDER_REOPEN', id, { status: 'CANCELLED' }, { status: 'PLANNED', note, copperReopened: copper.map((c) => c.cwoNo) });
     this.core.emit('swg.job.created', { factoryId, title: `${o.orderNo} reopened`, message: note ?? 'The cancelled order is back in preparation', link: `/orders?id=${id}`, data: { orderId: id } });
     return { ok: true, packageProblems: pkg.problems, copperReopened: copper.map((c) => c.cwoNo), order: await this.one(user, id) };

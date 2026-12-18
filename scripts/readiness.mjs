@@ -594,6 +594,16 @@ async function firstOrder({ admin, planner }) {
   check(p3?.bom?.lines.length === 3 && p3.bom.revision === '0' && p3.bom.status === 'IN_REVIEW' && p3.bom.wires.length === 2 && p3.documents.length === 5
     && p3.documents.every((d) => d.docNo.startsWith(`${job2}-001-`) && d.revision === '0' && d.status === 'IN_REVIEW' && d.customerCode === null) && p3.nameplates[0]?.designation === 'MDB-11' && p3.nameplates[0].textEn.endsWith('MDB-11'),
     'The copy is a package of its own: numbered for the new order, revision 0, not reviewed by the customer, the tag replaced', p3 ? `${p3.documents.map((d) => `${d.docNo} rev ${d.revision}`).join(', ')}; plate ${p3.nameplates[0]?.designation}` : '');
+  // A copied package never takes over a document of another order: the job is refused and nothing of it is saved.
+  const job3 = String(Number(job2) + 1);
+  const clashNo = p3 ? `${job3}-001-${p3.documents[0].docNo.slice(`${job2}-001-`.length)}` : 'none';
+  const keepDocs = p3 ? p3.documents.map((d) => ({ docNo: d.docNo, title: d.title, type: d.type, revision: d.revision })) : [];
+  const squat = o3 ? await eng.s.put(`/production/orders/${o3.id}/package`, { documents: [...keepDocs, { docNo: clashNo, title: 'Number taken on purpose', type: 'OTHER', revision: '0' }] }) : { ok: false };
+  const clash = await planner.post('/production/jobs', job([item({ tag: 'MDB-21', quantity: 1, copyPackageFrom: o1.id })], { jobNo: job3 }));
+  const after3 = await planner.get('/production/planning');
+  check(squat.ok && clash.status === 409 && (clash.problems ?? []).some((x) => x.includes(clashNo)) && !(after3.data?.orders ?? []).some((x) => x.jobNo === job3),
+    'A copied document number that another order already uses refuses the job, and nothing of the job is saved', `${squat.status} ${clash.status} ${clash.error}`);
+  if (o3) await eng.s.put(`/production/orders/${o3.id}/package`, { documents: keepDocs });
 
   section('Supervisor, warehouse and release');
   const plannerReview = await planner.post(`/prep/orders/${o1.id}/review`, { decision: 'APPROVE', pin: '2468' });
