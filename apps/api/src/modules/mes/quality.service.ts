@@ -3,6 +3,7 @@ import type { Hold, HoldTarget, HoldType, NcrDisposition, NcrSeverity, NcrSource
 
 import { MesCore } from './core.service';
 import { type Actor, can, factoryOf, nextNo, requirePermission } from './common';
+import { refusal, say, word } from '../../common/say';
 
 export interface HoldInput {
   type: HoldType;
@@ -145,9 +146,9 @@ export class QualityService {
     if (text.length > 500) throw new BadRequestException('The reason holds at most 500 characters');
     const o = await this.prisma.productionOrder.findFirst({ where: { id: orderId, factoryId, deletedAt: null }, select: { id: true, orderNo: true, status: true, _count: { select: { panelUnits: true } } } });
     if (!o) throw new NotFoundException('Work order not found');
-    if (['COMPLETED', 'CLOSED', 'CANCELLED'].includes(o.status)) throw new ConflictException(`${o.orderNo} is ${o.status.toLowerCase()} and cannot be put on hold`);
+    if (['COMPLETED', 'CLOSED', 'CANCELLED'].includes(o.status)) throw new ConflictException(say`${o.orderNo} is ${word(o.status.toLowerCase())} and cannot be put on hold`);
     const same = await this.prisma.hold.findFirst({ where: { productionOrderId: orderId, panelId: null, status: 'ACTIVE', type: kind }, select: { holdNo: true } });
-    if (same) throw new ConflictException(`${o.orderNo} is already on hold for this reason (${same.holdNo}): resume it first, or pick another kind of hold`);
+    if (same) throw new ConflictException(say`${o.orderNo} is already on hold for this reason (${same.holdNo}): resume it first, or pick another kind of hold`);
     let hold: Hold | undefined;
     for (let i = 0; i < 3 && !hold; i++) {
       try {
@@ -183,9 +184,9 @@ export class QualityService {
     const legacy = o.prepStatus === 'ON_HOLD' && !opts.placedBy;
     if (!mine.length && !legacy) {
       const others = left.filter(planningMayLift);
-      if (others.length) throw new ForbiddenException(`${o.orderNo} was put on hold by someone else (${others.map((h) => h.holdNo).join(', ')}): it is resumed by whoever placed the hold, or by a role that may release work`);
-      if (left.length) throw new ConflictException({ message: `${o.orderNo} is held by quality or safety: the hold is released from the quality screen`, problems: left.map((h) => `${h.holdNo} ${h.type.toLowerCase()}: ${h.reason}`) });
-      throw new ConflictException(`${o.orderNo} is not on hold`);
+      if (others.length) throw new ForbiddenException(say`${o.orderNo} was put on hold by someone else (${others.map((h) => h.holdNo).join(', ')}): it is resumed by whoever placed the hold, or by a role that may release work`);
+      if (left.length) throw new ConflictException(refusal(say`${o.orderNo} is held by quality or safety: the hold is released from the quality screen`, left.map((h) => say`${h.holdNo} ${word(h.type.toLowerCase())}: ${h.reason}`)));
+      throw new ConflictException(say`${o.orderNo} is not on hold`);
     }
     const text = typeof note === 'string' && note.trim() ? note.trim().slice(0, 500) : undefined;
     for (const h of mine) await this.lift(user, h, text);

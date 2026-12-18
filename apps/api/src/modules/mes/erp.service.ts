@@ -6,6 +6,7 @@ import { MesCore } from './core.service';
 import { CopperService } from './copper.service';
 import { PrepService } from './prep.service';
 import { type Actor, factoryOf, nextNo, requirePermission } from './common';
+import { say } from '../../common/say';
 
 export interface ErpWorkOrderFeed {
   /** ERP job number, e.g. 12579 */
@@ -110,7 +111,7 @@ export class ErpService {
     if (!project) throw new NotFoundException(`Project ${body.projectCode} is not known to the MES`);
     // One job belongs to one project: its sales order is JOB-<job number>.
     const so = await this.prisma.salesOrder.findFirst({ where: { factoryId, orderNo: `JOB-${body.jobNo}` }, include: { project: { select: { code: true } } } });
-    if (so && so.projectId !== project.id) throw new ConflictException(`Job ${body.jobNo} belongs to project ${so.project.code}`);
+    if (so && so.projectId !== project.id) throw new ConflictException(say`Job ${body.jobNo} belongs to project ${so.project.code}`);
     const families = await this.prisma.productFamily.findMany({ where: { factoryId, code: { in: [...new Set(body.items.map((i) => i.familyCode))] } } });
     const routingCodes = [...new Set(body.items.map((i) => i.routingCode).filter((c): c is string => !!c))];
     const routings = routingCodes.length ? await this.prisma.routingTemplate.findMany({ where: { factoryId, code: { in: routingCodes } }, select: { id: true, code: true } }) : [];
@@ -118,7 +119,7 @@ export class ErpService {
       const f = families.find((x) => x.code === i.familyCode);
       if (!f) throw new BadRequestException(`Unknown product family ${i.familyCode}`);
       if (i.routingCode && !routings.some((r) => r.code === i.routingCode)) throw new BadRequestException(`Unknown routing ${i.routingCode}`);
-      if (!i.routingCode && !f.defaultRoutingId) throw new BadRequestException(`Product family ${i.familyCode} has no default routing`);
+      if (!i.routingCode && !f.defaultRoutingId) throw new BadRequestException(say`Product family ${i.familyCode} has no default routing`);
       if (!i.itemNo || !/^[0-9A-Za-z]{1,6}$/.test(i.itemNo)) throw new BadRequestException(`Item number "${i.itemNo ?? ''}" is not valid`);
     }
     if (new Set(body.items.map((i) => i.itemNo)).size !== body.items.length) throw new BadRequestException('An item number appears twice in the message');
@@ -249,8 +250,9 @@ export class ErpService {
           } satisfies ErpBom
         : undefined,
       documents: docs.filter((d) => d.documentRevisions.length).map((d) => ({
-        docNo: numberOf(d), title: swap(d.title) ?? d.title, titleAr: swap(d.titleAr), type: d.type, revision: d.documentRevisions[0].revision,
-        customerCode: d.documentRevisions[0].customerCode ?? undefined, changeSummary: `Copied from ${d.docNo} rev ${d.documentRevisions[0].revision} (${src.orderNo})`,
+        // A copy is a new drawing of the new order: it starts at revision 0, and the customer has not reviewed it.
+        docNo: numberOf(d), title: swap(d.title) ?? d.title, titleAr: swap(d.titleAr), type: d.type, revision: '0',
+        changeSummary: `Copied from ${d.docNo} rev ${d.documentRevisions[0].revision} (${src.orderNo})`,
       })) satisfies ErpDocument[],
       nameplates: src.nameplateLines.map((p) => ({ position: p.position, designation: p.designation, textEn: swap(p.textEn) ?? p.textEn, textAr: swap(p.textAr), quantity: p.quantity })) satisfies ErpNameplate[],
       busbar: cw

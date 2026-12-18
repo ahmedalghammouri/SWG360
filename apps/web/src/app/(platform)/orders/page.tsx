@@ -13,7 +13,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CalendarRange, ClipboardList, FilePlus2, Hammer, Layers, PackageSearch, PauseCircle, Search, Truck } from 'lucide-react';
 
 import { api } from '@/services/api.client';
-import { fmtDate, fmtNum, useTx } from '@/lib/swg';
+import { fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +23,7 @@ import type { ForecastOrder } from '@/components/twin/types';
 import { useOrdersForecast } from '@/components/orders/forecast';
 import { NewJobDialog } from '@/components/orders/new-job-dialog';
 import { OrderSheet, PriorityChip } from '@/components/orders/order-sheet';
-import { dueOf, type PlanOrder, type Planning, type Scope } from '@/components/orders/types';
+import { dueOf, type PlanOrder, type Planning, type Scope, fmtDay } from '@/components/orders/types';
 
 type Filter = 'all' | 'unreleased' | 'floor' | 'hold' | 'late';
 const UNRELEASED = ['PLANNED', 'RELEASE_BLOCKED'];
@@ -34,7 +34,7 @@ function Expected({ fc }: { fc?: ForecastOrder }) {
   if (!fc) return <span className="text-muted-foreground">—</span>;
   return (
     <div className="whitespace-nowrap">
-      <div className={cn('text-sm', fc.late && 'font-medium text-rose-600')}>{fmtDate(fc.finish)}</div>
+      <div className={cn('text-sm', fc.late && 'font-medium text-rose-600')}>{fmtDay(fc.finish)}</div>
       {fc.slackDays != null && (
         <div className={cn('text-[11px]', fc.late ? 'text-rose-600' : fc.atRisk ? 'text-amber-600' : 'text-muted-foreground')}>
           {fc.late ? tx('{{n}} days late', { n: fmtNum(Math.abs(fc.slackDays), 1) }) : fc.atRisk ? tx('At risk: {{n}}%', { n: fc.risk }) : tx('{{n}} days to spare', { n: fmtNum(fc.slackDays, 1) })}
@@ -98,7 +98,7 @@ function Orders() {
     </div>
   );
   const projectCell = (o: PlanOrder) => (
-    <div className="min-w-0"><Mono>{o.project.code}</Mono><div className="text-xs text-muted-foreground truncate max-w-[200px]">{pick(o.customer) || pick(o.project)}</div></div>
+    <div className="min-w-0"><Mono>{o.project.code}</Mono><div className="text-xs text-muted-foreground truncate max-w-[180px]">{pick(o.customer) || pick(o.project)}</div></div>
   );
   const familyCell = (o: PlanOrder) => <span className="text-sm whitespace-nowrap"><bdi>{o.family.code}</bdi> × {o.quantity}</span>;
 
@@ -107,8 +107,14 @@ function Orders() {
     { key: 'orderNo', header: tx('Order'), cell: orderCell },
     { key: 'project', header: tx('Project'), cell: projectCell },
     { key: 'family', header: tx('Family'), cell: familyCell },
-    { key: 'start', header: tx('Planned start'), cell: (o) => <span className="text-sm whitespace-nowrap">{o.plannedStart ? fmtDate(o.plannedStart) : '—'}</span> },
-    { key: 'due', header: tx('Due date'), cell: (o) => <span className="text-sm whitespace-nowrap">{dueOf(o) ? fmtDate(dueOf(o)) : '—'}</span> },
+    {
+      key: 'due', header: tx('Due date'), cell: (o) => (
+        <div className="whitespace-nowrap">
+          <div className="text-sm">{dueOf(o) ? fmtDay(dueOf(o)) : '—'}</div>
+          <div className="text-[11px] text-muted-foreground">{o.plannedStart ? tx('Start {{date}}', { date: fmtDay(o.plannedStart) }) : tx('Starts when ready')}</div>
+        </div>
+      ),
+    },
     { key: 'finish', header: tx('Expected finish'), cell: (o) => <Expected fc={byId.get(o.id)} /> },
     {
       key: 'progress', header: tx('Progress'), cell: (o) => (UNRELEASED.includes(o.status)
@@ -125,14 +131,14 @@ function Orders() {
     { key: 'orderNo', header: tx('Order'), cell: orderCell },
     { key: 'project', header: tx('Project'), cell: projectCell },
     { key: 'family', header: tx('Family'), cell: familyCell },
-    { key: 'due', header: tx('Due date'), cell: (o) => <span className="text-sm whitespace-nowrap">{dueOf(o) ? fmtDate(dueOf(o)) : '—'}</span> },
-    { key: 'completed', header: tx('Completed'), cell: (o) => <span className="text-sm whitespace-nowrap">{o.completedAt ? fmtDate(o.completedAt) : '—'}</span> },
+    { key: 'due', header: tx('Due date'), cell: (o) => <span className="text-sm whitespace-nowrap">{dueOf(o) ? fmtDay(dueOf(o)) : '—'}</span> },
+    { key: 'completed', header: tx('Completed'), cell: (o) => <span className="text-sm whitespace-nowrap">{o.completedAt ? fmtDay(o.completedAt) : '—'}</span> },
     { key: 'status', header: tx('Status'), cell: (o) => <StatusPill status={o.status} /> },
   ] : [
     { key: 'orderNo', header: tx('Order'), cell: orderCell },
     { key: 'project', header: tx('Project'), cell: projectCell },
     { key: 'family', header: tx('Family'), cell: familyCell },
-    { key: 'cancelled', header: tx('Cancelled'), cell: (o) => <span className="text-sm whitespace-nowrap">{o.cancelled ? fmtDate(o.cancelled.at) : '—'}</span> },
+    { key: 'cancelled', header: tx('Cancelled'), cell: (o) => <span className="text-sm whitespace-nowrap">{o.cancelled ? fmtDay(o.cancelled.at) : '—'}</span> },
     { key: 'by', header: tx('By'), cell: (o) => <span className="text-sm">{o.cancelled?.by ? pick(o.cancelled.by) : '—'}</span> },
     { key: 'reason', header: tx('Reason'), cell: (o) => <span className="text-sm text-muted-foreground line-clamp-2 max-w-[360px]"><bdi>{o.cancelled?.reason || '—'}</bdi></span> },
   ];
@@ -165,8 +171,8 @@ function Orders() {
         <button type="button" {...tile('unreleased')}><Kpi label={tx('Not released yet')} value={fmtNum(counts.unreleased)} icon={PackageSearch} hint={tx('In preparation')} /></button>
         <button type="button" {...tile('floor')}><Kpi label={tx('On the floor')} value={fmtNum(counts.floor)} icon={Hammer} tone="progress" hint={tx('Released or in work')} /></button>
         <button type="button" {...tile('hold')}><Kpi label={tx('On hold')} value={fmtNum(counts.hold)} icon={PauseCircle} tone={counts.hold ? 'bad' : 'muted'} hint={tx('Stopped with a reason')} /></button>
-        <button type="button" {...tile('late')}><Kpi label={tx('Late or at risk')} value={forecast.data ? fmtNum(counts.late) : '—'} icon={AlertTriangle} tone={!forecast.data ? 'muted' : counts.late ? 'bad' : 'good'} hint={tx('Against the due date, by the forecast')} /></button>
-        <Kpi label={tx('Last order finishes')} value={forecast.data?.kpis.lastFinish ? fmtDate(forecast.data.kpis.lastFinish) : '—'} icon={Truck} hint={tx('Expected by the forecast')} />
+        <button type="button" {...tile('late')}><Kpi label={tx('Late or at risk')} value={forecast.data ? fmtNum(counts.late) : '—'} icon={AlertTriangle} tone={!forecast.data ? 'muted' : counts.late ? 'bad' : 'good'} hint={tx('By the forecast')} /></button>
+        <Kpi label={tx('Last finish')} value={forecast.data?.kpis.lastFinish ? <span className="block text-lg leading-8 whitespace-nowrap">{fmtDay(forecast.data.kpis.lastFinish)}</span> : '—'} icon={Truck} hint={tx('Expected by the forecast')} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

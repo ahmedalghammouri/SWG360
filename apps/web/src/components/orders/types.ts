@@ -3,6 +3,7 @@
  * and /orders/:id/package answer, and the small helpers its screens share.
  */
 import { fromDateTimeLocal, toFactoryDayKey } from '@/lib/datetime';
+import { dateLocale } from '@/lib/swg';
 
 export type HoldKind = 'QUALITY' | 'CUSTOMER' | 'MATERIAL' | 'ENGINEERING' | 'SAFETY';
 export interface Named { name: string; nameAr?: string | null }
@@ -93,6 +94,11 @@ export const dueOf = (o: { fatDate: string | null; plannedEnd: string | null }) 
 // ── dates typed as a day: the planned start is the start of that day at the plant, the due date its end
 
 export const dayOf = (iso: string | null | undefined) => (iso ? toFactoryDayKey(iso) : '');
+/** A date shown as its day at the plant ("28 Dec 2026"), whatever the time zone of the browser. */
+export function fmtDay(iso: string | null | undefined) {
+  const key = iso ? toFactoryDayKey(iso) : '';
+  return key ? new Date(`${key}T12:00:00Z`).toLocaleDateString(dateLocale(), { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '—';
+}
 export const startOfDay = (day: string) => fromDateTimeLocal(`${day}T00:00`).toISOString();
 export const endOfDay = (day: string) => fromDateTimeLocal(`${day}T23:59`).toISOString();
 export const DAY_MS = 86_400_000;

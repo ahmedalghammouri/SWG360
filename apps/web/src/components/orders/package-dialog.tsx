@@ -14,7 +14,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BadgeCheck, CheckCircle2, ClipboardPaste, Copy, FileStack, Loader2, Lock, Plus, Save, Trash2, XCircle } from 'lucide-react';
 
 import { api } from '@/services/api.client';
-import { apiProblem, fmtDate, humanize, useTx } from '@/lib/swg';
+import { apiProblem, humanize, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,7 +24,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { TabBar } from '@/components/swg/admin';
 import { Empty, Loading, Mono, Pager, Problems, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
 import { ApiRefusal, useOrderAction } from './forecast';
-import { WAITING_APPROVAL, type BomLine, type OrderPackage, type PackageDoc, type Plate, type WireLine } from './types';
+import { WAITING_APPROVAL, type BomLine, type OrderPackage, type PackageDoc, type Plate, type WireLine, fmtDay } from './types';
 
 const DOC_KINDS: Array<{ value: string; label: string }> = [
   { value: 'SLD', label: 'Single line diagram (SLD)' }, { value: 'GA', label: 'General arrangement (GA)' }, { value: 'SCHEMATIC', label: 'Schematic' },
@@ -86,7 +86,7 @@ function Grid<T extends object>({ rows, cols, edit, onChange, onRemove, canRemov
                   const locked = !edit || !!c.view || c.fixed?.(row);
                   if (c.view) return <td key={c.key} className={cn('px-2 py-1', c.className)}>{c.view(row)}</td>;
                   if (c.kind === 'check') {
-                    return <td key={c.key} className={cn('px-2 py-1', c.className)}><input type="checkbox" className="h-4 w-4 rounded border-input" checked={!!value} disabled={locked} onChange={(e) => onChange(index, { [c.key]: e.target.checked } as Partial<T>)} aria-label={tx(c.header)} /></td>;
+                    return <td key={c.key} className={cn('px-2 py-1', c.className)}><input type="checkbox" className="h-4 w-4 rounded border-input bg-transparent text-brand-600 focus:ring-brand-600 focus:ring-offset-0 disabled:opacity-60" checked={!!value} disabled={locked} onChange={(e) => onChange(index, { [c.key]: e.target.checked } as Partial<T>)} aria-label={tx(c.header)} /></td>;
                   }
                   if (locked) {
                     const text = c.kind === 'select' ? tx(c.options?.find((o) => o.value === String(value ?? ''))?.label ?? '') : value == null || value === '' ? '' : String(value);
@@ -405,7 +405,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
             )}
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-              {pkg.bom?.releasedAt && <span className="me-auto text-xs text-muted-foreground">{tx('BOM approved for construction on {{date}}', { date: fmtDate(pkg.bom.releasedAt) })}</span>}
+              {pkg.bom?.releasedAt && <span className="me-auto text-xs text-muted-foreground">{tx('BOM approved for construction on {{date}}', { date: fmtDay(pkg.bom.releasedAt) })}</span>}
               <Button type="button" variant="outline" onClick={close}>{tx('Close')}</Button>
               {edit && <Button type="button" disabled={!anyDirty || save.isPending} onClick={() => { setSaved(null); save.mutate(); }}>{save.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}{tx('Save the package')}</Button>}
               {pkg.canApprove && (

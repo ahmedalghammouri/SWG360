@@ -14,6 +14,9 @@ interface ErrorResponse {
   error: string;
   message: string | string[];
   problems?: string[];
+  /** The sentence with numbered blanks and their values, for the screen to translate (common/say.ts). */
+  i18n?: unknown;
+  i18nProblems?: unknown[];
 }
 
 @Catch()
@@ -53,6 +56,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
     if (typeof exceptionResponse === 'object' && exceptionResponse !== null) {
       const extra = exceptionResponse as Record<string, unknown>;
       if (Array.isArray(extra.problems)) errorBody.problems = extra.problems as string[];
+      if (extra.i18n && typeof extra.i18n === 'object') errorBody.i18n = extra.i18n;
+      if (Array.isArray(extra.i18nProblems)) errorBody.i18nProblems = extra.i18nProblems;
     }
 
     if (status === HttpStatus.INTERNAL_SERVER_ERROR) {

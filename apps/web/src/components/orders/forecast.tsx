@@ -11,7 +11,8 @@ import { ArrowRight, CalendarCheck, CalendarClock, Loader2, TrendingDown, Trendi
 
 import { api } from '@/services/api.client';
 import { useToast } from '@/components/ui/use-toast';
-import { apiProblem, fmtDate, fmtNum, useTx } from '@/lib/swg';
+import { apiProblem, fmtNum, useTx } from '@/lib/swg';
+import { fmtDay } from './types';
 import { cn } from '@/lib/utils';
 import { Mono, Problems, StatusPill } from '@/components/swg/ui';
 import type { ForecastChange, ForecastOrder, TwinForecast } from '@/components/twin/types';
@@ -56,10 +57,27 @@ export function usePreview() {
   return useMutation({ mutationFn: (changes: ForecastChange[]) => api.post<TwinForecast>('/twin/forecast', { changes }) });
 }
 
+/** A sentence of the API with numbered blanks and what goes in them (apps/api/src/common/say.ts). */
+interface SaidKey { key: string; vars?: Record<string, string | number | SaidKey> }
+
+/**
+ * Why the API refused, in the language of the screen. The orders API sends its
+ * sentence with blanks beside the English text; an older refusal has the text
+ * only and is looked up as it is.
+ */
 export function ApiRefusal({ error }: { error: unknown }) {
+  const { tx } = useTx();
   if (!error) return null;
   const p = apiProblem(error);
-  return <Problems title={p.message} problems={p.problems} />;
+  const body = (error as { response?: { data?: { i18n?: SaidKey; i18nProblems?: Array<SaidKey | null> } } })?.response?.data;
+  const said = (k: SaidKey): string => {
+    const vars: Record<string, unknown> = {};
+    for (const [n, v] of Object.entries(k.vars ?? {})) vars[n] = v && typeof v === 'object' ? said(v) : v;
+    return tx(k.key, vars);
+  };
+  const title = body?.i18n?.key ? said(body.i18n) : p.message;
+  const problems = p.problems.map((text, i) => { const k = body?.i18nProblems?.[i]; return k?.key ? said(k) : text; });
+  return <Problems title={title} problems={problems} />;
 }
 
 const signed = (n: number) => `${n > 0 ? '+' : '−'}${fmtNum(Math.abs(n), 1)}`;
@@ -72,8 +90,8 @@ export function FinishLine({ o, due, className }: { o: Pick<ForecastOrder, 'fini
   const slack = due ? (+new Date(due) - +new Date(o.finish)) / 86_400_000 : o.slackDays;
   return (
     <div className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 text-sm', className)}>
-      <span className="font-medium whitespace-nowrap">{fmtDate(o.finish)}</span>
-      <span className="text-xs text-muted-foreground whitespace-nowrap">{tx('between {{a}} and {{b}}', { a: fmtDate(o.early), b: fmtDate(o.safe) })}</span>
+      <span className="font-medium whitespace-nowrap">{fmtDay(o.finish)}</span>
+      <span className="text-xs text-muted-foreground whitespace-nowrap">{tx('between {{a}} and {{b}}', { a: fmtDay(o.early), b: fmtDay(o.safe) })}</span>
       {slack != null && (
         <StatusPill tone={late ? 'bad' : o.atRisk && !due ? 'warn' : 'good'}
           label={late ? tx('{{n}} days late', { n: fmtNum(Math.abs(slack), 1) }) : o.atRisk && !due ? tx('At risk: {{n}}% chance of being late', { n: o.risk }) : tx('{{n}} days to spare', { n: fmtNum(slack, 1) })} />
@@ -131,7 +149,7 @@ export function ForecastEffect({ result, base, focus, due, label, note }: {
                 <span className="flex items-center gap-2">
                   <span className={cn('text-xs font-medium tabular-nums', (o.deltaDays ?? 0) > 0 ? 'text-rose-600' : 'text-emerald-600')} dir="ltr">{signed(o.deltaDays ?? 0)} {tx('d')}</span>
                   <ArrowRight className="w-3 h-3 text-muted-foreground rtl:rotate-180" />
-                  <span className="text-xs whitespace-nowrap">{fmtDate(o.finish)}</span>
+                  <span className="text-xs whitespace-nowrap">{fmtDay(o.finish)}</span>
                   {o.late && <StatusPill tone="bad" label={wasLate.has(o.id) ? tx('Late') : tx('Becomes late')} />}
                 </span>
               </li>

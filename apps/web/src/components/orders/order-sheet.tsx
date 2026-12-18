@@ -25,7 +25,7 @@ import { FinishLine } from './forecast';
 import { CancelOrderDialog, HoldDialog, HoldLine, ReopenDialog, ResumeDialog } from './order-dialogs';
 import { ChangePlanDialog } from './plan-dialog';
 import { PackageDialog, docKindLabel } from './package-dialog';
-import { dueOf, priorityLabel, priorityTone, type HistoryEntry, type PlanOrder } from './types';
+import { dueOf, priorityLabel, priorityTone, type HistoryEntry, type PlanOrder, fmtDay } from './types';
 
 interface GateCheck { key: string; label: string; ok: boolean; blocking: boolean; detail?: string; items?: Array<Record<string, unknown>> }
 
@@ -33,7 +33,7 @@ interface GateCheck { key: string; label: string; ok: boolean; blocking: boolean
 function GateItem({ it }: { it: Record<string, any> }) {
   const { tx } = useTx();
   if ('short' in it) return (
-    <span><Mono className="text-[12px]">{it.itemNo}</Mono> {it.description}: {tx('need')} {it.required}, {tx('have')} {it.available}, <b className="text-rose-600">{tx('short')} {it.short}</b>{it.poNo && <> · {it.poNo} {tx('promised')} {fmtDate(it.promisedDate)}</>}</span>
+    <span><Mono className="text-[12px]">{it.itemNo}</Mono> {it.description}: {tx('need')} {it.required}, {tx('have')} {it.available}, <b className="text-rose-600">{tx('short')} {it.short}</b>{it.poNo && <> · {it.poNo} {tx('promised')} {fmtDay(it.promisedDate)}</>}</span>
   );
   if ('docNo' in it) return <span><Mono className="text-[12px]">{it.docNo}</Mono> {tx('rev')} {it.revision} · {tx(humanize(it.status))}</span>;
   return <span>{Object.entries(it).filter(([k, v]) => v != null && typeof v !== 'object' && !/id$/i.test(k)).map(([, v]) => String(v)).join(' · ')}</span>;
@@ -59,7 +59,7 @@ function HistoryList({ orderId }: { orderId: string }) {
   if (q.isLoading) return <div className="py-4 flex justify-center"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div>;
   const rows = q.data ?? [];
   if (!rows.length) return <p className="text-sm text-muted-foreground">{tx('No change recorded yet')}</p>;
-  const show = (k: string, v: unknown) => (v == null || v === '' ? tx('none') : k === 'plannedStart' || k === 'plannedEnd' ? fmtDate(v) : String(v));
+  const show = (k: string, v: unknown) => (v == null || v === '' ? tx('none') : k === 'plannedStart' || k === 'plannedEnd' ? fmtDay(String(v)) : String(v));
   const detail = (h: HistoryEntry): React.ReactNode => {
     const a = h.after ?? {}, b = h.before ?? {};
     if (h.action === 'ORDER_PLAN_UPDATE') {
@@ -190,7 +190,7 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
               <div className="px-6 py-4 space-y-5">
                 {o.cancelled && (
                   <div className="rounded-lg border bg-muted/40 px-3 py-2 text-sm">
-                    <div className="flex items-center gap-2 font-medium"><Ban className="w-4 h-4 text-muted-foreground" />{tx('Cancelled on {{date}}', { date: fmtDate(o.cancelled.at) })}{o.cancelled.by ? ` · ${pick(o.cancelled.by)}` : ''}</div>
+                    <div className="flex items-center gap-2 font-medium"><Ban className="w-4 h-4 text-muted-foreground" />{tx('Cancelled on {{date}}', { date: fmtDay(o.cancelled.at) })}{o.cancelled.by ? ` · ${pick(o.cancelled.by)}` : ''}</div>
                     <p className="mt-1"><bdi>{o.cancelled.reason}</bdi></p>
                   </div>
                 )}
@@ -219,11 +219,11 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
                 <Block title={tx('When')} icon={CalendarClock}>
                   <div className="rounded-lg border px-3 py-2.5 space-y-2">
                     <Facts cols={3} items={[
-                      [tx('Planned start'), o.plannedStart ? fmtDate(o.plannedStart) : tx('As soon as it is ready')],
-                      [tx('Due date'), due ? fmtDate(due) : tx('None')],
-                      [o.completedAt ? tx('Completed') : tx('Released'), o.completedAt ? fmtDate(o.completedAt) : o.releasedAt ? fmtDate(o.releasedAt) : tx('Not yet')],
+                      [tx('Planned start'), o.plannedStart ? fmtDay(o.plannedStart) : tx('As soon as it is ready')],
+                      [tx('Due date'), due ? fmtDay(due) : tx('None')],
+                      [o.completedAt ? tx('Completed') : tx('Released'), o.completedAt ? fmtDay(o.completedAt) : o.releasedAt ? fmtDay(o.releasedAt) : tx('Not yet')],
                     ]} />
-                    {o.fatDate && o.plannedEnd && <p className="text-[11px] text-muted-foreground">{tx('A FAT is booked for {{date}}: the schedule works to that date', { date: fmtDate(o.fatDate) })} · {tx('Planned end')} {fmtDate(o.plannedEnd)}</p>}
+                    {o.fatDate && o.plannedEnd && <p className="text-[11px] text-muted-foreground">{tx('A FAT is booked for {{date}}: the schedule works to that date', { date: fmtDay(o.fatDate) })} · {tx('Planned end')} {fmtDay(o.plannedEnd)}</p>}
                     {forecast ? (
                       <div className="border-t pt-2">
                         <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{tx('Expected finish')}</div>

@@ -7,6 +7,7 @@ import { ErpService, type ErpBom, type ErpDocument, type ErpNameplate, type ErpW
 import { PrepService } from './prep.service';
 import { QualityService, planningMayLift } from './quality.service';
 import { ACTIVE_HOLD, type Actor, can, factoryOf, requirePermission } from './common';
+import { refusal, say, word, type Said } from '../../common/say';
 
 const UNRELEASED: string[] = ['PLANNED', 'RELEASE_BLOCKED'];
 const OPEN: string[] = ['PLANNED', 'RELEASE_BLOCKED', 'RELEASED', 'IN_PROGRESS'];
@@ -87,24 +88,24 @@ export interface PackageInput {
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : typeof v === 'number' ? String(v) : '');
 const opt = (v: unknown, max: number) => str(v, max) || undefined;
 
-function dateOf(v: unknown, what: string): Date | null {
+function dateOf(v: unknown, what: Said): Date | null {
   if (v == null || v === '') return null;
   const d = new Date(String(v));
-  if (Number.isNaN(d.getTime())) throw new BadRequestException(`${what} must be a date`);
-  if (d.getFullYear() < 2000 || d.getFullYear() > 2100) throw new BadRequestException(`${what} is outside the calendar`);
+  if (Number.isNaN(d.getTime())) throw new BadRequestException(say`${what} must be a date`);
+  if (d.getFullYear() < 2000 || d.getFullYear() > 2100) throw new BadRequestException(say`${what} is outside the calendar`);
   return d;
 }
 
-function intOf(v: unknown, what: string, lo: number, hi: number): number {
+function intOf(v: unknown, what: Said, lo: number, hi: number): number {
   const n = Number(v);
-  if (v == null || v === '' || !Number.isInteger(n) || n < lo || n > hi) throw new BadRequestException(`${what} must be a whole number from ${lo} to ${hi}`);
+  if (v == null || v === '' || !Number.isInteger(n) || n < lo || n > hi) throw new BadRequestException(say`${what} must be a whole number from ${lo} to ${hi}`);
   return n;
 }
 
-function numOf(v: unknown, what: string, hi: number): number | undefined {
+function numOf(v: unknown, what: Said, hi: number): number | undefined {
   if (v == null || v === '') return undefined;
   const n = Number(v);
-  if (!Number.isFinite(n) || n <= 0 || n > hi) throw new BadRequestException(`${what} must be a number above 0, up to ${hi}`);
+  if (!Number.isFinite(n) || n <= 0 || n > hi) throw new BadRequestException(say`${what} must be a number above 0, up to ${hi}`);
   return n;
 }
 
@@ -323,42 +324,42 @@ export class OrdersService {
     const projectCode = str(body?.projectCode, 60);
     if (!projectCode) throw new BadRequestException('Pick the project of the job');
     const project = await this.prisma.project.findFirst({ where: { factoryId, code: projectCode }, select: { id: true, code: true, status: true } });
-    if (!project) throw new NotFoundException(`Project ${projectCode} was not found`);
-    if (!['ACTIVE', 'TENDER'].includes(project.status)) throw new ConflictException(`Project ${project.code} is ${project.status.toLowerCase().replace('_', ' ')}: a job cannot be added to it`);
+    if (!project) throw new NotFoundException(say`Project ${projectCode} was not found`);
+    if (!['ACTIVE', 'TENDER'].includes(project.status)) throw new ConflictException(say`Project ${project.code} is ${word(project.status.toLowerCase().replace('_', ' '))}: a job cannot be added to it`);
     if (!Array.isArray(body.items) || !body.items.length) throw new BadRequestException('A job needs at least one item');
     if (body.items.length > 20) throw new BadRequestException('A job is entered with at most 20 items at a time');
-    const priority = body.priority == null || (body.priority as unknown) === '' ? 3 : intOf(body.priority, 'The priority', 1, 5);
-    const requiredDate = dateOf(body.requiredDate, 'The required date');
+    const priority = body.priority == null || (body.priority as unknown) === '' ? 3 : intOf(body.priority, word('The priority'), 1, 5);
+    const requiredDate = dateOf(body.requiredDate, word('The required date'));
 
     const families = await this.prisma.productFamily.findMany({ where: { factoryId, isActive: true }, select: { id: true, code: true } });
     const feed: ErpWorkOrderFeed = {
       jobNo, projectCode: project.code, title: opt(body.title, 200), priority,
-      requiredDate: requiredDate?.toISOString(), edcSteelParts: dateOf(body.edcSteelParts, 'The date steel parts are expected')?.toISOString(), etaPurchased: dateOf(body.etaPurchased, 'The date purchased material is expected')?.toISOString(),
+      requiredDate: requiredDate?.toISOString(), edcSteelParts: dateOf(body.edcSteelParts, word('The date steel parts are expected'))?.toISOString(), etaPurchased: dateOf(body.etaPurchased, word('The date purchased material is expected'))?.toISOString(),
       items: [],
     };
     const copied: Record<string, string> = {};
     for (const [n, raw] of body.items.entries()) {
-      const where = `Item ${n + 1}`;
+      const where = say`Item ${n + 1}`;
       const digits = str(raw?.itemNo, 6);
-      if (!/^\d{1,3}$/.test(digits) || Number(digits) < 1) throw new BadRequestException(`${where}: the item number is a number from 1 to 999`);
+      if (!/^\d{1,3}$/.test(digits) || Number(digits) < 1) throw new BadRequestException(say`${where}: the item number is a number from 1 to 999`);
       const itemNo = digits.padStart(3, '0');
       const tag = str(raw.tag, 60);
-      if (!tag) throw new BadRequestException(`${where}: the tag is required (the customer's name for the unit, for example SG-301)`);
+      if (!tag) throw new BadRequestException(say`${where}: the tag is required (the customer's name for the unit, for example SG-301)`);
       const family = families.find((f) => f.code === str(raw.familyCode, 60));
-      if (!family) throw new BadRequestException(`${where}: pick a product family`);
-      const quantity = raw.quantity == null || (raw.quantity as unknown) === '' ? 1 : intOf(raw.quantity, `${where}: the quantity`, 1, MAX_QTY);
-      const start = dateOf(raw.plannedStart, `${where}: the planned start`);
-      const end = dateOf(raw.plannedEnd, `${where}: the due date`) ?? requiredDate;
-      if (start && end && end <= start) throw new BadRequestException(`${where}: the due date must be after the planned start`);
-      const rated = numOf(raw.ratedCurrentA, `${where}: the rated current`, 20000);
+      if (!family) throw new BadRequestException(say`${where}: pick a product family`);
+      const quantity = raw.quantity == null || (raw.quantity as unknown) === '' ? 1 : intOf(raw.quantity, say`${where}: the quantity`, 1, MAX_QTY);
+      const start = dateOf(raw.plannedStart, say`${where}: the planned start`);
+      const end = dateOf(raw.plannedEnd, say`${where}: the due date`) ?? requiredDate;
+      if (start && end && end <= start) throw new BadRequestException(say`${where}: the due date must be after the planned start`);
+      const rated = numOf(raw.ratedCurrentA, say`${where}: the rated current`, 20000);
       const item: ErpWorkOrderFeed['items'][number] = {
         itemNo, tag, familyCode: family.code, quantity, description: opt(raw.description, 200), ratedCurrentA: rated == null ? undefined : Math.round(rated),
-        shortCircuitKa: numOf(raw.shortCircuitKa, `${where}: the short-circuit rating`, 500), plannedStart: start?.toISOString(), plannedEnd: end?.toISOString(), routingCode: opt(raw.routingCode, 60),
+        shortCircuitKa: numOf(raw.shortCircuitKa, say`${where}: the short-circuit rating`, 500), plannedStart: start?.toISOString(), plannedEnd: end?.toISOString(), routingCode: opt(raw.routingCode, 60),
       };
       if (raw.copyPackageFrom) {
         const pkg = await this.erp.packageFrom(factoryId, String(raw.copyPackageFrom), { jobNo, itemNo, tag });
-        if (pkg.source.familyId !== family.id) throw new BadRequestException(`${where}: the engineering package can only be copied from an order of the same product family`);
-        if (!pkg.bom) throw new BadRequestException(`${where}: ${pkg.source.orderNo} has no bill of materials to copy`);
+        if (pkg.source.familyId !== family.id) throw new BadRequestException(say`${where}: the engineering package can only be copied from an order of the same product family`);
+        if (!pkg.bom) throw new BadRequestException(say`${where}: ${pkg.source.orderNo} has no bill of materials to copy`);
         Object.assign(item, { bom: pkg.bom, documents: pkg.documents, nameplates: pkg.nameplates, itpCode: pkg.itpCode, busbar: pkg.busbar, routingCode: item.routingCode ?? pkg.routingCode });
         copied[itemNo] = pkg.source.orderNo;
       }
@@ -370,17 +371,17 @@ export class OrdersService {
     const spans = existing.map((o) => ({ label: o.orderNo, from: parseInt(o.itemNo ?? '0', 10) || 0, to: (parseInt(o.itemNo ?? '0', 10) || 0) + Math.max(1, o.quantity) - 1 }));
     for (const i of feed.items) {
       const from = Number(i.itemNo), to = from + (i.quantity ?? 1) - 1;
-      if (to > 999) throw new BadRequestException(`Item ${i.itemNo}: its ${i.quantity} units would pass item number 999`);
+      if (to > 999) throw new BadRequestException(say`Item ${i.itemNo}: its ${i.quantity} units would pass item number 999`);
       const clash = spans.find((s) => from <= s.to && s.from <= to);
       if (clash) {
         throw new ConflictException(clash.from === from && existing.some((o) => o.orderNo === clash.label)
-          ? `Job ${jobNo} already has item ${i.itemNo} (${clash.label})`
-          : `Item ${i.itemNo} with ${i.quantity} unit(s) would take the serial numbers of ${clash.label}: give it another item number`);
+          ? say`Job ${jobNo} already has item ${i.itemNo} (${clash.label})`
+          : say`Item ${i.itemNo} with ${i.quantity} unit(s) would take the serial numbers of ${clash.label}: give it another item number`);
       }
       spans.push({ label: `item ${i.itemNo}`, from, to });
     }
     const taken = await this.prisma.productionOrder.findFirst({ where: { factoryId, orderNo: { in: feed.items.map((i) => `WO-${jobNo}-${i.itemNo}`) } }, select: { orderNo: true } });
-    if (taken) throw new ConflictException(`${taken.orderNo} already exists`);
+    if (taken) throw new ConflictException(say`${taken.orderNo} already exists`);
 
     const { prif, prifNo, created } = await this.erp.createJob(user, feed, { source: 'MANUAL', packageStatus: 'IN_REVIEW' });
     await this.audit(user, 'JOB_CREATE', prif.id, null, {
@@ -420,7 +421,7 @@ export class OrdersService {
     requirePermission(user, 'production:write');
     const factoryId = factoryOf(user);
     const { o, rules } = await this.load(factoryId, id);
-    const state = `${o.orderNo} is ${o.status.toLowerCase().replace('_', ' ')}`;
+    const state = say`${o.orderNo} is ${word(o.status.toLowerCase().replace('_', ' '))}`;
     const data: Prisma.ProductionOrderUpdateInput = {};
     const line: Prisma.SalesOrderLineUpdateInput = {};
     const before: Record<string, unknown> = {};
@@ -428,42 +429,42 @@ export class OrdersService {
     const has = (k: string) => body != null && Object.prototype.hasOwnProperty.call(body, k) && (body as Record<string, unknown>)[k] !== undefined;
 
     if (has('priority')) {
-      const p = intOf(body.priority, 'The priority', 1, 5);
+      const p = intOf(body.priority, word('The priority'), 1, 5);
       if (p !== o.priority) {
-        if (!rules.plan) throw new ConflictException(`${state}: its priority can no longer be changed`);
+        if (!rules.plan) throw new ConflictException(say`${state}: its priority can no longer be changed`);
         data.priority = p; before.priority = o.priority; after.priority = p;
       }
     }
     let start = o.plannedStart;
     let end = o.plannedEnd;
     if (has('plannedStart')) {
-      const d = dateOf(body.plannedStart, 'The planned start');
+      const d = dateOf(body.plannedStart, word('The planned start'));
       if ((d?.getTime() ?? null) !== (o.plannedStart?.getTime() ?? null)) {
-        if (!rules.start) throw new ConflictException(`${state}: work has started, so its planned start can no longer be moved`);
+        if (!rules.start) throw new ConflictException(say`${state}: work has started, so its planned start can no longer be moved`);
         start = d; data.plannedStart = d; before.plannedStart = o.plannedStart; after.plannedStart = d;
       }
     }
     if (has('plannedEnd')) {
-      const d = dateOf(body.plannedEnd, 'The due date');
+      const d = dateOf(body.plannedEnd, word('The due date'));
       if ((d?.getTime() ?? null) !== (o.plannedEnd?.getTime() ?? null)) {
-        if (!rules.plan) throw new ConflictException(`${state}: its due date can no longer be changed`);
+        if (!rules.plan) throw new ConflictException(say`${state}: its due date can no longer be changed`);
         end = d; data.plannedEnd = d; before.plannedEnd = o.plannedEnd; after.plannedEnd = d;
       }
     }
     if (('plannedStart' in after || 'plannedEnd' in after) && start && end && end <= start) throw new BadRequestException('The due date must be after the planned start');
     if (has('quantity')) {
-      const q = intOf(body.quantity, 'The quantity', 1, MAX_QTY);
+      const q = intOf(body.quantity, word('The quantity'), 1, MAX_QTY);
       if (q !== o.quantity) {
         if (!rules.quantity) {
           throw new ConflictException(o._count.panelUnits || !UNRELEASED.includes(o.status)
-            ? `${state}: the quantity can no longer be changed`
-            : `Material was already requested for ${o.quantity} unit(s) of ${o.orderNo}. To change the quantity, cancel the order and enter it again`);
+            ? say`${state}: the quantity can no longer be changed`
+            : say`Material was already requested for ${o.quantity} unit(s) of ${o.orderNo}. To change the quantity, cancel the order and enter it again`);
         }
         if (o.jobNo && o.itemNo) {
           const from = parseInt(o.itemNo, 10) || 0;
           const others = await this.prisma.productionOrder.findMany({ where: { factoryId, jobNo: o.jobNo, orderType: { not: 'REWORK' }, id: { not: o.id } }, select: { orderNo: true, itemNo: true, quantity: true } });
           const clash = others.find((x) => { const f = parseInt(x.itemNo ?? '0', 10) || 0; return from <= f + Math.max(1, x.quantity) - 1 && f <= from + q - 1; });
-          if (clash) throw new ConflictException(`${q} units of item ${o.itemNo} would take the serial numbers of ${clash.orderNo}`);
+          if (clash) throw new ConflictException(say`${q} units of item ${o.itemNo} would take the serial numbers of ${clash.orderNo}`);
         }
         data.quantity = q; line.quantity = q; before.quantity = o.quantity; after.quantity = q;
       }
@@ -472,7 +473,7 @@ export class OrdersService {
       const tag = str(body.tag, 60);
       if (!tag) throw new BadRequestException('The tag cannot be empty');
       if (tag !== o.salesOrderLine.tag) {
-        if (!rules.tag) throw new ConflictException(`${state}: its units already carry the tag`);
+        if (!rules.tag) throw new ConflictException(say`${state}: its units already carry the tag`);
         line.tag = tag; before.tag = o.salesOrderLine.tag; after.tag = tag;
       }
     }
@@ -547,12 +548,12 @@ export class OrdersService {
     const reason = str(body?.reason, 500);
     if (!reason) throw new BadRequestException('Say why the order is cancelled');
     const { o, rules } = await this.load(factoryId, id);
-    if (o.status === 'CANCELLED') throw new ConflictException(`${o.orderNo} is already cancelled`);
-    if (o.orderType === 'REWORK') throw new ConflictException(`${o.orderNo} is a rework order: it closes with its NCR`);
+    if (o.status === 'CANCELLED') throw new ConflictException(say`${o.orderNo} is already cancelled`);
+    if (o.orderType === 'REWORK') throw new ConflictException(say`${o.orderNo} is a rework order: it closes with its NCR`);
     if (!rules.cancel) {
       throw new ConflictException(OPEN.includes(o.status)
-        ? `${o.orderNo} is on the floor with ${o._count.panelUnits} unit(s), so it cannot be cancelled. Put it on hold: what happens to its units is decided with quality`
-        : `${o.orderNo} is ${o.status.toLowerCase()} and cannot be cancelled`);
+        ? say`${o.orderNo} is on the floor with ${o._count.panelUnits} unit(s), so it cannot be cancelled. Put it on hold: what happens to its units is decided with quality`
+        : say`${o.orderNo} is ${word(o.status.toLowerCase())} and cannot be cancelled`);
     }
     const copper = await this.prisma.copperWorkOrder.findMany({ where: { productionOrderId: id }, select: { id: true, cwoNo: true, status: true } });
     const idle = copper.filter((c) => COPPER_NOT_STARTED.includes(c.status));
@@ -593,7 +594,7 @@ export class OrdersService {
     requirePermission(user, 'production:release');
     const factoryId = factoryOf(user);
     const { o, rules } = await this.load(factoryId, id);
-    if (!rules.reopen) throw new ConflictException(`${o.orderNo} is not cancelled`);
+    if (!rules.reopen) throw new ConflictException(say`${o.orderNo} is not cancelled`);
     const copper = await this.prisma.copperWorkOrder.findMany({ where: { productionOrderId: id, status: 'CLOSED', startedAt: null, receivedById: null, transferredAt: null }, select: { id: true, cwoNo: true } });
     await this.prisma.$transaction(async (tx) => {
       await tx.productionPackageItem.deleteMany({ where: { productionOrderId: id } });
@@ -701,8 +702,8 @@ export class OrdersService {
     const { o, rules } = await this.pkgOrder(factoryId, id);
     if (!rules.pkg) {
       throw new ConflictException(o.packageApprovedAt && UNRELEASED.includes(o.status)
-        ? `The Production Supervisor has approved the production package of ${o.orderNo} and material is requested against it. A change now is an engineering change: cancel the order and enter it again with the new package`
-        : `${o.orderNo} is ${o.status.toLowerCase().replace('_', ' ')}: its engineering package can no longer be changed here`);
+        ? say`The Production Supervisor has approved the production package of ${o.orderNo} and material is requested against it. A change now is an engineering change: cancel the order and enter it again with the new package`
+        : say`${o.orderNo} is ${word(o.status.toLowerCase().replace('_', ' '))}: its engineering package can no longer be changed here`);
     }
     if (!body || (body.bom === undefined && body.documents === undefined && body.nameplates === undefined)) throw new BadRequestException('Nothing to save');
     const now = new Date();
@@ -711,7 +712,7 @@ export class OrdersService {
     // ── checks first: nothing is written when any part is refused
     let bom: { revision: string; lines: Array<ErpBom['lines'][number] & { itemId: string }>; wires: NonNullable<ErpBom['wires']> } | null | undefined;
     if (body.bom === null) {
-      if (o.designBom && ['AFC', 'APPROVED'].includes(o.designBom.status)) throw new ConflictException(`BOM revision ${o.designBom.revision} is approved for construction and cannot be removed`);
+      if (o.designBom && ['AFC', 'APPROVED'].includes(o.designBom.status)) throw new ConflictException(say`BOM revision ${o.designBom.revision} is approved for construction and cannot be removed`);
       bom = null;
     } else if (body.bom !== undefined) {
       const revision = str(body.bom.revision, 10);
@@ -723,26 +724,26 @@ export class OrdersService {
       const known = await this.prisma.item.findMany({ where: { factoryId, itemNo: { in: nos } }, select: { id: true, itemNo: true } });
       const idOf = new Map(known.map((k) => [k.itemNo, k.id]));
       const unknown = nos.filter((n) => !idOf.has(n));
-      if (unknown.length) throw new BadRequestException({ message: `${unknown.length} item number(s) of the BOM are not in the item master`, problems: unknown.slice(0, 40).map((n) => (n ? `Unknown item ${n}` : 'A line has no item number')) });
+      if (unknown.length) throw new BadRequestException(refusal(say`${unknown.length} item number(s) of the BOM are not in the item master`, unknown.slice(0, 40).map((n) => (n ? say`Unknown item ${n}` : 'A line has no item number'))));
       const wires = Array.isArray(body.bom.wires) ? body.bom.wires : [];
       if (wires.length > 6000) throw new BadRequestException('A wire marker table holds at most 6,000 wires');
       bom = {
         revision,
         lines: lines.map((l, n) => {
           const quantity = Number(l.quantity);
-          if (!Number.isFinite(quantity) || quantity <= 0) throw new BadRequestException(`BOM line ${n + 1} (${l.itemNo}): the quantity must be above 0`);
-          const op = l.operationCode == null || (l.operationCode as unknown) === '' ? undefined : intOf(l.operationCode, `BOM line ${n + 1}: the routing step`, 1, 9999);
-          return { itemNo: str(l.itemNo, 60), itemId: idOf.get(str(l.itemNo, 60))!, quantity, position: opt(l.position, 40), section: opt(l.section, 40), operationCode: op, mustScan: !!l.mustScan, torqueNm: numOf(l.torqueNm, `BOM line ${n + 1}: the torque`, 5000), notes: opt(l.notes, 200) };
+          if (!Number.isFinite(quantity) || quantity <= 0) throw new BadRequestException(say`BOM line ${n + 1} (${l.itemNo}): the quantity must be above 0`);
+          const op = l.operationCode == null || (l.operationCode as unknown) === '' ? undefined : intOf(l.operationCode, say`BOM line ${n + 1}: the routing step`, 1, 9999);
+          return { itemNo: str(l.itemNo, 60), itemId: idOf.get(str(l.itemNo, 60))!, quantity, position: opt(l.position, 40), section: opt(l.section, 40), operationCode: op, mustScan: !!l.mustScan, torqueNm: numOf(l.torqueNm, say`BOM line ${n + 1}: the torque`, 5000), notes: opt(l.notes, 200) };
         }),
         wires: wires.map((w, n) => {
           const wireNo = str(w?.wireNo, 40), from = str(w?.fromTerminal, 60), to = str(w?.toTerminal, 60);
-          if (!wireNo || !from || !to) throw new BadRequestException(`Wire ${n + 1}: the wire number and both terminals are required`);
-          return { wireNo, fromTerminal: from, toTerminal: to, crossSectionMm2: numOf(w.crossSectionMm2, `Wire ${wireNo}: the cross-section`, 1000), color: opt(w.color, 30), markerText: opt(w.markerText, 60), ferrule: opt(w.ferrule, 30), lengthMm: w.lengthMm == null || (w.lengthMm as unknown) === '' ? undefined : intOf(w.lengthMm, `Wire ${wireNo}: the length`, 1, 1000000) };
+          if (!wireNo || !from || !to) throw new BadRequestException(say`Wire ${n + 1}: the wire number and both terminals are required`);
+          return { wireNo, fromTerminal: from, toTerminal: to, crossSectionMm2: numOf(w.crossSectionMm2, say`Wire ${wireNo}: the cross-section`, 1000), color: opt(w.color, 30), markerText: opt(w.markerText, 60), ferrule: opt(w.ferrule, 30), lengthMm: w.lengthMm == null || (w.lengthMm as unknown) === '' ? undefined : intOf(w.lengthMm, say`Wire ${wireNo}: the length`, 1, 1000000) };
         }),
       };
       if (new Set(bom.wires.map((w) => w.wireNo)).size !== bom.wires.length) throw new BadRequestException('A wire number appears twice in the wire marker table');
       if (o.designBom && ['AFC', 'APPROVED'].includes(o.designBom.status) && o.designBom.revision === revision) {
-        throw new ConflictException(`BOM revision ${revision} is approved for construction. Give the changed BOM a new revision`);
+        throw new ConflictException(say`BOM revision ${revision} is approved for construction. Give the changed BOM a new revision`);
       }
       if (o.designBom) {
         const kitted = await this.prisma.kitLine.count({ where: { designBomLine: { designBomId: o.designBom.id } } });
@@ -761,19 +762,19 @@ export class OrdersService {
       if (body.documents.length > 80) throw new BadRequestException('An order holds at most 80 documents');
       documents = body.documents.map((d, n) => {
         const docNo = str(d?.docNo, 80), title = str(d?.title, 200), revision = str(d?.revision, 10);
-        if (!docNo) throw new BadRequestException(`Document ${n + 1}: the document number is required`);
-        if (!title) throw new BadRequestException(`${docNo}: the title is required`);
-        if (!revision) throw new BadRequestException(`${docNo}: the revision is required (for example A)`);
-        if (!DOC_TYPES.includes(d.type)) throw new BadRequestException(`${docNo}: pick the kind of document`);
-        if (d.customerCode != null && (d.customerCode as string) !== '' && !CUSTOMER_CODES.includes(d.customerCode)) throw new BadRequestException(`${docNo}: the customer code is 1 to 4`);
+        if (!docNo) throw new BadRequestException(say`Document ${n + 1}: the document number is required`);
+        if (!title) throw new BadRequestException(say`${docNo}: the title is required`);
+        if (!revision) throw new BadRequestException(say`${docNo}: the revision is required (for example A)`);
+        if (!DOC_TYPES.includes(d.type)) throw new BadRequestException(say`${docNo}: pick the kind of document`);
+        if (d.customerCode != null && (d.customerCode as string) !== '' && !CUSTOMER_CODES.includes(d.customerCode)) throw new BadRequestException(say`${docNo}: the customer code is 1 to 4`);
         return { docNo, title, titleAr: opt(d.titleAr, 200), type: d.type, revision, customerCode: d.customerCode && CUSTOMER_CODES.includes(d.customerCode) ? d.customerCode : null };
       });
       if (new Set(documents.map((d) => d.docNo.toLowerCase())).size !== documents.length) throw new BadRequestException('A document number appears twice');
       const elsewhere = await this.prisma.document.findMany({ where: { factoryId, docNo: { in: documents.map((d) => d.docNo) }, NOT: { salesOrderLineId: o.salesOrderLineId } }, select: { docNo: true } });
-      if (elsewhere.length) throw new ConflictException({ message: 'A document number is already used outside this order', problems: elsewhere.map((d) => `${d.docNo} belongs to another order or to the plant's general documents`) });
+      if (elsewhere.length) throw new ConflictException(refusal('A document number is already used outside this order', elsewhere.map((d) => say`${d.docNo} belongs to another order or to the plant's general documents`)));
       removed = current.filter((c) => !documents!.some((d) => d.docNo === c.docNo));
       const kept = removed.filter((c) => c.documentRevisions.some((r) => r.status === 'AFC' || r.status === 'SUPERSEDED' || r._count.documentApprovals + r._count.transmittalItems + r._count.panelOperations + r._count.documentViewLogs > 0));
-      if (kept.length) throw new ConflictException({ message: 'A document that was approved or used stays in the register', problems: kept.map((d) => `${d.docNo}: keep it in the list (give it a new revision if it changed)`) });
+      if (kept.length) throw new ConflictException(refusal('A document that was approved or used stays in the register', kept.map((d) => say`${d.docNo}: keep it in the list (give it a new revision if it changed)`)));
     }
 
     let plates: Array<{ position: NameplatePosition; designation: string; textEn: string; textAr?: string; quantity: number }> | undefined;
@@ -782,10 +783,10 @@ export class OrdersService {
       if (body.nameplates.length > 600) throw new BadRequestException('A name plate schedule holds at most 600 plates');
       plates = body.nameplates.map((p, n) => {
         const designation = str(p?.designation, 60), textEn = str(p?.textEn, 200);
-        if (!designation || !textEn) throw new BadRequestException(`Name plate ${n + 1}: the designation and the English text are required`);
+        if (!designation || !textEn) throw new BadRequestException(say`Name plate ${n + 1}: the designation and the English text are required`);
         const position = (p.position ?? 'PANEL') as NameplatePosition;
-        if (!PLATE_POSITIONS.includes(position)) throw new BadRequestException(`Name plate ${designation}: the position is one of ${PLATE_POSITIONS.join(', ')}`);
-        return { position, designation, textEn, textAr: opt(p.textAr, 200), quantity: p.quantity == null || (p.quantity as unknown) === '' ? 1 : intOf(p.quantity, `Name plate ${designation}: the quantity`, 1, 999) };
+        if (!PLATE_POSITIONS.includes(position)) throw new BadRequestException(say`Name plate ${designation}: the position is one of ${PLATE_POSITIONS.join(', ')}`);
+        return { position, designation, textEn, textAr: opt(p.textAr, 200), quantity: p.quantity == null || (p.quantity as unknown) === '' ? 1 : intOf(p.quantity, say`Name plate ${designation}: the quantity`, 1, 999) };
       });
     }
 
@@ -859,7 +860,7 @@ export class OrdersService {
     requirePermission(user, 'engineering:approve');
     const factoryId = factoryOf(user);
     const { o, rules } = await this.pkgOrder(factoryId, id);
-    if (!rules.pkg) throw new ConflictException(`${o.orderNo}: the engineering package can no longer be changed here`);
+    if (!rules.pkg) throw new ConflictException(say`${o.orderNo}: the engineering package can no longer be changed here`);
     const docs = await this.prisma.document.findMany({ where: { factoryId, salesOrderLineId: o.salesOrderLineId }, include: { documentRevisions: { orderBy: { createdAt: 'desc' } } } });
     const pending = docs.map((d) => ({ doc: d, rev: d.documentRevisions[0] })).filter((x) => x.rev && ['DRAFT', 'IN_REVIEW', 'APPROVED'].includes(x.rev.status));
     const bomPending = !!o.designBom && ['DRAFT', 'IN_REVIEW'].includes(o.designBom.status);

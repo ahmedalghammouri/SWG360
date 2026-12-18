@@ -38,9 +38,15 @@ const PREVIEW_MAX = 12;
 function FamilyNote({ f }: { f: FormFamily }) {
   const { tx } = useTx();
   const routingOk = !!f.routing && ['AFC', 'APPROVED'].includes(f.routing.status);
-  const lacks = [!routingOk ? tx('an approved routing') : '', !f.testPlan ? tx('a test plan') : '', !f.itp ? tx('an inspection and test plan') : ''].filter(Boolean);
+  const lacks = [f.routing && !routingOk ? tx('an approved routing') : '', !f.testPlan ? tx('a test plan') : '', !f.itp ? tx('an inspection and test plan') : ''].filter(Boolean);
   return (
     <div className="space-y-0.5 text-[11px] leading-snug">
+      {!f.routing && (
+        <div className="flex items-start gap-1 text-rose-700 dark:text-rose-300">
+          <AlertTriangle className="mt-px w-3.5 h-3.5 shrink-0" />
+          <span>{tx('This family has no routing, so its orders cannot be planned. Give it a routing first:')} <Link href="/admin/process" className="underline underline-offset-2">{tx('Administration, Process and routings')}</Link></span>
+        </div>
+      )}
       {f.routing && (
         <div className="flex items-start gap-1 text-muted-foreground">
           <CheckCircle2 className={cn('mt-px w-3.5 h-3.5 shrink-0', routingOk ? 'text-emerald-600' : 'text-amber-600')} />
@@ -100,7 +106,7 @@ export function NewJobDialog({ base, onClose, onCreated }: { base?: TwinForecast
         : known?.items.includes(pad3(it.no)) ? 'The job already has this item'
         : clash ? 'Clashes with another item of this job' : null,
       tag: !it.tag.trim() ? 'The tag is required' : null,
-      family: !it.familyCode ? 'Pick a product family' : null,
+      family: !it.familyCode ? 'Pick a product family' : f?.families.some((x) => x.code === it.familyCode && !x.routing) ? 'This family has no routing yet' : null,
       quantity: !Number.isInteger(q) || q < 1 || q > max ? 'A whole number from 1 to {{max}}' : null,
       due: it.start && dueDay && dueDay <= it.start ? 'The due date must be after the planned start' : null,
     };
@@ -189,11 +195,11 @@ export function NewJobDialog({ base, onClose, onCreated }: { base?: TwinForecast
                 return (
                   <div key={it.key} className="rounded-lg border p-3 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-sm font-medium">{tx('Item')} {i + 1}{JOB_NO.test(job) && <Mono className="text-xs text-muted-foreground">{orderNoOf(it.no)}</Mono>}</span>
+                      <span className="flex items-center gap-2 text-sm font-medium">{tx('Item {{n}}', { n: i + 1 })}{JOB_NO.test(job) && <Mono className="text-xs text-muted-foreground">{orderNoOf(it.no)}</Mono>}</span>
                       {items.length > 1 && <Button type="button" variant="ghost" size="sm" className="text-rose-700" onClick={() => remove(it.key)} aria-label={tx('Remove the item')}><Trash2 className="w-4 h-4" /></Button>}
                     </div>
                     <div className="grid grid-cols-2 lg:grid-cols-12 gap-3">
-                      <Field label={tx('Item number')} className="lg:col-span-2" error={tried && p.itemNo ? tx(p.itemNo) : null}>
+                      <Field label={tx('Item no.')} className="lg:col-span-2" error={tried && p.itemNo ? tx(p.itemNo) : null}>
                         <Input value={it.itemNo} onChange={(e) => set(it.key, { itemNo: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder={pad3(it.no)} dir="ltr" className="font-mono" inputMode="numeric" />
                       </Field>
                       <Field label={tx('Unit tag')} required className="lg:col-span-3" error={tried && p.tag ? tx(p.tag) : null}>
@@ -230,11 +236,11 @@ export function NewJobDialog({ base, onClose, onCreated }: { base?: TwinForecast
               <Button type="button" variant="outline" disabled={!previewable || preview.isPending} onClick={() => preview.mutate(changes)}>
                 {preview.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Telescope className="w-4 h-4" />}{tx('Check the delivery date')}
               </Button>
-              <span className="text-xs text-muted-foreground">{numbered.length > PREVIEW_MAX ? tx('The check covers up to {{n}} items at a time', { n: PREVIEW_MAX }) : tx('The forecast plans the new items into the plant as it is now. Nothing is saved by the check.')}</span>
+              <span className="text-xs text-muted-foreground">{numbered.length > PREVIEW_MAX ? tx('The check covers up to {{n}} items at a time', { n: PREVIEW_MAX }) : tx('The forecast plans the new items into the plant as it is now. It counts the capacity of the floor, not the time engineering and material take. Nothing is saved by the check.')}</span>
             </div>
             {preview.data && (
               <ForecastEffect result={preview.data} base={base} focus={(o) => !!o.isNew}
-                label={(o) => { const it = numbered[Number(o.id.split(':')[1])]; return it ? <><Mono className="font-semibold">{JOB_NO.test(job) ? orderNoOf(it.no) : `${tx('Item')} ${pad3(it.no)}`}</Mono><span className="text-xs text-muted-foreground"><bdi>{it.tag}</bdi> · {it.familyCode} × {it.quantity}</span></> : undefined; }}
+                label={(o) => { const it = numbered[Number(o.id.split(':')[1])]; return it ? <><Mono className="font-semibold">{JOB_NO.test(job) ? orderNoOf(it.no) : tx('Item {{n}}', { n: pad3(it.no) })}</Mono><span className="text-xs text-muted-foreground"><bdi>{it.tag}</bdi> · {it.familyCode} × {it.quantity}</span></> : undefined; }}
                 note={priority !== 3 ? tx('The check plans the new items at normal priority. With priority {{p}} they come {{where}}.', { p: priority, where: tx(priority < 3 ? 'earlier' : 'later') }) : undefined} />
             )}
             <ApiRefusal error={preview.error} />

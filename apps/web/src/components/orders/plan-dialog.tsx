@@ -10,7 +10,7 @@ import React, { useMemo, useState } from 'react';
 import { CalendarClock, Loader2, Save, Telescope } from 'lucide-react';
 
 import { api } from '@/services/api.client';
-import { fmtDate, useTx } from '@/lib/swg';
+import { useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,7 +19,7 @@ import { Field } from '@/components/swg/form-bits';
 import { Mono } from '@/components/swg/ui';
 import type { ForecastChange, TwinForecast } from '@/components/twin/types';
 import { ApiRefusal, FinishLine, ForecastEffect, useOrderAction, usePreview } from './forecast';
-import { DAY_MS, PRIORITIES, dayOf, endOfDay, startOfDay, type PlanOrder } from './types';
+import { DAY_MS, PRIORITIES, dayOf, endOfDay, startOfDay, type PlanOrder, fmtDay } from './types';
 
 /** Five buttons, 1 first to 5 last: the order of work the schedule follows before the due date. */
 export function PriorityPicker({ value, onChange, disabled }: { value: number; onChange: (p: number) => void; disabled?: boolean }) {
@@ -103,7 +103,7 @@ export function ChangePlanDialog({ order, base, maxQuantity = 12, onClose }: { o
             <Field label={tx('Planned start')} hint={order.can.start ? tx('The order is not started before this day') : tx('Work has started on the floor, so the start can no longer be moved')}>
               <Input type="date" value={start} onChange={(e) => touch(setStart)(e.target.value)} disabled={!order.can.start} />
             </Field>
-            <Field label={tx('Due date')} hint={order.fatDate ? tx('A FAT is booked for {{date}}: the schedule works to that date', { date: fmtDate(order.fatDate) }) : tx('The date the customer expects it; the schedule works to it')} error={tried && problems.due ? tx(problems.due) : null}>
+            <Field label={tx('Due date')} hint={order.fatDate ? tx('A FAT is booked for {{date}}: the schedule works to that date', { date: fmtDay(order.fatDate) }) : tx('The date the customer expects it; the schedule works to it')} error={tried && problems.due ? tx(problems.due) : null}>
               <Input type="date" value={due} onChange={(e) => touch(setDue)(e.target.value)} />
             </Field>
           </div>
