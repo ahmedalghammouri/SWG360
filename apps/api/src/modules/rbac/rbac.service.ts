@@ -3,24 +3,25 @@ import type { UserRole } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { invalidatePermissionCache } from '../../common/rbac/permission-cache';
+import { ALL_ROLES, FIXED_ROLES, ROLE_MATRIX } from '../../common/rbac/catalog';
 
-/** All roles in enum order — the columns of the admin matrix. */
-const ROLES: UserRole[] = [
-  'SUPER_ADMIN', 'FACTORY_ADMIN', 'PLANT_MANAGER', 'PRODUCTION_MANAGER',
-  'PRODUCTION_SUPERVISOR', 'PLANNER', 'DESIGN_ENGINEER', 'QUALITY_MANAGER',
-  'QC_INSPECTOR', 'TEST_ENGINEER', 'STOREKEEPER', 'HSE_OFFICER', 'LOGISTICS',
-  'OPERATOR', 'VIEWER',
-];
+/** Every role of the catalogue: the columns of the admin matrix. */
+const ROLES: UserRole[] = ALL_ROLES;
 
 @Injectable()
 export class RbacService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** The full permission catalog, grouped by category for the admin UI. */
-  async getCatalog() {
+  /**
+   * The full permission catalog, grouped by category for the admin UI, with the
+   * standard set of every role (so the screen can show what was changed) and how
+   * many active users hold each role where the caller works.
+   */
+  async getCatalog(caller?: { enterpriseId: string; factoryId: string | null }) {
     const perms = await this.prisma.permission.findMany({
-      orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }],
-      select: { id: true, key: true, label: true, description: true, category: true, resource: true, action: true },
+      // Catalogue order: areas appear as a person meets them (access, production ... administration).
+      orderBy: [{ sortOrder: 'asc' }],
+      select: { id: true, key: true, label: true, labelAr: true, description: true, category: true, resource: true, action: true },
     });
     const categories: { category: string; permissions: typeof perms }[] = [];
     for (const p of perms) {
@@ -28,7 +29,22 @@ export class RbacService {
       if (!bucket) { bucket = { category: p.category, permissions: [] }; categories.push(bucket); }
       bucket.permissions.push(p);
     }
-    return { roles: ROLES, categories, total: perms.length };
+    const defaults: Record<string, string[]> = {};
+    for (const role of ROLES) defaults[role] = [...new Set(ROLE_MATRIX[role])];
+
+    const userCounts: Record<string, number> = {};
+    if (caller) {
+      const counts = await this.prisma.user.groupBy({
+        by: ['role'],
+        where: {
+          enterpriseId: caller.enterpriseId, deletedAt: null, isActive: true,
+          ...(caller.factoryId ? { OR: [{ factoryId: caller.factoryId }, { factoryId: null }] } : {}),
+        },
+        _count: { _all: true },
+      });
+      for (const c of counts) userCounts[c.role] = c._count._all;
+    }
+    return { roles: ROLES, fixedRoles: FIXED_ROLES, categories, total: perms.length, defaults, userCounts };
   }
 
   /** role → Set of granted permissionIds, as a plain map the UI can index. */
@@ -80,8 +96,16 @@ export class RbacService {
     return { role, count: ids.length };
   }
 
+  /** Put a role back to the standard set it ships with. */
+  async resetRole(role: UserRole) {
+    this.assertEditable(role);
+    const perms = await this.prisma.permission.findMany({ where: { key: { in: [...new Set(ROLE_MATRIX[role])] } }, select: { id: true } });
+    return this.setRoleGrants(role, perms.map((p) => p.id));
+  }
+
   private assertEditable(role: UserRole) {
-    if (role === 'SUPER_ADMIN' || role === 'FACTORY_ADMIN') {
+    if (!ROLES.includes(role)) throw new NotFoundException('Role not found');
+    if (FIXED_ROLES.includes(role)) {
       throw new ForbiddenException(`${role} permissions are fixed and cannot be edited`);
     }
   }

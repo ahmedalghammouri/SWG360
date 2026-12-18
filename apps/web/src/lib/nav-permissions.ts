@@ -13,7 +13,7 @@
  */
 
 // Longest-prefix wins. Order here is irrelevant; the matcher sorts by length.
-const ROUTE_PERMISSIONS: Record<string, string> = {
+const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/cockpit': 'cockpit:read',
   '/shop-floor': 'production:read',
   '/schedule': 'production:read',
@@ -46,13 +46,21 @@ const ROUTE_PERMISSIONS: Record<string, string> = {
   '/integration': 'governance:read',
   '/data-model': 'datamodel:read',
   '/users': 'users:read',
+  // Administration opens for anyone who manages a part of the plant; each section checks its own permission.
+  '/admin': ['admin:read', 'plant:write', 'workforce:write', 'config:write', 'master:write', 'users:read', 'rbac:manage'],
+  '/admin/users': 'users:read',
+  '/admin/roles': 'rbac:manage',
+  '/admin/modules': 'admin:read',
   '/notifications/rules': 'notifications:manage',
 };
 
 const SORTED_PREFIXES = Object.keys(ROUTE_PERMISSIONS).sort((a, b) => b.length - a.length);
 
-/** The permission required to view a route, or null when the route is ungated. */
-export function routePermission(href: string | undefined): string | null {
+/**
+ * The permission required to view a route, or null when the route is ungated.
+ * A list means any one of them opens the route.
+ */
+export function routePermission(href: string | undefined): string | string[] | null {
   if (!href) return null;
   for (const prefix of SORTED_PREFIXES) {
     if (href === prefix || href.startsWith(`${prefix}/`)) return ROUTE_PERMISSIONS[prefix];
@@ -63,7 +71,7 @@ export function routePermission(href: string | undefined): string | null {
 type NavLike = {
   href?: string;
   section?: string;
-  permission?: string;
+  permission?: string | string[];
   children?: NavLike[];
 };
 
@@ -73,7 +81,7 @@ type NavLike = {
  *  • a group is kept only if at least one descendant survives;
  *  • a section header is kept only if a real item follows it before the next section.
  */
-export function filterNavByPermission<T extends NavLike>(items: T[], has: (perm: string) => boolean): T[] {
+export function filterNavByPermission<T extends NavLike>(items: T[], has: (perm: string | string[]) => boolean): T[] {
   const pruned: T[] = [];
   for (const item of items) {
     if (item.section) { pruned.push(item); continue; } // decide sections in the post-pass

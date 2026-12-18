@@ -45,7 +45,9 @@ export const modelBySlug = (slug: string) => MODELS.find((m) => slugOf(m) === sl
 export const modelsOf = (domain: string) => MODELS.filter((m) => m.domain === domain);
 
 /** "productionOrderId" → "Production order"; "qrCode" → "QR code". */
-export function fieldLabel(name: string) {
+export function fieldLabel(name: string): string {
+  // "nameAr" → "Name in Arabic"
+  if (/^[a-z][A-Za-z]*[a-z]Ar$/.test(name)) return `${fieldLabel(name.slice(0, -2))} in Arabic`;
   const base = name.replace(/Id$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ');
   const s = base.charAt(0).toUpperCase() + base.slice(1).toLowerCase();
   return s.replace(/\b(qr|ncr|fat|itp|ecn|bom|afc|iqc|ppe|loto|ptw|ip|ka|kv|oem|erp|uom|sld|ga|pdpl|capa|rtv|api|url|id)\b/gi, (w) => w.toUpperCase());

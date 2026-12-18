@@ -17,6 +17,7 @@ import {
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
 import { routePermission } from '@/lib/nav-permissions';
+import { useModules } from '@/lib/plant';
 import { apiProblem, fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 
@@ -57,8 +58,10 @@ export default function HubHome() {
   const hm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
 
   // Locked operators reach only the station terminal; others by their route permission.
+  const { isOn } = useModules();
   const allowed = (href: string, perm?: string) => {
     const path = (perm ?? href).split('?')[0];
+    if (!isOn(path)) return false; // the plant switched this module off
     if (locked) return path.startsWith('/station');
     const need = routePermission(path);
     return !need || hasPermission(need);

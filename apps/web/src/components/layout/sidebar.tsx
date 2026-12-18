@@ -6,10 +6,10 @@ import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
   Grip, Gauge, ClipboardList, LayoutGrid, Clock, TabletSmartphone, Boxes, FlaskConical, BadgeCheck, ShieldAlert,
-  GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Users, Bell,
+  GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box } from 'lucide-react';
+  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box, SlidersHorizontal } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -18,6 +18,8 @@ import { useAuthStore } from '@/store/auth-store';
 import { useFactoryStore } from '@/store/factory-store';
 import { useNotificationStore } from '@/store/notification-store';
 import { filterNavByPermission } from '@/lib/nav-permissions';
+import { filterNavByModule, useModules } from '@/lib/plant';
+import { roleKey } from '@/components/swg/form-bits';
 import { api } from '@/services/api.client';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -32,7 +34,7 @@ interface NavItem {
   badgeDynamic?: boolean;
   dynamicKey?: string;
   children?: NavItem[];
-  permission?: string;
+  permission?: string | string[];
   openNewTab?: boolean;
   /** App landing route — renders an "open in new window" icon on the group header. */
   appHref?: string;
@@ -138,7 +140,7 @@ const lockedNavItems: NavItem[] = [
 
 const bottomNavItems: NavItem[] = [
   { label: 'Notifications', href: '/notifications', icon: Bell, badgeDynamic: true, badgeVariant: 'destructive' },
-  { label: 'Users & Roles', href: '/users', icon: Users },
+  { label: 'Administration', href: '/admin', icon: SlidersHorizontal },
 ];
 
 // ── Live counts — one cockpit query feeds every badge ────────────────────────
@@ -468,6 +470,7 @@ export function Sidebar() {
   const countsMap = useSidebarCounts();
   const { t, i18n } = useTranslation('nav');
   const { t: ts } = useTranslation('shell');
+  const { t: tRole } = useTranslation('swg');
   const isRtl = i18n.dir() === 'rtl';
   const tn = (label: string) => t(label, { keySeparator: false, nsSeparator: false, defaultValue: label });
 
@@ -479,9 +482,11 @@ export function Sidebar() {
   useEffect(() => setMounted(true), []);
   // Station-locked roles (operators) live on the terminal only: show just that.
   const locked = mounted && !hasPermission('platform:access');
+  // Modules the plant has switched off leave the menu (Administration, Modules).
+  const { isOn } = useModules();
   const visibleNav = useMemo(
-    () => (!mounted ? [] : locked ? lockedNavItems : filterNavByPermission(navItems, hasPermission)),
-    [mounted, locked, hasPermission, user?.permissions],
+    () => (!mounted ? [] : locked ? lockedNavItems : filterNavByModule(filterNavByPermission(navItems, hasPermission), isOn)),
+    [mounted, locked, hasPermission, user?.permissions, isOn],
   );
   const visibleBottomNav = useMemo(
     () => (mounted && !locked ? filterNavByPermission(bottomNavItems, hasPermission) : []),
@@ -581,10 +586,10 @@ export function Sidebar() {
         {!isCollapsed && (
           <div className="flex-1 min-w-0">
             <div className="text-sidebar-foreground text-xs font-semibold truncate">
-              {user?.name || 'User'}
+              {(isRtl && user?.nameAr) || user?.name || 'User'}
             </div>
             <div className="text-sidebar-foreground/40 text-[10px] truncate">
-              {user?.role || 'Operator'}
+              {tRole(roleKey(user?.role) || 'Operator', { keySeparator: false, nsSeparator: false })}
             </div>
           </div>
         )}

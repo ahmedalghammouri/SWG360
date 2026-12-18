@@ -85,6 +85,9 @@ function ToastItem({
 
   return (
     <div
+      role={variant === 'destructive' ? 'alert' : 'status'}
+      aria-live={variant === 'destructive' ? 'assertive' : 'polite'}
+      data-toast={variant}
       className={cn(
         'relative flex items-start gap-3 rounded-xl border p-4 shadow-2xl backdrop-blur-sm min-w-[300px] max-w-[380px]',
         'overflow-hidden',

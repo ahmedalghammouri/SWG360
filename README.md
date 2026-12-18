@@ -23,9 +23,9 @@ English and Arabic (full RTL) throughout.
 | Release | Data book (12 sections, printable), release with e-signature, public passport | `/databook/*`, `/passport/:token` |
 | Ship | Shipments, loading scan (only released panels), dispatch | `/dispatch/*` |
 | Safety and AI | Permits with signed approvals, LOTO by two people, camera alerts checked against permits, AI vision findings confirmed by a person | `/safety/*` |
-| Data | Records browser for all 137 tables (filters, create, edit, related records, history), interactive data model and ERD | `/data/*` |
+| Data | Records browser for all 170 tables (filters, create, edit, related records, history, Excel import and export), interactive data model and ERD | `/data/*` |
 | Integration | Oracle outbox monitor, payload vs Oracle mapping, retry | `/integration/*` |
-| Admin | Users and roles, notifications, notification rules | `/users`, `/rbac`, `/notifications` |
+| Administration | First-time setup of a real plant; one centre to control it: what the plant still needs before its first order, plant profile and working hours, people, process, quality setup, customers and items with guided add, edit and delete, sign-ins (first password, signature PIN, unlock, switch off), what each role may do, module switches; my account; notifications and their rules | `/setup`, `/plant/*`, `/users`, `/rbac`, `/notifications` |
 
 Every signature (hold point release, disposition, test certificate, FAT witness, data book release, permit approval) re-asks the user's PIN and stores a hashed record (21 CFR Part 11 style).
 
@@ -37,23 +37,7 @@ One file, `tools/datamodel/model.py`, describes the whole model. `python3 tools/
 * the data dictionary in `docs/data-model/` (one page per domain),
 * the registry used by the API and by the web screens (`registry.generated.json`).
 
-13 domains, 137 tables, 1,409 columns, 447 relations, 81 value lists. The web app has an interactive ERD at **Data model** (`/data-model`).
-
-| # | Domain | Tables |
-|---|---|---|
-| 1 | Platform, plant model and security | 15 |
-| 2 | Workforce | 9 |
-| 3 | Items, partners and orders (Oracle-mastered) | 13 |
-| 4 | Engineering, documents and change | 12 |
-| 5 | Manufacturing configuration | 15 |
-| 6 | Production execution | 11 |
-| 7 | Materials and inventory | 10 |
-| 8 | Execution records and genealogy | 7 |
-| 9 | Quality | 7 |
-| 10 | Test, FAT, data book and dispatch | 14 |
-| 11 | Safety (HSE) | 10 |
-| 12 | AI vision and safety cameras | 6 |
-| 13 | Privacy, integration and digital twin | 8 |
+17 domains, 170 tables and 113 value lists. The generated dictionary, [docs/data-model/README.md](docs/data-model/README.md), lists every domain with its tables, and the web app has an interactive ERD at **Data model** (`/data-model`).
 
 ## Architecture
 
@@ -62,11 +46,15 @@ apps/api   NestJS 10 + Prisma 5 + PostgreSQL 16
            modules/mes      workflow services (production, quality, test, trace, databook, dispatch, safety, integration, kpi)
            modules/data     generic data API driven by the registry: /data/:resource (list, filters, options, stats, CRUD, audit)
            modules/auth     JWT + refresh, PIN for e-signatures, per-factory scope
-           modules/rbac     44 permissions x 15 roles
+           modules/rbac     54 permissions x 22 roles; an administrator changes what a role may do, the two administrator roles stay fixed
+           modules/users    sign-ins: create, first password, signature PIN, unlock, switch off, restore
+           modules/setup    first-time setup of a real plant, plant settings, module switches, starter library, readiness list
            gateways         Socket.IO: live events per factory and per user
 apps/web   Next.js 15 + React 19 + Tailwind + Radix + TanStack Query + i18next (en/ar)
 tools/datamodel   the model and its generator
-scripts/story.mjs end-to-end story over HTTP (93 checks)
+scripts/story.mjs       end-to-end story over HTTP (93 checks)
+scripts/acceptance.mjs  requirement acceptance suite in the client's own numbering
+scripts/readiness.mjs   a real plant starts from an empty database (81 checks) and the permission rules hold on the demo plant (34 checks)
 ```
 
 Workflow events (`swg.*`) feed notifications, the live cockpit and the Oracle outbox. Oracle stays the master of items, costs and stock; SWG360 sends what happened on the floor through an idempotent outbox with retries.
@@ -96,11 +84,23 @@ cp .env.example .env            # set real secrets
 docker compose up -d --build    # first start applies the schema and loads the demo plant
 ```
 
-Then open http://localhost:8080. The images build from the repository root so `pnpm-lock.yaml` pins every dependency. To start again from a clean demo plant: `docker compose down -v` then `docker compose up -d`. Set `SEED_DEMO=false` in `.env` for a real plant with no demo data.
+Then open http://localhost:8080. The images build from the repository root so `pnpm-lock.yaml` pins every dependency. To start again from a clean demo plant: `docker compose down -v` then `docker compose up -d`.
+
+## Start a real plant
+
+The demo plant is for showing the system. A real plant starts on an empty database, with no demo data and no demo sign-ins:
+
+1. Set `SEED_DEMO=false` before the first start. On a server other people can reach, also set `SETUP_TOKEN`: the setup page then asks for that code, so nobody who finds the address first can create the administrator.
+2. Open the site. While the database has no users it goes to the setup page (`/setup`): company and plant, working hours, the first administrator, and a starter library you can take or leave (9 bays with 16 workstations and 9 stock locations; 4 product families with their routings, 18 checkpoints and 2 test plans). The page closes for good once the plant exists.
+3. Sign in and open **Administration**. Its first page lists what the plant still needs before the first real order (people, a sign-in for each role, customers and projects, an approved routing) and each line opens the place to fix it. Users, roles, module switches and the master data are managed from the same centre.
+
+Locally: `pnpm db:push`, then start the API and the web app without `pnpm db:seed` and open http://localhost:4000. With Docker: `SEED_DEMO=false` in `.env`. On a server: [docs/deploy/HOSTINGER.md](docs/deploy/HOSTINGER.md), "Starting a real plant", which also covers a server that already shows the demo plant.
+
+`node scripts/readiness.mjs --phase fresh` checks this start on an empty database over HTTP, and `--phase demo` checks the permission rules on the demo plant. CI runs both on every pull request.
 
 ## Demo users
 
-All demo users sign in with password `Swg360!demo`; the signature PIN is `1234`. Change both before any real use.
+All demo users sign in with password `Swg360!demo`; the signature PIN is `1234`. They exist only in the demo plant: a real plant has none of them (see "Start a real plant").
 
 | Login | Role | Main screens |
 |---|---|---|

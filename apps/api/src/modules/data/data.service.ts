@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { applyWriteRules } from './data.rules';
 import {
   REGISTRY, HIDDEN_FIELDS, RESTRICTED_FIELDS, SERVER_FIELDS, WORKFLOW_ONLY,
   findModel, permissionResource, searchFields, slugOf, tenantWhere,
@@ -101,7 +102,7 @@ export class DataService {
       const sec = secondaryField(t);
       if (sec) select[sec] = true;
       // Arabic UI shows the Arabic name when the target has one.
-      if (sec === 'name' && t.fields.some((x) => x.name === 'nameAr')) select.nameAr = true;
+      if ((sec === 'name' || displayField(t) === 'name') && t.fields.some((x) => x.name === 'nameAr')) select.nameAr = true;
       inc[f.relField] = { select };
     }
     return inc;
@@ -158,14 +159,18 @@ export class DataService {
     }
     const select: Record<string, boolean> = { id: true, [label]: true };
     if (sec) select[sec] = true;
-    const hasAr = sec === 'name' && m.fields.some((x) => x.name === 'nameAr');
-    if (hasAr) select.nameAr = true;
+    const withAr = m.fields.some((x) => x.name === 'nameAr');
+    const hasAr = sec === 'name' && withAr;
+    // A record named by its name (a person) also carries its Arabic name for the Arabic interface.
+    const labelAr = label === 'name' && withAr;
+    if (hasAr || labelAr) select.nameAr = true;
     const rows = await this.delegate(m).findMany({ where, select, take: 50, orderBy: label === 'id' ? undefined : { [label]: 'asc' } });
     return rows.map((r) => ({
       id: r.id,
       label: String(r[label] ?? r.id),
       hint: sec && r[sec] != null ? String(r[sec]) : null,
       ...(hasAr ? { hintAr: r.nameAr != null ? String(r.nameAr) : null } : {}),
+      ...(labelAr ? { labelAr: r.nameAr ? String(r.nameAr) : null } : {}),
     }));
   }
 
@@ -190,6 +195,7 @@ export class DataService {
       if (!user.factoryId && !data.factoryId) throw new BadRequestException('Select a factory first');
       data.factoryId = user.factoryId ?? data.factoryId;
     }
+    await applyWriteRules(this.prisma, m.name, user, data, null);
     const row = await this.write(() => this.delegate(m).create({ data, include: this.refInclude(m) }));
     await this.audit(user, m, 'CREATE', row.id as string, null, data);
     this.emit(m, user, 'created', row.id as string);
@@ -203,6 +209,7 @@ export class DataService {
     const before = await this.delegate(m).findFirst({ where: { ...this.baseWhere(m, user), id } });
     if (!before) throw new NotFoundException(`${m.name} not found`);
     const data = await this.coerce(m, user, body, 'update');
+    await applyWriteRules(this.prisma, m.name, user, data, before);
     const row = await this.write(() => this.delegate(m).update({ where: { id }, data, include: this.refInclude(m) }));
     const old: Record<string, unknown> = {};
     for (const k of Object.keys(data)) old[k] = before[k];

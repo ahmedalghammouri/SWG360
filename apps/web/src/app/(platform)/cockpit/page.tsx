@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 import { Chart } from '@/components/swg/chart';
 import { BAD, FloorMap, GOOD, GaugeTrio, INFO, Stagger, TrendCard, WARN, type FloorState } from '@/components/swg/dash';
 import { Bar, Empty, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
+import { SetupNotice } from '@/components/swg/setup-notice';
 
 interface Cockpit {
   kpis: Record<string, number | null>;
@@ -107,6 +108,8 @@ export default function MainDashboard() {
           </div>
         )}
       />
+
+      <SetupNotice />
 
       {/* Headline numbers */}
       <Stagger className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-3">

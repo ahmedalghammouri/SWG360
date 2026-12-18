@@ -27,7 +27,7 @@ export function PermissionGate({
   permission,
   children,
 }: {
-  permission?: string;
+  permission?: string | string[];
   children: React.ReactNode;
 }) {
   const { t } = useTranslation(['common']);
@@ -54,7 +54,7 @@ export function PermissionGate({
         <p className="mt-2 text-sm text-muted-foreground">{t('common:permission.deniedBody')}</p>
         <p className="mt-3 text-xs text-muted-foreground">
           {t('common:permission.required')}{' '}
-          <code className="rounded border border-border/60 bg-muted/40 px-1.5 py-0.5 font-mono">{required}</code>
+          <code className="rounded border border-border/60 bg-muted/40 px-1.5 py-0.5 font-mono">{Array.isArray(required) ? required.join(' / ') : required}</code>
         </p>
       </div>
     </div>

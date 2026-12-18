@@ -14,6 +14,7 @@ import { AlertTriangle, CheckCircle2, ClipboardCheck, Download, FileStack, Packa
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
+import { useModules } from '@/lib/plant';
 import { useAction } from '@/lib/actions';
 import { apiProblem, fmtDate, fmtNum, humanize, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
@@ -31,6 +32,8 @@ function Preparation() {
   const router = useRouter();
   const sp = useSearchParams();
   const has = useAuthStore((s) => s.hasPermission);
+  // The sample job stands in for Oracle on the sample plant only; a real plant receives jobs from its ERP link.
+  const { demo } = useModules();
   const [filter, setFilter] = useState<string>('ALL');
   const board = useQuery({ queryKey: ['prep-board'], queryFn: () => api.get<Any>('/prep/board') });
   const orders: Any[] = board.data?.orders ?? [];
@@ -50,7 +53,7 @@ function Preparation() {
     <Page className="max-w-none">
       <PageHeader icon={PackageSearch} eyebrow={tx('Plan')} title={tx('Production preparation')}
         subtitle={tx('From the released job to a work order that is ready for production: package review, material availability, Short Material Report and approval (PP-01..PP-11)')}
-        actions={has('master:write') ? (
+        actions={has('master:write') && demo ? (
           <Button size="sm" variant="outline" disabled={receive.isPending} onClick={() => receive.mutate()}>
             <Download className="w-4 h-4 me-1.5" />{tx('Receive job from ERP (simulated)')}
           </Button>

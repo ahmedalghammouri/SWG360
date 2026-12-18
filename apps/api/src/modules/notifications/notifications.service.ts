@@ -348,15 +348,20 @@ export class NotificationsService {
   }
 
   private buildEmailHtml(title: string, message: string, metadata?: Record<string, unknown>): string {
-    const actionButton = metadata?.action
-      ? `<a href="${(metadata.action as any).url}" style="display:inline-block;margin-top:20px;padding:12px 24px;background:#6175f4;color:white;border-radius:6px;text-decoration:none;font-weight:bold;">${(metadata.action as any).label}</a>`
+    // Titles and messages carry text people typed (a hold reason, a note): it is shown as text, never as markup.
+    const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
+    const action = metadata?.action as { label?: string; url?: string } | undefined;
+    const actionButton = action?.url && /^https?:\/\//i.test(action.url)
+      ? `<a href="${esc(action.url)}" style="display:inline-block;margin-top:20px;padding:12px 24px;background:#0B5134;color:white;border-radius:6px;text-decoration:none;font-weight:bold;">${esc(action.label ?? 'Open')}</a>`
       : '';
+    title = esc(title);
+    message = esc(message);
 
     return `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background: #1a1f2e; padding: 20px; border-radius: 8px 8px 0 0;">
-          <h1 style="color: #6175f4; margin: 0; font-size: 18px;">SWG360</h1>
-          <p style="color: #888; margin: 4px 0 0;">Manufacturing Execution System</p>
+          <h1 style="color: #F5B800; margin: 0; font-size: 18px;">SWG360</h1>
+          <p style="color: #888; margin: 4px 0 0;">Switchgear assembly execution</p>
         </div>
         <div style="background: #f5f7ff; padding: 30px; border-radius: 0 0 8px 8px;">
           <h2 style="color: #1a1f2e; margin-top:0;">${title}</h2>

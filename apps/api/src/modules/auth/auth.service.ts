@@ -10,8 +10,9 @@ import * as crypto from 'crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { PrismaService } from '../../database/prisma.service';
 import { resolveRolePermissions } from '../../common/rbac/permission-cache';
+import { safeUser } from '../users/users.service';
 import { KpiService } from '../mes/kpi.service';
-import type { User } from '@prisma/client';
+import type { User, Factory } from '@prisma/client';
 
 export interface JwtPayload {
   sub: string;
@@ -20,7 +21,14 @@ export interface JwtPayload {
   enterpriseId: string;
   factoryId: string | null;
   factoryCode: string | null;
+  /** Issued at, in seconds: set by the signer. */
+  iat?: number;
+  /** The password this token was issued under (the time it was last changed, 0 if never). */
+  pv?: number;
 }
+
+/** A password change ends every token issued under the old password: this value is what a token is checked against. */
+export const passwordVersion = (user: { passwordChangedAt?: Date | null }): number => user.passwordChangedAt?.getTime() ?? 0;
 
 export interface AuthTokens {
   accessToken: string;
@@ -101,9 +109,14 @@ export class AuthService {
       effectiveFactoryCode = factory?.code ?? null;
     }
 
-    // SUPER_ADMIN without factoryCode → no factory context (sees enterprise dashboard)
+    // An enterprise administrator who names no plant: with one plant, that is the
+    // plant they work in; with several, they pick one on the map (no plant context yet).
+    let sessionFactory: Factory | null = null;
     if (user.role === 'SUPER_ADMIN' && !effectiveFactoryCode) {
-      effectiveFactoryId = null;
+      const plants = await this.prisma.factory.findMany({ where: { isActive: true }, take: 2, orderBy: { createdAt: 'asc' } });
+      sessionFactory = plants.length === 1 ? plants[0] : null;
+      effectiveFactoryId = sessionFactory?.id ?? null;
+      effectiveFactoryCode = sessionFactory?.code ?? null;
     }
 
     const tokens = await this.generateTokens(user, effectiveFactoryId, effectiveFactoryCode);
@@ -119,8 +132,10 @@ export class AuthService {
     });
     const permissions = await resolveRolePermissions(this.prisma, user.role);
 
+    const profile = this.sanitizeUser(userWithFactory!) as Record<string, unknown>;
     return {
-      user: { ...this.sanitizeUser(userWithFactory!), permissions },
+      // The plant of the session, when the person has no plant of their own.
+      user: { ...profile, factory: profile.factory ?? sessionFactory, permissions },
       ...tokens,
     };
   }
@@ -150,6 +165,8 @@ export class AuthService {
         where: { id: payload.sub },
         include: { factory: true, enterprise: true },
       });
+      // A removed or deactivated account gets no new token, whatever its sessions say.
+      if (user.deletedAt || !user.isActive) throw new UnauthorizedException('User account is not active');
 
       const tokens = await this.generateTokens(user, payload.factoryId, payload.factoryCode);
 
@@ -212,7 +229,7 @@ export class AuthService {
       },
     });
 
-    const baseUrl = this.config.get<string>('APP_URL', 'http://localhost:3000');
+    const baseUrl = (this.config.get<string>('appUrl') || 'http://localhost:4000').replace(/\/+$/, '');
     const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
 
     this.logger.log(`Password reset requested for ${email}, reset URL generated`);
@@ -325,6 +342,7 @@ export class AuthService {
       enterpriseId: user.enterpriseId,
       factoryId,
       factoryCode,
+      pv: passwordVersion(user),
     };
 
     const [accessToken, refreshToken] = await Promise.all([
@@ -375,8 +393,8 @@ export class AuthService {
     }
   }
 
+  /** A user as the client may see it: no hash, secret or reset token; `hasPin` says whether a signature PIN is set. */
   sanitizeUser(user: any) {
-    const { passwordHash, mfaSecret, ...safeUser } = user;
-    return safeUser;
+    return safeUser(user);
   }
 }

@@ -158,6 +158,9 @@ export function tenantPath(m: ModelMeta): string[] | null {
 /** Prisma `where` fragment that keeps a query inside one factory. */
 export function tenantWhere(m: ModelMeta, factoryId: string | null): Record<string, unknown> {
   if (!factoryId) return {};
+  // The plant record itself and its company: a plant user sees and edits only their own.
+  if (m.name === 'Factory') return { id: factoryId };
+  if (m.name === 'Enterprise') return { factories: { some: { id: factoryId } } };
   const path = tenantPath(m);
   if (path == null) return {};
   let where: Record<string, unknown> = { factoryId };

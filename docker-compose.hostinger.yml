@@ -85,6 +85,20 @@ services:
       # Oracle ERP target for the integration outbox: simulate until the client's
       # Oracle endpoint and credentials are agreed.
       ORACLE_MODE: ${ORACLE_MODE:-simulate}
+      # A real plant (SEED_DEMO=false) is created on the first-run setup page. When
+      # this code is set the page asks for it, so nobody who finds the address
+      # before you can create the first administrator.
+      SETUP_TOKEN: ${SETUP_TOKEN:-}
+      # Links in emails (password reset) point here.
+      APP_URL: https://${APP_DOMAIN}
+      # Optional mail server. Without it "forgot password" tells people to ask
+      # their administrator, who sets a new password in Administration, Users.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
     volumes:
       - uploads_data:/repo/apps/api/uploads
       - api_logs:/repo/apps/api/logs

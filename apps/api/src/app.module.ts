@@ -16,6 +16,7 @@ import { HealthModule } from './modules/health/health.module';
 import { AttachmentsModule } from './modules/attachments/attachments.module';
 import { DataModule } from './modules/data/data.module';
 import { MesModule } from './modules/mes/mes.module';
+import { SetupModule } from './modules/setup/setup.module';
 import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RbacGuard } from './common/guards/rbac.guard';
@@ -44,6 +45,7 @@ import { configuration } from './config/configuration';
     NotificationsModule,
     DataModule,
     MesModule,
+    SetupModule,
     WebSocketGatewayModule,
     HealthModule,
     AttachmentsModule,

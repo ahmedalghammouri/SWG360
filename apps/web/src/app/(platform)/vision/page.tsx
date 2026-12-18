@@ -7,6 +7,7 @@ import { Brain, Check, Eye, ScanEye, Sparkles, X } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
+import { useModules } from '@/lib/plant';
 import { useAction } from '@/lib/actions';
 import { useMeta } from '@/lib/meta';
 import { fmtAgo, fmtDate, humanize, rowsOf, useTx } from '@/lib/swg';
@@ -58,6 +59,8 @@ function Frame({ findings }: { findings: Any[] }) {
 export default function VisionPage() {
   const { tx } = useTx();
   const has = useAuthStore((s) => s.hasPermission);
+  // A made-up camera result is a demonstration aid: only the sample plant shows it.
+  const { demo } = useModules();
   const { data: meta } = useMeta();
   const insp = useQuery({ queryKey: ['vision-insp'], queryFn: () => rows('vision-inspections', { sort: 'createdAt:desc' }) });
   const finds = useQuery({ queryKey: ['vision-find'], queryFn: () => rows('vision-findings', { pageSize: 200, sort: 'createdAt:desc' }) });
@@ -101,7 +104,7 @@ export default function VisionPage() {
               <div className="text-xs text-muted-foreground mt-0.5">{i.camera?.code} · {i.model?.code} · {fmtAgo(i.createdAt)}</div>
             </button>
           ))}
-          {has('quality:write') && meta && (
+          {has('quality:write') && meta && demo && (
             <div className="mt-3 rounded-lg border border-dashed p-2.5 space-y-2">
               <div className="text-xs font-medium flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 text-amber-500" />{tx('Simulate a camera result (demo)')}</div>
               <RefPicker meta={meta} target="PanelUnit" value={simPanel} onChange={setSimPanel} placeholder={tx('Panel')} />

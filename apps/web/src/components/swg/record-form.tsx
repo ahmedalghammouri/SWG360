@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useId } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import * as Popover from '@radix-ui/react-popover';
 import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { SelectMenu } from '@/components/ui/select-menu';
 
-interface Option { id: string; label: string; hint: string | null; hintAr?: string | null }
+interface Option { id: string; label: string; labelAr?: string | null; hint: string | null; hintAr?: string | null }
 
 /** Searchable picker for a reference field, asking the data API as you type. */
 export function RefPicker({ meta, target, value, onChange, placeholder }: {
@@ -37,7 +37,8 @@ export function RefPicker({ meta, target, value, onChange, placeholder }: {
     queryKey: ['options', slug, 'id', value], enabled: !!value,
     queryFn: () => api.get<Option[]>(`/data/${slug}/options`, { params: { ids: value } }),
   });
-  const label = current.data?.[0]?.label;
+  const named = (o?: Option) => (o ? (lang === 'ar' && o.labelAr) || o.label : undefined);
+  const label = named(current.data?.[0]);
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -61,7 +62,7 @@ export function RefPicker({ meta, target, value, onChange, placeholder }: {
               : !list.data?.length ? <div className="py-4 text-center text-xs text-muted-foreground">{tx('No matches')}</div>
               : list.data.map((o) => (
                 <button key={o.id} type="button" onClick={() => { onChange(o.id); setOpen(false); }} className={cn('w-full flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted', o.id === value && 'bg-brand-500/10')}>
-                  <span className="min-w-0"><span className="block truncate">{o.label}</span>{o.hint && <span className="block truncate text-[11px] text-muted-foreground">{(lang === 'ar' && o.hintAr) || (/^[A-Z][A-Z0-9_]+$/.test(o.hint) ? tx(humanize(o.hint)) : o.hint)}</span>}</span>
+                  <span className="min-w-0"><span className="block truncate">{named(o)}</span>{o.hint && <span className="block truncate text-[11px] text-muted-foreground">{(lang === 'ar' && o.hintAr) || (/^[A-Z][A-Z0-9_]+$/.test(o.hint) ? tx(humanize(o.hint)) : o.hint)}</span>}</span>
                   {o.id === value && <Check className="w-4 h-4 text-brand-600 shrink-0" />}
                 </button>
               ))}
@@ -83,7 +84,13 @@ export const isRequired = (f: RegField) => !f.optional && f.default == null && f
 
 function toInput(f: RegField, v: unknown): string {
   if (v == null) return '';
-  if (f.type === 'DateTime') return String(v).slice(0, 16);
+  if (f.type === 'DateTime') {
+    // The picker works in the reader's own clock; cutting the UTC text moved the time by the zone offset on every save.
+    const d = new Date(String(v));
+    if (Number.isNaN(+d)) return '';
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
   if (f.kind === 'json') return JSON.stringify(v, null, 2);
   return String(v);
 }
@@ -110,24 +117,51 @@ export function initialValues(fields: RegField[], row?: Record<string, unknown> 
   return v;
 }
 
-/** A form generated from the data model: one control per field, by its type. */
-export function RecordFields({ meta, model, values, onChange }: {
+/** The fields of a guided form: the chosen ones in the chosen order, or every editable field. */
+export function formFields(model: MetaModel, only?: string[]): RegField[] {
+  const all = editableFields(model);
+  if (!only) return all;
+  return only.map((n) => all.find((f) => f.name === n)).filter((f): f is RegField => !!f);
+}
+
+/**
+ * A form generated from the data model: one control per field, by its type.
+ * `only` picks and orders the fields of a guided form; `pickers` turns a plain
+ * text field that holds another record's id into a search box for that table;
+ * `labels` and `hints` word a field the way the screen's reader says it.
+ */
+export function RecordFields({ meta, model, values, onChange, only, pickers, labels, hints, choices, docs = true }: {
   meta: Meta; model: MetaModel; values: Record<string, string>; onChange: (name: string, v: string) => void;
+  only?: string[]; pickers?: Record<string, string>; labels?: Record<string, string>; hints?: Record<string, string>;
+  /** false = show only the hints the screen wrote, not the data model's own notes (which are written for integrators). */
+  docs?: boolean;
+  /** Field name → the values a free-text field may take here, as a drop-down. */
+  choices?: Record<string, Array<{ value: string; label: string }>>;
 }) {
   const { tx } = useTx();
-  const fields = useMemo(() => editableFields(model), [model]);
+  const fields = useMemo(() => formFields(model, only), [model, only]);
+  const base = useId();
   return (
     <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       {fields.map((f) => {
+        const id = `${base}-${f.name}`;
         const label = (
-          <Label className="text-xs font-medium">
-            {tx(fieldLabel(f.name))}{isRequired(f) && <span className="text-rose-500"> *</span>}
+          <Label htmlFor={id} className="text-xs font-medium">
+            {tx(labels?.[f.name] ?? fieldLabel(f.name))}{isRequired(f) && <span className="text-rose-500"> *</span>}
           </Label>
         );
         const v = values[f.name] ?? '';
         const wide = f.kind === 'json' || (f.type === 'String' && LONG_TEXT.test(f.name));
+        const hint = hints?.[f.name] ?? (docs ? f.doc : undefined);
         let control: React.ReactNode;
-        if (f.kind === 'ref' && f.ref) {
+        if (pickers?.[f.name]) {
+          control = <RefPicker meta={meta} target={pickers[f.name]} value={v || null} onChange={(id) => onChange(f.name, id ?? '')} />;
+        } else if (choices?.[f.name]) {
+          const opts = choices[f.name].map((o) => ({ value: o.value, label: tx(o.label) }));
+          // A value saved before the list existed stays selectable.
+          if (v && !opts.some((o) => o.value === v)) opts.unshift({ value: v, label: v });
+          control = <SelectMenu fullWidth size="md" value={v} onValueChange={(x) => onChange(f.name, x)} options={f.optional ? [{ value: '', label: '—' }, ...opts] : opts} placeholder={tx('Select…')} />;
+        } else if (f.kind === 'ref' && f.ref) {
           control = <RefPicker meta={meta} target={f.ref} value={v || null} onChange={(id) => onChange(f.name, id ?? '')} />;
         } else if (f.kind === 'enum') {
           const opts = (meta.enums[f.type] ?? []).map((e) => ({ value: e, label: tx(humanize(e)) }));
@@ -135,23 +169,23 @@ export function RecordFields({ meta, model, values, onChange }: {
         } else if (f.type === 'Boolean') {
           control = (
             <label className="flex items-center gap-2 h-9 text-sm">
-              <input type="checkbox" className="w-4 h-4 accent-brand-600" checked={v === 'true'} onChange={(e) => onChange(f.name, e.target.checked ? 'true' : 'false')} />
+              <input id={id} type="checkbox" className="w-4 h-4 accent-brand-600" checked={v === 'true'} onChange={(e) => onChange(f.name, e.target.checked ? 'true' : 'false')} />
               {tx('Yes')}
             </label>
           );
         } else if (f.kind === 'json') {
-          control = <Textarea rows={4} className="font-mono text-xs" value={v} onChange={(e) => onChange(f.name, e.target.value)} />;
+          control = <Textarea id={id} rows={4} className="font-mono text-xs" value={v} onChange={(e) => onChange(f.name, e.target.value)} />;
         } else if (wide) {
-          control = <Textarea rows={3} value={v} onChange={(e) => onChange(f.name, e.target.value)} />;
+          control = <Textarea id={id} rows={3} value={v} onChange={(e) => onChange(f.name, e.target.value)} />;
         } else {
-          const type = f.type === 'DateTime' ? 'datetime-local' : ['Int', 'Float', 'Decimal', 'BigInt'].includes(f.type) ? 'number' : 'text';
-          control = <Input type={type} step={f.type === 'Int' ? 1 : 'any'} value={v} onChange={(e) => onChange(f.name, e.target.value)} />;
+          const type = f.type === 'DateTime' ? 'datetime-local' : ['Int', 'Float', 'Decimal', 'BigInt'].includes(f.type) ? 'number' : /^(start|end)Time$/.test(f.name) ? 'time' : 'text';
+          control = <Input id={id} type={type} step={f.type === 'Int' ? 1 : 'any'} value={v} onChange={(e) => onChange(f.name, e.target.value)} dir={/Ar$/.test(f.name) ? 'rtl' : undefined} />;
         }
         return (
           <div key={f.name} className={cn('space-y-1.5', wide && 'sm:col-span-2')}>
             {label}
             {control}
-            {f.doc && <p className="text-[11px] text-muted-foreground">{tx(f.doc)}</p>}
+            {hint && <p className="text-[11px] text-muted-foreground">{tx(hint)}</p>}
           </div>
         );
       })}

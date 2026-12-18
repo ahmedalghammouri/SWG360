@@ -1,8 +1,20 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { HoldTarget, HoldType, NcrDisposition, NcrSeverity, NcrSource } from '@prisma/client';
 
 import { MesCore } from './core.service';
-import { type Actor, factoryOf, nextNo, requirePermission } from './common';
+import { type Actor, can, factoryOf, nextNo, requirePermission } from './common';
+
+export interface HoldInput {
+  type: HoldType;
+  target: HoldTarget;
+  reason: string;
+  panelId?: string;
+  productionOrderId?: string;
+  inventoryUnitId?: string;
+  itemId?: string;
+  operationId?: string;
+  ncrId?: string;
+}
 
 export interface OpenNcrInput {
   source: NcrSource;
@@ -27,7 +39,45 @@ export class QualityService {
 
   // ═════════════════════════════════════════════════════════ holds
 
-  async placeHold(user: Actor, input: { type: HoldType; target: HoldTarget; reason: string; panelId?: string; productionOrderId?: string; inventoryUnitId?: string; itemId?: string; operationId?: string; ncrId?: string }) {
+  /**
+   * Who may stop work by hand. Quality may place any hold; the owner of a
+   * material, engineering or safety problem may place a hold of that kind.
+   */
+  private static readonly HOLD_PERMISSION: Record<HoldType, string[]> = {
+    QUALITY: ['quality:write'],
+    CUSTOMER: ['quality:write', 'production:write'],
+    MATERIAL: ['quality:write', 'materials:write'],
+    ENGINEERING: ['quality:write', 'engineering:write'],
+    SAFETY: ['quality:write', 'safety:write'],
+  };
+
+  /** A hold placed by a person from a screen: checked, and the target must be in the caller's plant. */
+  async placeHold(user: Actor, input: HoldInput) {
+    const factoryId = factoryOf(user);
+    const allowed = QualityService.HOLD_PERMISSION[input?.type];
+    if (!allowed) throw new BadRequestException('Hold type is required');
+    if (!allowed.some((p) => can(user, p))) throw new ForbiddenException(`Missing permission ${allowed[0]}`);
+    if (!input.reason?.trim()) throw new BadRequestException('Reason is required');
+    const target: Partial<Record<HoldTarget, [string | undefined, () => Promise<number>]>> = {
+      PANEL: [input.panelId, () => this.prisma.panelUnit.count({ where: { id: input.panelId, factoryId } })],
+      PRODUCTION_ORDER: [input.productionOrderId, () => this.prisma.productionOrder.count({ where: { id: input.productionOrderId, factoryId } })],
+      INVENTORY_UNIT: [input.inventoryUnitId, () => this.prisma.inventoryUnit.count({ where: { id: input.inventoryUnitId, factoryId } })],
+      ITEM: [input.itemId, () => this.prisma.item.count({ where: { id: input.itemId, factoryId } })],
+      OPERATION: [input.operationId, () => this.prisma.panelOperation.count({ where: { id: input.operationId, factoryId } })],
+    };
+    const t = target[input.target];
+    if (!t) throw new BadRequestException('Hold target is required');
+    if (!t[0] || !(await t[1]())) throw new NotFoundException('The record to hold was not found');
+    if (input.ncrId && !(await this.prisma.ncr.count({ where: { id: input.ncrId, factoryId } }))) throw new NotFoundException('The NCR named on the hold was not found');
+    // Only the fields of a hold: nothing else from the request body reaches the record.
+    return this.hold(user, {
+      type: input.type, target: input.target, reason: input.reason.trim(), panelId: input.panelId, productionOrderId: input.productionOrderId,
+      inventoryUnitId: input.inventoryUnitId, itemId: input.itemId, operationId: input.operationId, ncrId: input.ncrId,
+    });
+  }
+
+  /** The hold itself, for workflows that have already checked the actor (NCR, forward trace). */
+  private async hold(user: Actor, input: HoldInput) {
     const factoryId = factoryOf(user);
     const holdNo = await nextNo(this.prisma, 'hold', 'holdNo', factoryId, 'HLD');
     const hold = await this.prisma.hold.create({ data: { factoryId, holdNo, ...input, placedById: user.id } });
@@ -66,11 +116,13 @@ export class QualityService {
    * on hold too, and panels already shipped are listed for a customer notice.
    */
   async holdWithTrace(user: Actor, input: { inventoryUnitId: string; reason: string; type?: HoldType }) {
+    requirePermission(user, 'quality:write');
+    if (!input?.reason?.trim()) throw new BadRequestException('Reason is required');
     const factoryId = factoryOf(user);
     const unit = await this.prisma.inventoryUnit.findFirst({ where: { id: input.inventoryUnitId, factoryId }, include: { item: true } });
     if (!unit) throw new NotFoundException('Serial or lot not found');
     const family = [unit.id, ...(await this.prisma.inventoryUnit.findMany({ where: { parentLotId: unit.id }, select: { id: true } })).map((u) => u.id)];
-    const unitHold = await this.placeHold(user, { type: input.type ?? 'QUALITY', target: 'INVENTORY_UNIT', inventoryUnitId: unit.id, reason: input.reason });
+    const unitHold = await this.hold(user, { type: input.type ?? 'QUALITY', target: 'INVENTORY_UNIT', inventoryUnitId: unit.id, reason: input.reason });
     const installs = await this.prisma.installedComponent.findMany({
       where: { inventoryUnitId: { in: family }, removedAt: null },
       include: { panel: { include: { productionOrder: { include: { salesOrderLine: { include: { salesOrder: { include: { project: { include: { customer: true } } } } } } } } } } },
@@ -84,7 +136,7 @@ export class QualityService {
       const p = i.panel;
       const proj = p.productionOrder.salesOrderLine.salesOrder.project;
       if (p.status === 'SHIPPED') { shipped.push({ serialNo: p.serialNo, project: proj.code, customer: proj.customer.name }); continue; }
-      await this.placeHold(user, { type: input.type ?? 'QUALITY', target: 'PANEL', panelId: p.id, reason: `${input.reason} (contains ${unit.lotNo ?? unit.serialNo})` });
+      await this.hold(user, { type: input.type ?? 'QUALITY', target: 'PANEL', panelId: p.id, reason: `${input.reason} (contains ${unit.lotNo ?? unit.serialNo})` });
       held.push(p.serialNo);
     }
     return { hold: unitHold, item: unit.item.itemNo, code: unit.lotNo ?? unit.serialNo, panelsHeld: held, panelsShipped: shipped };
@@ -112,8 +164,8 @@ export class QualityService {
     }
     if (!ncr) throw new ConflictException('Could not number the NCR');
     if (input.hold !== false) {
-      if (input.panelId) await this.placeHold(user, { type: 'QUALITY', target: 'PANEL', panelId: input.panelId, ncrId: ncr.id, reason: `${ncr.ncrNo}: ${ncr.title}` });
-      else if (input.inventoryUnitId) await this.placeHold(user, { type: 'QUALITY', target: 'INVENTORY_UNIT', inventoryUnitId: input.inventoryUnitId, ncrId: ncr.id, reason: `${ncr.ncrNo}: ${ncr.title}` });
+      if (input.panelId) await this.hold(user, { type: 'QUALITY', target: 'PANEL', panelId: input.panelId, ncrId: ncr.id, reason: `${ncr.ncrNo}: ${ncr.title}` });
+      else if (input.inventoryUnitId) await this.hold(user, { type: 'QUALITY', target: 'INVENTORY_UNIT', inventoryUnitId: input.inventoryUnitId, ncrId: ncr.id, reason: `${ncr.ncrNo}: ${ncr.title}` });
     }
     this.core.emit('swg.ncr.opened', { factoryId, title: `${ncr.ncrNo} ${ncr.severity.toLowerCase()}`, message: ncr.title, link: `/quality/ncr/${ncr.id}` });
     return ncr;
