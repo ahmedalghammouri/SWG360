@@ -1,156 +1,216 @@
 'use client';
 
-import { Suspense, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+/**
+ * Orders and planning: every order in the sequence the plant works them, with
+ * its dates, what the forecast expects and what holds it. From here a planner
+ * enters a job, changes priority and dates, stops, resumes, cancels and
+ * releases an order; Engineering keeps the package the order is built from.
+ */
+import { Suspense, useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ClipboardList, CheckCircle2, XCircle, AlertTriangle, Rocket, Loader2, ExternalLink } from 'lucide-react';
+import { useSearchParams } from 'next/navigation';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { AlertTriangle, CalendarRange, ClipboardList, FilePlus2, Hammer, Layers, PackageSearch, PauseCircle, Search, Truck } from 'lucide-react';
 
 import { api } from '@/services/api.client';
-import { useAuthStore } from '@/store/auth-store';
-import { apiProblem, fmtDate, useTx } from '@/lib/swg';
+import { fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Bar, DataTable, Empty, Loading, Mono, Page, PageHeader, Problems, Section, StatusPill } from '@/components/swg/ui';
+import { Input } from '@/components/ui/input';
+import { TabBar } from '@/components/swg/admin';
+import { Bar, DataTable, Empty, Kpi, Loading, Mono, Page, PageHeader, Problems, Section, StatusPill, type Column } from '@/components/swg/ui';
+import type { ForecastOrder } from '@/components/twin/types';
+import { useOrdersForecast } from '@/components/orders/forecast';
+import { NewJobDialog } from '@/components/orders/new-job-dialog';
+import { OrderSheet, PriorityChip } from '@/components/orders/order-sheet';
+import { dueOf, type PlanOrder, type Planning, type Scope, fmtDay } from '@/components/orders/types';
 
-interface Order {
-  id: string; orderNo: string; status: string; quantity: number; priority: number; plannedStart?: string; plannedEnd?: string; fatDate?: string;
-  progress: number; risk: string; family: { code: string; name: string; nameAr?: string };
-  salesOrderLine: { tag?: string; description?: string; salesOrder: { orderNo: string; project: { code: string; name: string; customer: { name: string } } } };
-  panels: Array<{ id: string; serialNo: string; tag: string; status: string }>;
-}
-interface GateCheck { key: string; label: string; ok: boolean; blocking: boolean; detail?: string; items?: Array<Record<string, unknown>> }
+type Filter = 'all' | 'unreleased' | 'floor' | 'hold' | 'late';
+const UNRELEASED = ['PLANNED', 'RELEASE_BLOCKED'];
 
-/** One reason the gate is shut, worded for the planner. */
-function GateItem({ it }: { it: Record<string, any> }) {
+/** What the forecast expects for an order, against its due date. */
+function Expected({ fc }: { fc?: ForecastOrder }) {
   const { tx } = useTx();
-  if ('short' in it) return (
-    <span><Mono className="text-[12px]">{it.itemNo}</Mono> {it.description}: {tx('need')} {it.required}, {tx('have')} {it.available}, <b className="text-rose-600">{tx('short')} {it.short}</b>{it.poNo && <> · {it.poNo} {tx('promised')} {fmtDate(it.promisedDate)}</>}</span>
+  if (!fc) return <span className="text-muted-foreground">—</span>;
+  return (
+    <div className="whitespace-nowrap">
+      <div className={cn('text-sm', fc.late && 'font-medium text-rose-600')}>{fmtDay(fc.finish)}</div>
+      {fc.slackDays != null && (
+        <div className={cn('text-[11px]', fc.late ? 'text-rose-600' : fc.atRisk ? 'text-amber-600' : 'text-muted-foreground')}>
+          {fc.late ? tx('{{n}} days late', { n: fmtNum(Math.abs(fc.slackDays), 1) }) : fc.atRisk ? tx('At risk: {{n}}%', { n: fc.risk }) : tx('{{n}} days to spare', { n: fmtNum(fc.slackDays, 1) })}
+        </div>
+      )}
+    </div>
   );
-  if ('docNo' in it) return <span><Mono className="text-[12px]">{it.docNo}</Mono> rev {it.revision} · {it.status}</span>;
-  return <span>{Object.entries(it).filter(([k, v]) => v != null && typeof v !== 'object' && !/id$/i.test(k)).map(([, v]) => String(v)).join(' · ')}</span>;
 }
 
 function Orders() {
   const { tx, pick } = useTx();
-  const qc = useQueryClient();
-  const canRelease = useAuthStore((s) => s.hasPermission('production:release'));
   const sp = useSearchParams();
+  const [scope, setScope] = useState<Scope>('open');
+  const [filter, setFilter] = useState<Filter>('all');
+  const [search, setSearch] = useState('');
   const [sel, setSel] = useState<string | null>(sp.get('id'));
-  const [filter, setFilter] = useState<'open' | 'all'>('open');
+  const [creating, setCreating] = useState(false);
 
-  const orders = useQuery({ queryKey: ['orders'], queryFn: () => api.get<Order[]>('/production/orders') });
-  const list = (orders.data ?? []).filter((o) => filter === 'all' || !['COMPLETED', 'CLOSED'].includes(o.status));
-  const current = list.find((o) => o.id === sel) ?? list[0];
+  const board = useQuery({ queryKey: ['planning', scope], queryFn: () => api.get<Planning>('/production/planning', { params: { scope } }), refetchInterval: 60_000, placeholderData: keepPreviousData });
+  const forecast = useOrdersForecast(scope === 'open' || !!sel);
+  const byId = useMemo(() => new Map((forecast.data?.orders ?? []).map((o) => [o.id, o])), [forecast.data]);
+  const orders = useMemo(() => board.data?.orders ?? [], [board.data]);
 
-  const gate = useQuery({
-    queryKey: ['gate', current?.id],
-    queryFn: () => api.get<{ checks: GateCheck[]; canRelease: boolean }>(`/production/orders/${current!.id}/gate`),
-    enabled: !!current && ['PLANNED', 'RELEASE_BLOCKED'].includes(current.status),
-  });
-  const release = useMutation({
-    mutationFn: () => api.post<{ released: boolean; panelsCreated?: number }>(`/production/orders/${current!.id}/release`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['orders'] }); qc.invalidateQueries({ queryKey: ['gate'] }); qc.invalidateQueries({ queryKey: ['sidebar-counts'] }); },
-  });
+  // The open order is kept in the address, so a notification or a colleague's link opens the same one.
+  const open = useCallback((id: string | null) => {
+    setSel(id);
+    const u = new URL(window.location.href);
+    if (id) u.searchParams.set('id', id); else u.searchParams.delete('id');
+    window.history.replaceState(window.history.state, '', u);
+  }, []);
+  const inList = orders.find((o) => o.id === sel);
+  const one = useQuery({ queryKey: ['planning-order', sel], queryFn: () => api.get<PlanOrder>(`/production/orders/${sel}`), enabled: !!sel && !inList, retry: false });
+  const current = inList ?? (sel ? one.data : undefined);
 
-  const counts = (s: string[]) => (orders.data ?? []).filter((o) => s.includes(o.status)).length;
+  const isLate = (o: PlanOrder) => { const f = byId.get(o.id); return !!f && (f.late || f.atRisk); };
+  const counts = {
+    unreleased: orders.filter((o) => UNRELEASED.includes(o.status)).length,
+    floor: orders.filter((o) => !UNRELEASED.includes(o.status)).length,
+    hold: orders.filter((o) => o.onHold).length,
+    late: orders.filter(isLate).length,
+  };
+  const shown = useMemo(() => {
+    const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return orders.filter((o) => {
+      if (scope === 'open') {
+        if (filter === 'unreleased' && !UNRELEASED.includes(o.status)) return false;
+        if (filter === 'floor' && UNRELEASED.includes(o.status)) return false;
+        if (filter === 'hold' && !o.onHold) return false;
+        if (filter === 'late') { const f = byId.get(o.id); if (!f || !(f.late || f.atRisk)) return false; }
+      }
+      if (!words.length) return true;
+      const text = [o.orderNo, o.jobNo, o.tag, o.description, o.title, o.project.code, o.project.name, o.project.nameAr, o.customer?.name, o.customer?.nameAr, o.family.code, o.prifNo].filter(Boolean).join(' ').toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [orders, scope, filter, search, byId]);
+
+  const orderCell = (o: PlanOrder) => (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5"><Mono className="font-semibold">{o.orderNo}</Mono>{o.onHold && <PauseCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" aria-label={tx('On hold')} />}</div>
+      <div className="text-xs text-muted-foreground truncate max-w-[200px]"><bdi>{o.tag ?? o.description}</bdi></div>
+    </div>
+  );
+  const projectCell = (o: PlanOrder) => (
+    <div className="min-w-0"><Mono>{o.project.code}</Mono><div className="text-xs text-muted-foreground truncate max-w-[180px]">{pick(o.customer) || pick(o.project)}</div></div>
+  );
+  const familyCell = (o: PlanOrder) => <span className="text-sm whitespace-nowrap"><bdi>{o.family.code}</bdi> × {o.quantity}</span>;
+
+  const columns: Array<Column<PlanOrder>> = scope === 'open' ? [
+    { key: 'priority', header: tx('Priority'), cell: (o) => <PriorityChip value={o.priority} /> },
+    { key: 'orderNo', header: tx('Order'), cell: orderCell },
+    { key: 'project', header: tx('Project'), cell: projectCell },
+    { key: 'family', header: tx('Family'), cell: familyCell },
+    {
+      key: 'due', header: tx('Due date'), cell: (o) => (
+        <div className="whitespace-nowrap">
+          <div className="text-sm">{dueOf(o) ? fmtDay(dueOf(o)) : '—'}</div>
+          <div className="text-[11px] text-muted-foreground">{o.plannedStart ? tx('Start {{date}}', { date: fmtDay(o.plannedStart) }) : tx('Starts when ready')}</div>
+        </div>
+      ),
+    },
+    { key: 'finish', header: tx('Expected finish'), cell: (o) => <Expected fc={byId.get(o.id)} /> },
+    {
+      key: 'progress', header: tx('Progress'), cell: (o) => (UNRELEASED.includes(o.status)
+        ? (
+          <div>
+            <StatusPill status={o.prepStatus} />
+            {o.package && !o.package.ready && <div className="mt-0.5 text-[11px] text-muted-foreground">{!o.package.bom && !o.package.documents ? tx('Engineering package not entered') : tx('Engineering: {{a}} of {{b}} documents approved', { a: o.package.approved, b: o.package.documents })}</div>}
+          </div>
+        )
+        : <div className="w-28"><Bar value={o.progress} tone={byId.get(o.id)?.late ? 'bad' : 'progress'} /><div className="text-[11px] text-muted-foreground mt-0.5">{o.progress}% · {tx('{{a}} of {{b}} units', { a: o.units.length, b: o.quantity })}</div></div>),
+    },
+    { key: 'status', header: tx('Status'), cell: (o) => <div className="flex flex-wrap gap-1"><StatusPill status={o.status} />{o.onHold && <StatusPill tone="bad" label={tx('On hold')} />}</div> },
+  ] : scope === 'done' ? [
+    { key: 'orderNo', header: tx('Order'), cell: orderCell },
+    { key: 'project', header: tx('Project'), cell: projectCell },
+    { key: 'family', header: tx('Family'), cell: familyCell },
+    { key: 'due', header: tx('Due date'), cell: (o) => <span className="text-sm whitespace-nowrap">{dueOf(o) ? fmtDay(dueOf(o)) : '—'}</span> },
+    { key: 'completed', header: tx('Completed'), cell: (o) => <span className="text-sm whitespace-nowrap">{o.completedAt ? fmtDay(o.completedAt) : '—'}</span> },
+    { key: 'status', header: tx('Status'), cell: (o) => <StatusPill status={o.status} /> },
+  ] : [
+    { key: 'orderNo', header: tx('Order'), cell: orderCell },
+    { key: 'project', header: tx('Project'), cell: projectCell },
+    { key: 'family', header: tx('Family'), cell: familyCell },
+    { key: 'cancelled', header: tx('Cancelled'), cell: (o) => <span className="text-sm whitespace-nowrap">{o.cancelled ? fmtDay(o.cancelled.at) : '—'}</span> },
+    { key: 'by', header: tx('By'), cell: (o) => <span className="text-sm">{o.cancelled?.by ? pick(o.cancelled.by) : '—'}</span> },
+    { key: 'reason', header: tx('Reason'), cell: (o) => <span className="text-sm text-muted-foreground line-clamp-2 max-w-[360px]"><bdi>{o.cancelled?.reason || '—'}</bdi></span> },
+  ];
+
+  if (board.isLoading) return <Page><Loading /></Page>;
+  const may = board.data?.may;
+  const totals = board.data?.totals ?? { open: 0, done: 0, cancelled: 0 };
+  const nothingYet = !totals.open && !totals.done && !totals.cancelled;
+  const tile = (f: Filter) => ({ onClick: () => { setScope('open'); setFilter(filter === f && scope === 'open' ? 'all' : f); }, className: cn('text-start rounded-xl transition', scope === 'open' && filter === f && 'ring-2 ring-brand-600/60') });
 
   return (
-    <Page>
+    <Page className="max-w-none">
       <PageHeader
         icon={ClipboardList}
-        title={tx('Orders & release gate')}
-        subtitle={tx('An order reaches the floor only when drawings, BOM, routing, ITP, test plan and material are ready (BR-01)')}
+        eyebrow={tx('Plan')}
+        title={tx('Orders and planning')}
+        subtitle={tx('Enter a job, set its priority and its dates, stop it, cancel it and release it to the floor. The schedule and the forecast follow every change at once.')}
         actions={
-          <div className="flex rounded-lg border p-0.5 text-sm">
-            {(['open', 'all'] as const).map((f) => (
-              <button key={f} onClick={() => setFilter(f)} className={cn('px-3 py-1 rounded-md', filter === f ? 'bg-brand-700 text-white' : 'text-muted-foreground')}>{f === 'open' ? tx('Open') : tx('All')}</button>
-            ))}
-          </div>
+          <>
+            <Button asChild variant="outline" size="sm"><Link href="/schedule"><CalendarRange className="w-4 h-4" />{tx('Production schedule')}</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href="/preparation"><PackageSearch className="w-4 h-4" />{tx('Production preparation')}</Link></Button>
+            {may?.create && <Button size="sm" onClick={() => setCreating(true)}><FilePlus2 className="w-4 h-4" />{tx('New job')}</Button>}
+          </>
         }
       />
-      <div className="flex flex-wrap gap-2 text-sm">
-        <StatusPill status="PLANNED" label={`${tx('Planned')} · ${counts(['PLANNED'])}`} />
-        <StatusPill status="RELEASE_BLOCKED" label={`${tx('Release blocked')} · ${counts(['RELEASE_BLOCKED'])}`} />
-        <StatusPill status="IN_PROGRESS" label={`${tx('In progress')} · ${counts(['RELEASED', 'IN_PROGRESS'])}`} />
-        <StatusPill status="COMPLETED" label={`${tx('Completed')} · ${counts(['COMPLETED'])}`} />
+      {board.isError && <Problems title="The orders could not be loaded" />}
+
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+        <button type="button" {...tile('all')}><Kpi label={tx('Open orders')} value={fmtNum(totals.open)} icon={Layers} hint={tx('In working sequence')} /></button>
+        <button type="button" {...tile('unreleased')}><Kpi label={tx('Not released yet')} value={fmtNum(counts.unreleased)} icon={PackageSearch} hint={tx('In preparation')} /></button>
+        <button type="button" {...tile('floor')}><Kpi label={tx('On the floor')} value={fmtNum(counts.floor)} icon={Hammer} tone="progress" hint={tx('Released or in work')} /></button>
+        <button type="button" {...tile('hold')}><Kpi label={tx('On hold')} value={fmtNum(counts.hold)} icon={PauseCircle} tone={counts.hold ? 'bad' : 'muted'} hint={tx('Stopped with a reason')} /></button>
+        <button type="button" {...tile('late')}><Kpi label={tx('Late or at risk')} value={forecast.data ? fmtNum(counts.late) : '—'} icon={AlertTriangle} tone={!forecast.data ? 'muted' : counts.late ? 'bad' : 'good'} hint={tx('By the forecast')} /></button>
+        <Kpi label={tx('Last finish')} value={forecast.data?.kpis.lastFinish ? <span className="block font-sans text-lg leading-8 whitespace-nowrap">{fmtDay(forecast.data.kpis.lastFinish)}</span> : '—'} icon={Truck} hint={tx('Expected by the forecast')} />
       </div>
 
-      <div className="grid grid-cols-1 2xl:grid-cols-[1fr_440px] gap-4 items-start">
-        <Section bodyClassName="p-0 px-4">
-          <DataTable
-            loading={orders.isLoading}
-            rows={list}
-            onRowClick={(o) => setSel(o.id)}
-            rowClassName={(o) => (o.id === current?.id ? 'bg-brand-500/5' : undefined)}
-            columns={[
-              { key: 'orderNo', header: tx('Order'), cell: (o) => <div><Mono className="font-semibold">{o.orderNo}</Mono><div className="text-xs text-muted-foreground">{o.salesOrderLine.tag ?? o.salesOrderLine.description}</div></div> },
-              { key: 'project', header: tx('Project'), cell: (o) => <div className="min-w-0"><Mono>{o.salesOrderLine.salesOrder.project.code}</Mono><div className="text-xs text-muted-foreground truncate max-w-[220px]">{o.salesOrderLine.salesOrder.project.name}</div></div> },
-              { key: 'family', header: tx('Family'), cell: (o) => <span className="text-sm">{o.family.code}</span> },
-              { key: 'qty', header: tx('Qty'), align: 'end', cell: (o) => <Mono>{o.quantity}</Mono> },
-              { key: 'due', header: tx('Due'), cell: (o) => <span className="text-sm whitespace-nowrap">{fmtDate(o.plannedEnd)}</span> },
-              { key: 'progress', header: tx('Progress'), cell: (o) => <div className="w-28"><Bar value={o.progress} tone={o.risk === 'LATE' ? 'bad' : o.risk === 'AT_RISK' ? 'warn' : 'good'} /><div className="text-[11px] text-muted-foreground mt-0.5">{o.progress}% · {o.panels.length}/{o.quantity} {tx('panels')}</div></div> },
-              { key: 'risk', header: tx('Risk'), cell: (o) => <StatusPill status={o.risk} /> },
-              { key: 'status', header: tx('Status'), cell: (o) => <StatusPill status={o.status} /> },
-            ]}
-          />
-        </Section>
-
-        <div className="2xl:sticky 2xl:top-4 space-y-4">
-          {!current ? <Section><Empty>{tx('Pick an order')}</Empty></Section> : (
-            <Section
-              title={<span className="flex items-center gap-2"><Mono>{current.orderNo}</Mono><StatusPill status={current.status} /></span>}
-              subtitle={`${current.salesOrderLine.salesOrder.project.customer.name} · ${pick(current.family)}`}
-              actions={<Link href={`/data/production-orders/${current.id}`} className="text-muted-foreground hover:text-foreground"><ExternalLink className="w-4 h-4" /></Link>}
-            >
-              {['PLANNED', 'RELEASE_BLOCKED'].includes(current.status) ? (
-                <div className="space-y-3">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx('Release gate')}</div>
-                  {gate.isLoading ? <Loading /> : (
-                    <ul className="space-y-2">
-                      {gate.data?.checks.map((c) => (
-                        <li key={c.key} className={cn('rounded-lg border px-3 py-2', !c.ok && c.blocking && 'border-rose-500/30 bg-rose-500/5', !c.ok && !c.blocking && 'border-amber-500/30 bg-amber-500/5')}>
-                          <div className="flex items-start gap-2">
-                            {c.ok ? <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" /> : c.blocking ? <XCircle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" /> : <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />}
-                            <div className="min-w-0">
-                              <div className="text-sm font-medium">{tx(c.label)}</div>
-                              {c.detail && <div className="text-xs text-muted-foreground">{c.detail}</div>}
-                              {!c.ok && !!c.items?.length && (
-                                <ul className="mt-1 text-xs space-y-0.5">
-                                  {c.items.filter((it) => it.ok !== true).slice(0, 6).map((it, i) => <li key={i} className="text-[12px] text-muted-foreground"><GateItem it={it} /></li>)}
-                                </ul>
-                              )}
-                            </div>
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {release.data && !release.data.released && <Problems title={tx('Release refused: the order is now marked release blocked')} />}
-                  {release.data?.released && <Problems tone="good" title={tx('Released: {{n}} panels created with serials, QR codes and travelers', { n: release.data.panelsCreated })} />}
-                  {release.isError && <Problems title={apiProblem(release.error).message} problems={apiProblem(release.error).problems} />}
-                  {canRelease && (
-                    <Button className="w-full" disabled={release.isPending || !gate.data} onClick={() => release.mutate()} variant={gate.data?.canRelease ? 'default' : 'outline'}>
-                      {release.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Rocket className="w-4 h-4" />}
-                      {gate.data?.canRelease ? tx('Release to the floor') : tx('Try release (will be blocked)')}
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx('Panels')}</div>
-                  {current.panels.map((p) => (
-                    <Link key={p.id} href={`/station/traveler/${p.id}`} className="flex items-center justify-between rounded-lg border px-3 py-2 hover:bg-muted/40">
-                      <div><Mono className="font-semibold">{p.serialNo}</Mono><div className="text-xs text-muted-foreground">{p.tag}</div></div>
-                      <StatusPill status={p.status} />
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </Section>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <TabBar<Scope> value={scope} onChange={(s) => { setScope(s); setFilter('all'); }} tabs={[
+          { key: 'open', label: `${tx('Open')} · ${totals.open}` }, { key: 'done', label: `${tx('Completed')} · ${totals.done}` }, { key: 'cancelled', label: `${tx('Cancelled')} · ${totals.cancelled}` },
+        ]} />
+        <div className="relative w-full sm:w-80">
+          <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tx('Search order, job, tag, project or customer')} className="ps-9 h-9" />
         </div>
       </div>
+
+      <Section
+        title={scope === 'open' ? tx('Orders in working sequence') : scope === 'done' ? tx('Completed orders') : tx('Cancelled orders')}
+        subtitle={scope === 'open' ? tx('By priority, then due date. Open an order to change its plan or to stop it.') : scope === 'cancelled' ? tx('A cancelled order keeps its number and history. Open it to reopen it.') : undefined}
+        bodyClassName="p-0 px-4"
+        actions={scope === 'open' && filter !== 'all' ? <Button variant="ghost" size="sm" onClick={() => setFilter('all')}>{tx('Show all')}</Button> : undefined}
+      >
+        {nothingYet ? (
+          <Empty icon={ClipboardList}>
+            <div className="space-y-3 max-w-md">
+              <p>{tx('No order yet. A job arrives from the ERP link, or is entered here by hand: job number, project, and one item per panel type.')}</p>
+              {may?.create && <Button size="sm" onClick={() => setCreating(true)}><FilePlus2 className="w-4 h-4" />{tx('Enter the first job')}</Button>}
+            </div>
+          </Empty>
+        ) : (
+          <DataTable
+            rows={shown}
+            columns={columns}
+            onRowClick={(o) => open(o.id)}
+            rowClassName={(o) => cn(o.id === sel && 'bg-brand-500/5', o.onHold && scope === 'open' && 'bg-rose-500/[0.04]')}
+            empty={search.trim() || filter !== 'all' ? tx('No order matches') : tx('Nothing to show')}
+          />
+        )}
+      </Section>
+
+      {sel && <OrderSheet order={current} loading={one.isLoading && !inList} forecast={current ? byId.get(current.id) : undefined} base={forecast.data} onClose={() => open(null)} />}
+      {creating && <NewJobDialog base={forecast.data} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); setScope('open'); setFilter('all'); open(id); }} />}
     </Page>
   );
 }

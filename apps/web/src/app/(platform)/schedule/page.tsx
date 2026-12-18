@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertTriangle, CalendarRange, Clock, Factory, Gauge, Layers, Pin, PinOff, RefreshCw, Timer, Truck, UserRound,
+  AlertTriangle, CalendarRange, ClipboardList, Clock, Factory, Gauge, Layers, Pin, PinOff, RefreshCw, Timer, Truck, UserRound,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
@@ -98,6 +98,7 @@ export default function SchedulePage() {
         actions={
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">{tx('Updated')} {fmtDate(data.generatedAt, true)}</span>
+            <Button asChild variant="outline" size="sm" title={tx('Priority, dates, hold and cancel of an order are changed on the planning board')}><Link href="/orders"><ClipboardList className="w-4 h-4" />{tx('Orders and planning')}</Link></Button>
             <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={cn('w-4 h-4', isFetching && 'animate-spin')} />{tx('Recalculate')}</Button>
           </div>
         }
@@ -149,7 +150,7 @@ export default function SchedulePage() {
                 {data.orders.map((o) => (
                   <tr key={o.id} className="border-b last:border-0">
                     <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: o.color }} /><Mono className="font-semibold">{o.orderNo}</Mono></div>
+                      <Link href={`/orders?id=${o.id}`} className="flex items-center gap-2 hover:underline underline-offset-2" title={tx('Open the order: priority, dates, hold')}><span className="w-2.5 h-2.5 rounded-sm" style={{ background: o.color }} /><Mono className="font-semibold">{o.orderNo}</Mono></Link>
                       <div className="text-[11px] text-muted-foreground mt-0.5">{o.forecast ? tx('Not released yet') : tx(o.status === 'IN_PROGRESS' ? 'In progress' : 'Released')}{o.shortage ? ` · ${tx('waiting for material')}` : ''}</div>
                     </td>
                     <td className="px-4 py-2.5"><div className="font-medium">{o.project}</div><div className="text-[11px] text-muted-foreground">{lang === 'ar' && o.customerAr ? o.customerAr : o.customer}</div></td>
@@ -210,6 +211,7 @@ export default function SchedulePage() {
                 )}
                 <div className="flex flex-wrap gap-2">
                   {sel.unitId && <Button asChild variant="outline" size="sm"><Link href={`/station/traveler/${sel.unitId}`}><UserRound className="w-4 h-4" />{tx('Open traveler')}</Link></Button>}
+                  <Button asChild variant="outline" size="sm"><Link href={`/orders?id=${sel.orderId}`}><ClipboardList className="w-4 h-4" />{tx('Open the order')}</Link></Button>
                   {canPlan && sel.pinned && sel.operationId && <Button variant="outline" size="sm" onClick={() => unpin.mutate(sel.operationId!)} disabled={unpin.isPending}><PinOff className="w-4 h-4" />{tx('Give back to the scheduler')}</Button>}
                 </div>
                 {canPlan && (sel.status === 'planned' || sel.status === 'blocked' || sel.status === 'forecast') && (

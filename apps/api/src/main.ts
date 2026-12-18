@@ -42,6 +42,9 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { logger });
   const configService = app.get(ConfigService);
 
+  // A real job's BOM and wire marker table (the ERP message, the engineering package) pass the 100 KB default.
+  app.useBodyParser('json', { limit: '4mb' });
+
   // Security
   app.use(helmet({
     crossOriginEmbedderPolicy: false,

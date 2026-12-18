@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import type { HoldTarget, HoldType, NcrDisposition, NcrSeverity, NcrSource } from '@prisma/client';
+import type { Hold, HoldTarget, HoldType, NcrDisposition, NcrSeverity, NcrSource } from '@prisma/client';
 
 import { MesCore } from './core.service';
 import { type Actor, can, factoryOf, nextNo, requirePermission } from './common';
+import { refusal, say, word } from '../../common/say';
 
 export interface HoldInput {
   type: HoldType;
@@ -31,6 +32,13 @@ export interface OpenNcrInput {
   /** Put the panel or unit on hold (default true; BR-12). */
   hold?: boolean;
 }
+
+/** Holds planning and preparation place on a whole order, and lift themselves. */
+export const PLANNING_HOLDS: HoldType[] = ['CUSTOMER', 'MATERIAL', 'ENGINEERING'];
+
+/** Planning may lift its own kind of hold on an order; one tied to an NCR waits for the NCR. */
+export const planningMayLift = (h: { type: HoldType; target: HoldTarget; panelId: string | null; ncrId: string | null }) =>
+  h.target === 'PRODUCTION_ORDER' && !h.panelId && !h.ncrId && PLANNING_HOLDS.includes(h.type);
 
 @Injectable()
 export class QualityService {
@@ -100,15 +108,94 @@ export class QualityService {
       }
     }
     if (pin) await this.core.sign(user, pin, 'RELEASED', 'Hold', h.id, h, note);
-    await this.prisma.hold.update({ where: { id }, data: { status: 'RELEASED', releasedById: user.id, releasedAt: new Date(), releaseNote: note } });
+    await this.lift(user, h, note);
+    this.core.emit('swg.hold.released', { factoryId, title: `${h.holdNo} released`, message: note ?? h.reason, link: '/quality' });
+    return { ok: true };
+  }
+
+  /** The release itself: the record, and the status of what was held follows. */
+  private async lift(user: Actor, h: Hold, note?: string) {
+    await this.prisma.hold.update({ where: { id: h.id }, data: { status: 'RELEASED', releasedById: user.id, releasedAt: new Date(), releaseNote: note } });
     if (h.inventoryUnitId) {
       const unit = await this.prisma.inventoryUnit.findUnique({ where: { id: h.inventoryUnitId } });
       const others = await this.prisma.hold.count({ where: { inventoryUnitId: h.inventoryUnitId, status: 'ACTIVE' } });
       if (unit?.status === 'ON_HOLD' && !others) await this.prisma.inventoryUnit.update({ where: { id: unit.id }, data: { status: Number(unit.remainingQty) > 0 ? 'AVAILABLE' : 'INSTALLED' } });
     }
     if (h.panelId) await this.core.recomputePanel(h.panelId);
-    this.core.emit('swg.hold.released', { factoryId, title: `${h.holdNo} released`, message: note ?? h.reason, link: '/quality' });
-    return { ok: true };
+    if (h.productionOrderId && !h.panelId) {
+      // The order shows the reason of the hold that is still on it, or none.
+      const left = await this.prisma.hold.findFirst({ where: { productionOrderId: h.productionOrderId, panelId: null, status: 'ACTIVE' }, orderBy: { createdAt: 'desc' }, select: { reason: true } });
+      await this.prisma.productionOrder.updateMany({ where: { id: h.productionOrderId }, data: { holdReason: left?.reason ?? null } });
+    }
+  }
+
+  // ═════════════════════════════════════════════════════════ holds on a whole order
+
+  /**
+   * A hold on a whole order, placed by planning or by production preparation
+   * (the caller has checked who is asking). While it stands the order cannot be
+   * released and none of its units can start a step. Quality and safety holds
+   * are not placed this way: they belong to the quality and safety screens.
+   */
+  async holdOrder(user: Actor, orderId: string, type: HoldType | undefined, reason: string | undefined) {
+    const factoryId = factoryOf(user);
+    const kind = type ?? 'CUSTOMER';
+    if (!PLANNING_HOLDS.includes(kind)) throw new BadRequestException('Planning places customer, material and engineering holds; a quality or safety hold is placed by quality or safety');
+    const text = typeof reason === 'string' ? reason.trim() : '';
+    if (!text) throw new BadRequestException('A reason is required');
+    if (text.length > 500) throw new BadRequestException('The reason holds at most 500 characters');
+    const o = await this.prisma.productionOrder.findFirst({ where: { id: orderId, factoryId, deletedAt: null }, select: { id: true, orderNo: true, status: true, _count: { select: { panelUnits: true } } } });
+    if (!o) throw new NotFoundException('Work order not found');
+    if (['COMPLETED', 'CLOSED', 'CANCELLED'].includes(o.status)) throw new ConflictException(say`${o.orderNo} is ${word(o.status.toLowerCase())} and cannot be put on hold`);
+    const same = await this.prisma.hold.findFirst({ where: { productionOrderId: orderId, panelId: null, status: 'ACTIVE', type: kind }, select: { holdNo: true } });
+    if (same) throw new ConflictException(say`${o.orderNo} is already on hold for this reason (${same.holdNo}): resume it first, or pick another kind of hold`);
+    let hold: Hold | undefined;
+    for (let i = 0; i < 3 && !hold; i++) {
+      try {
+        const holdNo = await nextNo(this.prisma, 'hold', 'holdNo', factoryId, 'HLD');
+        hold = await this.prisma.hold.create({ data: { factoryId, holdNo, type: kind, target: 'PRODUCTION_ORDER', productionOrderId: orderId, reason: text, placedById: user.id } });
+      } catch (e) { if (i === 2) throw e; }
+    }
+    if (!hold) throw new ConflictException('Could not number the hold');
+    await this.prisma.productionOrder.update({ where: { id: orderId }, data: { holdReason: text } });
+    this.core.emit('swg.order.held', {
+      factoryId, title: `${o.orderNo} put on hold (${hold.holdNo})`, message: text, link: `/orders?id=${orderId}`, data: { orderId, holdNo: hold.holdNo, type: kind },
+      // people on the floor hear it when units of the order are already there
+      roles: o._count.panelUnits ? ['DEPARTMENT_LEADER'] : [],
+    });
+    return hold;
+  }
+
+  /**
+   * Resume an order: the holds planning placed on it are lifted (the caller
+   * has checked who is asking). A quality or safety hold, or one tied to an
+   * NCR, stays until quality releases it; the answer names what is left.
+   * With `placedBy`, only the holds that person placed are lifted: whoever
+   * stopped an order may let it go again without the right to release work.
+   */
+  async resumeOrder(user: Actor, orderId: string, note: string | undefined, opts: { placedBy?: string } = {}) {
+    const factoryId = factoryOf(user);
+    const o = await this.prisma.productionOrder.findFirst({ where: { id: orderId, factoryId, deletedAt: null }, select: { id: true, orderNo: true, prepStatus: true } });
+    if (!o) throw new NotFoundException('Work order not found');
+    const active = await this.prisma.hold.findMany({ where: { productionOrderId: orderId, panelId: null, status: 'ACTIVE' }, orderBy: { createdAt: 'asc' } });
+    const mine = active.filter((h) => planningMayLift(h) && (!opts.placedBy || h.placedById === opts.placedBy));
+    const left = active.filter((h) => !mine.includes(h));
+    // An order held from the preparation screen before holds were records has only its stage to show for it.
+    const legacy = o.prepStatus === 'ON_HOLD' && !opts.placedBy;
+    if (!mine.length && !legacy) {
+      const others = left.filter(planningMayLift);
+      if (others.length) throw new ForbiddenException(say`${o.orderNo} was put on hold by someone else (${others.map((h) => h.holdNo).join(', ')}): it is resumed by whoever placed the hold, or by a role that may release work`);
+      if (left.length) throw new ConflictException(refusal(say`${o.orderNo} is held by quality or safety: the hold is released from the quality screen`, left.map((h) => say`${h.holdNo} ${word(h.type.toLowerCase())}: ${h.reason}`)));
+      throw new ConflictException(say`${o.orderNo} is not on hold`);
+    }
+    const text = typeof note === 'string' && note.trim() ? note.trim().slice(0, 500) : undefined;
+    for (const h of mine) await this.lift(user, h, text);
+    if (!mine.length) await this.prisma.productionOrder.update({ where: { id: orderId }, data: { holdReason: left[0]?.reason ?? null } });
+    this.core.emit('swg.order.resumed', {
+      factoryId, title: `${o.orderNo} resumed`, link: `/orders?id=${orderId}`, data: { orderId },
+      message: [text ?? mine.map((h) => h.reason).join('; '), left.length ? `Still held: ${left.map((h) => h.holdNo).join(', ')}` : ''].filter(Boolean).join('. ') || 'Hold lifted',
+    });
+    return { ok: true, released: mine.map((h) => h.holdNo), remaining: left.map((h) => ({ holdNo: h.holdNo, type: h.type, reason: h.reason })), legacy };
   }
 
   /**

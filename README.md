@@ -15,7 +15,7 @@ English and Arabic (full RTL) throughout.
 |---|---|---|
 | Plant | Factory map, sign-in, apps launcher, cockpit (KPIs refreshed live) | `/cockpit` |
 | Digital twin | The whole plant in 3D from the live records: units on their positions, crews, machines, cranes, alerts; walk-through, replay of a day or a week, heat map, measuring, real 3D models and a site scan, wall screen; plant layout editor with DXF import and export; the forecast of every order (expected, early and safe finish, bottleneck) played on the same floor, and what-if scenarios ([guide](docs/twin/README.md)) | `/twin/*` |
-| Plan | Orders and release gate (BR-01), WIP board, labour and capacity | `/production/orders`, `/cockpit/wip`, `/cockpit/labour`, `/cockpit/capacity` |
+| Plan | Orders and planning: new job, priority, dates, hold, cancel, engineering package, release gate (BR-01); WIP board, labour and capacity | `/production/planning`, `/production/jobs`, `/production/orders`, `/cockpit/wip`, `/cockpit/labour`, `/cockpit/capacity` |
 | Build | Station terminal and e-traveler: scan-to-verify, torque, wiring, checkpoints, hold points, andon | `/production/operations/*`, `/production/traveler/:panel` |
 | Materials | IQC (accept, concession, reject), serials and lots, kits, shortages, receipts | `/quality/iqc/:id`, data API |
 | Prove | Test bay and test runs, FAT with punch list and witness signature, NCRs with disposition and rework, holds with hold-trace | `/test/*`, `/quality/*` |
@@ -107,7 +107,7 @@ All demo users sign in with password `Swg360!demo`; the signature PIN is `1234`.
 | `admin@swg360.demo` | Super admin | Everything, users and roles |
 | `plant.manager@swg360.demo` | Plant manager | Cockpit |
 | `production.manager@swg360.demo` | Production manager | Cockpit |
-| `planner@swg360.demo` | Planner | Orders and release gate |
+| `planner@swg360.demo` | Planner | Orders and planning |
 | `supervisor@swg360.demo` | Production supervisor | Station, WIP |
 | `design.engineer@swg360.demo` | Design engineer | Records, data model |
 | `quality.manager@swg360.demo` | Quality manager | NCRs, data books |

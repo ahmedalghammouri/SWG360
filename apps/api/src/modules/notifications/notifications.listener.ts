@@ -106,6 +106,12 @@ export const EVENT_ROUTES: Record<string, Route> = {
   'swg.inspection.failed':   { type: T.QUALITY, category: 'QUALITY', severity: S.ERROR, roles: [R.QUALITY_SUPERVISOR, R.QUALITY_MANAGER, R.PRODUCTION_SUPERVISOR] },
   'swg.rework.required':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.PRODUCTION_SUPERVISOR, R.DEPARTMENT_LEADER, R.PLANNER, R.DESIGN_ENGINEER] },
   'swg.order.latestart':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.PRODUCTION_MANAGER, R.MASTER_PLANNER, R.PRODUCTION_SUPERVISOR] },
+  // planning board: a job entered by hand, and what a planner does to an order
+  'swg.job.created':         { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.INFO, roles: [R.MASTER_PLANNER, R.PLANNER, R.PRODUCTION_SUPERVISOR, R.DESIGN_ENGINEER] },
+  'swg.order.replanned':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.INFO, roles: [R.PRODUCTION_MANAGER, R.MASTER_PLANNER, R.PLANNER, R.PRODUCTION_SUPERVISOR] },
+  'swg.order.held':          { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.PRODUCTION_MANAGER, R.MASTER_PLANNER, R.PLANNER, R.PRODUCTION_SUPERVISOR] },
+  'swg.order.resumed':       { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.SUCCESS, roles: [R.PRODUCTION_MANAGER, R.MASTER_PLANNER, R.PLANNER, R.PRODUCTION_SUPERVISOR] },
+  'swg.order.cancelled':     { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.WARNING, roles: [R.PRODUCTION_MANAGER, R.MASTER_PLANNER, R.PLANNER] },
 
 };
 

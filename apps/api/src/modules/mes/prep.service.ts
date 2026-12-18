@@ -1,9 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import type { PackageItemType, Prisma, ReplenishmentType, WarehouseType } from '@prisma/client';
+import type { HoldType, PackageItemType, PrepStatus, Prisma, ReplenishmentType, WarehouseType } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { MesCore } from './core.service';
-import { type Actor, can, factoryOf, nextNo, requirePermission } from './common';
+import { QualityService } from './quality.service';
+import { ACTIVE_HOLD, type Actor, can, factoryOf, nextNo, requirePermission } from './common';
 
 /** Documents a production package must hold before the supervisor may approve it (PP-02). */
 const PACKAGE_TYPES: Array<{ type: PackageItemType; title: string; docTypes?: string[]; mandatory: boolean }> = [
@@ -19,6 +20,11 @@ const PACKAGE_TYPES: Array<{ type: PackageItemType; title: string; docTypes?: st
   { type: 'TORQUE_CHECKLIST', title: 'Torque checklist', mandatory: false },
   { type: 'FAT_PROCEDURE', title: 'FAT procedure (test database of the family)', mandatory: false },
 ];
+
+/** Revision states of something still in Engineering's hands. */
+const IN_WORK: string[] = ['DRAFT', 'IN_REVIEW'];
+/** The note on a package item that is there but waits for Engineering's approval (the screens read it). */
+export const WAITING_APPROVAL = 'Not approved for construction yet';
 
 /** Which warehouse supplies an item: steel parts, copper bars, or purchased materials (PP-04). */
 export function warehouseOf(classCode: string | null | undefined): WarehouseType {
@@ -38,6 +44,7 @@ export class PrepService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly core: MesCore,
+    private readonly quality: QualityService,
   ) {}
 
   // ═════════════════════════════════════════════════════════ board
@@ -54,12 +61,16 @@ export class PrepService {
         productionPackageItems: { select: { status: true, isMandatory: true } },
         materialRequests: { select: { id: true, mrNo: true, warehouse: true, status: true } },
         shortageItems: { where: { status: { not: 'RESOLVED' } }, select: { id: true, status: true } },
+        holds: { where: { ...ACTIVE_HOLD, panelId: null }, select: { holdNo: true, type: true, reason: true }, orderBy: { createdAt: 'asc' } },
       },
       orderBy: [{ priority: 'asc' }, { plannedStart: 'asc' }],
     });
     const prifs = await this.prisma.prif.findMany({ where: { factoryId, status: { not: 'CLOSED' } }, include: { project: { select: { code: true, name: true } } }, orderBy: { scheduledAt: 'asc' } });
+    // An order on hold keeps its stage: the hold is a record of its own, counted beside the stages.
+    const held = (o: (typeof orders)[number]) => o.holds.length > 0 || o.prepStatus === 'ON_HOLD';
     const counts: Record<string, number> = {};
-    for (const o of orders) counts[o.prepStatus] = (counts[o.prepStatus] ?? 0) + 1;
+    for (const o of orders) if (o.prepStatus !== 'ON_HOLD') counts[o.prepStatus] = (counts[o.prepStatus] ?? 0) + 1;
+    counts.ON_HOLD = orders.filter(held).length;
     return {
       counts,
       prifs,
@@ -70,7 +81,7 @@ export class PrepService {
         prifNo: o.prif?.prifNo ?? null, family: o.family, tag: o.salesOrderLine.tag, project: o.salesOrderLine.salesOrder.project,
         package: { total: o.productionPackageItems.length, problems: o.productionPackageItems.filter((i) => i.isMandatory && ['MISSING', 'OBSOLETE', 'CORRECTION_REQUESTED'].includes(i.status)).length },
         requests: o.materialRequests, openShortages: o.shortageItems.length, criticalShortages: o.shortageItems.filter((s) => s.status === 'CRITICAL').length,
-        holdReason: o.holdReason,
+        holdReason: o.holds[0]?.reason ?? o.holdReason, holds: o.holds, onHold: held(o),
       })),
     };
   }
@@ -86,7 +97,7 @@ export class PrepService {
         productionPackageItems: { include: { documentRevision: { include: { document: true } }, reviewedBy: { select: { name: true } } }, orderBy: { createdAt: 'asc' } },
         materialRequests: { include: { materialRequestLines: { include: { item: { select: { itemNo: true, description: true } } } }, confirmedBy: { select: { name: true } } }, orderBy: { warehouse: 'asc' } },
         shortageItems: { include: { item: { select: { itemNo: true, description: true } }, owner: { select: { name: true } } }, orderBy: { createdAt: 'asc' } },
-        holds: { where: { status: 'ACTIVE' } },
+        holds: { where: { status: 'ACTIVE' }, include: { placedBy: { select: { name: true, nameAr: true } } } },
       },
     });
     if (!order) throw new NotFoundException('Work order not found');
@@ -101,10 +112,14 @@ export class PrepService {
    * routing, BOM, CTQs, wire list and nameplate schedule, flagging anything
    * missing or obsolete to Engineering.
    */
-  async intake(user: Actor, orderId: string) {
-    requirePermission(user, 'prep:write');
+  async intake(user: Actor, orderId: string, opts: { trusted?: boolean; db?: Prisma.TransactionClient; later?: Array<() => void> } = {}) {
+    // Inside a job being written, the records are read and written with it, and the notifications wait for it.
+    const db = opts.db ?? this.prisma;
+    const emit: MesCore['emit'] = (...a) => { if (opts.later) opts.later.push(() => this.core.emit(...a)); else this.core.emit(...a); };
+    // A job entered by hand, or an engineering package changed, rebuilds the checklist on the system's behalf.
+    if (!opts.trusted) requirePermission(user, 'prep:write');
     const factoryId = factoryOf(user);
-    const order = await this.prisma.productionOrder.findFirst({
+    const order = await db.productionOrder.findFirst({
       where: { id: orderId, factoryId },
       include: { prif: true, routing: { include: { routingOperations: { include: { checkpointMatrices: true } } } }, designBom: { include: { _count: { select: { designBomLines: true, wireListLines: true } } } }, itp: true, testPlan: true, nameplateLines: true },
     });
@@ -112,32 +127,37 @@ export class PrepService {
     if (!['PENDING_PREPARATION', 'PACKAGE_REVIEW'].includes(order.prepStatus)) throw new ConflictException(`Preparation is already ${order.prepStatus}`);
     if (order.jobNo && !order.prif) throw new ConflictException('PRIF information must be available before production preparation begins (PP-01)');
 
-    const docs = await this.prisma.document.findMany({
+    const docs = await db.document.findMany({
       where: { factoryId, salesOrderLineId: order.salesOrderLineId },
       include: { documentRevisions: { orderBy: { createdAt: 'desc' } } },
     });
-    const wi = await this.prisma.document.findMany({ where: { factoryId, type: 'WORK_INSTRUCTION', OR: [{ salesOrderLineId: order.salesOrderLineId }, { salesOrderLineId: null }] }, include: { documentRevisions: { orderBy: { createdAt: 'desc' } } } });
+    const wi = await db.document.findMany({ where: { factoryId, type: 'WORK_INSTRUCTION', OR: [{ salesOrderLineId: order.salesOrderLineId }, { salesOrderLineId: null }] }, include: { documentRevisions: { orderBy: { createdAt: 'desc' } } } });
     const ctqCount = order.routing.routingOperations.reduce((n, r) => n + r.checkpointMatrices.length, 0);
     const now = new Date();
 
-    await this.prisma.productionPackageItem.deleteMany({ where: { productionOrderId: orderId } });
+    await db.productionPackageItem.deleteMany({ where: { productionOrderId: orderId } });
     const problems: string[] = [];
     for (const def of PACKAGE_TYPES) {
       let status: 'PRESENT' | 'MISSING' | 'OBSOLETE' = 'PRESENT';
       let revisionId: string | null = null;
       let revision: string | null = null;
+      // Entered but not released yet: it cannot be built from, and it is Engineering's approval that is missing, not the document.
+      let waiting = false;
       if (def.docTypes) {
         const pool = def.type === 'WORK_INSTRUCTION' ? wi : docs.filter((d) => def.docTypes!.includes(d.type));
         if (!pool.length) status = 'MISSING';
         else {
           const afc = pool.map((d) => d.documentRevisions.find((r) => r.status === 'AFC')).filter(Boolean);
-          if (afc.length < pool.length) status = 'OBSOLETE';
+          if (afc.length < pool.length) {
+            status = 'OBSOLETE';
+            waiting = pool.filter((d) => !d.documentRevisions.some((r) => r.status === 'AFC')).every((d) => IN_WORK.includes(d.documentRevisions[0]?.status ?? ''));
+          }
           revisionId = afc[0]?.id ?? null;
           revision = afc.map((r) => r!.revision).join(', ') || pool[0].documentRevisions[0]?.revision || null;
         }
       } else if (def.type === 'BOM') {
         if (!order.designBom) status = 'MISSING';
-        else if (!['AFC', 'APPROVED'].includes(order.designBom.status)) status = 'OBSOLETE';
+        else if (!['AFC', 'APPROVED'].includes(order.designBom.status)) { status = 'OBSOLETE'; waiting = IN_WORK.includes(order.designBom.status); }
         revision = order.designBom?.revision ?? null;
       } else if (def.type === 'ROUTING') {
         status = ['AFC', 'APPROVED'].includes(order.routing.status) ? 'PRESENT' : 'OBSOLETE';
@@ -161,16 +181,16 @@ export class PrepService {
         status = 'PRESENT';
       }
       if (def.type === 'WIRE_MARKER_TABLE' && status === 'PRESENT' && order.designBom && order.designBom._count.wireListLines === 0) status = 'MISSING';
-      if (def.mandatory && status !== 'PRESENT') problems.push(`${def.title}: ${status.toLowerCase()}`);
-      await this.prisma.productionPackageItem.create({
-        data: { productionOrderId: orderId, type: def.type, title: def.title, documentRevisionId: revisionId, revision, status, isMandatory: def.mandatory, checkedAt: now },
+      if (def.mandatory && status !== 'PRESENT') problems.push(`${def.title}: ${waiting ? 'not approved for construction yet' : status.toLowerCase()}`);
+      await db.productionPackageItem.create({
+        data: { productionOrderId: orderId, type: def.type, title: def.title, documentRevisionId: revisionId, revision, status, isMandatory: def.mandatory, checkedAt: now, comment: waiting ? WAITING_APPROVAL : undefined },
       });
     }
-    await this.prisma.productionOrder.update({ where: { id: orderId }, data: { prepStatus: 'PACKAGE_REVIEW', edcSteelParts: order.edcSteelParts ?? order.prif?.edcSteelParts, etaPurchased: order.etaPurchased ?? order.prif?.etaPurchased } });
+    await db.productionOrder.update({ where: { id: orderId }, data: { prepStatus: 'PACKAGE_REVIEW', edcSteelParts: order.edcSteelParts ?? order.prif?.edcSteelParts, etaPurchased: order.etaPurchased ?? order.prif?.etaPurchased } });
     if (problems.length) {
-      this.core.emit('swg.package.incomplete', { factoryId, title: `${order.orderNo}: production package incomplete`, message: problems.join('; '), link: `/preparation?id=${orderId}` });
+      emit('swg.package.incomplete', { factoryId, title: `${order.orderNo}: production package incomplete`, message: problems.join('; '), link: `/preparation?id=${orderId}` });
     } else {
-      this.core.emit('swg.package.ready', { factoryId, title: `${order.orderNo}: production package ready for review`, message: 'All mandatory documents are present and approved', link: `/preparation?id=${orderId}` });
+      emit('swg.package.ready', { factoryId, title: `${order.orderNo}: production package ready for review`, message: 'All mandatory documents are present and approved', link: `/preparation?id=${orderId}` });
     }
     return { ok: true, problems };
   }
@@ -368,7 +388,7 @@ export class PrepService {
       { key: 'manpower', label: 'Qualified operators available for every skill', ok: missingSkills.length === 0, blocking: true, detail: missingSkills.length ? `${missingSkills.length} skill(s) without a qualified person` : `${skillIds.length} skills covered` },
       { key: 'engineering', label: 'No open engineering change', ok: ecns === 0, blocking: false, detail: ecns ? `${ecns} ECN open` : undefined },
       { key: 'copper', label: 'Copper work orders on track', ok: copperOpen.length === 0, blocking: false, detail: copperOpen.length ? `${copperOpen.length} copper WO still in the shop (runs in parallel)` : undefined },
-      { key: 'holds', label: 'No active hold', ok: o.holds.length === 0, blocking: true },
+      { key: 'holds', label: 'No active hold', ok: o.holds.length === 0, blocking: true, detail: o.holds.map((h) => `${h.holdNo}: ${h.reason}`).join('; ') || undefined },
     ];
     const canApprove = checks.every((c) => c.ok || !c.blocking);
     return { checks, canApprove, prepStatus: o.prepStatus, priority: o.priority, override: o.readinessOverride };
@@ -393,9 +413,11 @@ export class PrepService {
       if (!can(user, 'prep:approve') || !body.note) throw new BadRequestException('An override needs an authorized approver and a reason');
     }
     await this.core.sign(user, body.pin, 'APPROVED', 'ProductionOrderReadiness', orderId, { order: o.orderNo, checks: r.checks.map((c) => [c.key, c.ok]), override: !!body.override });
+    // The reason shown on the order is that of a hold still standing on it (the release gate then refuses), else none.
+    const standing = await this.prisma.hold.findFirst({ where: { productionOrderId: orderId, panelId: null, ...ACTIVE_HOLD }, orderBy: { createdAt: 'desc' }, select: { reason: true } });
     await this.prisma.productionOrder.update({
       where: { id: orderId },
-      data: { readinessOverride: !r.canApprove, readinessOverrideById: !r.canApprove ? user.id : null, readinessNote: body.note, holdReason: null, ...(!r.canApprove ? { prepStatus: 'MATERIAL_READY' } : {}) },
+      data: { readinessOverride: !r.canApprove, readinessOverrideById: !r.canApprove ? user.id : null, readinessNote: body.note, holdReason: standing?.reason ?? null, ...(!r.canApprove ? { prepStatus: 'MATERIAL_READY' } : {}) },
     });
     const res = await release(user, orderId);
     if (!res.released) return { ok: false, ...res };
@@ -403,15 +425,37 @@ export class PrepService {
     return { ok: true, ...res };
   }
 
-  async hold(user: Actor, orderId: string, body: { reason: string }) {
+  /** The supervisor stops a work order during preparation: a hold on the order, lifted with Resume on the planning board. */
+  async hold(user: Actor, orderId: string, body: { reason: string; type?: HoldType }) {
     requirePermission(user, 'prep:approve');
-    const factoryId = factoryOf(user);
-    if (!body.reason) throw new BadRequestException('A reason is required');
-    const found = await this.prisma.productionOrder.findFirst({ where: { id: orderId, factoryId }, select: { id: true } });
-    if (!found) throw new NotFoundException('Work order not found');
-    const o = await this.prisma.productionOrder.update({ where: { id: orderId }, data: { prepStatus: 'ON_HOLD', holdReason: body.reason } });
-    this.core.emit('swg.order.blocked', { factoryId, title: `${o.orderNo} put on hold`, message: body.reason, link: `/preparation?id=${orderId}` });
-    return { ok: true };
+    const hold = await this.quality.holdOrder(user, orderId, body?.type, body?.reason);
+    return { ok: true, holdNo: hold.holdNo };
+  }
+
+  /**
+   * The preparation stage of an order, read from its records. Used for an
+   * order that carried the old "on hold" stage: the stage it had was not kept.
+   */
+  async restoreStage(orderId: string): Promise<PrepStatus> {
+    const o = await this.prisma.productionOrder.findUniqueOrThrow({
+      where: { id: orderId },
+      select: {
+        status: true, prepStatus: true, packageApprovedAt: true,
+        _count: { select: { productionPackageItems: true } },
+        materialRequests: { select: { status: true } },
+        shortageItems: { where: { status: { not: 'RESOLVED' } }, select: { id: true } },
+      },
+    });
+    if (o.prepStatus !== 'ON_HOLD') return o.prepStatus;
+    const live = o.materialRequests.filter((r) => r.status !== 'CANCELLED');
+    let stage: PrepStatus;
+    if (!['PLANNED', 'RELEASE_BLOCKED'].includes(o.status)) stage = 'READY_FOR_PRODUCTION';
+    else if (!o.packageApprovedAt) stage = o._count.productionPackageItems ? 'PACKAGE_REVIEW' : 'PENDING_PREPARATION';
+    else if (!live.length) stage = 'PACKAGE_APPROVED';
+    else if (live.some((r) => !['CONFIRMED', 'PARTIAL'].includes(r.status))) stage = 'MATERIAL_REQUESTED';
+    else stage = o.shortageItems.length ? 'MATERIAL_SHORT' : 'MATERIAL_READY';
+    await this.prisma.productionOrder.update({ where: { id: orderId }, data: { prepStatus: stage } });
+    return stage;
   }
 
   // ═════════════════════════════════════════════════════════ material exchange (Q34)

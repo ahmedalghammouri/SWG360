@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Pager, Section, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
+import { HoldDialog, HoldLine, ResumeDialog } from '@/components/orders/order-dialogs';
+import { WAITING_APPROVAL, type OrderHold } from '@/components/orders/types';
 
 type Any = Record<string, any>;
 
@@ -38,7 +40,8 @@ function Preparation() {
   const board = useQuery({ queryKey: ['prep-board'], queryFn: () => api.get<Any>('/prep/board') });
   const orders: Any[] = board.data?.orders ?? [];
   const id = sp.get('id') ?? orders.find((o) => o.prepStatus !== 'READY_FOR_PRODUCTION')?.id ?? orders[0]?.id;
-  const shown = filter === 'ALL' ? orders : orders.filter((o) => o.prepStatus === filter);
+  // An order on hold keeps its preparation stage; the hold is a record of its own.
+  const shown = filter === 'ALL' ? orders : filter === 'ON_HOLD' ? orders.filter((o) => o.onHold) : orders.filter((o) => o.prepStatus === filter);
 
   const pShown = usePaged<Any>(shown, 10);
   // PP-01/PP-02: a released job with its engineering package from ERP (Oracle simulated until it is connected).
@@ -72,7 +75,7 @@ function Preparation() {
         <Section title={tx('Work orders')} subtitle={filter === 'ALL' ? tx('All preparation stages') : tx(filter.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase()))} bodyClassName="p-2 max-h-[72vh] overflow-y-auto">
           {!shown.length ? <Empty>{tx('No work orders at this stage')}</Empty> : <>{pShown.pageRows.map((o) => (
             <button key={o.id} onClick={() => router.replace(`/preparation?id=${o.id}`)} className={cn('w-full text-start rounded-lg px-3 py-2.5 mb-1', o.id === id ? 'bg-brand-600/10 ring-1 ring-brand-600/40' : 'hover:bg-muted')}>
-              <div className="flex items-center justify-between gap-2"><Mono className="font-semibold">{o.orderNo}</Mono><StatusPill status={o.prepStatus} /></div>
+              <div className="flex items-center justify-between gap-2"><Mono className="font-semibold">{o.orderNo}</Mono><span className="flex items-center gap-1">{o.onHold && o.prepStatus !== 'ON_HOLD' && <StatusPill tone="bad" label={tx('On hold')} />}<StatusPill status={o.prepStatus} /></span></div>
               <div className="text-xs text-muted-foreground mt-0.5 truncate">
                 {o.project?.code} · {tx('Job')} <Mono>{o.jobNo}</Mono> · {tx('Item')} <Mono>{o.itemNo}</Mono> · {pick(o.family)}
               </div>
@@ -84,19 +87,19 @@ function Preparation() {
             </button>
           ))}<Pager paged={pShown} /></>}
         </Section>
-        {id ? <OrderPrep id={id} canWrite={has('prep:write')} canApprove={has('prep:approve')} /> : <Empty>{tx('Pick a work order')}</Empty>}
+        {id ? <OrderPrep id={id} canWrite={has('prep:write')} canApprove={has('prep:approve')} canResume={has('prep:approve') || has('production:release')} /> : <Empty>{tx('Pick a work order')}</Empty>}
       </div>
     </Page>
   );
 }
 
-function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean; canApprove: boolean }) {
+function OrderPrep({ id, canWrite, canApprove, canResume }: { id: string; canWrite: boolean; canApprove: boolean; canResume: boolean }) {
   const { tx, txN, pick } = useTx();
   const q = useQuery({ queryKey: ['prep-order', id], queryFn: () => api.get<Any>(`/prep/orders/${id}`) });
   const [signing, setSigning] = useState<null | 'review' | 'approve' | 'override'>(null);
   const [signErr, setSignErr] = useState<string | null>(null);
   const [comment, setComment] = useState('');
-  const [holdReason, setHoldReason] = useState('');
+  const [holding, setHolding] = useState<null | 'hold' | 'resume'>(null);
   const [plan, setPlan] = useState<Record<string, { type: string; ref: string; eta: string }>>({});
 
   const intake = useAction(() => api.post(`/prep/orders/${id}/intake`), { success: tx('Production package built') });
@@ -108,7 +111,6 @@ function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean
   const planShort = useAction((v: { id: string; replenishment: string; ref?: string; eta?: string }) => api.post(`/prep/shortages/${v.id}/plan`, v), { success: tx('Replenishment planned') });
   const resolve = useAction((sid: string) => api.post(`/prep/shortages/${sid}/resolve`), { success: tx('Shortage resolved') });
   const approve = useAction((v: { pin: string; override?: boolean; note?: string }) => api.post<Any>(`/prep/orders/${id}/approve`, v), { quiet: true, success: tx('Approved for production and released'), onDone: () => setSigning(null) });
-  const hold = useAction(() => api.post(`/prep/orders/${id}/hold`, { reason: holdReason }), { success: tx('Work order put on hold'), onDone: () => setHoldReason('') });
 
   if (q.isLoading) return <Loading />;
   const o: Any | undefined = q.data?.order;
@@ -119,6 +121,13 @@ function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean
   const reqs: Any[] = o.materialRequests ?? [];
   const shorts: Any[] = o.shortageItems ?? [];
   const blocking = (r?.checks ?? []).filter((c: Any) => c.blocking && !c.ok).length;
+  // Holds on the whole order (a hold on one unit belongs to the quality screen). Planning's own kinds are lifted with Resume.
+  const holds: OrderHold[] = (o.holds ?? []).filter((h: Any) => !h.panelId).map((h: Any) => ({
+    id: h.id, holdNo: h.holdNo, type: h.type, reason: h.reason, since: h.createdAt, by: h.placedBy ?? null,
+    planning: h.target === 'PRODUCTION_ORDER' && !h.ncrId && ['CUSTOMER', 'MATERIAL', 'ENGINEERING'].includes(h.type),
+  }));
+  const legacyHold = !holds.length && o.prepStatus === 'ON_HOLD';
+  const open = !['COMPLETED', 'CLOSED', 'CANCELLED'].includes(o.status);
 
   return (
     <div className="space-y-4 min-w-0">
@@ -149,7 +158,16 @@ function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean
           [tx('Rating'), sol.ratedCurrentA ? `${sol.ratedCurrentA} A · ${sol.shortCircuitKa ?? '—'} kA · ${sol.ipRating ?? ''}` : '—'],
           [tx('Package approved by'), o.packageApprovedBy?.name ? `${o.packageApprovedBy.name} · ${fmtDate(o.packageApprovedAt)}` : '—'],
         ]} />
-        {o.holdReason && <p className="mt-3 text-sm text-rose-600 flex items-center gap-2"><PauseCircle className="w-4 h-4" />{o.holdReason}</p>}
+        {(holds.length > 0 || legacyHold) && (
+          <div className="mt-3 space-y-2">
+            {holds.map((h) => <HoldLine key={h.id} h={h} />)}
+            {legacyHold && <HoldLine h={{ holdNo: '', type: 'CUSTOMER', reason: o.holdReason ?? tx('On hold') }} />}
+            <div className="flex flex-wrap items-center gap-2">
+              {canResume && (legacyHold || holds.some((h) => h.planning)) && <Button size="sm" variant="outline" className="text-emerald-700 dark:text-emerald-400" onClick={() => setHolding('resume')}><PlayCircle className="w-4 h-4" />{tx('Resume')}</Button>}
+              <span className="text-xs text-muted-foreground">{tx('While it is on hold the order cannot be released and none of its units can start a step.')}</span>
+            </div>
+          </div>
+        )}
       </Section>
 
       <div className="grid gap-4 2xl:grid-cols-2">
@@ -163,10 +181,9 @@ function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean
             ))}
           </ul>
           {o.readinessOverride && <p className="mt-3 text-xs text-amber-700">{tx('Released by authorized override')}: {o.readinessNote}</p>}
-          {canApprove && !['READY_FOR_PRODUCTION', 'ON_HOLD'].includes(o.prepStatus) && (
-            <div className="mt-4 flex gap-2">
-              <Input placeholder={tx('Reason to hold this work order')} value={holdReason} onChange={(e) => setHoldReason(e.target.value)} />
-              <Button variant="outline" disabled={!holdReason.trim() || hold.isPending} onClick={() => hold.mutate()}><PauseCircle className="w-4 h-4" />{tx('Hold')}</Button>
+          {canApprove && open && !legacyHold && (
+            <div className="mt-4">
+              <Button variant="outline" size="sm" onClick={() => setHolding('hold')}><PauseCircle className="w-4 h-4" />{tx('Put on hold')}</Button>
             </div>
           )}
         </Section>
@@ -181,10 +198,10 @@ function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean
                 <li key={i} className="py-2 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-sm truncate">{tx(it.title)} {it.revision && <span className="text-xs text-muted-foreground">{tx('rev')} {it.revision}</span>}</div>
-                    <div className="text-[11px] text-muted-foreground">{tx(humanize(it.type))}{it.isMandatory ? ` · ${tx('mandatory')}` : ''}{it.comment ? ` · ${it.comment}` : ''}</div>
+                    <div className="text-[11px] text-muted-foreground">{tx(humanize(it.type))}{it.isMandatory ? ` · ${tx('mandatory')}` : ''}{it.comment && it.comment !== WAITING_APPROVAL ? ` · ${it.comment}` : ''}</div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <StatusPill status={it.status} />
+                    {it.comment === WAITING_APPROVAL ? <StatusPill tone="warn" label={tx('Waiting for approval')} /> : <StatusPill status={it.status} />}
                     {canApprove && o.prepStatus === 'PACKAGE_REVIEW' && it.status !== 'CORRECTION' && (
                       <Button size="sm" variant="ghost" className="text-rose-700" onClick={() => review.mutate({ decision: 'CORRECTION', itemId: it.id, comment: comment || tx('Correction needed') })}>{tx('Return')}</Button>
                     )}
@@ -266,6 +283,8 @@ function OrderPrep({ id, canWrite, canApprove }: { id: string; canWrite: boolean
           if (signing === 'review') review.mutate({ decision: 'APPROVE', pin }, { onError });
           else approve.mutate({ pin, override: signing === 'override' || undefined, note: signing === 'override' ? tx('Authorized override') : undefined }, { onError });
         }} />
+      {holding === 'hold' && <HoldDialog order={{ id, orderNo: o.orderNo }} via="preparation" unitsOnFloor={o.status === 'IN_PROGRESS' || o.status === 'RELEASED' ? o.quantity : 0} onClose={() => setHolding(null)} />}
+      {holding === 'resume' && <ResumeDialog order={{ id, orderNo: o.orderNo }} holds={holds} legacyNote={legacyHold ? o.holdReason : null} onClose={() => setHolding(null)} />}
     </div>
   );
 }

@@ -95,32 +95,34 @@ export class CopperService {
    * copper task list for the finish on the drawing; the material is the copper
    * bar of the item master, in bar length.
    */
-  async generateForOrder(factoryId: string, productionOrderId: string, opts: { pieces?: number; finish?: string; drawingControlNo?: string; lengthMm?: number; description?: string; materialItemNo?: string } = {}) {
-    const o = await this.prisma.productionOrder.findFirst({ where: { id: productionOrderId, factoryId }, include: { salesOrderLine: { include: { salesOrder: true } } } });
+  async generateForOrder(factoryId: string, productionOrderId: string, opts: { pieces?: number; finish?: string; drawingControlNo?: string; lengthMm?: number; description?: string; materialItemNo?: string } = {}, ctx: { db?: Prisma.TransactionClient; later?: Array<() => void> } = {}) {
+    const db = ctx.db ?? this.prisma;
+    const emit: MesCore['emit'] = (...a) => { if (ctx.later) ctx.later.push(() => this.core.emit(...a)); else this.core.emit(...a); };
+    const o = await db.productionOrder.findFirst({ where: { id: productionOrderId, factoryId }, include: { salesOrderLine: { include: { salesOrder: true } } } });
     if (!o) throw new NotFoundException('Work order not found');
     if (!o.jobNo || !o.itemNo) throw new BadRequestException('The work order has no ERP job and item number');
     const cwoNo = `CWO-${o.jobNo}-${o.itemNo}`;
-    const exists = await this.prisma.copperWorkOrder.findFirst({ where: { factoryId, cwoNo } });
+    const exists = await db.copperWorkOrder.findFirst({ where: { factoryId, cwoNo } });
     if (exists) throw new ConflictException(`${cwoNo} already exists`);
     const drawing = o.salesOrderLineId
-      ? await this.prisma.documentRevision.findFirst({
+      ? await db.documentRevision.findFirst({
           where: { status: 'AFC', document: { factoryId, salesOrderLineId: o.salesOrderLineId, OR: [{ title: { contains: 'busbar', mode: 'insensitive' } }, { docNo: { endsWith: '-BB' } }] } },
           orderBy: { createdAt: 'desc' },
         })
       : null;
     // The copper bar of the drawing: named by ERP, else the bar the shop used last, else the first copper bar of the item master.
-    const named = opts.materialItemNo ? await this.prisma.item.findFirst({ where: { factoryId, itemNo: opts.materialItemNo } }) : null;
+    const named = opts.materialItemNo ? await db.item.findFirst({ where: { factoryId, itemNo: opts.materialItemNo } }) : null;
     if (opts.materialItemNo && !named) throw new BadRequestException(`Unknown copper item ${opts.materialItemNo}`);
-    const last = named ? null : await this.prisma.copperWorkOrder.findFirst({ where: { factoryId, materialItemId: { not: null } }, orderBy: { createdAt: 'desc' }, select: { materialItemId: true } });
-    const bar = named ?? (last?.materialItemId ? await this.prisma.item.findUnique({ where: { id: last.materialItemId } }) : null) ?? (await this.prisma.item.findFirst({ where: { factoryId, itemNo: { startsWith: 'CU-' } }, orderBy: { itemNo: 'asc' } }));
+    const last = named ? null : await db.copperWorkOrder.findFirst({ where: { factoryId, materialItemId: { not: null } }, orderBy: { createdAt: 'desc' }, select: { materialItemId: true } });
+    const bar = named ?? (last?.materialItemId ? await db.item.findUnique({ where: { id: last.materialItemId } }) : null) ?? (await db.item.findFirst({ where: { factoryId, itemNo: { startsWith: 'CU-' } }, orderBy: { itemNo: 'asc' } }));
     const finish = (opts.finish ?? 'TIN').toUpperCase();
     const pieces = Math.max(1, Math.round(opts.pieces ?? 24));
     const pieceMm = opts.lengthMm ?? 980;
     const route = copperRoute(finish);
-    const machines = await this.prisma.machine.findMany({ where: { factoryId, code: { in: route.map((r) => r.machine).filter((m): m is string => !!m) } }, select: { id: true, code: true } });
+    const machines = await db.machine.findMany({ where: { factoryId, code: { in: route.map((r) => r.machine).filter((m): m is string => !!m) } }, select: { id: true, code: true } });
     const machineId = new Map(machines.map((m) => [m.code, m.id]));
     const start = o.plannedStart ?? new Date();
-    const w = await this.prisma.copperWorkOrder.create({
+    const w = await db.copperWorkOrder.create({
       data: {
         factoryId, cwoNo, productionOrderId: o.id, projectId: o.salesOrderLine?.salesOrder.projectId ?? null, jobNo: o.jobNo, itemNo: o.itemNo,
         drawingRevisionId: drawing?.id ?? null, drawingControlNo: opts.drawingControlNo ?? `DCN-${o.jobNo}-${o.itemNo}-BB1`,
@@ -137,7 +139,7 @@ export class CopperService {
         },
       },
     });
-    this.core.emit('swg.copper.received', { factoryId, title: `${cwoNo}: copper work order received`, message: `${pieces} pcs, ${finish.toLowerCase()}, drawing ${w.drawingControlNo}${drawing ? '' : ' (drawing not yet released)'}`, link: `/copper?id=${w.id}` });
+    emit('swg.copper.received', { factoryId, title: `${cwoNo}: copper work order received`, message: `${pieces} pcs, ${finish.toLowerCase()}, drawing ${w.drawingControlNo}${drawing ? '' : ' (drawing not yet released)'}`, link: `/copper?id=${w.id}` });
     return w;
   }
 
