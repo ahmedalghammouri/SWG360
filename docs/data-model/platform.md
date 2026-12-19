@@ -9,6 +9,7 @@ erDiagram
     Enterprise ||--o{ User : "enterprise"
     Area |o--o{ UserScope : "area"
     Permission ||--o{ RolePermission : "permission"
+    StepEvidenceRule |o--o{ Attachment : "evidenceRule"
     Enterprise {
         String id PK
         String code UK
@@ -201,6 +202,8 @@ erDiagram
         String description
         String uploadedById
         String uploadedByName
+        String kind
+        String title
     }
 ```
 
@@ -483,3 +486,8 @@ Table `attachments`. A stored file (photo, PDF, CAD export) linked to any record
 | description | String |  |  |
 | uploadedById | String |  |  |
 | uploadedByName | String |  |  |
+| kind | String |  | what the file shows: DRAWING, CAD, PHOTO, RESULT, COMPONENT, VIDEO, DOCUMENT; on step evidence the code of the rule |
+| title | String |  |  |
+| titleAr | String |  |  |
+| sortOrder | Int | default 0, required |  |
+| evidenceRuleId | String | FK → StepEvidenceRule | step evidence: the rule this photo or file answers (ME-16, EL-17) |

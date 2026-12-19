@@ -447,6 +447,68 @@ async function evidence(who, op, tr) {
       if (step === 'PX-22') must(await u.post(`/floor/nameplates/${l.id}`, { action: 'VERIFY', result: 'PASS' }), 'verify plate');
     }
   }
+  await stepPhotos(who, op);
+}
+
+/** The sample "as built" photos the demo plant ships with (the camera of the tablet in a real run). */
+const EV_DIR = join(ROOT, 'apps/api/src/modules/setup/library/guide-media/evidence');
+let guideProven = false;
+async function sendPhoto(who, opId, buf, name, ruleId, type = 'image/jpeg') {
+  const fd = new FormData();
+  fd.append('file', new Blob([buf], { type }), name);
+  if (ruleId) fd.append('ruleId', ruleId);
+  return P[who].post(`/production/operations/${opId}/evidence`, fd);
+}
+/**
+ * The guide of a step and the photos it asks for (ME-10, EL-14, ME-16, AS-17, EL-17): the operator
+ * sees what to do with its drawings and pictures, opens the unit's drawings, and photographs the
+ * result beside the picture of how it should look; the step waits for the photo.
+ */
+async function stepPhotos(who, op) {
+  const u = P[who];
+  const g = await u.get(`/production/operations/${op.id}/guide`);
+  if (!g.ok) { t(['ME-10', 'EL-14'], `Guide of ${op.clientStep}`, false, msg(g)); return; }
+  const need = g.data.evidence.rules.filter((r) => r.isMandatory && !r.ok);
+  if (!need.length) return;
+  const jpg = readFileSync(join(EV_DIR, 'ev-front.jpg'));
+  if (!guideProven) {
+    guideProven = true;
+    const gd = g.data;
+    const linked = (gd.guide?.instructions ?? []).filter((l) => l.mediaId && gd.media.some((m) => m.id === l.mediaId)).length;
+    t(['ME-10', 'EL-14', 'OP-02', 'PCA-02', 'ME-31'], 'The step shows its guide: instructions in order with their drawing or picture, what goes in and comes out, safety and quality points', gd.guide?.instructions?.length >= 3 && linked > 0 && gd.media.some((m) => m.kind === 'DRAWING') && gd.guide.inputs.length > 0 && gd.guide.outputs.length > 0 && gd.guide.keyPoints.length > 0,
+      `${op.clientStep}: ${gd.guide?.instructions?.length} lines (${linked} with a picture), ${gd.media.length} drawings and pictures, ${gd.guide?.inputs?.length} in, ${gd.guide?.outputs?.length} out`);
+    // The design engineer attaches the drawing file to the job's approved revision (the ERP sends the register, not the files).
+    const bare = gd.documents.find((d) => !d.file);
+    const att = bare ? await (async () => { const fd = new FormData(); fd.append('file', new Blob([readFileSync(join(EV_DIR, '..', 'dwg-ga.png'))], { type: 'image/png' }), `${bare.docNo}.png`); return P.design.post(`/production/documents/revisions/${bare.revisionId}/file`, fd); })() : null;
+    const swap = att?.ok ? await (async () => { const fd = new FormData(); fd.append('file', new Blob([readFileSync(join(EV_DIR, '..', 'dwg-ga.png'))], { type: 'image/png' }), 'other.png'); return P.design.post(`/production/documents/revisions/${bare.revisionId}/file`, fd); })() : null;
+    const byOperator = bare ? await (async () => { const fd = new FormData(); fd.append('file', new Blob([jpg], { type: 'image/jpeg' }), 'x.jpg'); return u.post(`/production/documents/revisions/${bare.revisionId}/file`, fd); })() : null;
+    t(['ME-31', 'SOR-17', 'Q-30'], 'The design engineer attaches the drawing file to the approved revision; it cannot be swapped afterwards, and an operator cannot attach one', !bare || (att?.ok && swap?.status === 409 && forbidden(byOperator)),
+      bare ? `${bare.docNo} rev ${bare.revision}: ${msg(att)}; swap ${swap?.status}; operator ${byOperator?.status}` : 'every drawing of the step already has its file');
+    gd.documents = must(await u.get(`/production/operations/${op.id}/guide`), 'guide').documents;
+    const doc = gd.documents.find((d) => d.file);
+    const before = doc ? (await rows('document_view_logs', { operationId: op.id, revisionId: doc.revisionId })).length : 0;
+    const f = doc ? await bytesOf(u.who, `/production/operations/${op.id}/documents/${doc.revisionId}/file`) : null;
+    const after = doc ? (await rows('document_view_logs', { operationId: op.id, revisionId: doc.revisionId })).length : 0;
+    t(['ME-31', 'BR-10', 'UC-015'], 'The approved drawing of the unit opens from the step, and the opening is recorded against the step', !!f?.ok && f.body.length > 1000 && after === before + 1 && f.headers.get('x-content-type-options') === 'nosniff',
+      doc ? `${doc.docNo} rev ${doc.revision} (${doc.type}), ${f?.body.length} bytes, ${after} opening(s) recorded` : 'no unit drawing with a file');
+    const early = await u.post(`/production/operations/${op.id}/complete`);
+    t(['ME-16', 'AS-17', 'EL-17', 'SOR-18'], 'The step cannot be completed before the photo it asks for is taken', blocked(early) && /Photo needed|photos needed/.test(`${msg(early)} ${JSON.stringify(early.problems ?? '')}`), `${msg(early)} ${(early.problems ?? []).join('; ')}`.trim());
+    const fake = await sendPhoto(who, op.id, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), 'result.jpg', need[0].id);
+    t(['ME-16', 'SOR-17'], 'Only a real picture is taken as a photo of the work (a file named .jpg that is not one is refused)', fake.status === 400, msg(fake));
+  }
+  for (const r of need) {
+    for (let k = r.have; k < r.minCount; k++) must(await sendPhoto(who, op.id, jpg, `${op.clientStep}-${r.code}-${k + 1}.jpg`, r.id), `${op.clientStep} photo ${r.code}`);
+  }
+  if (guideProven === true) {
+    guideProven = 'done';
+    const g2 = must(await u.get(`/production/operations/${op.id}/guide`), 'guide again');
+    const r0 = g2.evidence.rules.find((r) => r.id === need[0].id);
+    const p0 = r0?.photos?.[0];
+    const unit = must(await P.qc.get(`/production/units/${op.panelId ?? S.P.id}/evidence`), 'unit photos');
+    const onUnit = unit.steps.find((s) => s.id === op.id)?.rules.find((r) => r.id === need[0].id);
+    t(['ME-16', 'AS-17', 'EL-17', 'UC-063', 'SH-02'], 'The photo is kept on the step with who took it, when and its fingerprint, beside the picture of how it should look, and quality sees it on the unit', r0?.ok && p0?.uploadedById && p0?.sha256?.length === 64 && !!r0.reference && onUnit?.photos?.length >= 1,
+      `${r0?.label}: ${r0?.have} photo(s) by ${p0?.uploadedByName}, reference ${r0?.reference?.title ?? '—'}; unit ${unit.totals.done}/${unit.totals.asked} asked photos taken`);
+  }
 }
 
 async function build() {

@@ -95,6 +95,7 @@ ENUMS = [
     E('PurchaseOrderStatus', 'master', 'OPEN PARTIAL RECEIVED CLOSED CANCELLED'),
     # engineering
     E('DocType', 'engineering', 'SLD GA SCHEMATIC TERMINAL_DIAGRAM WIRE_LIST BOM ITP WORK_INSTRUCTION DATASHEET TEST_PROCEDURE MANUAL CERTIFICATE OTHER'),
+    E('EvidenceKind', 'config', 'PHOTO FILE', 'What a step evidence rule asks for: a photo taken on the floor or any file.'),
     E('RevisionStatus', 'engineering', 'DRAFT IN_REVIEW APPROVED AFC SUPERSEDED REJECTED', 'AFC = approved for construction; only AFC revisions may be used on the floor (BR-10).'),
     E('ApprovalDecision', 'engineering', 'PENDING APPROVED REJECTED COMMENTED'),
     E('CustomerCode', 'engineering', 'CODE_1 CODE_2 CODE_3 CODE_4', 'Customer drawing approval code; 1 and 2 allow production.'),
@@ -283,6 +284,9 @@ MODELS = [
     MD('Attachment', 'attachments', 'platform', 'A stored file (photo, PDF, CAD export) linked to any record.', [
         'factoryId ref Factory', 'entityType String', 'entityId String', 'category String =EVIDENCE', 'storageKey String', 'originalName String',
         'mimeType String', 'size Int', 'sha256 String?', 'description String?', 'uploadedById String?', 'uploadedByName String?',
+        'kind String? // what the file shows: DRAWING, CAD, PHOTO, RESULT, COMPONENT, VIDEO, DOCUMENT; on step evidence the code of the rule',
+        'title String?', 'titleAr String?', 'sortOrder Int =0',
+        'evidenceRuleId ref? StepEvidenceRule setnull // step evidence: the rule this photo or file answers (ME-16, EL-17)',
     ], ts=False, indexes=[['entityType', 'entityId']]),
 
     # ======================================================================= workforce
@@ -466,6 +470,22 @@ MODELS = [
         'routingOperationId ref RoutingOperation cascade', 'checkpointId ref CheckpointDefinition', 'itemClassId ref? ItemClass', 'customerId ref? Customer',
         'sampling String? // ALL, 1_IN_N, FIRST_ARTICLE', 'isMandatory Boolean =true', 'sortOrder Int =0',
     ]),
+    MD('StepGuide', 'step_guides', 'config', 'Work instruction of one routing step: purpose, numbered instructions, inputs and outputs, key points and the evidence the worker leaves (OP-02, PCA-02, ME-10, EL-14).', [
+        'factoryId ref Factory', 'routingOperationId ref RoutingOperation cascade unique', 'revision String =A',
+        'summary String?', 'summaryAr String?',
+        'instructions Json =[] // [{ text, textAr, kind: DO|CHECK|CAUTION, mediaId? }] in order',
+        'inputs Json =[] // [{ name, nameAr, from, fromAr, itemNo?, qty?, mediaId? }]',
+        'outputs Json =[] // [{ name, nameAr, to, toAr, mediaId? }]',
+        'keyPoints Json =[] // [{ kind: SAFETY|QUALITY|TIP, text, textAr }]',
+        'docTypes Json =[] // the unit documents the step opens, by type (GA, SCHEMATIC, WIRE_LIST...): the AFC revision of the unit is shown (PP-02, ME-31)',
+        'source String? // where the content comes from, e.g. the client task list',
+        'approvedById ref? User', 'approvedAt DateTime?', 'updatedById ref? User',
+    ]),
+    MD('StepEvidenceRule', 'step_evidence_rules', 'config', 'Evidence the worker leaves on a step before it can be completed, such as a photo of the assembly as built (ME-16, EL-17, AS-17).', [
+        'guideId ref StepGuide cascade', 'code String', 'label String', 'labelAr String?', 'hint String?', 'hintAr String?',
+        'kind EvidenceKind =PHOTO', 'minCount Int =1', 'isMandatory Boolean =true',
+        'referenceId ref? Attachment setnull // the picture of how the work must look', 'sortOrder Int =0',
+    ], uniques=[['guideId', 'code']]),
     MD('FormTemplate', 'form_templates', 'config', 'Digital form (IPQC checklist, PPE check, toolbox talk).', [
         'factoryId ref Factory', 'code String', 'name String', 'nameAr String?', 'module String', 'isActive Boolean =true',
     ], uniques=[['factoryId', 'code']]),

@@ -10,6 +10,8 @@
  *  - Self-inspection checklists on LVC-05 and DA-03 (UC-064)
  *  - Bay D crew stations, so final-assembly steps record their workstation (ST-02)
  *  - Twin level T3 on a plant still marked T1: the twin now forecasts and runs scenarios
+ *  - Step guides on the MV routing (instructions, drawings, pictures, the photos each step asks for)
+ *    and drawing sheets on the unit GA, wire marker table and busbar drawings that have no file yet
  *
  * It acts on the demo plant only (the plant of the ...@swg360.demo sign-ins) and leaves a real plant alone.
  *
@@ -17,6 +19,7 @@
  */
 import { PrismaClient, type CheckpointType, type StationType } from '@prisma/client';
 import { EMPLOYEE_NAME_AR } from './seeds/names-ar';
+import { attachUnitDrawings, backfillDemoEvidence, loadMvGuides } from '../src/modules/setup/library/load-guides';
 
 const prisma = new PrismaClient();
 
@@ -84,6 +87,19 @@ async function main() {
     const raised = (await prisma.factory.updateMany({ where: { id: factoryId, twinLevel: 'T1' }, data: { twinLevel: 'T3' } })).count
       + (await prisma.twinScene.updateMany({ where: { factoryId, isActive: true, level: 'T1' }, data: { level: 'T3' } })).count;
     if (raised) changes.push('twin level T3');
+  }
+  // Step guides: only steps without a guide get one, so what the plant has written stays.
+  for (const routing of routings) {
+    const engineer = await prisma.user.findFirst({ where: { factoryId: routing.factoryId, email: { startsWith: 'design.engineer@' } }, select: { id: true, name: true } });
+    const g = await loadMvGuides(prisma, routing.factoryId, routing.id, engineer ?? { id: null });
+    if (g.guides) changes.push(`${g.guides} step guides with ${g.media} pictures and ${g.rules} photo checks on ${routing.code}`);
+    if (g.missingFiles.length) console.log(`Step guide pictures not found: ${[...new Set(g.missingFiles)].join(', ')}`);
+  }
+  for (const factoryId of demoPlants) {
+    const n = await attachUnitDrawings(prisma, factoryId);
+    if (n) changes.push(`${n} drawing sheets on unit documents`);
+    const photos = await backfillDemoEvidence(prisma, factoryId);
+    if (photos) changes.push(`${photos} step photos on units built before the guides`);
   }
   let named = 0;
   for (const [name, nameAr] of Object.entries(EMPLOYEE_NAME_AR)) named += (await prisma.employee.updateMany({ where: { name, nameAr: null, factoryId: { in: demoPlants } }, data: { nameAr } })).count;

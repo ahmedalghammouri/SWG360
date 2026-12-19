@@ -18,6 +18,7 @@ import { IQI_CHECKLIST } from '../../src/modules/mes/floor.service';
 import { copperRoute } from '../../src/modules/mes/copper.route';
 import { MV_OPS } from '../../src/modules/setup/library/mv-routing';
 import { EMPLOYEE_NAME_AR } from './names-ar';
+import { attachUnitDrawings, backfillDemoEvidence, loadMvGuides } from '../../src/modules/setup/library/load-guides';
 
 export interface MvContext {
   prisma: PrismaClient;
@@ -683,5 +684,10 @@ export async function seedMvPlant(c: MvContext) {
       } catch { /* a KPI without data in a week stays empty */ }
     }
   }
+  // Step guides on the MV routing and drawing sheets on the unit documents (instructions, pictures, the photos each step asks for).
+  const g = await loadMvGuides(prisma, F, routing.id, { id: users['design.engineer'], name: 'Design engineer' });
+  if (g.missingFiles.length) console.log(`  step guide pictures not found: ${[...new Set(g.missingFiles)].join(', ')}`);
+  await attachUnitDrawings(prisma, F, { id: users['design.engineer'], name: 'Design engineer' });
+  await backfillDemoEvidence(prisma, F);
   return { routingId: routing.id, machines };
 }
