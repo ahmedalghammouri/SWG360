@@ -43,6 +43,8 @@ export interface TwinStation {
   next: Array<{ serial: string; opNo: number; name: string; nameAr: string | null; start: string | null }>;
   andon: { id: string; status: string; reason: string; reasonAr: string | null; minutes: number; serial: string | null } | null;
   downtime: { reason: string | null; reasonAr: string | null; minutes: number } | null;
+  /** Live OEE of the workstation as a work centre (mechanical and electrical). */
+  oee?: TwinOee | null;
 }
 
 export interface TwinMachine {

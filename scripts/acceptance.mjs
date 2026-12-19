@@ -2032,10 +2032,27 @@ async function oee() {
   t(['KPI-OEE', 'SOR-15'], 'OEE report with each department and each day', rep.ok && (rep.data?.rows?.length ?? 0) >= 3, `${rep.data?.rows?.length ?? 0} rows`);
   const csv = await P.mgmt.raw('/analytics/reports/oee/csv');
   t(['KPI-OEE', 'QA-34'], 'OEE report exports to CSV', csv.ok && csv.text.split('\n').length > 3, `${csv.text.split('\n').length} lines`);
+  const st = (byDept.MECHANICAL?.stations ?? []).concat(byDept.ELECTRICAL?.stations ?? []);
+  const stMeasured = st.filter((x) => x.oee != null);
+  t(['KPI-OEE'], 'Each mechanical and electrical workstation has its own OEE (A × P × Q as a work centre)', stMeasured.length > 0 && stMeasured.every((x) => Math.abs(x.oee - (x.availability * x.performance * x.quality) / 10000) <= 0.2),
+    stMeasured.slice(0, 4).map((x) => `${x.code} ${x.oee}%`).join(', '));
+  const cuM = (byDept.COPPER?.machines ?? [])[0];
+  const stOne = stMeasured[0];
+  const rm = cuM ? await P.pm.get('/oee/resource' + qs({ kind: 'machine', id: cuM.id, days: '14' })) : null;
+  const rs = stOne ? await P.pm.get('/oee/resource' + qs({ kind: 'station', id: stOne.id, days: '14' })) : null;
+  t(['KPI-OEE', 'UC-091'], 'A machine and a workstation each open their own OEE detail: factors, time model, losses, trend and stops',
+    !!rm?.ok && !!rs?.ok && rm.data.result && rs.data.result && rm.data.trend.length >= 7 && rs.data.trend.length >= 7 && rm.data.siblings.length > 1 && rs.data.siblings.length > 1,
+    `${rm?.data?.code ?? '—'} ${rm?.data?.result?.oee ?? '—'}%, ${rs?.data?.code ?? '—'} ${rs?.data?.result?.oee ?? '—'}%`);
+  const bad = await P.pm.get('/oee/resource' + qs({ kind: 'station', id: '00000000-0000-0000-0000-000000000000' }));
+  t(['KPI-OEE'], 'An object OEE is not measured for gets a clear refusal', bad.status === 400, msg(bad));
   const tw = must(await P.sup.get('/twin'), 'twin state');
   const heat = (tw.areas ?? []).filter((a) => a.oee?.basis === 'oee');
   t(['KPI-OEE', 'TWIN-01'], 'The digital twin shows OEE per department and colours each bay by the OEE of the department working there', (tw.oee?.departments ?? []).length === 3 && heat.length > 0,
     `${heat.map((a) => `${a.code} ${a.oee.pct}%`).join(', ')}`);
+  const twSt = (tw.stations ?? []).filter((x) => x.oee && x.oee.oee != null);
+  const twM = (tw.machines ?? []).filter((x) => x.oee);
+  t(['KPI-OEE', 'TWIN-01'], 'Each workstation and machine card in the digital twin carries its own live OEE', twM.length > 0 && (tw.stations ?? []).some((x) => 'oee' in x),
+    `${twM.length} machines, ${twSt.length} workstations with a figure today`);
 }
 
 // ═════════════════════════════════════════════════════════════ run

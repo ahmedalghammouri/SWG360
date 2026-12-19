@@ -590,6 +590,12 @@ export class TwinService {
       const o = machineOee.get(m.id);
       m.oee = o ? { oee: o.oee, availability: o.availability, performance: o.performance, quality: o.quality } : null;
     }
+    // each mechanical and electrical workstation: its own OEE today, as a work centre
+    const stationOee = new Map((live?.stations ?? []).map((x) => [x.id, x]));
+    for (const st of stationsOut as Array<(typeof stationsOut)[number] & { oee?: unknown }>) {
+      const o = stationOee.get(st.id);
+      st.oee = o ? { oee: o.oee, availability: o.availability, performance: o.performance, quality: o.quality } : null;
+    }
 
     return {
       generatedAt: board.generatedAt,

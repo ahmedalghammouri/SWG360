@@ -56,7 +56,7 @@ const breadcrumbLabels: Record<string, string> = {
   users: 'Users', panel: 'Panel', account: 'My account',
   preparation: 'Production preparation', copper: 'Copper and busbar shop', approvals: 'Approvals and shift handover',
   equipment: 'Equipment and calibration', iqi: 'Integrated quality inspection', shipping: 'Shipping preparation',
-  dashboards: 'Department dashboards', kpis: 'KPIs', oee: 'OEE', reports: 'Reports', insights: 'Insights',
+  dashboards: 'Department dashboards', kpis: 'KPIs', oee: 'OEE', resource: 'Machine or workstation', reports: 'Reports', insights: 'Insights',
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

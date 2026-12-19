@@ -216,7 +216,7 @@ export default function PlantScene(props: SceneProps) {
           const m = data.machines.find((x) => x.type === 'CRANE' && x.area === a.code) ?? null;
           return <Crane key={a.code} area={a} machine={m} status={m ? frame.machine[m.id] ?? m.status : null} h={B.h} selected={!!m && is('machine', m.id)} onPick={onPick} />;
         })}
-        {data.stations.map((s) => <Terminal key={s.id} st={s} state={frame.live ? frame.station[s.id] ?? s.state : 'idle'} selected={is('station', s.id)} onPick={onPick} labels={layers.labels} />)}
+        {data.stations.map((s) => <Terminal key={s.id} st={frame.live ? s : { ...s, oee: null }} state={frame.live ? frame.station[s.id] ?? s.state : 'idle'} selected={is('station', s.id)} onPick={onPick} labels={layers.labels} />)}
         {data.machines.filter((m) => m.type !== 'CRANE').map((m) => (
           <Machine key={m.id} m={frame.live ? m : { ...m, job: null, queue: [], downtime: null, oee: null }} status={frame.machine[m.id] ?? m.status} selected={is('machine', m.id)} onPick={onPick} labels={layers.labels} lang={lang}
             model={ofMachine.get(m.code) ?? null} modelOn={ofMachine.has(m.code) && isOn(ofMachine.get(m.code)!)} />
