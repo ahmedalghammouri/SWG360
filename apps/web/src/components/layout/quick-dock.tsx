@@ -25,6 +25,7 @@ import { routePermission } from '@/lib/nav-permissions';
 import { useModules } from '@/lib/plant';
 import { useAuthStore } from '@/store/auth-store';
 import { useSidebarStore } from '@/store/ui-store';
+import { useIsNarrow } from '@/hooks/use-media-query';
 import { useSidebarCounts } from './sidebar';
 
 const BASE = 42; // resting icon box (px)
@@ -88,6 +89,7 @@ export function QuickDock() {
   const isRtl = i18n.dir() === 'rtl';
   const pathname = usePathname();
   const isCollapsed = useSidebarStore((s) => s.isCollapsed);
+  const narrow = useIsNarrow();
   const hasPermission = useAuthStore((s) => s.hasPermission);
   const user = useAuthStore((s) => s.user);
   const { isOn } = useModules();
@@ -163,7 +165,7 @@ export function QuickDock() {
     // Centred over the page, beside the sidebar; only the dock and its handle take clicks.
     <div
       className="pointer-events-none fixed bottom-3 z-[60] flex justify-center print:hidden transition-[inset-inline-start] duration-300 ease-in-out"
-      style={{ insetInlineStart: isCollapsed ? 64 : 260, insetInlineEnd: 0 }}
+      style={{ insetInlineStart: narrow ? 0 : isCollapsed ? 64 : 260, insetInlineEnd: 0 }}
     >
       <div ref={wrapRef} className="pointer-events-auto flex flex-col items-center gap-2 max-w-full px-3">
         <AnimatePresence>
