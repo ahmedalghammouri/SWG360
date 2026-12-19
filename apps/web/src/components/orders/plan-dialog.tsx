@@ -128,7 +128,7 @@ export function ChangePlanDialog({ order, base, maxQuantity = 12, onClose }: { o
             <Button type="button" variant="outline" disabled={!changes.length || blocked || preview.isPending} onClick={() => preview.mutate(changes)}>
               {preview.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Telescope className="w-4 h-4" />}{tx('Check the effect on the plan')}
             </Button>
-            <span className="text-xs text-muted-foreground">{changes.length ? tx('Nothing is saved by the check') : tx('Change the priority or put off the start to check the effect first')}</span>
+            <InfoTip>{changes.length ? tx('Nothing is saved by the check') : tx('Change the priority or put off the start to check the effect first')}</InfoTip>
           </div>
           {preview.data && (
             <ForecastEffect result={preview.data} base={base} focus={(o) => o.id === order.id}

@@ -82,7 +82,7 @@ function ProfileAndHours() {
     <div className="grid gap-4 xl:grid-cols-5">
       <div className="xl:col-span-3"><ProfileForm s={settings.data} /></div>
       <div className="xl:col-span-2"><HoursForm s={settings.data} /></div>
-      {!settings.data.canEdit && <p className="xl:col-span-5 text-xs text-muted-foreground">{tx('Only an administrator can change the plant profile and the working hours.')}</p>}
+      {!settings.data.canEdit && <InfoTip className="self-start">{tx('Only an administrator can change the plant profile and the working hours.')}</InfoTip>}
     </div>
   );
 }

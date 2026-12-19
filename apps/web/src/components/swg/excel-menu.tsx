@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Mono, Problems, StatusPill } from '@/components/swg/ui';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface ImportProblem { row: number | null; column: string | null; code: string; detail?: string }
 interface ImportReport {
@@ -211,8 +212,7 @@ function ImportDialog({ model, onTemplate, onClose }: { model: MetaModel; onTemp
             <FileSpreadsheet className="mx-auto mb-2 w-8 h-8 text-emerald-600" />
             {file
               ? <div className="text-sm font-medium"><Mono>{file.name}</Mono> <span className="text-muted-foreground">· <bdi>{fmtNum(Math.max(1, Math.round(file.size / 1024)))} KB</bdi></span></div>
-              : <div className="text-sm font-medium">{tx('Choose the Excel file')}</div>}
-            <p className="mt-1 text-xs text-muted-foreground">{tx('Use the import template or an export of this table. Row 1 must hold the column keys.')}</p>
+              : <div className="text-sm font-medium flex items-center gap-1">{tx('Choose the Excel file')}<InfoTip>{tx('Use the import template or an export of this table. Row 1 must hold the column keys.')}</InfoTip></div>}
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               <Button size="sm" onClick={() => input.current?.click()} disabled={!!busy}><Upload className="w-4 h-4" />{file ? tx('Choose another file') : tx('Choose file')}</Button>
               <Button size="sm" variant="outline" onClick={onTemplate}><Download className="w-4 h-4" />{tx('Download import template')}</Button>

@@ -25,6 +25,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { Mono } from '@/components/swg/ui';
 import { DxfDialog, metres, underlayPath } from './layout-import';
 import { UNIT_FOOT, ZONE_COLOR, machineFoot, type LayoutArea, type PlantLayout, type SlotKind, type TwinLayout, type TwinPos, type TwinSlot } from './types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 type Pos = Required<TwinPos>;
 interface Draft { areas: Record<string, LayoutArea>; machines: Record<string, Pos>; stations: Record<string, Pos>; h: number }
@@ -776,7 +777,7 @@ export default function LayoutEditor({ data, dark, onClose }: { data: TwinLayout
               <div className="text-center font-mono tabular-nums">{scale} m</div>
             </div>
           </div>
-          {!ro && <div className="pointer-events-none absolute bottom-3 left-1/2 hidden -translate-x-1/2 whitespace-nowrap rounded-md border bg-background/90 px-2.5 py-1 text-[11px] text-muted-foreground 2xl:block">{tx('Drag to move · handles to size · wheel to zoom · drag the floor to pan · arrows nudge · R turns')}</div>}
+          {!ro && <InfoTip className="self-start">{tx('Drag to move · handles to size · wheel to zoom · drag the floor to pan · arrows nudge · R turns')}</InfoTip>}
         </div>
 
         <aside className="lg:w-[390px] shrink-0 space-y-3 overflow-y-auto lg:max-h-full">
@@ -825,7 +826,7 @@ export default function LayoutEditor({ data, dark, onClose }: { data: TwinLayout
                   <button onClick={() => setObj(sel.kind as 'machine' | 'station', sel.code, { r: selPos.r + 90 }, 'turn')} className="inline-flex items-center gap-1.5 rounded-md border px-2.5 h-8 text-xs font-medium hover:bg-muted"><RotateCw className="w-3.5 h-3.5" />{tx('Quarter turn right')}</button>
                 </div>
               )}
-              <p className="text-xs text-muted-foreground">{sel.kind === 'machine' ? tx('The amber edge is the operator side. Drag the round handle to turn the machine.') : tx('The pointer shows where the screen faces. Drag the round handle to turn the terminal.')}</p>
+              <InfoTip>{sel.kind === 'machine' ? tx('The amber edge is the operator side. Drag the round handle to turn the machine.') : tx('The pointer shows where the screen faces. Drag the round handle to turn the terminal.')}</InfoTip>
             </Panel>
           )}
 
@@ -896,7 +897,7 @@ export default function LayoutEditor({ data, dark, onClose }: { data: TwinLayout
                 <button key={s.code} title={pick(s, 'name')} onClick={() => select({ kind: 'station', code: s.code })} className={cn('inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-mono hover:bg-muted', sel?.kind === 'station' && sel.code === s.code && 'border-amber-500 bg-amber-500/10')}><MonitorSmartphone className="w-3 h-3 text-sky-600" />{s.code}</button>
               ))}
             </div>
-            <p className="text-xs text-muted-foreground">{tx('Overhead cranes run the length of their bay and follow it.')}</p>
+            <InfoTip className="self-start">{tx('Overhead cranes run the length of their bay and follow it.')}</InfoTip>
           </Panel>
         </aside>
       </div>

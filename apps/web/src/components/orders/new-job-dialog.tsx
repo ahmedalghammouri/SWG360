@@ -237,7 +237,9 @@ export function NewJobDialog({ base, onClose, onCreated }: { base?: TwinForecast
               <Button type="button" variant="outline" disabled={!previewable || preview.isPending} onClick={() => preview.mutate(changes)}>
                 {preview.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Telescope className="w-4 h-4" />}{tx('Check the delivery date')}
               </Button>
-              <span className="text-xs text-muted-foreground">{numbered.length > PREVIEW_MAX ? tx('The check covers up to {{n}} items at a time', { n: PREVIEW_MAX }) : tx('The forecast plans the new items into the plant as it is now. It counts the capacity of the floor, not the time engineering and material take. Nothing is saved by the check.')}</span>
+              {numbered.length > PREVIEW_MAX
+                ? <span className="text-xs text-muted-foreground">{tx('The check covers up to {{n}} items at a time', { n: PREVIEW_MAX })}</span>
+                : <InfoTip>{tx('The forecast plans the new items into the plant as it is now. It counts the capacity of the floor, not the time engineering and material take. Nothing is saved by the check.')}</InfoTip>}
             </div>
             {preview.data && (
               <ForecastEffect result={preview.data} base={base} focus={(o) => !!o.isNew}

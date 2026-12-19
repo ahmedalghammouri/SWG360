@@ -18,6 +18,7 @@ import { Field } from '@/components/swg/form-bits';
 import { Mono, StatusPill } from '@/components/swg/ui';
 import { ApiRefusal, useOrderAction } from './forecast';
 import { HOLD_KINDS, holdKindLabel, type OrderHold, type PlanOrder } from './types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 type OrderRef = Pick<PlanOrder, 'id' | 'orderNo'>;
 
@@ -71,7 +72,7 @@ export function HoldDialog({ order, unitsOnFloor = 0, via = 'planning', onClose 
           <Field label={tx('Reason')} required hint={tx('Everyone who opens the order reads this')} error={tried && !reason.trim() ? tx('A reason is required') : null}>
             <Textarea value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={3} dir="auto" autoFocus />
           </Field>
-          <p className="text-[11px] text-muted-foreground">{tx('A quality or a safety hold is placed from the quality and safety screens.')}</p>
+          <InfoTip className="self-start">{tx('A quality or a safety hold is placed from the quality and safety screens.')}</InfoTip>
           <ApiRefusal error={hold.error} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={hold.isPending}>{tx('Cancel')}</Button>
@@ -113,7 +114,7 @@ export function ResumeDialog({ order, holds, legacyNote, onClose }: { order: Ord
             ))}
             {!holds.length && legacyNote && <HoldLine h={{ holdNo: '', type: 'CUSTOMER', reason: legacyNote }} />}
           </div>
-          {!!stays.length && <p className="text-xs text-amber-700 dark:text-amber-300">{tx('A quality or safety hold is released from the quality screen, after its cause is settled.')}</p>}
+          {!!stays.length && <InfoTip className="self-start">{tx('A quality or safety hold is released from the quality screen, after its cause is settled.')}</InfoTip>}
           <Field label={tx('Note')} hint={tx('What changed, so the hold can be lifted (optional)')}>
             <Textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} dir="auto" />
           </Field>

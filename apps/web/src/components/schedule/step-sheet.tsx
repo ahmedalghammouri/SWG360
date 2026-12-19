@@ -17,6 +17,7 @@ import { useAuthStore } from '@/store/auth-store';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Bar, Mono, StatusPill } from '@/components/swg/ui';
+import { InfoTip } from '@/components/swg/info-tip';
 
 export type StepStatus = 'done' | 'running' | 'paused' | 'blocked' | 'planned' | 'forecast';
 
@@ -129,7 +130,7 @@ export function StepSheet({ task, order, canPlan, onClose, onUnpin, unpinning }:
                     <Fact label={tx('On the calendar')}>{span(calendarMin)}</Fact>
                   </div>
                   {calendarMin > t.minutes * 1.5 && t.minutes > 0 && (
-                    <p className="mt-2 text-[11px] text-muted-foreground">{tx('Longer on the calendar than the work itself: it runs across breaks, nights or days off.')}</p>
+                    <InfoTip className="self-start mt-1">{tx('Longer on the calendar than the work itself: it runs across breaks, nights or days off.')}</InfoTip>
                   )}
                 </div>
               </Block>

@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { Problems } from '@/components/swg/ui';
 import { Field, PasswordInput, PasswordRules, PinInput, passwordOk, pinOk } from '@/components/swg/form-bits';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface Status { needsSetup: boolean; demo: boolean; factories: number; tokenRequired: boolean }
 interface Result { factory: { id: string; code: string; name: string; nameAr?: string | null }; admin: { email: string; name: string }; created: Record<string, number> }
@@ -266,7 +267,7 @@ export default function SetupPage() {
                       <Field label={tx('Shift ends')} required><Input className="h-10" type="time" dir="ltr" value={f.shiftEnd} onChange={(e) => set('shiftEnd', e.target.value)} /></Field>
                       <Field label={tx('Break (minutes)')} required><Input className="h-10" type="number" min={0} max={240} dir="ltr" value={f.breakMinutes} onChange={(e) => set('breakMinutes', e.target.value)} /></Field>
                     </div>
-                    <p className="text-xs text-muted-foreground">{tx('A second shift, overtime patterns and holidays are added later in Administration, People.')}</p>
+                    <InfoTip className="self-start">{tx('A second shift, overtime patterns and holidays are added later in Administration, People.')}</InfoTip>
                   </div>
                 )}
 
@@ -282,8 +283,7 @@ export default function SetupPage() {
                     <PasswordRules value={f.password} />
                     <div className="rounded-xl border bg-muted/30 p-4 space-y-3">
                       <div>
-                        <div className="text-sm font-semibold">{tx('Signature PIN')} <span className="font-normal text-muted-foreground">· {tx('optional')}</span></div>
-                        <p className="text-xs text-muted-foreground mt-0.5">{tx('Approvals and releases are signed with a PIN. You can also set it later from My account.')}</p>
+                        <div className="text-sm font-semibold flex items-center gap-1">{tx('Signature PIN')} <span className="font-normal text-muted-foreground">· {tx('optional')}</span><InfoTip>{tx('Approvals and releases are signed with a PIN. You can also set it later from My account.')}</InfoTip></div>
                       </div>
                       <div className="grid gap-4 sm:grid-cols-2">
                         <Field label={tx('PIN')} hint={tx('4 to 8 digits')}><PinInput className="h-10" value={f.pin} onChange={(v) => set('pin', v)} /></Field>
@@ -311,7 +311,7 @@ export default function SetupPage() {
                       body={tx('Low-voltage and medium-voltage panel families with their routings step by step, quality checkpoints, defect codes, skills, inspection and test plans to IEC 61439 and IEC 62271-200, and safety notices.')}
                     />
                     {!f.layout && f.process && (
-                      <p className="text-xs text-amber-700 dark:text-amber-300">{tx('Without the layout, the routing steps have no workstation yet. Administration will ask you to add the bays and workstations.')}</p>
+                      <InfoTip className="self-start">{tx('Without the layout, the routing steps have no workstation yet. Administration will ask you to add the bays and workstations.')}</InfoTip>
                     )}
                     {status.tokenRequired && (
                       <Field label={tx('Setup code')} required hint={tx('The code your installer set on the server (SETUP_TOKEN).')}>

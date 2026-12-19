@@ -152,7 +152,7 @@ export function CapacityPanel() {
         {/* ── people */}
         <div className="space-y-2">
           <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><UsersRound className="w-3.5 h-3.5" />{tx('Qualified people for the open steps')}<InfoTip className="normal-case tracking-normal">{tx('Each step that asks for a skill takes one person who has it at that level or higher, on shift, for as long as it runs. An expired certificate does not count.')}</InfoTip></h4>
-          {!c.labourOn && <p className="text-xs text-amber-700 dark:text-amber-300">{tx('The plan does not count people now: each station works as many units as its crews, whoever is on shift.')}</p>}
+          {!c.labourOn && <InfoTip className="self-start">{tx('The plan does not count people now: each station works as many units as its crews, whoever is on shift.')}</InfoTip>}
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full text-sm">
               <thead>
@@ -219,7 +219,7 @@ function OvertimeForm() {
       <div className="col-span-2 sm:col-span-1 flex items-end">
         <Button type="submit" size="sm" className="w-full" disabled={add.isPending}>{add.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <CalendarPlus className="w-4 h-4" />}{tx('Plan it')}</Button>
       </div>
-      <p className="col-span-2 sm:col-span-6 text-[11px] text-muted-foreground">{tx('The hours are added on every date of the range, a Friday or Saturday too. An end at or before the start runs into the next morning.')}</p>
+      <InfoTip className="self-start">{tx('The hours are added on every date of the range, a Friday or Saturday too. An end at or before the start runs into the next morning.')}</InfoTip>
     </form>
   );
 }
