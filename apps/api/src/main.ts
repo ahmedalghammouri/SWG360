@@ -67,8 +67,8 @@ async function bootstrap() {
     origin: corsOriginCallback(corsOrigins),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Tenant-ID', 'X-Request-ID'],
-    exposedHeaders: ['X-Total-Count', 'X-Page', 'X-Per-Page', 'Content-Disposition'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Tenant-ID', 'X-Request-ID', 'X-Idempotency-Key', 'X-Occurred-At', 'X-Sent-At'],
+    exposedHeaders: ['X-Total-Count', 'X-Page', 'X-Per-Page', 'Content-Disposition', 'Idempotent-Replayed'],
     preflightContinue: false,
     optionsSuccessStatus: 204,
   });
