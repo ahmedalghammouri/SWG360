@@ -294,6 +294,7 @@ MODELS = [
         'jobTitle String?', 'department String?', 'employmentType EmploymentType =PERMANENT', 'costCenterId ref? CostCenter',
         'supervisorId ref? Employee', 'hourlyCost Decimal? @db.Decimal(10,2) // for labour costing; HR-restricted', 'language String =ar',
         'hiredAt DateTime?', 'isActive Boolean =true',
+        'shiftPatternId ref? ShiftPattern // the shift the person works; empty = the day shift. The schedule counts qualified people per shift.',
     ], uniques=[['factoryId', 'employeeNo']]),
     MD('Team', 'teams', 'workforce', 'A crew such as Busbar team 1 or Wiring team B.', [
         'factoryId ref Factory', 'areaId ref? Area', 'code String', 'name String', 'leaderId ref? Employee', 'isActive Boolean =true',
@@ -304,7 +305,14 @@ MODELS = [
     MD('ShiftPattern', 'shift_patterns', 'workforce', 'Shift template (A 06:00-14:30, B 14:30-23:00).', [
         'factoryId ref Factory', 'code String', 'name String', 'startTime String // HH:mm', 'endTime String', 'breakMinutes Int =30',
         'workDays String ="SUN,MON,TUE,WED,THU"', 'isActive Boolean =true',
+        'inSchedule Boolean =false // the schedule plans with this shift besides the day shift (DAY) and the copper shift (CU-1)',
+        'department Department? // the one department the shift works for; empty = every department but the copper shop',
     ], uniques=[['factoryId', 'code']]),
+    MD('OvertimeWindow', 'overtime_windows', 'workforce', 'Planned overtime: extra working hours on each date of a range, for one department or the whole plant. The schedule and the forecast plan with it.', [
+        'factoryId ref Factory', 'department Department? // empty = every department', 'fromDate DateTime @db.Date', 'toDate DateTime @db.Date',
+        'startTime String // HH:mm plant time', 'endTime String // HH:mm; at or before the start = the next morning', 'reason String?',
+        'createdById String?', 'createdByName String?', 'isActive Boolean =true',
+    ], indexes=[['factoryId', 'fromDate']]),
     MD('Shift', 'shifts', 'workforce', 'A concrete shift on a date.', [
         'factoryId ref Factory', 'patternId ref ShiftPattern', 'date DateTime @db.Date', 'startsAt DateTime', 'endsAt DateTime',
         'supervisorId ref? Employee', 'notes String?',
@@ -959,6 +967,7 @@ MODELS = [
     MD('MachineDowntime', 'machine_downtimes', 'equipment', 'Downtime event of a machine or station with reason (UC-088, Copper KPIs).', [
         'factoryId ref Factory', 'machineId ref? Machine', 'stationId ref? Station', 'areaId ref? Area', 'kind DowntimeKind =UNPLANNED', 'reasonCodeId ref? ReasonCode',
         'startAt DateTime', 'endAt DateTime?', 'minutes Float?', 'reportedById ref? User', 'andonCallId ref? AndonCall', 'note String?',
+        'expectedEndAt DateTime? // when it is expected back; the schedule keeps the machine or station closed until then',
     ], indexes=[['startAt']]),
     MD('MaintenanceRecord', 'maintenance_records', 'equipment', 'Preventive or corrective maintenance done on a machine.', [
         'factoryId ref Factory', 'machineId ref Machine cascade', 'kind MaintenanceKind', 'doneAt DateTime', 'nextDue DateTime?', 'performedBy String?', 'note String?',

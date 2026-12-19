@@ -40,6 +40,11 @@ function Expected({ fc }: { fc?: ForecastOrder }) {
           {fc.late ? tx('{{n}} days late', { n: fmtNum(Math.abs(fc.slackDays), 1) }) : fc.atRisk ? tx('At risk: {{n}}%', { n: fc.risk }) : tx('{{n}} days to spare', { n: fmtNum(fc.slackDays, 1) })}
         </div>
       )}
+      {fc.waitsAt && (
+        <div className="text-[11px] text-muted-foreground" title={tx('Where the order waits longest: {{h}} h in all', { h: fmtNum(fc.waitsAt.hours, 1) })}>
+          {fc.waitsAt.people ? tx('Waits for people at {{s}}', { s: fc.waitsAt.station }) : tx('Waits at {{s}}', { s: fc.waitsAt.station })}
+        </div>
+      )}
     </div>
   );
 }
