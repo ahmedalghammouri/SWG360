@@ -9,7 +9,7 @@ import {
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box, Inbox, Route } from 'lucide-react';
+  Factory, Activity, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box, Inbox, Route } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -47,7 +47,8 @@ interface NavItem {
 /**
  * The navigation follows the life of a switchgear panel: watch the floor now,
  * plan and release the work, build it at the stations, prove it (inspection,
- * test, FAT, NCR, genealogy, data book), ship it, then analyse how it went.
+ * test, FAT, NCR, genealogy, data book), ship it. How the plant performs
+ * (dashboards, OEE, KPIs, reports) sits right under Monitor.
  * Pages sit in small collapsible groups under each section, as in MES360, so
  * the menu stays short and every label fits.
  */
@@ -59,6 +60,14 @@ const navItems: NavItem[] = [
   { label: 'Shop floor', href: '/shop-floor', icon: Factory, badge: 'Live', badgeVariant: 'default' },
   { label: 'Digital twin', href: '/twin', icon: Box, badge: '3D', badgeVariant: 'outline' },
   { label: 'WIP board', href: '/wip', icon: LayoutGrid, dynamicKey: 'wipPanels', badgeVariant: 'secondary' },
+  // How the plant performs, right under what it is doing now: measure (dashboards,
+  // OEE, KPIs), then report, then look ahead (insights).
+  { section: 'Performance', label: 'Performance' },
+  { label: 'Department dashboards', href: '/dashboards', icon: BarChart3 },
+  { label: 'OEE', href: '/oee', icon: Activity, badge: 'Live', badgeVariant: 'default' },
+  { label: 'KPIs', href: '/kpis', icon: Target },
+  { label: 'Reports', href: '/reports', icon: FileBarChart },
+  { label: 'Insights', href: '/insights', icon: Brain },
   { section: 'Plan', label: 'Plan' },
   {
     label: 'Planning and scheduling', icon: CalendarRange, appHref: '/schedule',
@@ -109,24 +118,9 @@ const navItems: NavItem[] = [
   { section: 'Ship', label: 'Ship' },
   { label: 'Shipping preparation', href: '/shipping', icon: PackageCheck },
   { label: 'Dispatch', href: '/dispatch', icon: Truck },
-  { section: 'Analyze', label: 'Analyze' },
-  {
-    label: 'Performance', icon: BarChart3, appHref: '/dashboards',
-    children: [
-      { label: 'Department dashboards', href: '/dashboards', icon: BarChart3 },
-      { label: 'KPIs', href: '/kpis', icon: Target },
-      { label: 'OEE', href: '/oee', icon: Gauge, badge: 'New', badgeVariant: 'default' },
-      { label: 'Reports', href: '/reports', icon: FileBarChart },
-      { label: 'Insights', href: '/insights', icon: Brain },
-    ],
-  },
-  {
-    label: 'Safety & AI', icon: HardHat,
-    children: [
-      { label: 'Permits, LOTO & alerts', href: '/safety', icon: HardHat, dynamicKey: 'safetyAlerts', badgeVariant: 'destructive' },
-      { label: 'AI vision', href: '/vision', icon: ScanEye },
-    ],
-  },
+  { section: 'Safety & AI', label: 'Safety & AI' },
+  { label: 'Permits, LOTO & alerts', href: '/safety', icon: HardHat, dynamicKey: 'safetyAlerts', badgeVariant: 'destructive' },
+  { label: 'AI vision', href: '/vision', icon: ScanEye },
   // Administration is part of the menu, not a page apart: a group for each
   // part of the plant, a page for each list (the map is components/swg/admin).
   { section: 'Administration', label: 'Administration' },

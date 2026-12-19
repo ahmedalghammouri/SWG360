@@ -271,6 +271,7 @@ export function Machine({ m, status, selected, onPick, labels, lang, model, mode
           <div dir="ltr" className="whitespace-nowrap rounded px-1.5 py-0.5 text-[10px] font-semibold text-white shadow" style={{ background: `${c}e6` }}>
             <span className="font-mono">{m.code}</span>{m.job ? <span className="ms-1 opacity-90">· {m.job.cwoNo}</span> : null}
             {m.queue.length ? <span className="ms-1 rounded bg-black/25 px-1">+{m.queue.length}</span> : null}
+            {m.oee?.oee != null && <span className="ms-1 rounded bg-black/30 px-1 font-mono" title="OEE">OEE {Math.round(m.oee.oee)}%</span>}
           </div>
           {selected && <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="mt-0.5 text-center text-[10px] text-white/90 drop-shadow">{(lang === 'ar' && m.nameAr) || m.name}</div>}
         </Tag>
