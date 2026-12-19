@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import {
-  Grip, Gauge, ClipboardList, LayoutGrid, Clock, TabletSmartphone, Boxes, FlaskConical, BadgeCheck, ShieldAlert,
+  Grip, Gauge, ClipboardList, GitPullRequest, LayoutGrid, Clock, TabletSmartphone, Boxes, FlaskConical, BadgeCheck, ShieldAlert,
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
@@ -63,6 +63,7 @@ const navItems: NavItem[] = [
     children: [
       { label: 'Orders and planning', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
       { label: 'Production preparation', href: '/preparation', icon: PackageSearch },
+      { label: 'Engineering changes', href: '/engineering/ecn', icon: GitPullRequest },
       { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },
       { label: 'Labour tracking', href: '/labour', icon: Clock },
     ],

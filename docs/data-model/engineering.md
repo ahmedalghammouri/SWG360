@@ -152,6 +152,9 @@ erDiagram
         String approvedById FK
         DateTime approvedAt
         DateTime effectiveFrom
+        String instruction
+        String sourceType
+        String sourceId
     }
     EcnImpact {
         String id PK
@@ -348,6 +351,12 @@ Table `ecns`. Engineering change notice with effectivity on panels.
 | approvedById | String | FK → User |  |
 | approvedAt | DateTime |  |  |
 | effectiveFrom | DateTime |  |  |
+| instruction | String |  | what to change on units already built (rework instruction) |
+| sourceType | String |  | ORDER, UNIT or DOCUMENT it was raised from |
+| sourceId | String |  |  |
+| implementedById | String | FK → User |  |
+| implementedAt | DateTime |  |  |
+| cancelledReason | String |  |  |
 | *unique* | | factoryId, ecnNo | |
 
 ## EcnImpact

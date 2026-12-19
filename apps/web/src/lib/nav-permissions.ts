@@ -38,6 +38,7 @@ const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/test': 'test:read',
   '/fat': 'test:read',
   '/quality': 'quality:read',
+  '/engineering': 'engineering:read',
   '/trace': 'trace:read',
   '/databook': 'test:read',
   '/dispatch': 'test:read',

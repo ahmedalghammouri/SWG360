@@ -34,7 +34,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     actions: [
       { label: 'Drawings & documents', href: '/data/documents', icon: FileStack, tone: 'text-violet-600' },
       { label: 'Design BOMs', href: '/data/design-boms', icon: ListTree, tone: 'text-violet-500' },
-      { label: 'Engineering changes', href: '/data/ecns', icon: GitPullRequest, tone: 'text-fuchsia-600' },
+      { label: 'Engineering changes', href: '/engineering/ecn', icon: GitPullRequest, tone: 'text-fuchsia-600' },
       { label: 'Technical queries', href: '/data/technical-queries', icon: MessageSquareWarning, tone: 'text-pink-600' },
       { label: 'Routings', href: '/data/routing-templates', icon: Route, tone: 'text-indigo-600' },
       { label: 'Checkpoints', href: '/data/checkpoint-definitions', icon: ListChecks, tone: 'text-teal-600' },

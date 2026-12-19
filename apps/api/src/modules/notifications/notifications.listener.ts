@@ -53,6 +53,9 @@ export const EVENT_ROUTES: Record<string, Route> = {
   'swg.shipment.dispatched': { type: T.PRODUCTION, category: 'PRODUCTION', severity: S.SUCCESS, roles: [R.PLANNER, R.LOGISTICS] },
   'swg.integration.failed':  { type: T.SYSTEM, category: 'SYSTEM', severity: S.ERROR, roles: [R.FACTORY_ADMIN] },
   'swg.ecn.approved':        { type: T.ENGINEERING, category: 'ENGINEERING', severity: S.WARNING, roles: [R.PRODUCTION_MANAGER, R.PLANNER, R.DESIGN_ENGINEER] },
+  'swg.ecn.raised':          { type: T.ENGINEERING, category: 'ENGINEERING', severity: S.INFO, roles: [R.DESIGN_ENGINEER, R.PRODUCTION_MANAGER, R.PLANNER] },
+  'swg.ecn.implemented':     { type: T.ENGINEERING, category: 'ENGINEERING', severity: S.SUCCESS, roles: [R.PRODUCTION_MANAGER, R.PLANNER, R.PRODUCTION_SUPERVISOR, R.DEPARTMENT_LEADER, R.DESIGN_ENGINEER] },
+  'swg.ecn.cancelled':       { type: T.ENGINEERING, category: 'ENGINEERING', severity: S.INFO, roles: [R.PRODUCTION_MANAGER, R.PLANNER, R.PRODUCTION_SUPERVISOR, R.DESIGN_ENGINEER] },
   'swg.tq.raised':           { type: T.ENGINEERING, category: 'ENGINEERING', severity: S.INFO, roles: [R.DESIGN_ENGINEER] },
   'swg.vision.finding':      { type: T.QUALITY, category: 'QUALITY', severity: S.WARNING, roles: [R.QC_INSPECTOR] },
   // ── Client flow (client requirement pack): preparation, approvals, copper, IQI, FAT rounds, shipping, SOR §14 alerts
