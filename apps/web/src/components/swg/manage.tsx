@@ -168,17 +168,24 @@ export function Manage(props: ManageProps) {
   return <ManageList {...props} meta={meta} model={model} />;
 }
 
+/**
+ * Set by a page whose own header already names the list (Administration):
+ * the card then keeps its hint and buttons and leaves the title to the page.
+ */
+export const ManageTitledByPage = React.createContext(false);
+
 function Shell({ title, hint, icon: Icon, embedded, actions, children }: Pick<ManageProps, 'title' | 'hint' | 'icon' | 'embedded'> & { actions?: React.ReactNode; children: React.ReactNode }) {
   const { tx } = useTx();
+  const titledByPage = React.useContext(ManageTitledByPage);
   if (embedded) return <div>{actions && <div className="flex flex-wrap items-center justify-end gap-2 mb-2">{actions}</div>}{children}</div>;
   return (
     <section className="rounded-xl border bg-card shadow-sm">
       <header className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b">
         <div className="flex items-start gap-2.5 min-w-0">
-          {Icon && <Icon className="w-4 h-4 mt-0.5 text-brand-600 dark:text-brand-300 shrink-0" />}
+          {Icon && !titledByPage && <Icon className="w-4 h-4 mt-0.5 text-brand-600 dark:text-brand-300 shrink-0" />}
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold">{tx(title)}</h2>
-            {hint && <p className="text-xs text-muted-foreground mt-0.5 max-w-3xl">{tx(hint)}</p>}
+            {!titledByPage && <h2 className="text-sm font-semibold">{tx(title)}</h2>}
+            {hint && <p className={cn('text-xs text-muted-foreground max-w-3xl', !titledByPage && 'mt-0.5')}>{tx(hint)}</p>}
           </div>
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
