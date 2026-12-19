@@ -118,8 +118,10 @@ apiClient.interceptors.response.use(
             originalRequest.headers.Authorization = `Bearer ${newAccess}`;
           }
           return apiClient(originalRequest);
-        } catch {
-          logout();
+        } catch (refreshError) {
+          // Only a refused refresh ends the session. Without network (the tablet on the
+          // shop floor) the session is kept and the refresh is tried again later.
+          if ((refreshError as { response?: unknown })?.response) logout();
         }
       } else {
         logout();

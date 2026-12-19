@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Department, Prisma, ScanRejectReason, WiringCircuitType } from '@prisma/client';
 
+import { eventNow, notBefore } from '../../common/event-time';
 import { MesCore } from './core.service';
 import { FloorService } from './floor.service';
 import { QualityService } from './quality.service';
@@ -403,10 +404,11 @@ export class ProductionService {
     }
     await this.prisma.panelOperation.update({
       where: { id: op.id },
-      data: { status: 'IN_PROGRESS', startedAt: op.startedAt ?? new Date(), performedById: user.id, stationId: station?.id ?? op.stationId, areaId: station?.areaId ?? op.areaId },
+      data: { status: 'IN_PROGRESS', startedAt: op.startedAt ?? eventNow(), performedById: user.id, stationId: station?.id ?? op.stationId, areaId: station?.areaId ?? op.areaId },
     });
     if (employee) {
-      await this.prisma.operationLabour.create({ data: { factoryId, operationId: op.id, employeeId: employee.id, type: 'DIRECT', startAt: new Date() } });
+      // A step started on the tablet while the network was down is booked from when it was tapped.
+      await this.prisma.operationLabour.create({ data: { factoryId, operationId: op.id, employeeId: employee.id, type: 'DIRECT', startAt: eventNow() } });
     }
     const areaId = station?.areaId ?? op.areaId;
     if (areaId && areaId !== op.panel.currentAreaId) {
@@ -427,7 +429,7 @@ export class ProductionService {
     // Waiting time is labour too: open a WAITING segment so lost time has a cause.
     const employee = await this.core.employeeOf(user);
     if (employee && body.reasonCodeId) {
-      await this.prisma.operationLabour.create({ data: { factoryId, operationId: op.id, employeeId: employee.id, type: 'WAITING', reasonCodeId: body.reasonCodeId, startAt: new Date(), note: body.note } });
+      await this.prisma.operationLabour.create({ data: { factoryId, operationId: op.id, employeeId: employee.id, type: 'WAITING', reasonCodeId: body.reasonCodeId, startAt: eventNow(), note: body.note } });
     }
     await this.core.recomputePanel(op.panelId);
     return { ok: true };
@@ -435,8 +437,9 @@ export class ProductionService {
 
   private async closeLabour(opId: string, reasonCodeId?: string, note?: string) {
     const open = await this.prisma.operationLabour.findMany({ where: { operationId: opId, endAt: null } });
-    const now = new Date();
+    const at = eventNow();
     for (const l of open) {
+      const now = notBefore(at, l.startAt);
       await this.prisma.operationLabour.update({ where: { id: l.id }, data: { endAt: now, minutes: round1(minutesBetween(l.startAt, now)), note: note ?? l.note, reasonCodeId: l.reasonCodeId ?? reasonCodeId } });
     }
   }
@@ -533,11 +536,11 @@ export class ProductionService {
     const needsApproval = op.routingOperation.requiresApproval;
     await this.prisma.panelOperation.update({
       where: { id: op.id },
-      data: { status: 'COMPLETED', completedAt: new Date(), actualMinutes: labour._sum.minutes ?? null, ...(needsApproval ? { approvalStatus: 'PENDING' as const, approvedById: null, approvedAt: null } : {}) },
+      data: { status: 'COMPLETED', completedAt: notBefore(eventNow(), op.startedAt ?? new Date(0)), actualMinutes: labour._sum.minutes ?? null, ...(needsApproval ? { approvalStatus: 'PENDING' as const, approvedById: null, approvedAt: null } : {}) },
     });
     if (op.subAssemblyId) {
       const open = await this.prisma.panelOperation.count({ where: { subAssemblyId: op.subAssemblyId, status: { notIn: ['COMPLETED', 'SKIPPED'] } } });
-      if (!open) await this.prisma.subAssembly.update({ where: { id: op.subAssemblyId }, data: { completedAt: new Date() } });
+      if (!open) await this.prisma.subAssembly.update({ where: { id: op.subAssemblyId }, data: { completedAt: eventNow() } });
     }
 
     if (needsApproval) {
@@ -551,7 +554,7 @@ export class ProductionService {
     }
 
     await this.core.outbox(factoryId, 'OPERATION_COMPLETION', 'PanelOperation', op.id, {
-      workOrderNumber: order.orderNo, oracleJobId: order.oracleJobId, operationSequence: op.opNo, panelSerial: op.panel.serialNo, quantity: 1, completedAt: new Date().toISOString(),
+      workOrderNumber: order.orderNo, oracleJobId: order.oracleJobId, operationSequence: op.opNo, panelSerial: op.panel.serialNo, quantity: 1, completedAt: eventNow().toISOString(),
     });
     const status = await this.core.recomputePanel(op.panelId);
     await this.rollupOrder(order.id);

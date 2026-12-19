@@ -1,6 +1,6 @@
 # SWG360 data model
 
-170 entities and 113 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
+171 entities and 113 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
 PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (tenant key, ISA-95 site).
 
 | # | Domain | Entities | What it holds |
@@ -17,7 +17,7 @@ PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (ten
 | 10 | [10. Test, FAT, data book and dispatch](test.md) | 17 | IEC 61439 / 62271 test plans, runs and results, certificates, FAT and punch lists, the manufacturing data book, digital passport, shipments and dispatch scans. |
 | 11 | [11. Safety (HSE)](safety.md) | 13 | Permits to work, approvals, LOTO isolations, toolbox talks, PPE checks, observations, incidents and restricted zones. |
 | 12 | [12. AI vision and safety cameras](ai.md) | 6 | Cameras and zones, vision models, vision inspections and findings, safety alerts with escalation. |
-| 13 | [13. Privacy, integration and digital twin](governance.md) | 10 | PDPL records of processing, retention policies and legal holds, the integration outbox and inbox for Oracle and CAD, and the optional digital-twin scene. |
+| 13 | [13. Privacy, integration and digital twin](governance.md) | 11 | PDPL records of processing, retention policies and legal holds, the integration outbox and inbox for Oracle and CAD, and the optional digital-twin scene. |
 | 14 | [14. Production preparation and material readiness](prep.md) | 6 | PRIF from the Master Planner, the production package review, material requests to the Steel and Material warehouses, the Short Material Report with replenishment and ETA, and material exchange between orders (PP-01..PP-11). |
 | 15 | [15. Copper and busbar shop](copper.md) | 6 | Copper work orders per item number, fabrication operations (CNC, cut, punch, bend, grind, tap, mill, finish), heat and batch traceability, outsourcing to the Steel Center, gate passes, scrap and chemical waste (CS-01..CS-24, UC-045..UC-060). |
 | 16 | [16. Machines, downtime and maintenance](equipment.md) | 3 | Production machines with ideal cycle time, downtime events (planned, unplanned, breakdown) and preventive maintenance used by OEE and the Copper KPIs. |

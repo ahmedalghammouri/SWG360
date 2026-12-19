@@ -1,0 +1,32 @@
+{
+  "swg": {
+    "No network. This was not sent; try again when the network is back.": "لا توجد شبكة. لم يُرسل هذا؛ حاول مرة أخرى عند عودة الشبكة.",
+    "No network: a call cannot reach anyone now. Call your supervisor in person.": "لا توجد شبكة: لن يصل النداء إلى أحد الآن. نادِ مشرفك بنفسك.",
+    "No network: keep working": "لا توجد شبكة: تابع عملك",
+    "No network: kept on the tablet and sent when the network returns. Your time counts from when you tapped.": "لا توجد شبكة: حُفظ على الجهاز ويُرسل عند عودة الشبكة. يُحتسب وقتك من لحظة الضغط.",
+    "No network: the scan is kept on the tablet and checked when the network returns.": "لا توجد شبكة: حُفظ المسح على الجهاز ويُتحقق منه عند عودة الشبكة.",
+    "Kept on the tablet": "محفوظ على الجهاز",
+    "Sending what you did on this step": "جارٍ إرسال ما أنجزته في هذه الخطوة",
+    "The server checks what is left before Complete when your actions arrive. If it refuses one, the tablet tells you why.": "يتحقق الخادم مما تبقى قبل الإكمال عند وصول إجراءاتك. وإن رفض أحدها، يخبرك الجهاز بالسبب.",
+    "waiting to send": "بانتظار الإرسال",
+    "An action kept on the tablet was not accepted": "لم يُقبل إجراء محفوظ على الجهاز",
+    "Keep working: what you do is kept on this tablet and sent when the network returns.": "تابع عملك: ما تنجزه يُحفظ على هذا الجهاز ويُرسل عند عودة الشبكة.",
+    "No network": "لا توجد شبكة",
+    "Not accepted by the server": "لم يقبلها الخادم",
+    "See why": "اعرف السبب",
+    "Sending {{n}} kept actions": "جارٍ إرسال {{n}} من الإجراءات المحفوظة",
+    "These were done on the tablet without network. When they were sent, the server refused them for the reason shown. Fix the cause and try again, or remove the action.": "أُنجزت هذه على الجهاز دون شبكة. وعند إرسالها رفضها الخادم للسبب المبيّن. عالج السبب ثم أعد المحاولة، أو أزل الإجراء.",
+    "Try again": "أعد المحاولة",
+    "{{n}} kept actions were not accepted": "لم يُقبل {{n}} من الإجراءات المحفوظة",
+    "{{n}} waiting to send": "{{n}} بانتظار الإرسال",
+    "Complete the step": "إكمال الخطوة",
+    "Part scan": "مسح قطعة",
+    "Pause the step": "إيقاف الخطوة مؤقتًا",
+    "Start or resume the step": "بدء الخطوة أو استئنافها",
+    "Wiring check": "فحص التوصيلات",
+    "The action id is not valid": "معرّف الإجراء غير صالح",
+    "This action was kept on the tablet for more than {{1}} hours; ask your supervisor to record it": "بقي هذا الإجراء على الجهاز أكثر من {{1}} ساعة؛ اطلب من مشرفك تسجيله",
+    "This action id was already used for another action": "استُخدم معرّف هذا الإجراء لإجراء آخر",
+    "This action is still being saved; try again in a moment": "ما زال هذا الإجراء قيد الحفظ؛ حاول بعد لحظة"
+  }
+}

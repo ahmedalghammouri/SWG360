@@ -799,6 +799,11 @@ MODELS = [
         'entityType String?', 'entityId String?', 'payload Json', 'response Json?', 'status MessageStatus =PENDING', 'attempts Int =0', 'lastError String?',
         'idempotencyKey String unique', 'sentAt DateTime?', 'ackAt DateTime?',
     ], indexes=[['status', 'createdAt']]),
+    MD('ClientAction', 'client_actions', 'governance', 'A shop-floor action sent with an action id by the operator tablet, which keeps actions while the network is down and sends them again in order; a resend with the same id answers the first result instead of doing the work twice.', [
+        'factoryId ref? Factory', 'key String unique // action id made by the tablet, one per tap', 'userId String', 'method String', 'path String',
+        'status Int? // HTTP status of the first answer; empty while it is being done', 'response Json? // the first answer, given again to a resend',
+        'occurredAt DateTime? // when the operator did it on the tablet, if it was sent later',
+    ], indexes=[['createdAt']]),
     MD('TwinScene', 'twin_scenes', 'governance', 'Digital-twin scene of a factory (option, level T0-T3).', [
         'factoryId ref Factory', 'name String', 'level TwinLevel =T0', 'modelAttachmentId ref? Attachment', 'isActive Boolean =false',
         'layout Json? // floor plan in metres: building outline and one rectangle per area, from the approved drawing (DXF import or the layout editor)',

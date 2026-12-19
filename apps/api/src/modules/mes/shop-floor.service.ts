@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
+import { eventNow, notBefore } from '../../common/event-time';
 import { PrismaService } from '../../database/prisma.service';
 import { type Actor, can, factoryOf, requirePermission, round1 } from './common';
 import { ScheduleService, type PlanTask } from './schedule.service';
@@ -279,7 +280,8 @@ export class ShopFloorService {
     const since = new Date(Date.now() - 20 * 3_600_000);
     const open = await this.prisma.attendance.findFirst({ where: { employeeId: employee.id, clockOut: null, clockIn: { gte: since } }, orderBy: { clockIn: 'desc' } });
     if (open) throw new ConflictException({ ...word('You are already clocked in'), clockIn: open.clockIn });
-    const a = await this.prisma.attendance.create({ data: { factoryId, employeeId: employee.id, clockIn: new Date(), source: 'MES_LOGIN' } });
+    // Clocked in on the tablet while the network was down: the time it was tapped counts.
+    const a = await this.prisma.attendance.create({ data: { factoryId, employeeId: employee.id, clockIn: eventNow(), source: 'MES_LOGIN' } });
     return { clockIn: a.clockIn, clockOut: null };
   }
 
@@ -302,10 +304,13 @@ export class ShopFloorService {
     if (running.length) {
       throw new ConflictException(refusal('Pause or complete your running step before you clock out', running.map((l) => say`${l.operation.panel.serialNo} step ${l.operation.opNo} is running`)));
     }
-    const now = new Date();
+    const at = notBefore(eventNow(), open.clockIn);
     const waiting = await this.prisma.operationLabour.findMany({ where: { employeeId: employee.id, endAt: null } });
-    for (const l of waiting) await this.prisma.operationLabour.update({ where: { id: l.id }, data: { endAt: now, minutes: round1((now.getTime() - l.startAt.getTime()) / MIN) } });
-    const a = await this.prisma.attendance.update({ where: { id: open.id }, data: { clockOut: now } });
+    for (const l of waiting) {
+      const now = notBefore(at, l.startAt);
+      await this.prisma.operationLabour.update({ where: { id: l.id }, data: { endAt: now, minutes: round1((now.getTime() - l.startAt.getTime()) / MIN) } });
+    }
+    const a = await this.prisma.attendance.update({ where: { id: open.id }, data: { clockOut: at } });
     return { clockIn: a.clockIn, clockOut: a.clockOut, waitingClosed: waiting.length };
   }
 
