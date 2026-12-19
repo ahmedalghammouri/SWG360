@@ -38,7 +38,7 @@ import {
 import { advance, areaHeat, indexReplay, jobsOf, liveFrame, replayFrame } from '@/components/twin/frame';
 import { DEFAULT_LAYERS, heatLabel, isDetail, type CamProbe, type Detail, type Layers, type Quality, type TwinView } from '@/components/twin/plant-scene';
 import {
-  AlertsList, AreaCard, CameraCard, Legend, MachineCard, PersonCard, ReplayPersonCard, ReplayUnitCard, Stat, StationCard, UnitCard, fmtDay, fmtTime, setPlantZone,
+  AlertsList, AreaCard, CameraCard, Legend, MachineCard, PersonCard, ReplayPersonCard, ReplayUnitCard, Stat, StationCard, TeamCard, UnitCard, fmtDay, fmtTime, setPlantZone,
 } from '@/components/twin/panels';
 import { EventList, ReplayBar } from '@/components/twin/replay-bar';
 import { ForecastCrewCard, ForecastLoad, ForecastPanel, ForecastUnitCard, StationPlan } from '@/components/twin/forecast-panel';
@@ -256,8 +256,9 @@ function Twin() {
     const pos = p.kind === 'machine' ? data.machines.find((m) => m.id === p.id)?.pos
       : p.kind === 'station' ? data.stations.find((s) => s.id === p.id)?.pos
       : p.kind === 'camera' ? data.cameras.find((c) => c.id === p.id)?.pos
+      : p.kind === 'team' ? (() => { const tm = data.teams?.find((x) => x.id === p.id); return (tm?.carrier ? frame?.people.find((x) => x.id === tm.carrier) : null) ?? tm?.dock; })()
       : frame?.people.find((x) => x.id === p.id);
-    if (pos) go({ mode: 'point', x: pos.x, z: pos.z, dist: p.kind === 'person' ? 9 : 17 });
+    if (pos) go({ mode: 'point', x: pos.x, z: pos.z, dist: p.kind === 'person' || p.kind === 'team' ? 9 : 17 });
   }, [data, walk, go, frame]);
   const select = useCallback((p: TwinPick | null) => { setPicked(p); if (p) setTab('selection'); }, []);
   // the forecast panel does not change with the time shown: what it is given stays the same while the plan plays
@@ -282,13 +283,17 @@ function Twin() {
     if (!ready || !data || !frame || opened.current) return;
     opened.current = true;
     if (sp.get('tv') === '1') return;
-    const unit = sp.get('unit'), machine = sp.get('machine'), areaCode = sp.get('area');
+    const unit = sp.get('unit'), machine = sp.get('machine'), areaCode = sp.get('area'), stationCode = sp.get('station'), teamCode = sp.get('team');
+    const st = stationCode ? data.stations.find((x) => x.code === stationCode || x.id === stationCode) : undefined;
+    const tm = teamCode ? data.teams?.find((x) => x.code === teamCode || x.id === teamCode) : undefined;
     const u = unit ? data.units.find((x) => x.serial === unit || x.id === unit) : undefined;
     const m = machine ? data.machines.find((x) => x.code === machine || x.id === machine) : undefined;
     const a = areaCode ? data.areas.find((x) => x.code === areaCode) : undefined;
     // the picture needs a moment to stand before the camera can fly
     const id = window.setTimeout(() => {
       if (u) locate({ kind: 'unit', id: u.id });
+      else if (st) locate({ kind: 'station', id: st.id });
+      else if (tm) locate({ kind: 'team', id: tm.id });
       else if (m) locate({ kind: 'machine', id: m.id });
       else if (a) locate({ kind: 'area', code: a.code });
       else if (home && startAt === 'home' && data.areas.some((x) => x.code === home.area)) locate({ kind: 'area', code: home.area });
@@ -382,6 +387,7 @@ function Twin() {
   const machine = picked?.kind === 'machine' ? data.machines.find((m) => m.id === picked.id) : undefined;
   const person = picked?.kind === 'person' ? data.people.find((p) => p.id === picked.id) : undefined;
   const cam = picked?.kind === 'camera' ? data.cameras.find((c) => c.id === picked.id) : undefined;
+  const team = picked?.kind === 'team' && !replaying ? data.teams?.find((x) => x.id === picked.id) : undefined;
   const movingUnit = moving ? data.units.find((u) => u.id === moving) : undefined;
   const alerts = data.alerts.filter((a) => a.severity !== 'info');
   const hot = alerts.filter((a) => a.severity === 'critical' || a.severity === 'high');
@@ -694,11 +700,12 @@ function Twin() {
                 : area ? <>{future && fc && <ForecastLoad title={tx('In the plan')} row={fc.areas.find((a) => a.code === area.code)} />}<AreaCard area={area} data={data} frame={frame} live={!replaying} canEdit={data.scene.canEdit} onClose={() => setPicked(null)} onPick={locate} onZoom={() => go({ mode: 'area', area: area.code })} /></>
                 : station ? <>{future && fc && <StationPlan fc={fc} code={station.code} />}<StationCard station={station} areaName={areaName(station.area)} onClose={() => setPicked(null)} onPick={locate} /></>
                 : machine ? <MachineCard machine={machine} status={frame.machine[machine.id] ?? machine.status} areaName={areaName(machine.area)} live={!replaying} onClose={() => setPicked(null)} />
-                : person ? <PersonCard person={person} areaName={areaName(person.area)} onClose={() => setPicked(null)} onPick={locate} />
+                : person ? <PersonCard person={person} areaName={areaName(person.area)} onClose={() => setPicked(null)} onPick={locate} tablet={replaying ? null : data.teams?.find((x) => x.carrier === person.id) ?? null} />
+                : team ? <TeamCard team={team} data={data} areaName={areaName(team.area)} onClose={() => setPicked(null)} onPick={locate} />
                 : cam ? <CameraCard cam={cam} areaName={areaName(cam.area)} onClose={() => setPicked(null)} />
                 : (
                   <div className="space-y-3 text-xs text-muted-foreground">
-                    <p>{tx('Click a unit, an area, a machine, a terminal, a person or a camera for its details and a link to its record.')}</p>
+                    <p>{tx('Click a unit, an area, a machine, a terminal, a person, a team tablet or a camera for its details and a link to its record.')}</p>
                     <ul className="space-y-1.5">
                       <li className="flex gap-2"><LayoutGrid className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Drag to turn, scroll to zoom, right-drag to pan.')}</li>
                       <li className="flex gap-2"><Footprints className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Walk mode: W A S D or the arrows to walk, drag to look around, Shift to go faster.')}</li>

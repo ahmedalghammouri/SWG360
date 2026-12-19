@@ -212,7 +212,10 @@ const vest = (dept: string | null) => {
   return m;
 };
 
-export function Person({ p, selected, onPick, labels, lang }: { p: FramePerson; selected: boolean; onPick: Pick; labels: boolean; lang: 'en' | 'ar' }) {
+/** The team tablet a person carries: which team's, so a click on it opens the team. */
+export interface CarriedTablet { id: string; code: string; selected: boolean }
+
+export function Person({ p, selected, onPick, labels, lang, tablet }: { p: FramePerson; selected: boolean; onPick: Pick; labels: boolean; lang: 'en' | 'ar'; tablet?: CarriedTablet | null }) {
   const g = useRef<THREE.Group>(null);
   const arms = useRef<THREE.Group>(null);
   const touch = useTouch();
@@ -256,9 +259,60 @@ export function Person({ p, selected, onPick, labels, lang }: { p: FramePerson; 
       {p.state === 'waiting' && <S d={0.12} p={[0, 2.0, 0]} m={glow('#f59e0b', 1.4)} />}
       {p.state === 'rework' && <S d={0.12} p={[0, 2.0, 0]} m={glow('#e11d48', 1.4)} />}
       {selected && <Ring r={0.55} />}
+      {tablet && <HeldTablet t={tablet} onPick={onPick} labels={labels} />}
       {labels && (
         <Tag position={[0, 2.15, 0]} near={selected ? 500 : 16} z={22}>
           <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="whitespace-nowrap rounded bg-slate-900/85 px-1.5 py-0.5 text-[10px] text-white shadow">{(lang === 'ar' && p.nameAr) || p.name}</div>
+        </Tag>
+      )}
+    </group>
+  );
+}
+
+// ─────────────────────────────────────────────────────────── team tablets
+
+const TABLET = '#38bdf8';
+const tabletPointer = {
+  onPointerOver: (e: ThreeEvent<PointerEvent>) => { e.stopPropagation(); document.body.style.cursor = 'pointer'; },
+  onPointerOut: () => { document.body.style.cursor = ''; },
+};
+
+/** The tablet in a person's hands, its screen lit, with a chip that names the team above it. */
+function HeldTablet({ t, onPick, labels }: { t: CarriedTablet; onPick: Pick; labels: boolean }) {
+  return (
+    <group onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick({ kind: 'team', id: t.id }); }} {...tabletPointer}>
+      <group position={[0.16, 1.12, 0.2]} rotation={[-0.75, 0, 0]}>
+        <B s={[0.28, 0.2, 0.025]} p={[0, 0, 0]} m={M.dark} />
+        <B s={[0.25, 0.17, 0.006]} p={[0, 0, 0.015]} m={glow(TABLET, t.selected ? 1.6 : 0.9)} />
+      </group>
+      {/* a beacon over the carrier, so the tablet is found from afar */}
+      <B s={[0.16, 0.22, 0.02]} p={[0, 2.5, 0]} m={glow(TABLET, 1.2)} />
+      {t.selected && <Ring r={0.75} />}
+      {labels && (
+        <Tag position={[0, 2.82, 0]} near={t.selected ? 600 : 70} z={24}>
+          <div dir="ltr" className="whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold text-white shadow" style={{ background: '#0284c7e6' }}>▣ {t.code}</div>
+        </Tag>
+      )}
+    </group>
+  );
+}
+
+/** A team tablet nobody carries: on its charging dock in the team's area. */
+export function TabletDock({ id, code, x, z, selected, onPick, labels }: { id: string; code: string; x: number; z: number; selected: boolean; onPick: Pick; labels: boolean }) {
+  return (
+    <group position={[x, 0, z]} onClick={(e: ThreeEvent<MouseEvent>) => { e.stopPropagation(); onPick({ kind: 'team', id }); }} {...tabletPointer}>
+      <B s={[0.5, 0.04, 0.4]} p={[0, 0.02, 0]} m={M.steelDark} />
+      <B s={[0.1, 0.9, 0.1]} p={[0, 0.47, 0]} m={M.steel} />
+      <B s={[0.42, 0.08, 0.3]} p={[0, 0.94, 0]} m={M.steelDark} />
+      <group position={[0, 1.02, 0]} rotation={[-0.35, 0, 0]}>
+        <B s={[0.3, 0.21, 0.025]} p={[0, 0.08, 0]} m={M.dark} />
+        <B s={[0.27, 0.18, 0.006]} p={[0, 0.08, 0.015]} m={glow(TABLET, 0.35)} />
+      </group>
+      <S d={0.07} p={[0.16, 0.99, 0.12]} m={glow('#10b981', 1.4)} />
+      {selected && <Ring r={0.7} />}
+      {labels && (
+        <Tag position={[0, 1.6, 0]} near={selected ? 600 : 40} z={14}>
+          <div dir="ltr" className="whitespace-nowrap rounded-full px-2 py-0.5 font-mono text-[10px] font-semibold text-white shadow" style={{ background: '#475569e6' }}>▣ {code}</div>
         </Tag>
       )}
     </group>

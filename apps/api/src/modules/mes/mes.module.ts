@@ -38,6 +38,8 @@ import { JourneyService } from './journey.service';
 import { InboxController, JourneyController } from './inbox.controllers';
 import { EcnService } from './ecn.service';
 import { EcnController } from './ecn.controllers';
+import { ScreensService } from './screens.service';
+import { ScreensController } from './screens.controllers';
 import { ConnectionsService } from './integration/connections.service';
 import { MasterDataService } from './integration/master-data.service';
 import { MasterDataExcel } from './integration/master-data.excel';
@@ -59,14 +61,14 @@ import {
     PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
     ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController, OrdersController, QualityCentreController, EcnController,
     ErpMasterDataController, IntegrationSetupController,
-    InboxController, JourneyController, OeeController,
+    InboxController, JourneyController, OeeController, ScreensController,
   ],
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, OeeService, ErpService, WatchdogService, DemoFlowService,
     ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService, EcnService,
     MasterDataService, MasterDataExcel, ConnectionsService,
-    InboxService, JourneyService,
+    InboxService, JourneyService, ScreensService,
   ],
   exports: [KpiService, MesCore, AnalyticsService, OeeService, ScheduleService],
 })

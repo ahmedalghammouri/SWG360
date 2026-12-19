@@ -8,7 +8,7 @@
 import Link from 'next/link';
 import {
   AlertTriangle, ArrowRight, Ban, Camera, CircleAlert, ClipboardX, Clock, Cog, Crosshair, ExternalLink, FileWarning, GitBranch, HardHat, Hourglass,
-  MonitorSmartphone, Move, PackageX, PauseOctagon, ShieldAlert, ShieldCheck, Siren, Users, Wrench, X, Zap,
+  MonitorSmartphone, Move, PackageX, TabletSmartphone, PauseOctagon, ShieldAlert, ShieldCheck, Siren, Users, Wrench, X, Zap,
 } from 'lucide-react';
 
 import { dateLocale, fmtAgo, fmtDate, humanize, useTx } from '@/lib/swg';
@@ -17,7 +17,7 @@ import { Bar, Mono, StatusPill } from '@/components/swg/ui';
 import { Attachments } from '@/components/ui/attachments';
 import {
   ALERT_LABEL, DEPT_COLOR, DUE_LEGEND, HEAT_FLOOR, HEAT_LABELS, HEAT_RAMP, HOLD_COLOR, MACHINE_COLOR, PERSON_STATE, PLANNED_COLOR, SEVERITY_COLOR, STATION_COLOR, UNIT_COLOR, jobColor, progressColor, unitColor,
-  type AlertKind, type AreaMode, type ColorMode, type TwinAlert, type TwinArea, type TwinCamera, type TwinMachine, type TwinPerson, type TwinPick, type TwinState, type TwinStation, type TwinUnit,
+  type AlertKind, type AreaMode, type ColorMode, type TwinAlert, type TwinArea, type TwinCamera, type TwinMachine, type TwinPerson, type TwinPick, type TwinState, type TwinStation, type TwinTeam, type TwinUnit,
 } from './types';
 import type { Frame, ReplayIndex } from './frame';
 import type { TwinReplay } from './types';
@@ -87,6 +87,15 @@ export function LinkBtn({ href, children, icon: Icon = ArrowRight }: { href: str
     <Link href={href} className="inline-flex items-center gap-1 rounded-md bg-brand-700 px-2.5 h-7 text-xs font-medium text-white hover:bg-brand-800">
       {children}<Icon className={cn('w-3.5 h-3.5', Icon === ArrowRight && 'rtl:rotate-180')} />
     </Link>
+  );
+}
+
+/** A link that opens a floor screen (station HMI, station or team tablet) in a new browser tab. */
+export function TabBtn({ href, children, icon: Icon = ExternalLink, tone = 'brand' }: { href: string; children: React.ReactNode; icon?: React.ElementType; tone?: 'brand' | 'sky' }) {
+  return (
+    <a href={href} target="_blank" rel="noopener" className={cn('inline-flex items-center gap-1 rounded-md px-2.5 h-7 text-xs font-medium text-white', tone === 'sky' ? 'bg-sky-600 hover:bg-sky-700' : 'bg-brand-700 hover:bg-brand-800')}>
+      <Icon className="w-3.5 h-3.5" />{children}<ExternalLink className="w-3 h-3 opacity-70" />
+    </a>
   );
 }
 
@@ -269,7 +278,11 @@ export function StationCard({ station, areaName, onClose, onPick }: { station: T
           {station.next.map((n) => <div key={n.serial + n.opNo} className="text-xs"><Mono className="text-xs">{n.serial}</Mono> <span className="text-muted-foreground">{pick(n)}</span></div>)}
         </Row>
       )}
-      <div className="flex flex-wrap gap-2"><LinkBtn href={`/shop-floor?area=${station.area}`}>{tx('Shop floor')}</LinkBtn></div>
+      <div className="flex flex-wrap gap-2">
+        <TabBtn href={`/hmi/station/${encodeURIComponent(station.code)}`} icon={MonitorSmartphone}>{tx('Station screen (HMI)')}</TabBtn>
+        <TabBtn href={`/hub/station?station=${encodeURIComponent(station.code)}`} icon={TabletSmartphone} tone="sky">{tx('Station tablet')}</TabBtn>
+        <LinkBtn href={`/shop-floor?area=${station.area}`}>{tx('Shop floor')}</LinkBtn>
+      </div>
     </Card>
   );
 }
@@ -308,7 +321,7 @@ export function MachineCard({ machine, status, areaName, live, onClose }: { mach
   );
 }
 
-export function PersonCard({ person, areaName, onClose, onPick }: { person: TwinPerson; areaName: string; onClose: () => void; onPick: (p: TwinPick) => void }) {
+export function PersonCard({ person, areaName, onClose, onPick, tablet }: { person: TwinPerson; areaName: string; onClose: () => void; onPick: (p: TwinPick) => void; tablet?: TwinTeam | null }) {
   const { tx, pick } = useTx();
   const color = DEPT_COLOR[(person.department ?? '').toUpperCase()] ?? '#d9f99d';
   return (
@@ -316,6 +329,11 @@ export function PersonCard({ person, areaName, onClose, onPick }: { person: Twin
       <div className="flex flex-wrap items-center gap-2 text-xs"><span className="w-3 h-3 rounded-sm border" style={{ background: color }} /><Mono className="text-xs">{person.no}</Mono><span>{person.jobTitle ? tx(person.jobTitle) : ''}</span><span className="text-muted-foreground">{person.department ? tx(humanize(person.department)) : ''}</span></div>
       <Row k={tx('State')}><span className="font-semibold">{tx(PERSON_STATE[person.state])}</span>{person.clockIn && <span className="ms-2 text-xs text-muted-foreground">{tx('clocked in')} <span dir="ltr">{fmtTime(person.clockIn)}</span></span>}</Row>
       {person.team && <Row k={tx('Team')}>{person.team}</Row>}
+      {tablet && (
+        <button onClick={() => onPick({ kind: 'team', id: tablet.id })} className="w-full flex items-center gap-2 rounded-md border border-sky-500/40 bg-sky-500/5 p-2 text-xs text-start hover:bg-sky-500/10">
+          <TabletSmartphone className="w-4 h-4 text-sky-600 shrink-0" /><span>{tx('Carries the team tablet')} <Mono className="text-xs">{tablet.device}</Mono></span>
+        </button>
+      )}
       <Row k={tx('Where')}>
         {person.at.kind === 'unit' ? <button className="hover:underline" onClick={() => onPick({ kind: 'unit', id: person.at.id })}>{tx('At unit')} <Mono className="text-xs">{person.at.code}</Mono></button>
           : person.at.kind === 'machine' ? <button className="hover:underline" onClick={() => onPick({ kind: 'machine', id: person.at.id })}>{tx('At machine')} <Mono className="text-xs">{person.at.code}</Mono></button>
@@ -329,6 +347,40 @@ export function PersonCard({ person, areaName, onClose, onPick }: { person: Twin
       )}
       <div className="rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground flex gap-1.5"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Position by task: the person is shown at the unit or machine of the current booking. Nobody is tracked.')}</div>
       <div className="flex flex-wrap gap-2"><LinkBtn href="/labour">{tx('Labour tracking')}</LinkBtn></div>
+    </Card>
+  );
+}
+
+export function TeamCard({ team, data, areaName, onClose, onPick }: { team: TwinTeam; data: TwinState; areaName: string; onClose: () => void; onPick: (p: TwinPick) => void }) {
+  const { tx, lang } = useTx();
+  const crew = data.people.filter((p) => p.team === team.name);
+  const carrier = team.carrier ? data.people.find((p) => p.id === team.carrier) : undefined;
+  return (
+    <Card title={<><Mono>{team.device}</Mono> {team.name}</>} onClose={onClose} icon={TabletSmartphone}>
+      <Row k={tx('Where')}>
+        {carrier ? <button className="hover:underline" onClick={() => onPick({ kind: 'person', id: carrier.id })}>{tx('With {{name}}', { name: (lang === 'ar' && carrier.nameAr) || carrier.name })}</button>
+          : <span>{tx('On its charging dock')} · {areaName}</span>}
+      </Row>
+      <Row k={tx('Crew')}><span className="font-semibold">{team.working}</span> {tx('at work')} · {team.onShift} {tx('on shift')} · {team.members} {tx('members')}</Row>
+      {team.units.length > 0 && (
+        <Row k={tx('Units now')}>
+          {team.units.map((s) => { const u = data.units.find((x) => x.serial === s); return u ? <button key={s} onClick={() => onPick({ kind: 'unit', id: u.id })} className="me-2 hover:underline"><Mono className="text-xs">{s}</Mono></button> : <Mono key={s} className="text-xs me-2">{s}</Mono>; })}
+        </Row>
+      )}
+      {crew.length > 0 && (
+        <div className="space-y-1">
+          {crew.map((p) => (
+            <button key={p.id} onClick={() => onPick({ kind: 'person', id: p.id })} className="w-full flex items-center justify-between text-xs hover:underline">
+              <span>{(lang === 'ar' && p.nameAr) || p.name}</span><span className="text-muted-foreground">{p.task ? <Mono className="text-xs">{p.task.serial}</Mono> : tx(PERSON_STATE[p.state])}</span>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground flex gap-1.5"><TabletSmartphone className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('The team tablet goes with the team leader, else with a member at work; with nobody on shift it rests on its dock.')}</div>
+      <div className="flex flex-wrap gap-2">
+        <TabBtn href={`/hub/team?team=${encodeURIComponent(team.code)}`} icon={TabletSmartphone} tone="sky">{tx('Open the team tablet')}</TabBtn>
+        <LinkBtn href="/shop-floor">{tx('Shop floor')}</LinkBtn>
+      </div>
     </Card>
   );
 }
