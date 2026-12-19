@@ -25,9 +25,9 @@ export default function AdminPeoplePage() {
             resource="employees" title="Employees" icon={UserCog} noun="employee"
             hint="Everyone whose work is booked: operators, technicians, inspectors, leaders. Open an employee to record skills, team and training. A sign-in is given under Users."
             columns={['employeeNo', 'name', 'jobTitle', 'department', 'employmentType', 'supervisorId', 'userId', 'isActive']}
-            fields={['employeeNo', 'name', 'nameAr', 'jobTitle', 'department', 'employmentType', 'badgeNo', 'supervisorId', 'costCenterId', ...(seeCost ? ['hourlyCost'] : []), 'hiredAt', 'language', 'isActive']}
-            labels={{ employeeNo: 'Employee number', badgeNo: 'Badge number', supervisorId: 'Reports to', costCenterId: 'Cost centre', userId: 'Sign-in', hourlyCost: 'Hourly cost (SAR)', hiredAt: 'Joined on', language: 'Language on the tablet', isActive: 'Working here' }}
-            hints={{ hourlyCost: 'Used for labour costing. Only roles that may see costs see this field.', department: 'Work in a bay is offered to the people of its department.', badgeNo: 'The number on the badge the employee scans.' }}
+            fields={['employeeNo', 'name', 'nameAr', 'jobTitle', 'department', 'employmentType', 'badgeNo', 'supervisorId', 'costCenterId', 'shiftPatternId', ...(seeCost ? ['hourlyCost'] : []), 'hiredAt', 'language', 'isActive']}
+            labels={{ employeeNo: 'Employee number', badgeNo: 'Badge number', supervisorId: 'Reports to', costCenterId: 'Cost centre', shiftPatternId: 'Shift', userId: 'Sign-in', hourlyCost: 'Hourly cost (SAR)', hiredAt: 'Joined on', language: 'Language on the tablet', isActive: 'Working here' }}
+            hints={{ hourlyCost: 'Used for labour costing. Only roles that may see costs see this field.', department: 'Work in a bay is offered to the people of its department.', badgeNo: 'The number on the badge the employee scans.', shiftPatternId: 'Empty: the day shift (the copper shift for the copper shop). The schedule counts qualified people per shift.' }}
             choices={{ department: DEPARTMENTS, language: LANGUAGES }}
             filters={['employmentType', 'isActive']}
             children={[
@@ -76,11 +76,11 @@ export default function AdminPeoplePage() {
         {tab === 'shifts' && (
           <Manage
             resource="shift-patterns" title="Shifts" icon={CalendarClock} noun="shift"
-            hint="The shifts the plant works. The day shift (code DAY) is the one the schedule plans against; change its hours under Plant."
-            columns={['code', 'name', 'startTime', 'endTime', 'breakMinutes', 'workDays', 'isActive']}
-            fields={['code', 'name', 'startTime', 'endTime', 'breakMinutes', 'workDays', 'isActive']}
-            labels={{ startTime: 'Starts', endTime: 'Ends', breakMinutes: 'Break (minutes)', workDays: 'Working days', isActive: 'In use' }}
-            hints={{ workDays: 'Days separated by commas, for example SUN,MON,TUE,WED,THU' }}
+            hint="The shifts the plant works. The schedule plans with the day shift (code DAY), the copper shift (CU-1), and every other shift marked in the schedule; change the day shift's hours under Plant."
+            columns={['code', 'name', 'startTime', 'endTime', 'breakMinutes', 'workDays', 'inSchedule', 'department', 'isActive']}
+            fields={['code', 'name', 'startTime', 'endTime', 'breakMinutes', 'workDays', 'inSchedule', 'department', 'isActive']}
+            labels={{ startTime: 'Starts', endTime: 'Ends', breakMinutes: 'Break (minutes)', workDays: 'Working days', inSchedule: 'In the schedule', department: 'For department', isActive: 'In use' }}
+            hints={{ workDays: 'Days separated by commas, for example SUN,MON,TUE,WED,THU', inSchedule: 'A second or night shift the schedule plans with, besides the day shift', department: 'Empty: every department but the copper shop' }}
           />
         )}
         {tab === 'costs' && (

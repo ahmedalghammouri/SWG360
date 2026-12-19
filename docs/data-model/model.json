@@ -34,6 +34,7 @@
     "Team",
     "TeamMember",
     "ShiftPattern",
+    "OvertimeWindow",
     "Shift",
     "Attendance",
     "Skill",
@@ -2892,6 +2893,14 @@
      "optional": false,
      "unique": false,
      "doc": null
+    },
+    {
+     "name": "shiftPatternId",
+     "type": "String",
+     "ref": "ShiftPattern",
+     "optional": true,
+     "unique": false,
+     "doc": "the shift the person works; empty = the day shift. The schedule counts qualified people per shift."
     }
    ],
    "uniques": [
@@ -3078,6 +3087,22 @@
      "optional": false,
      "unique": false,
      "doc": null
+    },
+    {
+     "name": "inSchedule",
+     "type": "Boolean",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "the schedule plans with this shift besides the day shift (DAY) and the copper shift (CU-1)"
+    },
+    {
+     "name": "department",
+     "type": "Department",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "the one department the shift works for; empty = every department but the copper shop"
     }
    ],
    "uniques": [
@@ -3086,6 +3111,95 @@
      "code"
     ]
    ]
+  },
+  {
+   "name": "OvertimeWindow",
+   "table": "overtime_windows",
+   "domain": "workforce",
+   "doc": "Planned overtime: extra working hours on each date of a range, for one department or the whole plant. The schedule and the forecast plan with it.",
+   "fields": [
+    {
+     "name": "factoryId",
+     "type": "String",
+     "ref": "Factory",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "department",
+     "type": "Department",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "empty = every department"
+    },
+    {
+     "name": "fromDate",
+     "type": "DateTime",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "toDate",
+     "type": "DateTime",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "startTime",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "HH:mm plant time"
+    },
+    {
+     "name": "endTime",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "HH:mm; at or before the start = the next morning"
+    },
+    {
+     "name": "reason",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "createdById",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "createdByName",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "isActive",
+     "type": "Boolean",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    }
+   ],
+   "uniques": []
   },
   {
    "name": "Shift",
@@ -17178,6 +17292,14 @@
      "optional": true,
      "unique": false,
      "doc": null
+    },
+    {
+     "name": "expectedEndAt",
+     "type": "DateTime",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "when it is expected back; the schedule keeps the machine or station closed until then"
     }
    ],
    "uniques": []

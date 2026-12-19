@@ -31,6 +31,8 @@ import arTablet from '@/locales/ar/tablet.json';
 import arQuality from '@/locales/ar/quality.json';
 // Plan to floor: day plan approval, assignment to qualified people and teams, absence cover, in a file of its own for the same reason.
 import arDispatch from '@/locales/ar/dispatch.json';
+// Capacity of the schedule (shifts, overtime, people on shift, stops) and the date to promise, in a file of its own for the same reason.
+import arSchedule from '@/locales/ar/schedule.json';
 // The role inbox and the Job journey, in a file of its own for the same reason.
 import arInbox from '@/locales/ar/inbox.json';
 
@@ -57,7 +59,7 @@ if (!i18n.isInitialized) {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps },
         nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arInbox.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arInbox.swg },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arInbox.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

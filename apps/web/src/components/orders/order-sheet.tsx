@@ -21,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Bar, Facts, Loading, Mono, Problems, StatusPill } from '@/components/swg/ui';
 import type { ForecastOrder, TwinForecast } from '@/components/twin/types';
-import { FinishLine } from './forecast';
+import { FinishLine, PromiseLine } from './forecast';
 import { CancelOrderDialog, HoldDialog, HoldLine, ReopenDialog, ResumeDialog } from './order-dialogs';
 import { ChangePlanDialog } from './plan-dialog';
 import { PackageDialog, docKindLabel } from './package-dialog';
@@ -228,6 +228,7 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
                       <div className="border-t pt-2">
                         <div className="text-[11px] uppercase tracking-wider text-muted-foreground">{tx('Expected finish')}</div>
                         <FinishLine o={forecast} />
+                        <PromiseLine o={forecast} className="mt-1.5" />
                       </div>
                     ) : !['COMPLETED', 'CLOSED', 'CANCELLED'].includes(o.status) && base ? (
                       <p className="border-t pt-2 text-xs text-muted-foreground">{tx('The forecast has no date for this order yet.')}</p>

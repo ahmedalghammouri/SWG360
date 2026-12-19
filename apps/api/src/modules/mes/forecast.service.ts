@@ -277,6 +277,8 @@ interface World {
   hist: History;
   /** the plant calendar, worked the way the records show */
   cal: WorkCalendar;
+  /** qualified people by pool, kept on a step that runs on past the close as long as the records show */
+  labour: PlanModel['labour'];
   /** minutes each step starts later than its hand-over time explains: what past forecasts missed, spread over the steps */
   wait: number;
   areas: Array<{ id: string; code: string; name: string; nameAr: string | null; type: string }>;
@@ -288,8 +290,8 @@ interface World {
   shortages: Map<string, { eta: number | null; items: number }>;
   copperJobs: CopperJob[];
   machineLanes: MachineLane[];
-  /** machines and stations that are stopped now, with the kind of stop */
-  stopped: Array<{ id: string; code: string; machine: boolean; kind: string; since: number }>;
+  /** machines and stations that are stopped now or booked to stop, with the kind of stop; `until` when it is known when they are back */
+  stopped: Array<{ id: string; code: string; machine: boolean; kind: string; since: number; from?: number; until?: number | null }>;
   /** FAT with the customer booked for a unit, when it is still ahead */
   fatAt: Map<string, number>;
   /** ... and booked for a whole order, before its units are named */
@@ -325,6 +327,8 @@ export interface PlanStep {
   why: Why | null;
   /** working minutes it waited for a free station */
   queue: number;
+  /** the queue was for a qualified person, not for the station */
+  forPeople?: boolean;
   /** working minutes it waited for `why` */
   held: number;
   minutes: number;
@@ -358,6 +362,8 @@ export interface ForecastUnit {
 export interface ForecastOrder {
   id: string; orderNo: string; jobNo: string | null; project: string | null; customer: string | null; customerAr: string | null; family: string | null; units: number; released: boolean; isNew?: boolean;
   finish: string; early: string; safe: string; due: string | null; late: boolean; atRisk: boolean; risk: number; slackDays: number | null; deltaDays?: number | null; priority: number;
+  /** where the order's units wait longest for a free station or a free qualified person: the order's own bottleneck */
+  waitsAt: { station: string; stations: string[]; area: string; hours: number; people: boolean } | null;
 }
 export interface ForecastKpis { units: number; orders: number; late: number; atRisk: number; onTime: number; lastFinish: string | null; remainingHours: number; lateDays: number }
 export interface ForecastOut {
@@ -481,7 +487,7 @@ export class ForecastService {
   private async world(factoryId: string, now: number): Promise<World> {
     const tested = await this.tested(factoryId).catch(() => null);
     const since = new Date(now - HISTORY_DAYS * DAY);
-    const [m, areas, machines, holds, shortages, cwos, fats, stops, units, rows, families] = await Promise.all([
+    const [m, areas, machines, holds, shortages, cwos, fats, , units, rows, families] = await Promise.all([
       this.schedule.loadModel(factoryId, now),
       this.prisma.area.findMany({ where: { factoryId, isActive: true }, select: { id: true, code: true, name: true, nameAr: true, type: true }, orderBy: { sortOrder: 'asc' } }),
       this.prisma.machine.findMany({ where: { factoryId, isActive: true }, select: { id: true, code: true, name: true, nameAr: true, type: true, areaId: true }, orderBy: { code: 'asc' } }),
@@ -496,7 +502,7 @@ export class ForecastService {
         orderBy: { cwoNo: 'asc' },
       }),
       this.prisma.fatEvent.findMany({ where: { factoryId, status: 'SCHEDULED', scheduledAt: { gt: new Date(now) } }, select: { id: true, fatNo: true, round: true, scheduledAt: true, productionOrderId: true, fatPanels: { select: { panelId: true } } }, orderBy: { scheduledAt: 'asc' } }),
-      this.prisma.machineDowntime.findMany({ where: { factoryId, endAt: null }, select: { machineId: true, stationId: true, kind: true, startAt: true, machine: { select: { code: true } }, station: { select: { code: true } } } }),
+      Promise.resolve(null),
       this.prisma.panelUnit.findMany({
         where: { factoryId, status: { in: [...LIVE] }, archivedAt: null },
         select: { id: true, serialNo: true, tag: true, jobNo: true, status: true, currentArea: { select: { code: true } }, productionOrder: { select: { id: true, orderNo: true } }, panelOperations: { select: { status: true } } },
@@ -546,11 +552,13 @@ export class ForecastService {
     const hist = calibrate(rows, m.cal, now);
     return {
       factoryId, now, m, hist, cal: m.cal.withPattern(hist.pattern), wait: tested?.wait ?? 0, areas, machines,
+      labour: new Map([...m.labour].map(([k, p]) => [k, { ...p, runOn: hist.pattern.runOn }])),
       unitHolds: group(holds.filter((h) => h.panelId), (h) => h.panelId),
       orderHolds: group(holds.filter((h) => !h.panelId), (h) => h.productionOrderId),
       shortages: shortBy, copperJobs,
       machineLanes: machines.map((x) => ({ id: x.id, code: x.code, name: x.name, capacity: 1, type: x.type, area: { id: x.areaId ?? '', type: 'COPPER' } })),
-      stopped: stops.filter((d) => d.machineId || d.stationId).map((d) => ({ id: (d.machineId ?? d.stationId)!, code: d.machine?.code ?? d.station?.code ?? '', machine: !!d.machineId, kind: d.kind, since: +d.startAt })),
+      // the stops the plan reads: open ones (with when they are expected back, when someone said) and stops booked ahead
+      stopped: m.down.map((d) => ({ id: d.id, code: d.code, machine: d.machine, kind: d.kind, since: d.since, from: d.from, until: d.expected || d.from > now ? d.to : null })),
       fatAt, fatAtOrder,
       fats: fats.map((f) => ({ id: f.id, fatNo: f.fatNo, round: f.round, at: +f.scheduledAt, units: f.fatPanels.map((p) => p.panelId), orderId: f.productionOrderId })),
       units: new Map(units.map((u) => [u.id, {
@@ -582,10 +590,18 @@ export class ForecastService {
     const made = new Map<string, WorkCalendar>();
     return (op: JobOp): WorkCalendar => {
       const copper = op.department === 'COPPER';
-      const base = copper ? w.m.copperCal : plain ? w.m.cal : w.cal;
+      // the hours of the step's department (its shifts and planned overtime), worked the way the records show
+      const own = w.m.calFor(op.department);
+      const dept = copper ? 'COPPER' : own === w.m.cal ? '' : String(op.department);
+      let base = copper ? own : own === w.m.cal ? (plain ? w.m.cal : w.cal) : own;
+      if (!copper && !plain && own !== w.m.cal) {
+        const k = `p|${dept}`;
+        base = made.get(k) ?? own.withPattern(w.hist.pattern);
+        made.set(k, base);
+      }
       const hit = sc.overtime.find((o) => (copper ? o.copper || (!o.areaId && !o.areaType) : !o.copper && (!o.areaId || o.areaId === op.areaId || (!op.areaId && o.areaType === op.areaType))));
       if (!hit) return base;
-      const key = `${copper}|${hit.minutes}|${hit.saturday}|${hit.untilDay}`;
+      const key = `${dept}|${plain}|${hit.minutes}|${hit.saturday}|${hit.untilDay}`;
       let c = made.get(key);
       if (!c) { c = base.withOvertime(hit.minutes, hit.saturday, hit.untilDay); made.set(key, c); }
       return c;
@@ -627,6 +643,7 @@ export class ForecastService {
     };
     const machineBack: RunOut['machineBack'] = [];
     for (const s of w.stopped) {
+      if (s.until) { if (s.until > now) machineBack.push({ id: s.id, code: s.code, machine: s.machine, from: Math.max(now, s.from ?? now), to: s.until, scenario: false }); continue; }
       const typical = hist.downMinutes.get(s.kind) ?? 60;
       const left = Math.max(30, typical * (draw ? Math.exp(0.6 * draw.z(`d:${s.id}`)) : 1) - (now - s.since) / MIN);
       machineBack.push({ id: s.id, code: s.code, machine: s.machine, from: now, to: (s.machine ? w.m.copperCal : cal).after(now, left), scenario: false });
@@ -671,6 +688,7 @@ export class ForecastService {
         minutes,
         capacity: sc.capacity.size ? (s) => sc.capacity.get(s.id) ?? s.capacity : undefined,
         closed: machineBack.filter((x) => !x.machine).map((x) => ({ stationId: x.id, from: x.from, to: x.to })),
+        labour: noHistory ? w.m.labour : w.labour,
         skip: noHistory ? undefined : (op, job) => { const p = stepOf(op)?.skip ?? 0; return p > 0 && (draw ? draw.u(`s:${job.key}:${op.opNo}`) < p : p >= 0.5); },
         lag: noHistory ? undefined : (op, job) => {
           // nothing is handed over before the first step of a unit
@@ -713,7 +731,7 @@ export class ForecastService {
           key: p.job.key, unitId: p.job.unitId, orderId: p.job.order.id, opId: p.op.id, opNo: p.op.opNo, name: p.op.name, nameAr: p.op.nameAr, step: p.op.clientStep,
           areaId: p.station?.area.id ?? p.op.areaId, stationId: p.station?.id ?? null, station: p.station?.code ?? null, department: p.op.department, kind: p.kind,
           start: p.start, end: p.end, segs: p.segs?.length ? p.segs : [[Math.max(p.start, now), p.end]], ready: p.ready, asked: p.asked, why: bound ? cause!.why : null,
-          queue: p.kind === 'planned' ? c.between(p.free, p.start) : 0,
+          queue: p.kind === 'planned' ? c.between(p.free, p.start) : 0, forPeople: !!p.waitedForPeople,
           held: bound ? c.between(p.ready, p.asked) : 0,
           minutes: p.minutes, left: p.remaining,
         });
@@ -900,6 +918,29 @@ export class ForecastService {
     }
     const byOrder = new Map<string, { order: OrderRow; jobs: Job[] }>();
     for (const j of jobs) { const cur = byOrder.get(j.order.id) ?? { order: j.order, jobs: [] }; cur.jobs.push(j); byOrder.set(j.order.id, cur); }
+    // the order's own bottleneck: the kind of station (in one area) where its units wait longest, and whether for the station or for people
+    const groupKey = new Map(m.stations.map((s) => [s.id, `${s.area.id}:${s.type}`]));
+    const waitsOf = new Map<string, Map<string, { min: number; people: number }>>();
+    for (const s of base.steps) {
+      if (!s.stationId || s.queue < 1) continue;
+      const g = groupKey.get(s.stationId);
+      if (!g) continue;
+      const by = waitsOf.get(s.orderId) ?? new Map<string, { min: number; people: number }>();
+      const cur = by.get(g) ?? { min: 0, people: 0 };
+      cur.min += s.queue;
+      if (s.forPeople) cur.people += s.queue;
+      by.set(g, cur);
+      waitsOf.set(s.orderId, by);
+    }
+    const waitsAt = (orderId: string): ForecastOrder['waitsAt'] => {
+      const by = waitsOf.get(orderId);
+      if (!by) return null;
+      const [g, v] = [...by].sort((a, b) => b[1].min - a[1].min)[0];
+      if (v.min < 30) return null;
+      const members = m.stations.filter((s) => groupKey.get(s.id) === g).map((s) => s.code).sort();
+      const any = m.stations.find((s) => groupKey.get(s.id) === g)!;
+      return { station: members[0], stations: members, area: any.area.code, hours: round1(v.min / 60), people: v.people >= v.min / 2 };
+    };
     const orders: ForecastOrder[] = [];
     for (const { order, jobs: js } of byOrder.values()) {
       const finish = base.orderFinish.get(order.id);
@@ -912,6 +953,7 @@ export class ForecastService {
         units: js.length, released: js.some((j) => !j.forecast), priority: sc.priority.get(order.id) ?? order.priority,
         finish: iso(finish), early: iso(r.early), safe: iso(r.safe), due: due ? iso(due) : null, late: due != null && finish > due, atRisk: due != null && finish <= due && r.safe > due, risk: r.risk,
         slackDays: due != null ? round1((due - finish) / DAY) : null,
+        waitsAt: waitsAt(order.id),
       });
     }
     orders.sort((a, b) => Number(b.late) - Number(a.late) || Number(b.atRisk) - Number(a.atRisk) || (a.slackDays ?? 1e9) - (b.slackDays ?? 1e9) || a.orderNo.localeCompare(b.orderNo));
@@ -986,7 +1028,15 @@ export class ForecastService {
       const o = byOrder.get(orderId)?.order;
       if (o && base.steps.some((s) => s.orderId === orderId && s.why === 'busbars')) assumptions.push({ code: 'busbars', subject: o.orderNo, values: { at: iso(t) } });
     }
-    for (const x of base.machineBack.filter((b) => !b.scenario)) assumptions.push({ code: 'stopped', subject: x.code, values: { until: iso(x.to) } });
+    for (const x of base.machineBack.filter((b) => !b.scenario)) {
+      const known = w.stopped.find((s) => s.id === x.id && s.until);
+      if (x.from > now + MIN) assumptions.push({ code: 'stop-booked', subject: x.code, values: { from: iso(x.from), until: iso(x.to) } });
+      else assumptions.push({ code: known ? 'stopped-expected' : 'stopped', subject: x.code, values: { until: iso(x.to) } });
+    }
+    if (m.extraShifts.length) assumptions.push({ code: 'shifts', values: { shifts: m.extraShifts.join(', '), n: m.extraShifts.length } });
+    if (m.overtime) assumptions.push({ code: 'overtime-planned', values: { n: m.overtime } });
+    if (m.labour.size) assumptions.push({ code: 'labour', values: { pools: m.labour.size } });
+    else if (!m.labourOn) assumptions.push({ code: 'labour-off', values: {} });
     const notReleased = orders.filter((o) => !o.released && !o.isNew).length;
     if (notReleased) assumptions.push({ code: 'not-released', values: { n: notReleased } });
     assumptions.push({ code: 'ship', values: { hours: round1(hist.shipHours) } });
@@ -1232,7 +1282,7 @@ export class ForecastService {
       const hist = calibrate(rows, cal, T);
       const wait = waitAt(T);
       const w: World = {
-        factoryId, now: T, m: { ...m, now: T, jobs }, hist, cal: cal.withPattern(hist.pattern), wait, areas: [], machines: [], unitHolds, orderHolds: new Map(), shortages: new Map(), copperJobs: [], machineLanes: [], stopped: [], fatAt: new Map(), fatAtOrder: new Map(), fats: [], units: new Map(), families: [],
+        factoryId, now: T, m: { ...m, now: T, jobs }, hist, cal: cal.withPattern(hist.pattern), wait, labour: new Map(), areas: [], machines: [], unitHolds, orderHolds: new Map(), shortages: new Map(), copperJobs: [], machineLanes: [], stopped: [], fatAt: new Map(), fatAtOrder: new Map(), fats: [], units: new Map(), families: [],
       };
       const typical = this.run(w, NOTHING, null, false);
       const plain = this.run(w, NOTHING, null, false, true);
