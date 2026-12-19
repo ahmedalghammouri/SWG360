@@ -139,5 +139,9 @@
     "Shipping preparation to open": "تجهيز الشحن للفتح",
     "Manufacturing Record to archive": "سجل التصنيع للأرشفة",
     "Manufacturing": "التصنيع"
+  },
+  "nav": {
+    "Waiting for me": "بانتظاري",
+    "Job journey": "مسار الجوب"
   }
 }

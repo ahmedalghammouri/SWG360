@@ -54,7 +54,7 @@ if (!i18n.isInitialized) {
       ar: {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps },
-        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav },
+        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arInbox.nav },
         swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arInbox.swg },
       },
     },
