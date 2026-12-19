@@ -3,7 +3,7 @@ import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { type Actor, factoryOf, requirePermission, round1 } from './common';
-import { DAY, WorkCalendar, loadJobs, type Job as EngineJob, type JobOp, type Lane } from './schedule.engine';
+import { DAY, MIN, WorkCalendar, clockMin, loadJobs, shiftOf, type Job as EngineJob, type JobOp, type LabourPool, type Lane, type ShiftDef } from './schedule.engine';
 
 export { WorkCalendar } from './schedule.engine';
 export type { JobOp } from './schedule.engine';
@@ -60,7 +60,7 @@ const OP_SELECT = {
   id: true, opNo: true, name: true, nameAr: true, status: true, stdMinutes: true, actualMinutes: true, startedAt: true, completedAt: true, routingOperationId: true,
   stationId: true, areaId: true, department: true, clientStep: true, blockedReason: true,
   stage: { select: { code: true, name: true, nameAr: true, color: true, sortOrder: true } },
-  routingOperation: { select: { areaType: true, stationType: true, parallelGroup: true, isHoldPoint: true } },
+  routingOperation: { select: { areaType: true, stationType: true, parallelGroup: true, isHoldPoint: true, skillId: true, minSkillLevel: true } },
   taskAssignments: { where: { isActive: true }, select: { id: true, plannedStart: true, stationId: true, pinned: true, employeeId: true, employee: { select: { name: true, employeeNo: true } } }, orderBy: { updatedAt: 'desc' as const }, take: 1 },
 } satisfies Prisma.PanelOperationSelect;
 
@@ -214,8 +214,8 @@ export class ScheduleService {
    * it (calibrated times, holds, a scenario) before it is loaded.
    */
   async loadModel(factoryId: string, now = Date.now()): Promise<PlanModel> {
-    const [factory, stations, patterns, units, plannedOrders] = await Promise.all([
-      this.prisma.factory.findUnique({ where: { id: factoryId }, select: { timezone: true, workWeek: true } }),
+    const [factory, stations, patterns, units, plannedOrders, capacity] = await Promise.all([
+      this.prisma.factory.findUnique({ where: { id: factoryId }, select: { timezone: true, workWeek: true, settings: true } }),
       this.prisma.station.findMany({
         where: { factoryId, isActive: true },
         include: { area: { select: { id: true, code: true, name: true, nameAr: true, type: true, sortOrder: true } } },
@@ -236,20 +236,19 @@ export class ScheduleService {
           routing: {
             select: {
               routingOperations: {
-                select: { id: true, opNo: true, name: true, nameAr: true, stdMinutes: true, department: true, clientStep: true, areaType: true, stationType: true, parallelGroup: true, stage: { select: { code: true, name: true, nameAr: true, color: true, sortOrder: true } } },
+                select: { id: true, opNo: true, name: true, nameAr: true, stdMinutes: true, department: true, clientStep: true, areaType: true, stationType: true, parallelGroup: true, skillId: true, minSkillLevel: true, stage: { select: { code: true, name: true, nameAr: true, color: true, sortOrder: true } } },
                 orderBy: { opNo: 'asc' },
               },
             },
           },
         },
       }),
+      this.capacityRows(factoryId, now),
     ]);
     const timeZone = factory?.timezone || 'Asia/Riyadh';
-    const pat = (code: string) => patterns.find((p) => p.code === code);
-    const dayPat = pat('DAY') ?? patterns[0];
-    const cal = dayPat ? WorkCalendar.parse(timeZone, dayPat.workDays ?? factory?.workWeek, dayPat.startTime, dayPat.endTime, dayPat.breakMinutes) : WorkCalendar.parse(timeZone, factory?.workWeek, '07:00', '17:00', 60);
-    const cuPat = pat('CU-1');
-    const copperCal = cuPat ? WorkCalendar.parse(timeZone, cuPat.workDays, cuPat.startTime, cuPat.endTime, cuPat.breakMinutes) : cal;
+    const cals = calendarsOf(timeZone, factory?.workWeek ?? null, patterns, capacity.overtime);
+    const cal = cals.calFor(null);
+    const copperCal = cals.calFor('COPPER');
 
     stations.sort((a, b) => a.area.sortOrder - b.area.sortOrder || a.code.localeCompare(b.code));
 
@@ -264,6 +263,7 @@ export class ScheduleService {
           blocked: o.blockedReason,
           pin: ta ? { start: ta.plannedStart, stationId: ta.stationId, pinned: ta.pinned, employee: ta.employee?.name ?? null } : null,
           routingOpId: o.routingOperationId,
+          skill: skillKey(o.routingOperation.skillId, o.routingOperation.minSkillLevel),
         };
       });
       const started = ops.some((o) => o.status !== 'WAITING' && o.status !== 'READY') || !!u.startedAt;
@@ -280,18 +280,51 @@ export class ScheduleService {
           ops: o.routing.routingOperations.map((r) => ({
             id: null, opNo: r.opNo, name: r.name, nameAr: r.nameAr, status: 'WAITING', std: r.stdMinutes ?? 60, actual: null, startedAt: null, completedAt: null,
             stationId: null, areaId: null, department: r.department, clientStep: r.clientStep, stage: r.stage, areaType: r.areaType, stationType: r.stationType,
-            parallelGroup: r.parallelGroup, blocked: null, pin: null, routingOpId: r.id,
+            parallelGroup: r.parallelGroup, blocked: null, pin: null, routingOpId: r.id, skill: skillKey(r.skillId, r.minSkillLevel),
           })),
         });
       }
     }
     jobs.sort(byLoadingOrder);
-    return { now, timeZone, cal, copperCal, stations, jobs };
+
+    // ── people: who can do the steps that ask for a skill, by the shift they work
+    const labourOn = ((factory?.settings ?? {}) as { schedule?: { labour?: boolean } }).schedule?.labour !== false;
+    const needed = new Set(jobs.flatMap((j) => j.ops.map((o) => o.skill).filter((k): k is string => !!k)));
+    const labour = labourOn ? labourPools(needed, capacity.people, cals, now) : new Map<string, LabourPool>();
+
+    // ── stations stopped now, or booked to stop: an open breakdown keeps its station closed until it is expected back
+    const down = stopsOf(capacity.downs, stations, now, { cal, copperCal }, capacity.typicalDown);
+    return { now, timeZone, cal, copperCal, calFor: cals.calFor, stations, jobs, labour, labourOn, down, extraShifts: cals.extraShifts.map((p) => p.code), overtime: capacity.overtime.length };
+  }
+
+  /** What capacity is read from besides the stations: planned overtime, people and their skills, stops. */
+  private async capacityRows(factoryId: string, now: number) {
+    const today = new Date(Math.floor(now / DAY) * DAY - DAY);
+    const [overtime, people, downs, closed] = await Promise.all([
+      this.prisma.overtimeWindow.findMany({ where: { factoryId, isActive: true, toDate: { gte: today }, fromDate: { lte: new Date(now + 180 * DAY) } }, orderBy: { fromDate: 'asc' } }),
+      this.prisma.employee.findMany({
+        where: { factoryId, isActive: true, employeeSkills: { some: {} } },
+        select: { id: true, department: true, shiftPatternId: true, employeeSkills: { select: { skillId: true, level: true, validUntil: true } } },
+      }),
+      this.prisma.machineDowntime.findMany({
+        where: { factoryId, startAt: { lt: new Date(now + 60 * DAY) }, OR: [{ endAt: null }, { endAt: { gt: new Date(now) } }] },
+        select: { id: true, machineId: true, stationId: true, areaId: true, kind: true, startAt: true, endAt: true, expectedEndAt: true, note: true, machine: { select: { code: true } } },
+      }),
+      this.prisma.machineDowntime.findMany({ where: { factoryId, endAt: { not: null }, startAt: { gte: new Date(now - 365 * DAY) } }, select: { kind: true, minutes: true, startAt: true, endAt: true }, take: 2000, orderBy: { startAt: 'desc' } }),
+    ]);
+    const byKind = new Map<string, number[]>();
+    for (const d of closed) {
+      const m = d.minutes ?? (d.endAt ? (+d.endAt - +d.startAt) / MIN : null);
+      if (m == null || m <= 0) continue;
+      byKind.set(d.kind, [...(byKind.get(d.kind) ?? []), m]);
+    }
+    const typicalDown = new Map([...byKind].filter(([, l]) => l.length >= 3).map(([k, l]) => { const x = [...l].sort((a, b) => a - b); return [k, x[Math.floor(x.length / 2)]] as [string, number]; }));
+    return { overtime, people, downs, typicalDown };
   }
 
   /** Load the model at standard times and describe the result for the Gantt. */
   planModel(m: PlanModel) {
-    const { now, timeZone, cal, copperCal, stations, jobs } = m;
+    const { now, timeZone, cal, stations, jobs } = m;
     const workDays = new Set(cal.workDays);
 
     const orderIndex = new Map<string, number>();
@@ -302,7 +335,10 @@ export class ScheduleService {
     const stageColor = (st: JobOp['stage']) => st.color ?? '#64748b';
     const fmt = (t: number) => new Date(t).toLocaleString('en-GB', { timeZone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-    const lanes = loadJobs<PlanStation, OrderRow>({ now, stations, jobs, calOf: (op) => (op.department === 'COPPER' ? copperCal : cal) }, {}, (p) => {
+    const lanes = loadJobs<PlanStation, OrderRow>({ now, stations, jobs, calOf: (op) => m.calFor(op.department) }, {
+      closed: m.down.filter((d) => !d.machine).map((d) => ({ stationId: d.id, from: d.from, to: d.to })),
+      labour: m.labour,
+    }, (p) => {
       const { job, op } = p;
       const st = p.station;
       if (!st) return;
@@ -327,7 +363,7 @@ export class ScheduleService {
         tasks.push({
           ...base, statusColor: status === 'blocked' ? STATUS_COLOR.blocked : undefined, status, progress: 0, pinned: p.pinned, late: p.conflict,
           minutes: op.std,
-          tooltip: `${op.name}\n${job.serial} · ${job.order.orderNo}\n${fmt(p.start)} → ${fmt(p.end)} · ${op.std} min${p.pinned ? '\nPinned by the planner' : ''}${op.pin?.employee ? `\n${op.pin.employee}` : ''}${job.forecast ? '\nForecast: order not released yet' : ''}`,
+          tooltip: `${op.name}\n${job.serial} · ${job.order.orderNo}\n${fmt(p.start)} → ${fmt(p.end)} · ${op.std} min${p.pinned ? '\nPinned by the planner' : ''}${p.waitedForPeople ? '\nWaits for a qualified person on shift' : ''}${op.pin?.employee ? `\n${op.pin.employee}` : ''}${job.forecast ? '\nForecast: order not released yet' : ''}`,
         });
       }
     });
@@ -394,16 +430,157 @@ export class ScheduleService {
 
 export type PlanStation = Prisma.StationGetPayload<{ include: { area: { select: { id: true; code: true; name: true; nameAr: true; type: true; sortOrder: true } } } }>;
 
+/** A station or machine that does no work for a stretch: an open stop until it is expected back, or a stop booked ahead. */
+export interface PlanDown { id: string; code: string; machine: boolean; kind: string; since: number; from: number; to: number; expected: boolean; note: string | null; downtimeId: string }
+
 /** What the engine loads: stations, calendars and jobs in loading order. */
 export interface PlanModel {
   now: number;
   timeZone: string;
-  /** the day shift of the mechanical and electrical bays */
+  /** the working hours of the mechanical and electrical bays: the day shift, the other shifts planned for every department, overtime */
   cal: WorkCalendar;
-  /** the copper shop's shift */
+  /** the copper shop's working hours */
   copperCal: WorkCalendar;
+  /** the working hours of one department (the shifts and the overtime planned for it) */
+  calFor: (department: string | null | undefined) => WorkCalendar;
   stations: PlanStation[];
   jobs: Job[];
+  /** qualified people by the skill and level steps ask for, by shift */
+  labour: Map<string, LabourPool>;
+  /** whether the plant plans with its people (settings.schedule.labour, on unless turned off) */
+  labourOn: boolean;
+  down: PlanDown[];
+  /** codes of the shifts planned besides the main ones */
+  extraShifts: string[];
+  /** planned overtime windows from yesterday on */
+  overtime: number;
+}
+
+/** Minutes a stop is taken to last while the plant has too few of its own to tell. */
+const DOWN_DEFAULT: Record<string, number> = { BREAKDOWN: 240, UNPLANNED: 60, PLANNED: 120 };
+
+type DownRow = { id: string; machineId: string | null; stationId: string | null; areaId: string | null; kind: string; startAt: Date; endAt: Date | null; expectedEndAt: Date | null; note: string | null; machine: { code: string } | null };
+
+/**
+ * The stretches stations and machines do no work, from their stop records:
+ * an open stop until it is expected back (when someone said), else for as
+ * long as stops of its kind have lasted; a stop booked ahead (planned
+ * maintenance) for its own dates. A stop of a bay without a station closes
+ * every station of the bay.
+ */
+export function stopsOf(
+  rows: DownRow[], stations: Array<{ id: string; code: string; area: { id: string } }>, now: number,
+  cals: { cal: WorkCalendar; copperCal: WorkCalendar }, typicalDown: Map<string, number> = new Map(),
+): PlanDown[] {
+  const typical = (kind: string) => typicalDown.get(kind) ?? DOWN_DEFAULT[kind] ?? 60;
+  const down: PlanDown[] = [];
+  for (const d of rows) {
+    const ids = d.stationId ? [d.stationId] : d.machineId ? [] : d.areaId ? stations.filter((x) => x.area.id === d.areaId).map((x) => x.id) : [];
+    const until = (d.endAt ?? d.expectedEndAt)?.getTime() ?? null;
+    const from = Math.max(now, +d.startAt);
+    const c = d.machineId ? cals.copperCal : cals.cal;
+    const to = until && until > now ? until : c.after(now, Math.max(30, typical(d.kind) - Math.max(0, now - +d.startAt) / MIN));
+    if (to <= from) continue;
+    const base = { kind: d.kind, since: +d.startAt, from, to, expected: !!until && until > now, note: d.note, downtimeId: d.id };
+    if (d.machineId) down.push({ ...base, id: d.machineId, code: d.machine?.code ?? '', machine: true });
+    for (const id of ids) down.push({ ...base, id, code: stations.find((x) => x.id === id)?.code ?? '', machine: false });
+  }
+  return down;
+}
+
+/** The pool of people a step takes one person from: the skill and the least level it asks for. */
+export const skillKey = (skillId: string | null | undefined, level: number | null | undefined) => (skillId ? `${skillId}:${Math.max(1, level ?? 1)}` : null);
+
+type ShiftRow = { id: string; code: string; startTime: string; endTime: string; breakMinutes: number; workDays: string | null; isActive: boolean; inSchedule: boolean; department: string | null };
+type OvertimeRow = { department: string | null; fromDate: Date; toDate: Date; startTime: string; endTime: string };
+
+/** The copper shop works its own shift; every other department works the day shift. */
+const isCopper = (department: string | null | undefined) => department === 'COPPER';
+
+/**
+ * Working hours by department. The day shift (DAY, else the first shift) is
+ * the main shift of every department but the copper shop, whose main shift is
+ * CU-1. A shift marked "in the schedule" adds its hours to the department it
+ * names, or to every department but the copper shop when it names none.
+ * Planned overtime adds hours on its dates to its department, or to all.
+ */
+export function calendarsOf(timeZone: string, workWeek: string | null, patterns: ShiftRow[], overtime: OvertimeRow[]) {
+  const active = patterns.filter((p) => p.isActive);
+  const def = (p: ShiftRow | undefined) => (p ? shiftOf(p.workDays ?? workWeek, p.startTime, p.endTime, p.breakMinutes) : shiftOf(workWeek, '07:00', '17:00', 60));
+  const dayPat = active.find((p) => p.code === 'DAY') ?? active[0];
+  const cuPat = active.find((p) => p.code === 'CU-1') ?? dayPat;
+  const extraShifts = active.filter((p) => p.inSchedule && p !== dayPat && p !== cuPat);
+  const days = (o: OvertimeRow) => {
+    const a = Math.floor(+o.fromDate / DAY), b = Math.floor(+o.toDate / DAY);
+    const s = clockMin(o.startTime);
+    let e = clockMin(o.endTime);
+    if (e <= s) e += 24 * 60;
+    return { a, b, s, e };
+  };
+  const made = new Map<string, WorkCalendar>();
+  /** The main shift alone (with overtime): the hours of a person who has no shift of their own. */
+  const mainFor = (department: string | null | undefined) => (isCopper(department) ? def(cuPat) : def(dayPat));
+  const overtimeFor = (department: string | null | undefined) => {
+    const extra = new Map<number, Array<[number, number]>>();
+    for (const o of overtime) {
+      if (o.department && o.department !== (department ?? '')) continue;
+      const { a, b, s, e } = days(o);
+      for (let d = a; d <= Math.min(b, a + 366); d++) extra.set(d, [...(extra.get(d) ?? []), [s, e]]);
+    }
+    return extra;
+  };
+  const keyOf = (department: string | null | undefined) => {
+    if (isCopper(department)) return 'COPPER';
+    const own = department && (extraShifts.some((p) => p.department === department) || overtime.some((o) => o.department === department));
+    return own ? department! : '';
+  };
+  const calFor = (department: string | null | undefined): WorkCalendar => {
+    const key = keyOf(department);
+    let c = made.get(key);
+    if (c) return c;
+    const shifts: ShiftDef[] = [mainFor(key || null), ...extraShifts.filter((p) => (key === 'COPPER' ? p.department === 'COPPER' : !p.department || p.department === key)).map((p) => def(p))];
+    c = WorkCalendar.of(timeZone, shifts, overtimeFor(key || null));
+    made.set(key, c);
+    return c;
+  };
+  /** The hours of a person: their own shift, else the main shift of their department; with the overtime of their department. */
+  const personCal = (shiftId: string | null, department: string | null) => {
+    const own = shiftId ? active.find((p) => p.id === shiftId) : undefined;
+    const key = `p:${own?.id ?? (isCopper(department) ? 'cu' : 'day')}:${department ?? ''}`;
+    let c = made.get(key);
+    if (c) return c;
+    c = WorkCalendar.of(timeZone, [own ? def(own) : mainFor(department)], overtimeFor(department));
+    made.set(key, c);
+    return c;
+  };
+  return { calFor, personCal, dayPat, cuPat, extraShifts };
+}
+
+/**
+ * Qualified people for each pool steps ask for (a skill at a level), by the
+ * hours they work. A certificate that has run out does not count. A pool with
+ * nobody in it is left out: the plant has not recorded who can do the work,
+ * so the step is planned on its station alone.
+ */
+export function labourPools(
+  needed: Set<string>,
+  people: Array<{ id: string; department: string | null; shiftPatternId: string | null; employeeSkills: Array<{ skillId: string; level: number; validUntil: Date | null }> }>,
+  cals: Pick<ReturnType<typeof calendarsOf>, 'personCal'>,
+  now: number,
+): Map<string, LabourPool> {
+  const out = new Map<string, LabourPool>();
+  for (const key of needed) {
+    const [skillId, lvl] = key.split(':');
+    const level = Number(lvl) || 1;
+    const byCal = new Map<WorkCalendar, number>();
+    for (const p of people) {
+      if (!p.employeeSkills.some((s) => s.skillId === skillId && s.level >= level && (!s.validUntil || +s.validUntil > now))) continue;
+      const c = cals.personCal(p.shiftPatternId, p.department);
+      byCal.set(c, (byCal.get(c) ?? 0) + 1);
+    }
+    if (byCal.size) out.set(key, { crews: [...byCal].map(([cal, n]) => ({ cal, people: n })) });
+  }
+  return out;
 }
 
 const dueOf = (o: OrderRow) => (o.fatDate ?? o.plannedEnd)?.getTime() ?? Number.MAX_SAFE_INTEGER;

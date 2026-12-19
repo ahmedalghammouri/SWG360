@@ -13,6 +13,28 @@ const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
 // ───────────────────────────────────────────────────────────── calendar
 
+/** One shift a calendar works: its days (0 = Sunday), its hours in minutes since plant midnight, its break. */
+export interface ShiftDef { days: Set<number>; startMin: number; endMin: number; breakMin: number }
+
+/** Working days written as SUN,MON,... (any case, other separators allowed); Sunday to Thursday when empty. */
+export function parseDays(workDays: string | null | undefined): Set<number> {
+  return new Set((workDays || 'SUN,MON,TUE,WED,THU').split(/[,\s-]+/).map((d) => DOW.indexOf(d.trim().slice(0, 3).toUpperCase())).filter((d) => d >= 0));
+}
+
+/** Minutes since midnight of an HH:mm clock time. */
+export function clockMin(s: string) { const [h, m] = String(s ?? '').split(':').map((x) => parseInt(x, 10)); return (h || 0) * 60 + (m || 0); }
+
+/** A shift pattern as the calendar reads it. An end at or before the start is the next morning (a night shift). */
+export function shiftOf(workDays: string | null | undefined, start: string, end: string, breakMinutes: number): ShiftDef {
+  const s = clockMin(start);
+  let e = clockMin(end);
+  if (e <= s) e += 24 * 60;
+  return { days: parseDays(workDays), startMin: s, endMin: e, breakMin: breakMinutes || 0 };
+}
+
+/** Net working minutes of a shift: its break is taken at noon when noon falls in the shift, otherwise in its middle. */
+const shiftNet = (sh: ShiftDef) => Math.max(0, sh.endMin - sh.startMin - (sh.breakMin && sh.breakMin < sh.endMin - sh.startMin ? sh.breakMin : 0));
+
 /**
  * Working time of one shift pattern in plant time. Windows are computed per
  * plant-local day and returned as UTC instants, so a 07:00 Riyadh start is
@@ -36,12 +58,66 @@ export class WorkCalendar {
   }
 
   static parse(timeZone: string, workDays: string | null | undefined, start: string, end: string, breakMinutes: number) {
-    const days = new Set((workDays || 'SUN,MON,TUE,WED,THU').split(/[,\s-]+/).map((d) => DOW.indexOf(d.trim().slice(0, 3).toUpperCase())).filter((d) => d >= 0));
-    const hm = (s: string) => { const [h, m] = s.split(':').map((x) => parseInt(x, 10)); return (h || 0) * 60 + (m || 0); };
-    let e = hm(end);
-    const s = hm(start);
-    if (e <= s) e += 24 * 60;
-    return new WorkCalendar(timeZone, days, s, e, breakMinutes || 0);
+    const sh = shiftOf(workDays, start, end, breakMinutes);
+    return new WorkCalendar(timeZone, sh.days, sh.startMin, sh.endMin, sh.breakMin);
+  }
+
+  /**
+   * A calendar of several shifts and planned overtime. The first shift is the
+   * main one (its hours and break are the ones `startMin`, `endMin` and
+   * `breakMin` report). `extra` holds overtime by plant-local day: stretches in
+   * minutes since that day's midnight, an end past 24:00 running into the next
+   * morning. Windows of shifts that overlap or touch are merged, and every
+   * window is cut at plant midnight, so a working day is the plant's calendar
+   * day. With one shift and no overtime this is the same as `parse`.
+   */
+  static of(timeZone: string, shifts: ShiftDef[], extra?: Map<number, Array<[number, number]>>): WorkCalendar {
+    const main = shifts[0] ?? shiftOf(null, '07:00', '17:00', 60);
+    const days = new Set<number>(shifts.flatMap((x) => [...x.days]));
+    const c = new WorkCalendar(timeZone, days.size ? days : main.days, main.startMin, main.endMin, main.breakMin);
+    if (shifts.length > 1 || (extra && extra.size)) {
+      c.shifts = shifts.length ? shifts : [main];
+      c.extra = extra && extra.size ? extra : null;
+    }
+    return c;
+  }
+
+  /** More than one shift, or planned overtime: the windows are built from `shifts` and `extra` instead of the main shift alone. */
+  shifts: ShiftDef[] | null = null;
+  extra: Map<number, Array<[number, number]>> | null = null;
+
+  /** Plant midnight of a plant-local day, as a UTC instant. */
+  midnight(day: number) { const guess = day * DAY; return guess - this.offset(guess); }
+
+  /** The stretches of one shift that starts on a plant-local day, before they are merged and cut at midnight. */
+  private shiftWindows(day: number, sh: ShiftDef): Array<[number, number]> {
+    if (!sh.days.has(((day % 7) + 11) % 7)) return [];
+    const base = this.midnight(day);
+    const s = base + sh.startMin * MIN;
+    const e = base + sh.endMin * MIN;
+    const len = sh.endMin - sh.startMin;
+    if (!sh.breakMin || sh.breakMin >= len) return [[s, e]];
+    // the break is at noon when noon falls in the shift, otherwise in its middle (on a quarter of an hour)
+    const at = 12 * 60 > sh.startMin && 12 * 60 + sh.breakMin < sh.endMin ? 12 * 60 : sh.startMin + Math.round((len - sh.breakMin) / 2 / 15) * 15;
+    return [[s, base + at * MIN], [base + (at + sh.breakMin) * MIN, e]];
+  }
+
+  private mergedWindows(day: number): Array<[number, number]> {
+    const raw: Array<[number, number]> = [];
+    for (const d of [day - 1, day]) {
+      for (const sh of this.shifts ?? []) raw.push(...this.shiftWindows(d, sh));
+      const base = this.midnight(d);
+      for (const [a, b] of this.extra?.get(d) ?? []) if (b > a) raw.push([base + a * MIN, base + b * MIN]);
+    }
+    const lo = this.midnight(day), hi = this.midnight(day + 1);
+    const cut = raw.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number]).filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0]);
+    const out: Array<[number, number]> = [];
+    for (const w of cut) {
+      const last = out[out.length - 1];
+      if (last && w[0] <= last[1]) last[1] = Math.max(last[1], w[1]);
+      else out.push([w[0], w[1]]);
+    }
+    return out;
   }
 
   /**
@@ -70,7 +146,8 @@ export class WorkCalendar {
     const hit = this.cache.get(day);
     if (hit) return hit;
     let out: Array<[number, number]> = [];
-    if (this.workDays.has((day + 4) % 7)) {
+    if (this.shifts) out = this.mergedWindows(day);
+    else if (this.workDays.has((day + 4) % 7)) {
       const guess = day * DAY;
       const base = guess - this.offset(guess);
       const s = base + this.startMin * MIN;
@@ -196,8 +273,21 @@ export class WorkCalendar {
   /** Working hours in [a, b). */
   hours(a: number, b: number) { return this.between(a, b) / 60; }
 
-  /** Net working minutes of a working day. */
-  get dayMinutes() { return Math.max(0, this.endMin - this.startMin - (this.breakMin && 12 * 60 > this.startMin && 12 * 60 + this.breakMin < this.endMin ? this.breakMin : 0)); }
+  /** Net working minutes of a working day (of every shift worked on the main shift's days, without overtime). */
+  get dayMinutes() {
+    if (this.shifts) {
+      const main = this.shifts[0];
+      return this.shifts.filter((x) => x === main || [...x.days].some((d) => main.days.has(d))).reduce((a, x) => a + shiftNet(x), 0);
+    }
+    return Math.max(0, this.endMin - this.startMin - (this.breakMin && 12 * 60 > this.startMin && 12 * 60 + this.breakMin < this.endMin ? this.breakMin : 0));
+  }
+
+  /** The same calendar with its shifts (and its overtime) changed. */
+  private remade(shift: (sh: ShiftDef, i: number) => ShiftDef): WorkCalendar {
+    const shifts = (this.shifts ?? [{ days: this.workDays, startMin: this.startMin, endMin: this.endMin, breakMin: this.breakMin }]).map(shift);
+    if (!this.shifts) { const m = shifts[0]; return new WorkCalendar(this.timeZone, m.days, m.startMin, m.endMin, m.breakMin); }
+    return WorkCalendar.of(this.timeZone, shifts, this.extra ?? undefined);
+  }
 
   /**
    * The same calendar with overtime up to (and including) a plant-local day:
@@ -205,15 +295,21 @@ export class WorkCalendar {
    * hours apply again.
    */
   withOvertime(extraMinutes: number, saturday: boolean, untilDay: number): WorkCalendar {
-    const days = new Set(this.workDays);
-    if (saturday) days.add(6);
-    const long = new WorkCalendar(this.timeZone, days, this.startMin, this.endMin + Math.max(0, extraMinutes), this.breakMin);
+    // the shift that ends last is the one that stays on; Saturday is worked on the main shift's hours
+    const list = this.shifts ?? [{ days: this.workDays, startMin: this.startMin, endMin: this.endMin, breakMin: this.breakMin }];
+    const last = list.reduce((a, x, i) => (x.endMin > list[a].endMin ? i : a), 0);
+    const long = this.remade((sh, i) => ({
+      ...sh,
+      days: saturday && i === 0 ? new Set([...sh.days, 6]) : sh.days,
+      endMin: i === last ? sh.endMin + Math.max(0, extraMinutes) : sh.endMin,
+    }));
+    long.pattern = this.pattern;
     return new OvertimeCalendar(this, long, untilDay);
   }
 
   /** The same hours, worked the way the records show: with or without the midday break, steps kept whole or carried over. */
   withPattern(pattern: WorkPattern): WorkCalendar {
-    const c = new WorkCalendar(this.timeZone, this.workDays, this.startMin, this.endMin, pattern.throughBreak ? 0 : this.breakMin);
+    const c = this.remade((sh) => ({ ...sh, breakMin: pattern.throughBreak ? 0 : sh.breakMin }));
     c.pattern = pattern;
     return c;
   }
@@ -233,6 +329,8 @@ class OvertimeCalendar extends WorkCalendar {
   constructor(private readonly normal: WorkCalendar, private readonly long: WorkCalendar, private readonly untilDay: number) {
     super(normal.timeZone, long.workDays, normal.startMin, normal.endMin, normal.breakMin);
     this.pattern = normal.pattern;
+    this.shifts = normal.shifts;
+    this.extra = normal.extra;
   }
   override windows(day: number): Array<[number, number]> { return day <= this.untilDay ? this.long.windows(day) : this.normal.windows(day); }
 }
@@ -267,6 +365,8 @@ export interface JobOp {
   lane?: string | null;
   /** a step that takes time but no station or machine (a manual step in the copper shop) */
   free?: boolean;
+  /** the pool of qualified people the step takes one person from (the skill and level the routing step asks for) */
+  skill?: string | null;
 }
 
 export interface Job<O = unknown> {
@@ -282,6 +382,75 @@ export interface Job<O = unknown> {
 }
 
 export interface Lane { cap: number; bookings: Array<{ s: number; e: number }> }
+
+/**
+ * The people who can do steps that ask for one skill at one level, by the
+ * shift they work: a step takes one of them for as long as it runs, and a
+ * stretch with nobody of the skill on shift takes none of these steps. A
+ * person is on shift from the start of their shift to its end: the midday
+ * break does not send them home, and `runOn` minutes past the end a step that
+ * runs on keeps its person (the plant's records say how long steps run on).
+ */
+export interface LabourPool { crews: Array<{ cal: WorkCalendar; people: number }>; runOn?: number }
+
+/** A pool as the engine books it. */
+export interface LabourLane { pool: LabourPool; bookings: Array<{ s: number; e: number }> }
+
+/** A break this long or shorter between two windows of a day is still on shift. */
+const BREAK_GAP = 120 * MIN;
+
+/** The stretches a crew is on shift that touch a plant-local day: its windows with the breaks filled in, and the run-on added at the end. */
+function onShiftSpans(cal: WorkCalendar, day: number, runOn: number): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const [s, e] of [...cal.windows(day - 1), ...cal.windows(day)]) {
+    const last = out[out.length - 1];
+    if (last && s - last[1] <= BREAK_GAP) last[1] = Math.max(last[1], e);
+    else out.push([s, e]);
+  }
+  return out.map(([s, e]) => [s, e + runOn]);
+}
+
+/** People of the pool on shift at instant t. */
+export function onShift(pool: LabourPool, t: number): number {
+  const runOn = Math.max(0, pool.runOn ?? 0) * MIN;
+  let n = 0;
+  for (const c of pool.crews) if (c.people > 0 && onShiftSpans(c.cal, c.cal.dayIndex(t), runOn).some(([s, e]) => s <= t && t < e)) n += c.people;
+  return n;
+}
+
+/**
+ * Where work of the pool loaded in `segs` first finds nobody free, and the
+ * instant from which to look again: when a person comes off another step or
+ * the next shift starts. Null when every stretch has a free person.
+ */
+export function labourBlocking(lane: LabourLane, segs: Array<[number, number]>): number | null {
+  const runOn = Math.max(0, lane.pool.runOn ?? 0) * MIN;
+  for (const [s, e] of segs) {
+    const over = lane.bookings.filter((x) => x.s < e && x.e > s);
+    const points = new Set<number>([s]);
+    for (const x of over) { if (x.s > s && x.s < e) points.add(x.s); if (x.e > s && x.e < e) points.add(x.e); }
+    for (const c of lane.pool.crews) {
+      for (let d = c.cal.dayIndex(s); d <= c.cal.dayIndex(e); d++) {
+        for (const [a, b] of onShiftSpans(c.cal, d, runOn)) { if (a > s && a < e) points.add(a); if (b > s && b < e) points.add(b); }
+      }
+    }
+    for (const p of [...points].sort((a, b) => a - b)) {
+      const busy = over.filter((x) => x.s <= p && x.e > p);
+      if (busy.length < onShift(lane.pool, p)) continue;
+      // nobody free at p: look again when one of them comes off a step, or when a shift starts
+      const next: number[] = busy.map((x) => x.e).filter((t) => t > p);
+      for (const c of lane.pool.crews) {
+        if (c.people <= 0) continue;
+        const d = c.cal.dayIndex(p);
+        const start = [...onShiftSpans(c.cal, d, runOn), ...onShiftSpans(c.cal, d + 1, runOn)].find(([a]) => a > p);
+        const t = start ? start[0] : c.cal.next(p);
+        if (t > p) next.push(t);
+      }
+      return next.length ? Math.min(...next) : e;
+    }
+  }
+  return null;
+}
 
 /** One operation as the engine loaded it. */
 export interface Placed<S extends EngineStation, O> {
@@ -309,6 +478,8 @@ export interface Placed<S extends EngineStation, O> {
   pinned: boolean;
   /** a pinned step that starts before the step before it ends */
   conflict: boolean;
+  /** the step started later than it could because nobody qualified was free or on shift (not its station) */
+  waitedForPeople?: boolean;
   predecessorId: string | null;
   predecessorType: 'FS' | 'SS';
 }
@@ -329,6 +500,8 @@ export interface EngineOptions<S extends EngineStation, O> {
   shortLag?: number;
   /** an open step that will not be done (a conditional step, such as the second test round) */
   skip?: (op: JobOp, job: Job<O>) => boolean;
+  /** qualified people by the pool a step names in `skill`: a step whose pool is not here needs no one counted */
+  labour?: Map<string, LabourPool>;
 }
 
 /**
@@ -368,17 +541,24 @@ export function loadJobs<S extends EngineStation, O>(
     }
     return null;
   };
-  const place = (lane: Lane, c: WorkCalendar, t: number, minutes: number) => {
+  const people = new Map<string, LabourLane>([...(opts.labour ?? [])].filter(([, p]) => p.crews.some((c) => c.people > 0)).map(([k, pool]) => [k, { pool, bookings: [] }]));
+  const crewOf = (op: JobOp) => (op.skill ? people.get(op.skill) : undefined);
+  /** what held the last step placed back the last time it had to wait */
+  let heldBy: 'station' | 'people' | null = null;
+  const place = (lane: Lane, c: WorkCalendar, t: number, minutes: number, crew?: LabourLane) => {
     let start = c.next(t);
+    heldBy = null;
     for (let guard = 0; guard < 600; guard++) {
       const segs = c.segments(start, minutes);
-      const b = blocking(lane, segs);
+      let b = blocking(lane, segs);
+      if (b != null) heldBy = 'station';
+      else if (crew) { b = labourBlocking(crew, segs); if (b != null) heldBy = 'people'; }
       if (b == null) return segs;
       start = c.next(b);
     }
     return c.segments(start, minutes);
   };
-  const book = (lane: Lane, segs: Array<[number, number]>) => { for (const [s, e] of segs) lane.bookings.push({ s, e }); };
+  const book = (lane: { bookings: Array<{ s: number; e: number }> }, segs: Array<[number, number]>) => { for (const [s, e] of segs) lane.bookings.push({ s, e }); };
 
   for (const job of jobs) {
     // `ready`/`prevId` carry the sequential flow; a parallel group starts all
@@ -432,6 +612,8 @@ export function loadJobs<S extends EngineStation, O>(
         const remaining = Math.max(15, total - worked);
         const segs = c.resume(Math.max(now, startedAt, notBefore), remaining);
         if (st) book(lanes.get(st.id)!, segs);
+        const crew = crewOf(op);
+        if (crew) book(crew, segs);
         const end = segs.length ? segs[segs.length - 1][1] : now + remaining * MIN;
         if (st || op.free) emit({ ...base, kind: 'live', station: st ?? null, start: startedAt, end, ready: startedAt, asked: startedAt, free: startedAt, minutes: total, segs, worked, remaining, pinned: false, conflict: false });
         finish(st || op.free ? id : null, end);
@@ -456,28 +638,32 @@ export function loadJobs<S extends EngineStation, O>(
         }
       }
       if (notBefore > want) want = notBefore;
+      const crew = crewOf(op);
       if (op.free && !op.lane) {
-        const segs = c.segments(want, total);
+        const segs = crew ? place({ cap: Number.MAX_SAFE_INTEGER, bookings: [] }, c, want, total, crew) : c.segments(want, total);
+        if (crew) book(crew, segs);
         const start = segs.length ? segs[0][0] : want;
         const end = segs.length ? segs[segs.length - 1][1] : want + total * MIN;
-        emit({ ...base, kind: 'planned', station: null, start, end, ready: opReady, asked: want, free: start, minutes: total, segs, worked: 0, remaining: total, pinned: false, conflict: false });
+        const idle = crew ? c.segments(want, total) : segs;
+        emit({ ...base, kind: 'planned', station: null, start, end, ready: opReady, asked: want, free: Math.min(start, idle.length ? idle[0][0] : start), minutes: total, segs, worked: 0, remaining: total, pinned: false, conflict: false, waitedForPeople: crew ? heldBy === 'people' : false });
         finish(id, end);
         continue;
       }
       const fixed = op.lane ? stationById.get(op.lane) : op.pin?.stationId ? stationById.get(op.pin.stationId) : undefined;
       const cands = fixed ? [fixed] : candidates(op);
-      let best: { st: S; segs: Array<[number, number]> } | null = null;
+      let best: { st: S; segs: Array<[number, number]>; people: boolean } | null = null;
       for (const st of cands) {
-        const segs = place(lanes.get(st.id)!, c, want, total);
+        const segs = place(lanes.get(st.id)!, c, want, total, crew);
         if (!segs.length) continue;
-        if (!best || segs[segs.length - 1][1] < best.segs[best.segs.length - 1][1]) best = { st, segs };
+        if (!best || segs[segs.length - 1][1] < best.segs[best.segs.length - 1][1]) best = { st, segs, people: heldBy === 'people' };
       }
       if (!best) { finish(null, opReady); continue; }
       book(lanes.get(best.st.id)!, best.segs);
+      if (crew) book(crew, best.segs);
       const start = best.segs[0][0];
       const end = best.segs[best.segs.length - 1][1];
       const idle = c.segments(want, total);
-      emit({ ...base, kind: 'planned', station: best.st, start, end, ready: opReady, asked: want, free: Math.min(start, idle.length ? idle[0][0] : start), minutes: total, segs: best.segs, worked: 0, remaining: total, pinned, conflict: pinned && start < opReady });
+      emit({ ...base, kind: 'planned', station: best.st, start, end, ready: opReady, asked: want, free: Math.min(start, idle.length ? idle[0][0] : start), minutes: total, segs: best.segs, worked: 0, remaining: total, pinned, conflict: pinned && start < opReady, waitedForPeople: best.people });
       finish(id, end);
     }
   }

@@ -6,6 +6,7 @@ Employees, teams, shifts, attendance, skills and qualifications that gate who ma
 erDiagram
     CostCenter |o--o{ Employee : "costCenter"
     Employee |o--o{ Employee : "supervisor"
+    ShiftPattern |o--o{ Employee : "shiftPattern"
     Area |o--o{ Team : "area"
     Employee |o--o{ Team : "leader"
     Team ||--o{ TeamMember : "team"
@@ -67,6 +68,21 @@ erDiagram
         String endTime
         Int breakMinutes
         String workDays
+        Boolean isActive
+        Boolean inSchedule
+        Department department
+    }
+    OvertimeWindow {
+        String id PK
+        String factoryId FK
+        Department department
+        DateTime fromDate
+        DateTime toDate
+        String startTime
+        String endTime
+        String reason
+        String createdById
+        String createdByName
         Boolean isActive
     }
     Shift {
@@ -156,6 +172,7 @@ Table `employees`. A shop-floor person: badge, team, skills, cost centre. May ha
 | language | String | default ar, required |  |
 | hiredAt | DateTime |  |  |
 | isActive | Boolean | default true, required |  |
+| shiftPatternId | String | FK → ShiftPattern | the shift the person works; empty = the day shift. The schedule counts qualified people per shift. |
 | *unique* | | factoryId, employeeNo | |
 
 ## Team
@@ -198,7 +215,26 @@ Table `shift_patterns`. Shift template (A 06:00-14:30, B 14:30-23:00).
 | breakMinutes | Int | default 30, required |  |
 | workDays | String | default "SUN,MON,TUE,WED,THU", required |  |
 | isActive | Boolean | default true, required |  |
+| inSchedule | Boolean | default false, required | the schedule plans with this shift besides the day shift (DAY) and the copper shift (CU-1) |
+| department | Department |  | the one department the shift works for; empty = every department but the copper shop |
 | *unique* | | factoryId, code | |
+
+## OvertimeWindow
+
+Table `overtime_windows`. Planned overtime: extra working hours on each date of a range, for one department or the whole plant. The schedule and the forecast plan with it.
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| department | Department |  | empty = every department |
+| fromDate | DateTime | required |  |
+| toDate | DateTime | required |  |
+| startTime | String | required | HH:mm plant time |
+| endTime | String | required | HH:mm; at or before the start = the next morning |
+| reason | String |  |  |
+| createdById | String |  |  |
+| createdByName | String |  |  |
+| isActive | Boolean | default true, required |  |
 
 ## Shift
 

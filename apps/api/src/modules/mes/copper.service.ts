@@ -592,7 +592,7 @@ export class CopperService {
     };
   }
 
-  async startDowntime(user: Actor, body: { machineId?: string; stationId?: string; kind: DowntimeKind; reasonCodeId?: string; note?: string; startAt?: string }) {
+  async startDowntime(user: Actor, body: { machineId?: string; stationId?: string; kind: DowntimeKind; reasonCodeId?: string; note?: string; startAt?: string; expectedEndAt?: string }) {
     // Operators report a stop at the machine; supervisors and maintenance can too.
     if (!can(user, 'equipment:write')) requirePermission(user, 'production:execute');
     const factoryId = factoryOf(user);
@@ -607,7 +607,13 @@ export class CopperService {
       startAt = new Date(body.startAt);
       if (Number.isNaN(+startAt) || +startAt > +now + 60000 || +now - +startAt > 24 * 3600000) throw new BadRequestException('The start time must be within the last 24 hours');
     }
-    const d = await this.prisma.machineDowntime.create({ data: { factoryId, machineId: body.machineId, stationId: body.stationId, areaId: m?.areaId, kind: body.kind, reasonCodeId: body.reasonCodeId, startAt, reportedById: user.id, note: body.note } });
+    // when it is expected back, if the person reporting it can say: the schedule keeps it closed until then
+    let expectedEndAt: Date | null = null;
+    if (body.expectedEndAt) {
+      expectedEndAt = new Date(body.expectedEndAt);
+      if (Number.isNaN(+expectedEndAt) || +expectedEndAt <= +now || +expectedEndAt > +now + 60 * 24 * 3600000) throw new BadRequestException('The time it is expected back must be ahead, within 60 days');
+    }
+    const d = await this.prisma.machineDowntime.create({ data: { factoryId, machineId: body.machineId, stationId: body.stationId, areaId: m?.areaId, kind: body.kind, reasonCodeId: body.reasonCodeId, startAt, reportedById: user.id, note: body.note, expectedEndAt } });
     if (m) await this.prisma.machine.update({ where: { id: m.id }, data: { status: body.kind === 'PLANNED' ? 'MAINTENANCE' : 'DOWN' } });
     this.core.emit(body.kind === 'BREAKDOWN' ? 'swg.machine.breakdown' : 'swg.downtime.started', { factoryId, title: `${m?.name ?? 'Station'}: ${body.kind.toLowerCase()} downtime`, message: body.note ?? '', link: '/equipment' });
     return d;

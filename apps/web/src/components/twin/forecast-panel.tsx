@@ -74,6 +74,12 @@ function assumptionText(a: ForecastAssumption, tx: Tx): string {
     case 'shortage-going': return tx('{{subject}}: {{items}} short item(s), but the order is in work, so the forecast does not wait for them.', { ...v, subject: s });
     case 'busbars': return tx('{{subject}}: busbar fitting waits for its set from the copper shop, expected {{at}}.', { subject: s, at: when(String(v.at)) });
     case 'stopped': return tx('{{subject}} is stopped now and taken to be back {{until}}.', { subject: s, until: when(String(v.until)) });
+    case 'stopped-expected': return tx('{{subject}} is stopped now and expected back {{until}}, as reported.', { subject: s, until: when(String(v.until)) });
+    case 'stop-booked': return tx('{{subject}} is booked to stop from {{from}} to {{until}}.', { subject: s, from: when(String(v.from)), until: when(String(v.until)) });
+    case 'shifts': return tx('Besides the day shift the plan works shift(s) {{shifts}}.', v);
+    case 'overtime-planned': return tx('{{n}} planned overtime window(s) add working hours.', v);
+    case 'labour': return tx('A step that asks for a skill waits for a qualified person on shift ({{pools}} skill and level pairs counted).', v);
+    case 'labour-off': return tx('People are not counted: each station works as many units as its crews.', v);
     case 'not-released': return tx('{{n}} order(s) are not released yet: each is taken to start on its planned start, or now when that has passed.', v);
     case 'ship': return tx('A finished unit stays {{hours}} working hours before it ships, as the records show.', v);
     default: return a.code;

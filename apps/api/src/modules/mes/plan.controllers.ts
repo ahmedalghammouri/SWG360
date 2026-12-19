@@ -7,6 +7,7 @@ import { AuditLog } from '../../common/decorators/audit-log.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { Actor } from './common';
 import { ScheduleService } from './schedule.service';
+import { CapacityService } from './capacity.service';
 import { ShopFloorService } from './shop-floor.service';
 import { GenealogyService } from './genealogy.service';
 import { DashboardService } from './dashboard.service';
@@ -20,7 +21,27 @@ type Body_ = Record<string, unknown>;
 @ApiBearerAuth('JWT-auth')
 @Controller('schedule')
 export class ScheduleController {
-  constructor(private readonly svc: ScheduleService) {}
+  constructor(private readonly svc: ScheduleService, private readonly cap: CapacityService) {}
+
+  @Get('capacity')
+  @ApiOperation({ summary: 'What the plan is built on: shifts by department, planned overtime, qualified people by shift, stopped stations and machines' })
+  capacity(@CurrentUser() u: Actor) { return this.cap.capacity(u); }
+
+  @Patch('capacity')
+  @ApiOperation({ summary: 'Plan with the qualified people on shift, or with the stations alone ({ labour: boolean })' })
+  setLabour(@CurrentUser() u: Actor, @Body() b: Body_) { return this.cap.setLabour(u, b as never); }
+
+  @Post('overtime')
+  @ApiOperation({ summary: 'Plan overtime: extra hours on each date of a range, for one department or the whole plant' })
+  addOvertime(@CurrentUser() u: Actor, @Body() b: Body_) { return this.cap.addOvertime(u, b as never); }
+
+  @Delete('overtime/:id')
+  @ApiOperation({ summary: 'Take planned overtime off the plan' })
+  removeOvertime(@CurrentUser() u: Actor, @Param('id') id: string) { return this.cap.removeOvertime(u, id); }
+
+  @Patch('downtimes/:id')
+  @ApiOperation({ summary: 'Say when a stopped machine or station is expected back; the plan keeps it closed until then' })
+  expectBack(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.cap.expectBack(u, id, b as never); }
 
   @Get()
   @ApiOperation({ summary: 'Finite-capacity schedule of every open and planned unit on the stations and crews (Gantt)' })

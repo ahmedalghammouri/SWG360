@@ -194,6 +194,7 @@ model Factory {
   employees              Employee[]              @relation("Employee_factory")
   teams                  Team[]                  @relation("Team_factory")
   shiftPatterns          ShiftPattern[]          @relation("ShiftPattern_factory")
+  overtimeWindows        OvertimeWindow[]        @relation("OvertimeWindow_factory")
   shifts                 Shift[]                 @relation("Shift_factory")
   attendances            Attendance[]            @relation("Attendance_factory")
   skills                 Skill[]                 @relation("Skill_factory")
@@ -842,6 +843,7 @@ model Employee {
   language       String         @default("ar")
   hiredAt        DateTime?
   isActive       Boolean        @default(true)
+  shiftPatternId String? // the shift the person works; empty = the day shift. The schedule counts qualified people per shift.
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -849,6 +851,7 @@ model Employee {
   user                  User?               @relation("Employee_user", fields: [userId], references: [id], onDelete: SetNull)
   costCenter            CostCenter?         @relation("Employee_costCenter", fields: [costCenterId], references: [id], onDelete: SetNull)
   supervisor            Employee?           @relation("Employee_supervisor", fields: [supervisorId], references: [id], onDelete: SetNull)
+  shiftPattern          ShiftPattern?       @relation("Employee_shiftPattern", fields: [shiftPatternId], references: [id], onDelete: SetNull)
   employeesAsSupervisor Employee[]          @relation("Employee_supervisor")
   teams                 Team[]              @relation("Team_leader")
   teamMembers           TeamMember[]        @relation("TeamMember_employee")
@@ -866,6 +869,7 @@ model Employee {
   @@unique([factoryId, employeeNo])
   @@index([costCenterId])
   @@index([supervisorId])
+  @@index([shiftPatternId])
   @@map("employees")
 }
 
@@ -912,23 +916,48 @@ model TeamMember {
 
 /// Shift template (A 06:00-14:30, B 14:30-23:00).
 model ShiftPattern {
-  id           String   @id @default(uuid())
+  id           String      @id @default(uuid())
   factoryId    String
   code         String
   name         String
   startTime    String // HH:mm
   endTime      String
-  breakMinutes Int      @default(30)
-  workDays     String   @default("SUN,MON,TUE,WED,THU")
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  breakMinutes Int         @default(30)
+  workDays     String      @default("SUN,MON,TUE,WED,THU")
+  isActive     Boolean     @default(true)
+  inSchedule   Boolean     @default(false) // the schedule plans with this shift besides the day shift (DAY) and the copper shift (CU-1)
+  department   Department? // the one department the shift works for; empty = every department but the copper shop
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
 
-  factory Factory @relation("ShiftPattern_factory", fields: [factoryId], references: [id], onDelete: Restrict)
-  shifts  Shift[] @relation("Shift_pattern")
+  factory   Factory    @relation("ShiftPattern_factory", fields: [factoryId], references: [id], onDelete: Restrict)
+  employees Employee[] @relation("Employee_shiftPattern")
+  shifts    Shift[]    @relation("Shift_pattern")
 
   @@unique([factoryId, code])
   @@map("shift_patterns")
+}
+
+/// Planned overtime: extra working hours on each date of a range, for one department or the whole plant. The schedule and the forecast plan with it.
+model OvertimeWindow {
+  id            String      @id @default(uuid())
+  factoryId     String
+  department    Department? // empty = every department
+  fromDate      DateTime    @db.Date
+  toDate        DateTime    @db.Date
+  startTime     String // HH:mm plant time
+  endTime       String // HH:mm; at or before the start = the next morning
+  reason        String?
+  createdById   String?
+  createdByName String?
+  isActive      Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  factory Factory @relation("OvertimeWindow_factory", fields: [factoryId], references: [id], onDelete: Restrict)
+
+  @@index([factoryId, fromDate])
+  @@map("overtime_windows")
 }
 
 /// A concrete shift on a date.
@@ -6319,21 +6348,22 @@ model Machine {
 
 /// Downtime event of a machine or station with reason (UC-088, Copper KPIs).
 model MachineDowntime {
-  id           String       @id @default(uuid())
-  factoryId    String
-  machineId    String?
-  stationId    String?
-  areaId       String?
-  kind         DowntimeKind @default(UNPLANNED)
-  reasonCodeId String?
-  startAt      DateTime
-  endAt        DateTime?
-  minutes      Float?
-  reportedById String?
-  andonCallId  String?
-  note         String?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  id            String       @id @default(uuid())
+  factoryId     String
+  machineId     String?
+  stationId     String?
+  areaId        String?
+  kind          DowntimeKind @default(UNPLANNED)
+  reasonCodeId  String?
+  startAt       DateTime
+  endAt         DateTime?
+  minutes       Float?
+  reportedById  String?
+  andonCallId   String?
+  note          String?
+  expectedEndAt DateTime? // when it is expected back; the schedule keeps the machine or station closed until then
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
   factory    Factory     @relation("MachineDowntime_factory", fields: [factoryId], references: [id], onDelete: Restrict)
   machine    Machine?    @relation("MachineDowntime_machine", fields: [machineId], references: [id], onDelete: SetNull)
