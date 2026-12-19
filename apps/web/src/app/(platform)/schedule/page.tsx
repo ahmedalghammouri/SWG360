@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertTriangle, CalendarRange, ClipboardList, Clock, Factory, Gauge, Layers, Pin, PinOff, RefreshCw, Timer, Truck, UserRound,
+  AlertTriangle, CalendarRange, ClipboardList, Clock, Factory, Gauge, Layers, Pin, RefreshCw, Timer, Truck,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
@@ -13,11 +13,11 @@ import { useAction } from '@/lib/actions';
 import { fmtDate, fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import { Bar, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
+import { Bar, Empty, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
 import { Chart } from '@/components/swg/chart';
 import { FactoryGantt, type FactoryTask, type FactoryZoom } from '@/components/swg/factory-gantt';
 import { CapacityPanel } from '@/components/schedule/capacity-panel';
+import { StepSheet, STEP_STATUS_LABEL } from '@/components/schedule/step-sheet';
 
 interface PlanTask extends FactoryTask {
   jobKey: string; status: 'done' | 'running' | 'paused' | 'blocked' | 'planned' | 'forecast'; pinned: boolean; late: boolean;
@@ -41,9 +41,7 @@ interface Plan {
   kpis: { units: number; forecastUnits: number; openOperations: number; remainingHours: number; lateOrders: number; onTimeOrders: number; pinned: number; conflicts: number; blocked: number; busiestArea: { area: string; name: string; nameAr: string | null; utilization: number } | null; lastFinish: string | null };
 }
 
-const STATUS_LABEL: Record<PlanTask['status'], string> = {
-  done: 'Done', running: 'Running', paused: 'Paused', blocked: 'Blocked', planned: 'Planned', forecast: 'Forecast (not released)',
-};
+const STATUS_LABEL = STEP_STATUS_LABEL;
 
 export default function SchedulePage() {
   const { tx, pick, lang } = useTx();
@@ -154,7 +152,7 @@ export default function SchedulePage() {
                       <Link href={`/orders?id=${o.id}`} className="flex items-center gap-2 hover:underline underline-offset-2" title={tx('Open the order: priority, dates, hold')}><span className="w-2.5 h-2.5 rounded-sm" style={{ background: o.color }} /><Mono className="font-semibold">{o.orderNo}</Mono></Link>
                       <div className="text-[11px] text-muted-foreground mt-0.5">{o.forecast ? tx('Not released yet') : tx(o.status === 'IN_PROGRESS' ? 'In progress' : 'Released')}{o.shortage ? ` · ${tx('waiting for material')}` : ''}</div>
                     </td>
-                    <td className="px-4 py-2.5"><div className="font-medium">{o.project}</div><div className="text-[11px] text-muted-foreground">{lang === 'ar' && o.customerAr ? o.customerAr : o.customer}</div></td>
+                    <td className="px-4 py-2.5"><div className="font-medium">{has('master:read') ? <Link href={`/admin/business/projects?q=${encodeURIComponent(o.project)}`} className="hover:underline underline-offset-2" title={tx('Open the project')}>{o.project}</Link> : o.project}</div><div className="text-[11px] text-muted-foreground">{lang === 'ar' && o.customerAr ? o.customerAr : o.customer}</div></td>
                     <td className="px-4 py-2.5 text-end tabular-nums">{o.units}</td>
                     <td className="px-4 py-2.5"><div className="flex items-center gap-2"><Bar value={o.progress} tone={o.late ? 'bad' : 'progress'} className="flex-1" /><span className="text-xs tabular-nums w-9 text-end">{o.progress}%</span></div><div className="text-[11px] text-muted-foreground mt-0.5">{fmtNum(o.remainingHours, 1)} h {tx('to do')}</div></td>
                     <td className="px-4 py-2.5 whitespace-nowrap">{o.due ? fmtDate(o.due) : '—'}</td>
@@ -185,46 +183,7 @@ export default function SchedulePage() {
 
       <CapacityPanel />
 
-      <Sheet open={!!sel} onOpenChange={(o) => !o && setSelected(null)}>
-        <SheetContent className="w-full sm:max-w-md overflow-y-auto">
-          {sel && (
-            <>
-              <SheetHeader>
-                <SheetTitle className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm" style={{ background: sel.color }} /><Mono>{sel.serial}</Mono> · {sel.opNo}</SheetTitle>
-              </SheetHeader>
-              <div className="mt-4 space-y-4">
-                <div className="text-base font-semibold">{pick(sel)}</div>
-                <div className="flex flex-wrap gap-2">
-                  <StatusPill tone={sel.status === 'done' ? 'muted' : sel.status === 'running' ? 'progress' : sel.status === 'paused' ? 'warn' : sel.status === 'blocked' ? 'bad' : sel.status === 'forecast' ? 'neutral' : 'info'} label={tx(STATUS_LABEL[sel.status])} />
-                  {sel.pinned && <StatusPill tone={sel.late ? 'bad' : 'info'} label={sel.late ? tx('Pinned before its predecessor ends') : tx('Pinned by a planner')} />}
-                </div>
-                <Facts cols={2} items={[
-                  [tx('Order'), <Mono key="o">{sel.orderKey}</Mono>],
-                  [tx('Station'), <Mono key="s">{sel.stationCode}</Mono>],
-                  [tx('Start'), fmtDate(sel.start, true)],
-                  [tx('End'), fmtDate(sel.end, true)],
-                  [tx('Standard time'), `${fmtNum(sel.minutes)} min`],
-                  [tx('Due'), selOrder?.due ? fmtDate(selOrder.due) : '—'],
-                ]} />
-                {selOrder && (
-                  <div className="rounded-lg border p-3 text-sm">
-                    <div className="flex items-center justify-between"><span className="text-muted-foreground">{tx('Order projected finish')}</span><span className={cn('font-medium', selOrder.late && 'text-rose-500')}>{selOrder.finish ? fmtDate(selOrder.finish, true) : '—'}</span></div>
-                    <div className="flex items-center justify-between mt-1"><span className="text-muted-foreground">{tx('Slack (days)')}</span><span>{selOrder.slackDays ?? '—'}</span></div>
-                  </div>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  {sel.unitId && <Button asChild variant="outline" size="sm"><Link href={`/station/traveler/${sel.unitId}`}><UserRound className="w-4 h-4" />{tx('Open traveler')}</Link></Button>}
-                  <Button asChild variant="outline" size="sm"><Link href={`/orders?id=${sel.orderId}`}><ClipboardList className="w-4 h-4" />{tx('Open the order')}</Link></Button>
-                  {canPlan && sel.pinned && sel.operationId && <Button variant="outline" size="sm" onClick={() => unpin.mutate(sel.operationId!)} disabled={unpin.isPending}><PinOff className="w-4 h-4" />{tx('Give back to the scheduler')}</Button>}
-                </div>
-                {canPlan && (sel.status === 'planned' || sel.status === 'blocked' || sel.status === 'forecast') && (
-                  <p className="text-xs text-muted-foreground">{sel.operationId ? tx('Drag the bar on the Gantt to pin this step to another time. The steps after it move with it.') : tx('This order is not released yet: dragging one of its bars moves the planned start of the whole order.')}</p>
-                )}
-              </div>
-            </>
-          )}
-        </SheetContent>
-      </Sheet>
+      <StepSheet task={sel} order={selOrder} canPlan={canPlan} onClose={() => setSelected(null)} onUnpin={(id) => unpin.mutate(id)} unpinning={unpin.isPending} />
     </Page>
   );
 }
