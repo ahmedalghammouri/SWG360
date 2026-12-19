@@ -168,10 +168,10 @@ export default function NcrPage() {
           )}
 
           {open && n.disposition && canApprove && (
-            <Section title={tx('Verify and close')}>
+            <Section title={tx('Verify and close')} info={tx('Closing signs the verification and releases every hold this NCR placed.')}>
               {reworkOpen
                 ? <Problems tone="warn" title={tx('Rework is not finished yet')} />
-                : <div className="flex items-center justify-between gap-3"><p className="text-sm text-muted-foreground">{tx('Closing signs the verification and releases every hold this NCR placed.')}</p><Button onClick={() => { setSignErr(null); setSign('close'); }}><Check className="w-4 h-4" />{tx('Close NCR')}</Button></div>}
+                : <div className="flex items-center justify-end gap-3"><Button onClick={() => { setSignErr(null); setSign('close'); }}><Check className="w-4 h-4" />{tx('Close NCR')}</Button></div>}
             </Section>
           )}
         </div>

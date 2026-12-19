@@ -57,7 +57,7 @@ function Fat() {
   return (
     <Page className="max-w-none">
       <PageHeader icon={BadgeCheck} eyebrow={tx('Prove')} title={tx('Factory acceptance')}
-        subtitle={tx('Customer-witnessed FAT-1, findings by department with corrective action and independent verification, then FAT-2')} />
+        info={tx('Customer-witnessed FAT-1, findings by department with corrective action and independent verification, then FAT-2')} />
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
         <Kpi label={tx('Units ready for FAT')} value={ready.length} tone={ready.length ? 'warn' : 'muted'} />
         <Kpi label={tx('FATs scheduled or running')} value={events.filter((e) => ['SCHEDULED', 'IN_PROGRESS'].includes(e.status)).length} tone="info" />
@@ -67,7 +67,7 @@ function Fat() {
 
       <div className="grid gap-4 xl:grid-cols-[340px_1fr]">
         <div className="space-y-4">
-          <Section title={tx('Ready for FAT')} icon={CalendarPlus} subtitle={tx('Approved at IQI')}>
+          <Section title={tx('Ready for FAT')} icon={CalendarPlus} info={tx('Approved at IQI')}>
             {!ready.length ? <p className="text-sm text-muted-foreground">{tx('No unit waiting for FAT')}</p> : (
               <>
                 <ul className="space-y-1 mb-3">
@@ -168,7 +168,7 @@ function FatDetail({ fat, fat2, canRun }: { fat: Any; fat2?: Any; canRun: boolea
       </Section>
 
       {needFat2 && canRun && (
-        <Section title={tx('FAT-2')} icon={RotateCcw} subtitle={tx('Allowed once every finding is corrected and verified and every NCR is closed')}>
+        <Section title={tx('FAT-2')} icon={RotateCcw} info={tx('Allowed once every finding is corrected and verified and every NCR is closed')}>
           {problems && <div className="mb-3"><Problems title={problems[0]} problems={problems.slice(1)} /></div>}
           <div className="flex flex-wrap gap-2">
             <Input type="datetime-local" className="w-56" value={when2} onChange={(e) => setWhen2(e.target.value)} />
@@ -199,7 +199,7 @@ function FatDetail({ fat, fat2, canRun }: { fat: Any; fat2?: Any; canRun: boolea
         )}
       </Section>
 
-      <Section title={tx('Findings')} icon={Wrench} subtitle={tx('Category A blocks acceptance. Each finding goes to its department, is corrected, then verified by another person')}>
+      <Section title={tx('Findings')} icon={Wrench} info={tx('Category A blocks acceptance. Each finding goes to its department, is corrected, then verified by another person')}>
         {!punch.length ? <p className="text-sm text-muted-foreground">{tx('No findings')}</p> : (
           <ul className="divide-y mb-3">
             {punch.map((p) => (

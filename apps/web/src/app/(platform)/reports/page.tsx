@@ -54,7 +54,7 @@ function Reports() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={FileBarChart} eyebrow={tx('Performance')} title={tx('Reports')} subtitle={tx('The reports the client asked for, by date range, with CSV download')} />
+      <PageHeader icon={FileBarChart} eyebrow={tx('Performance')} title={tx('Reports')} info={tx('The reports the client asked for, by date range, with CSV download')} />
       <div className="grid gap-4 xl:grid-cols-[300px_1fr]">
         <Section title={tx('Report catalogue')} bodyClassName="p-2">
           {(['DAILY', 'WEEKLY', 'MONTHLY'] as const).map((f) => (

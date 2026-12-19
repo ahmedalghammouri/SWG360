@@ -187,7 +187,7 @@ export default function EcnPage() {
           </Section>
 
           {(e.status === 'APPROVED' || e.status === 'IMPLEMENTED') && (
-            <Section title={tx('New revision')} icon={FileStack} subtitle={e.status === 'APPROVED' ? tx('Enter the changed documents or BOM in the engineering package of the order and approve them for construction. Then implement the change.') : undefined}>
+            <Section title={tx('New revision')} icon={FileStack} info={e.status === 'APPROVED' ? tx('Enter the changed documents or BOM in the engineering package of the order and approve them for construction. Then implement the change.') : undefined}>
               {!e.package.revisions.length && !e.package.boms.length ? (
                 <p className="text-sm text-muted-foreground">{tx('Nothing entered under this change yet.')}</p>
               ) : (

@@ -126,7 +126,7 @@ export function TorquePanel({ op, tools, enabled, onDone }: { op: Any; tools: An
   const latest = new Map<string, Any>();
   for (const r of op.torque) latest.set(r.jointRef, r);
   return (
-    <Section title={tx('Torque')} icon={Wrench} subtitle={tx('Calibrated tools only; the latest attempt per joint decides (±10%)')}>
+    <Section title={tx('Torque')} icon={Wrench} info={tx('Calibrated tools only; the latest attempt per joint decides (±10%)')}>
       {enabled && (
         <form className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-3" onSubmit={(e) => { e.preventDefault(); m.mutate(); }}>
           <Input placeholder={tx('Joint, e.g. L1-J1')} value={f.jointRef} onChange={(e) => setF({ ...f, jointRef: e.target.value })} className="font-mono" />

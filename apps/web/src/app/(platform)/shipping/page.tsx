@@ -39,7 +39,7 @@ function Shipping() {
   return (
     <Page className="max-w-none">
       <PageHeader icon={PackageCheck} eyebrow={tx('Ship')} title={tx('Shipping preparation')}
-        subtitle={tx('Temporary fixings removed, split-shipment tags, shipping kit, packing and damage check, then the Manufacturing Record is archived (SH-01..SH-04)')} />
+        info={tx('Temporary fixings removed, split-shipment tags, shipping kit, packing and damage check, then the Manufacturing Record is archived')} />
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
         <Kpi label={tx('Units after FAT')} value={units.filter((u) => !u.shippingPrep).length} tone="info" />
         <Kpi label={tx('In preparation')} value={units.filter((u) => u.shippingPrep?.status === 'IN_PROGRESS').length} tone="progress" />
@@ -131,11 +131,11 @@ function UnitPrep({ u }: { u: Any }) {
       ) : (
         <Section title={tx('Shipping preparation steps')} icon={Truck}>
           <ul className="divide-y">
-            <Step n="1" title={tx('Remove temporary fixings and transport aids (SH-01)')} done={!!sp.tempRemoved}>
+            <Step n="1" title={tx('Remove temporary fixings and transport aids')} done={!!sp.tempRemoved}>
               {sp.tempRemoved ? <span className="text-xs text-muted-foreground">{fmtDate(sp.tempRemovedAt, true)}</span> : exec && <Button size="sm" onClick={() => temp.mutate()}><Wrench className="w-4 h-4" />{tx('Done')}</Button>}
             </Step>
             {sp.splitShipment && (
-              <Step n="2" title={tx('Tag split-shipment components (SH-02)')} done={(sp.splitShipmentTags ?? []).length > 0}>
+              <Step n="2" title={tx('Tag split-shipment components')} done={(sp.splitShipmentTags ?? []).length > 0}>
                 <div className="flex flex-wrap gap-1.5 items-center">
                   {(sp.splitShipmentTags ?? []).map((t: Any) => <span key={t.id} className="text-xs rounded border px-1.5 py-0.5"><Tag className="w-3 h-3 inline me-1" />{t.component} <Mono>{t.tagNo}</Mono></span>)}
                   {exec && sp.status === 'IN_PROGRESS' && <><Input className="h-8 w-40" placeholder={tx('Component')} value={component} onChange={(e) => setComponent(e.target.value)} /><Input className="h-8 w-32" placeholder={tx('Tag no. (auto)')} value={tagNo} onChange={(e) => setTagNo(e.target.value)} /><Button size="sm" variant="outline" disabled={!component.trim()} onClick={() => tag.mutate()}>{tx('Tag')}</Button></>}
@@ -152,7 +152,7 @@ function UnitPrep({ u }: { u: Any }) {
                 ))}
               </ul>
             </Step>
-            <Step n="4" title={tx('Pack and check for damage (SH-03)')} done={!!sp.packingCompletedAt}>
+            <Step n="4" title={tx('Pack and check for damage')} done={!!sp.packingCompletedAt}>
               {!sp.packingStartedAt ? exec && <Button size="sm" onClick={() => startPack.mutate()}><Box className="w-4 h-4" />{tx('Start packing')}</Button>
                 : !sp.packingCompletedAt ? exec && (
                   <>
@@ -166,7 +166,7 @@ function UnitPrep({ u }: { u: Any }) {
             <Step n="5" title={tx('Ready for shipment')} done={['READY_FOR_SHIPMENT', 'RELEASED'].includes(sp.status)}>
               {sp.status === 'IN_PROGRESS' && has('dispatch:execute') && <Button size="sm" onClick={() => ready.mutate(undefined, { onError: fail })}><Truck className="w-4 h-4" />{tx('Confirm ready')}</Button>}
             </Step>
-            <Step n="6" title={tx('Archive the Manufacturing Record and close the work order (SH-04)')} done={!!u.archivedAt}>
+            <Step n="6" title={tx('Archive the Manufacturing Record and close the work order')} done={!!u.archivedAt}>
               {!u.archivedAt && ['READY_FOR_SHIPMENT', 'RELEASED'].includes(sp.status) && has('quality:approve') && <Button size="sm" onClick={() => archive.mutate(undefined, { onError: fail })}><ShieldCheck className="w-4 h-4" />{tx('Archive record')}</Button>}
             </Step>
           </ul>

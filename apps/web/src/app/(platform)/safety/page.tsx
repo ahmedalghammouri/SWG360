@@ -69,7 +69,7 @@ function PermitDetail({ id }: { id: string }) {
         ]} />
       </Section>
 
-      <Section title={tx('Approvals')} subtitle={tx('Each step is a different person; the requester cannot approve')} icon={FileSignature}>
+      <Section title={tx('Approvals')} info={tx('Each step is a different person; the requester cannot approve')} icon={FileSignature}>
         <ol className="space-y-2">
           {(steps.data ?? []).map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
@@ -87,7 +87,7 @@ function PermitDetail({ id }: { id: string }) {
         )}
       </Section>
 
-      <Section title={tx('Isolation (LOTO)')} subtitle={tx('Locks applied by one person, proven dead by a second, removed before the permit closes')} icon={Lock}>
+      <Section title={tx('Isolation (LOTO)')} info={tx('Locks applied by one person, proven dead by a second, removed before the permit closes')} icon={Lock}>
         {record ? (
           <>
             <div className="flex items-center gap-2 mb-2"><StatusPill status={record.status} /><span className="text-xs text-muted-foreground">{tx('applied by')} {record.appliedBy?.name}{record.verifiedBy && ` · ${tx('verified by')} ${record.verifiedBy.name}`}</span></div>
@@ -151,7 +151,7 @@ function Safety() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={HardHat} title={tx('Permits, LOTO & alerts')} subtitle={tx('Permit to work with signed approvals, lock-out tag-out, and AI camera alerts checked against the permits in force')}
+      <PageHeader icon={HardHat} title={tx('Permits, LOTO & alerts')} info={tx('Permit to work with signed approvals, lock-out tag-out, and AI camera alerts checked against the permits in force')}
         actions={has('safety:write') && <Button onClick={() => setCreating(true)}><Plus className="w-4 h-4" />{tx('Request permit')}</Button>} />
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Kpi label={tx('Active permits')} value={(permits.data ?? []).filter((p) => p.status === 'ACTIVE').length} tone="good" icon={Zap} />
@@ -203,7 +203,7 @@ function Safety() {
           </Section>
         </TabsContent>
         <TabsContent value="cameras">
-          <Section subtitle={tx('A camera goes live only after its privacy review (KSA camera law and PDPL): purpose, masking and retention set')}>
+          <Section info={tx('A camera goes live only after its privacy review (KSA camera law and PDPL): purpose, masking and retention set')}>
             <DataTable rows={cameras.data} columns={[
               { key: 'code', header: tx('Camera'), cell: (c) => <div><Mono className="font-semibold">{c.code}</Mono><div className="text-xs text-muted-foreground">{c.name}</div></div> },
               { key: 'area', header: tx('Area'), cell: (c) => pick(c.area) },

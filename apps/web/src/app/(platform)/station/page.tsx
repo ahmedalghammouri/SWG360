@@ -56,7 +56,7 @@ export default function StationPage() {
   if (!stationId || !station) {
     return (
       <Page>
-        <PageHeader icon={TabletSmartphone} title={tx('Station terminal')} subtitle={tx('Choose the station this terminal stands at. It is remembered on this device.')} />
+        <PageHeader icon={TabletSmartphone} title={tx('Station terminal')} info={tx('Choose the station this terminal stands at. It is remembered on this device.')} />
         {stations.isLoading ? <Loading /> : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
             {(areas.data ?? []).map((a) => {
@@ -89,13 +89,13 @@ export default function StationPage() {
         icon={TabletSmartphone}
         eyebrow={user?.name}
         title={<span><Mono className="text-xl">{station.code}</Mono> · {pick(station)}</span>}
-        subtitle={tx('Scan the panel QR on the traveler to open it, or pick from the queue')}
+        info={tx('Scan the panel QR on the traveler to open it, or pick from the queue')}
         actions={<Button variant="outline" size="sm" onClick={() => choose(null)}>{tx('Change station')}</Button>}
       />
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-4 items-start">
         <div className="space-y-4">
           {station.type === 'BUSBAR' && hasPermission('copper:execute') && (
-            <Section title={tx('Copper shop')} icon={Flame} subtitle={tx('Busbar cutting, punching, bending, plating and finishing for the copper work orders')}>
+            <Section title={tx('Copper shop')} icon={Flame} info={tx('Busbar cutting, punching, bending, plating and finishing for the copper work orders')}>
               <Button asChild><Link href="/station/copper"><Flame className="w-4 h-4" />{tx('Open copper work orders')}</Link></Button>
             </Section>
           )}
@@ -103,7 +103,7 @@ export default function StationPage() {
             <ScanBox onScan={openPanel} placeholder={tx('Scan panel QR (SWG360:P:…) or type the serial')} />
             {resolveErr && <div className="mt-2"><Problems title={resolveErr} /></div>}
           </Section>
-          <Section title={tx('Work queue')} subtitle={tx('Ready and running operations for this station')}>
+          <Section title={tx('Work queue')} info={tx('Ready and running operations for this station')}>
             {queue.isLoading ? <Loading /> : !ops.length ? <Empty>{tx('Nothing waiting at this station')}</Empty> : (
               <ul className="space-y-2">
                 {ops.map((o) => (
@@ -126,7 +126,7 @@ export default function StationPage() {
             )}
           </Section>
         </div>
-        <Section title={tx('Andon')} icon={Megaphone} subtitle={tx('Call for help; the supervisor is notified at once')}>
+        <Section title={tx('Andon')} icon={Megaphone} info={tx('Call for help; the supervisor is notified at once')}>
           <div className="grid grid-cols-1 gap-2">
             {andonReasons.map((r) => (
               <Button key={r.id} variant="outline" className="justify-start h-11 border-amber-500/30 hover:bg-amber-500/10" disabled={andon.isPending} onClick={() => andon.mutate(r.id)}>

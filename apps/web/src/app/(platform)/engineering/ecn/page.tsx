@@ -42,7 +42,7 @@ function EcnListPage() {
       <PageHeader
         icon={GitPullRequest}
         title={tx('Engineering changes')}
-        subtitle={tx('A design change mid-production is controlled: the impact on every order and unit is reviewed, approval holds what must not go on, and the floor works to the new revision once it is implemented')}
+        info={tx('A design change mid-production is controlled: the impact on every order and unit is reviewed, approval holds what must not go on, and the floor works to the new revision once it is implemented')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-lg border p-0.5 text-sm">

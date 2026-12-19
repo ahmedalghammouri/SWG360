@@ -48,7 +48,7 @@ export default function EquipmentPage() {
   return (
     <Page>
       <PageHeader icon={Cog} eyebrow={tx('Build')} title={tx('Equipment and calibration')}
-        subtitle={tx('Machine status, downtime by reason, maintenance and the calibration register with alerts before expiry')} />
+        info={tx('Machine status, downtime by reason, maintenance and the calibration register with alerts before expiry')} />
 
       <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label={tx('Machines')} value={machines.length} icon={Cog} />
@@ -92,7 +92,7 @@ export default function EquipmentPage() {
             </Section>
           )}
 
-          <Section title={tx('Downtime log')} subtitle={tx('Last 30 days')}>
+          <Section title={tx('Downtime log')} info={tx('Last 30 days')}>
             <DataTable rows={downtime} columns={[
               { key: 'machine', header: tx('Machine'), cell: (x) => <Mono>{x.machine?.code}</Mono> },
               { key: 'kind', header: tx('Kind'), cell: (x) => <StatusPill status={x.kind} /> },
@@ -121,7 +121,7 @@ export default function EquipmentPage() {
         </TabsContent>
 
         <TabsContent value="tools">
-          <Section title={tx('Calibration register')} icon={Ruler} subtitle={tx('Torque wrenches, crimp tools and instruments; an expired tool cannot be used at the pre-check')}>
+          <Section title={tx('Calibration register')} icon={Ruler} info={tx('Torque wrenches, crimp tools and instruments; an expired tool cannot be used at the pre-check')}>
             <DataTable rows={tools} rowClassName={(t) => ((t.dueInDays ?? 1) < 0 ? 'bg-rose-500/5' : undefined)} columns={[
               { key: 'assetNo', header: tx('Asset'), cell: (t) => <Mono className="font-semibold">{t.assetNo}</Mono> },
               { key: 'name', header: tx('Tool'), cell: (t) => pick(t) },

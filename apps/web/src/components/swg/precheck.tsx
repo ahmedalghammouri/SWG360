@@ -45,7 +45,8 @@ export function Precheck({ target, compact }: { target: Target; compact?: boolea
   );
 
   return (
-    <Section icon={ShieldCheck} title={tx('Before you start')} subtitle={d.ready ? tx('Pre-check complete for this shift') : tx('Review documents, verify tools and acknowledge safety notices (OP-01..OP-05)')}
+    <Section icon={ShieldCheck} title={tx('Before you start')} subtitle={d.ready ? tx('Pre-check complete for this shift') : undefined}
+      info={d.ready ? undefined : tx('Review documents, verify tools and acknowledge safety notices')}
       actions={<StatusPill status={d.ready ? 'PASS' : 'PENDING'} label={d.ready ? tx('Ready') : tx('Not ready')} />}>
       <div className={cn('grid gap-3', compact ? 'grid-cols-1' : 'lg:grid-cols-3')}>
         <Step done={!!pc.docsReviewedAt} icon={FileText} title={tx('Drawings and work instructions')}>

@@ -25,6 +25,7 @@ import { TabBar } from '@/components/swg/admin';
 import { Empty, Loading, Mono, Pager, Problems, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
 import { ApiRefusal, useOrderAction } from './forecast';
 import { WAITING_APPROVAL, type BomLine, type OrderPackage, type PackageDoc, type Plate, type WireLine, fmtDay } from './types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 const DOC_KINDS: Array<{ value: string; label: string }> = [
   { value: 'SLD', label: 'Single line diagram (SLD)' }, { value: 'GA', label: 'General arrangement (GA)' }, { value: 'SCHEMATIC', label: 'Schematic' },
@@ -318,7 +319,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
             {tab === 'wires' && (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-end gap-2">
-                  <p className="text-xs text-muted-foreground">{tx('Every wire with its two terminals and the text of its marker. It is saved with the bill of materials.')}</p>
+                  <InfoTip className="self-center">{tx('Every wire with its two terminals and the text of its marker. It is saved with the bill of materials.')}</InfoTip>
                   <span className="flex-1" />
                   {edit && <Button type="button" variant="outline" size="sm" onClick={() => wires.add([{ wireNo: '', fromTerminal: '', toTerminal: '' }])}><Plus className="w-4 h-4" />{tx('Add a wire')}</Button>}
                   {edit && <PasteBox<WireLine> has={!!d.wires.length} columns={['Wire number', 'From terminal', 'To terminal', 'Cross-section (mm²)', 'Colour', 'Marker text', 'Length (mm)']} onReplace={wires.set} onAdd={wires.add}
@@ -340,7 +341,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
             {tab === 'documents' && (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-end gap-2">
-                  <p className="text-xs text-muted-foreground max-w-3xl">{tx('The release gate asks for a single line diagram, a general arrangement, a schematic and a wire marker table, each approved for construction and not returned by the customer (code 3 or 4).')}</p>
+                  <InfoTip className="self-center">{tx('The release gate asks for a single line diagram, a general arrangement, a schematic and a wire marker table, each approved for construction and not returned by the customer (code 3 or 4).')}</InfoTip>
                   <span className="flex-1" />
                   {edit && <Button type="button" variant="outline" size="sm" onClick={() => docs.add([{ docNo: `${pkg.order.jobNo ?? pkg.order.orderNo}-${pkg.order.itemNo ?? '001'}-`, title: '', type: pkg.missingTypes.find((t) => !d.documents.some((x) => x.type === t)) ?? 'OTHER', revision: 'A', customerCode: '' }])}><Plus className="w-4 h-4" />{tx('Add a document')}</Button>}
                 </div>
@@ -361,7 +362,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
             {tab === 'plates' && (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-end gap-2">
-                  <p className="text-xs text-muted-foreground">{tx('The plates to engrave and fit for each unit of the order, with their text in both languages.')}</p>
+                  <InfoTip className="self-center">{tx('The plates to engrave and fit for each unit of the order, with their text in both languages.')}</InfoTip>
                   <span className="flex-1" />
                   {edit && <Button type="button" variant="outline" size="sm" onClick={() => plates.add([{ position: 'PANEL', designation: '', textEn: '', textAr: '', quantity: 1 }])}><Plus className="w-4 h-4" />{tx('Add a plate')}</Button>}
                   {edit && <PasteBox<Plate> has={!!d.nameplates.length} columns={['Designation', 'English text', 'Arabic text', 'Quantity']} onReplace={plates.set} onAdd={plates.add}
@@ -379,7 +380,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
 
             {tab === 'checklist' && (
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">{tx('What the Production Supervisor reviews before material is requested. It is checked again every time the package is saved or approved.')}</p>
+                <div className="flex justify-end"><InfoTip align="end">{tx('What the Production Supervisor reviews before material is requested. It is checked again every time the package is saved or approved.')}</InfoTip></div>
                 {!pkg.checklist.length ? <Empty>{tx('The check runs when the package is first saved')}</Empty> : (
                   <ul className="divide-y rounded-lg border">
                     {pkg.checklist.map((c, i) => {

@@ -38,7 +38,7 @@ export default function InboxPage() {
   return (
     <Page>
       <PageHeader icon={InboxIcon} eyebrow={tx('My work')} title={tx('Waiting for me')}
-        subtitle={tx('What your role may act on now, and what is assigned to you; each item opens the screen where it is done')}
+        info={tx('What your role may act on now, and what is assigned to you; each item opens the screen where it is done')}
         actions={<Button asChild variant="outline" size="sm"><Link href="/jobs"><Route className="w-4 h-4 me-1" />{tx('Follow a job')}</Link></Button>} />
 
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">

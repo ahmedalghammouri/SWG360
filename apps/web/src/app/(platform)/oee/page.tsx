@@ -84,7 +84,7 @@ function OeePage() {
     <Page className="max-w-none">
       <PageHeader
         icon={Gauge} eyebrow={tx('Performance')} title={tx('OEE')}
-        subtitle={tx('Availability × Performance × Quality for each department, as the client defines MECH-OEE, ELEC-OEE and CU-OEE')}
+        info={tx('Availability × Performance × Quality for each department, as the client defines MECH-OEE, ELEC-OEE and CU-OEE')}
         actions={(
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <div className="inline-flex rounded-lg border p-0.5 bg-muted/40">
@@ -128,7 +128,7 @@ function OeePage() {
             <Section icon={TrendingUp} title={tx('OEE by department')} subtitle={d.bucket === 'week' ? tx('By week') : tx('By day')} className="xl:col-span-2">
               <CompareTrend rows={rows} />
             </Section>
-            <Section icon={Sigma} title={tx('Where the planned time went')} subtitle={tx('Share of each department\'s planned production time')}>
+            <Section icon={Sigma} title={tx('Where the planned time went')} info={tx('Share of each department\'s planned production time')}>
               <div className="space-y-3">
                 {rows.map((r) => <TimeShare key={r.department} row={r} />)}
               </div>
@@ -165,7 +165,7 @@ function DeptView({ row, bucket }: { row: DeptPeriod; bucket: 'day' | 'week' }) 
               <p className="mt-2 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">{tx('The work was done faster than its standard time ({{p}}%). Performance is counted as 100%; the standard times may be too long.', { p: fmtNum(r.performanceRaw, 1) })}</p>
             )}
           </Section>
-          <Section icon={ListTree} title={tx('Time model')} subtitle={tx('Planned production time less each loss, down to the fully productive time; OEE is the last bar ÷ the first')}>
+          <Section icon={ListTree} title={tx('Time model')} info={tx('Planned production time less each loss, down to the fully productive time; OEE is the last bar ÷ the first')}>
             <TimeModel r={r} height={300} />
           </Section>
         </div>
@@ -174,14 +174,14 @@ function DeptView({ row, bucket }: { row: DeptPeriod; bucket: 'day' | 'week' }) 
           <Section icon={TrendingUp} title={tx('OEE trend')} subtitle={bucket === 'week' ? tx('By week') : tx('By day')}>
             <OeeTrend trend={row.trend} target={row.target} />
           </Section>
-          <Section icon={PauseOctagon} title={tx('Availability losses')} subtitle={row.basis === 'machines' ? tx('Stops by reason, and time with no job on the machine') : tx('Waiting by reason, indirect work, and crew time not booked to any step')}>
+          <Section icon={PauseOctagon} title={tx('Availability losses')} info={row.basis === 'machines' ? tx('Stops by reason, and time with no job on the machine') : tx('Waiting by reason, indirect work, and crew time not booked to any step')}>
             <LossPareto losses={r.losses} />
           </Section>
         </div>
 
         <div className="grid gap-4 grid-cols-1 xl:grid-cols-[2fr_1fr]">
           {row.machines ? (
-            <Section icon={Cog} title={tx('Each machine')} subtitle={tx('OEE of each copper machine over the period')}>
+            <Section icon={Cog} title={tx('Each machine')} info={tx('OEE of each copper machine over the period')}>
               {row.machines.length ? (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -205,7 +205,7 @@ function DeptView({ row, bucket }: { row: DeptPeriod; bucket: 'day' | 'week' }) 
               ) : <Empty>{tx('No copper machines recorded')}</Empty>}
             </Section>
           ) : (
-            <Section icon={Activity} title={tx('Each station')} subtitle={tx('Hours worked, standard hours earned, performance and right first time where the crew worked')}>
+            <Section icon={Activity} title={tx('Each station')} info={tx('Hours worked, standard hours earned, performance and right first time where the crew worked')}>
               {row.stations?.length ? (
                 <Chart height={Math.max(200, row.stations.length * 34)} option={{
                   tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
@@ -292,7 +292,7 @@ function Method({ dept: md }: { dept?: OeeDept }) {
     const crew = !md || md !== 'COPPER';
     const cu = !md || md === 'COPPER';
     return (
-      <Section icon={Info} title={tx('How OEE is worked out')} subtitle={tx('The client\'s formula (KPIs and data sources): OEE = Availability × Performance × Quality × 100, the ISO 22400 definition')}>
+      <Section icon={Info} title={tx('How OEE is worked out')} info={tx('The client\'s formula (KPIs and data sources): OEE = Availability × Performance × Quality × 100, the ISO 22400 definition')}>
         <div className="grid gap-4 md:grid-cols-2 text-sm">
           {crew && (
             <div className="space-y-1.5">

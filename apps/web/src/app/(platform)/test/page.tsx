@@ -30,7 +30,7 @@ export default function TestBayPage() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={FlaskConical} title={tx('Test bay')} subtitle={tx('Routine tests to the product standard (IEC 62271-200 for MV, IEC 61439-1 clause 11 for LV): readings straight from calibrated instruments, a failure opens an NCR by itself')} />
+      <PageHeader icon={FlaskConical} title={tx('Test bay')} info={tx('Routine tests to the product standard (IEC 62271-200 for MV, IEC 61439-1 clause 11 for LV): readings straight from calibrated instruments, a failure opens an NCR by itself')} />
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Kpi label={tx('Ready for test')} value={b.ready.length} icon={Timer} />
         <Kpi label={tx('Running')} value={b.running.length} tone="info" icon={Play} />
@@ -40,7 +40,7 @@ export default function TestBayPage() {
       {!active && <Problems tone="warn" title={tx('No active HV test permit: insulation and dielectric tests cannot start. Request one under Permits, LOTO & alerts.')} />}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section title={tx('Ready for routine test')} subtitle={tx('Assembly finished, no hold')}>
+        <Section title={tx('Ready for routine test')} info={tx('Assembly finished, no hold')}>
           {!b.ready.length ? <Empty>{tx('No panel is waiting for test')}</Empty> : (
             <ul className="divide-y">
               {b.ready.map((p) => (

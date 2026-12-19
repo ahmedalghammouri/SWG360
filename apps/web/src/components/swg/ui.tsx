@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { TablePagination } from '@/components/ui/table-pagination';
+import { InfoTip } from '@/components/swg/info-tip';
 
 // ─────────────────────────────────────────────────────────── layout
 
@@ -22,8 +23,12 @@ export function Page({ children, className }: { children: React.ReactNode; class
   return <div className={cn('p-5 lg:p-6 space-y-5 max-w-[1680px] mx-auto', className)} style={{ animation: 'mes-fade-up 0.25s ease forwards' }}>{children}</div>;
 }
 
-export function PageHeader({ title, subtitle, icon: Icon, actions, eyebrow }: {
-  title: React.ReactNode; subtitle?: React.ReactNode; icon?: React.ElementType; actions?: React.ReactNode; eyebrow?: React.ReactNode;
+/**
+ * `subtitle` is a short line of live context (a date, a count, a job).
+ * `info` is an explanation: it waits behind an (i) beside the title and opens on a click.
+ */
+export function PageHeader({ title, subtitle, info, icon: Icon, actions, eyebrow }: {
+  title: React.ReactNode; subtitle?: React.ReactNode; info?: React.ReactNode; icon?: React.ElementType; actions?: React.ReactNode; eyebrow?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -35,7 +40,7 @@ export function PageHeader({ title, subtitle, icon: Icon, actions, eyebrow }: {
         )}
         <div className="min-w-0">
           {eyebrow && <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-0.5">{eyebrow}</div>}
-          <h1 className="text-xl font-bold tracking-tight text-foreground">{title}</h1>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">{title}{info && <InfoTip className="ms-1.5 -mt-0.5" size="md">{info}</InfoTip>}</h1>
           {subtitle && <p className="text-sm text-muted-foreground mt-0.5">{subtitle}</p>}
         </div>
       </div>
@@ -44,8 +49,8 @@ export function PageHeader({ title, subtitle, icon: Icon, actions, eyebrow }: {
   );
 }
 
-export function Section({ title, subtitle, actions, children, className, bodyClassName, icon: Icon }: {
-  title?: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string; bodyClassName?: string; icon?: React.ElementType;
+export function Section({ title, subtitle, info, actions, children, className, bodyClassName, icon: Icon }: {
+  title?: React.ReactNode; subtitle?: React.ReactNode; info?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string; bodyClassName?: string; icon?: React.ElementType;
 }) {
   return (
     <section className={cn('rounded-xl border bg-card shadow-sm', className)}>
@@ -54,7 +59,10 @@ export function Section({ title, subtitle, actions, children, className, bodyCla
           <div className="flex items-center gap-2 min-w-0">
             {Icon && <Icon className="w-4 h-4 text-brand-600 dark:text-brand-300 shrink-0" />}
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold truncate">{title}</h2>
+              <div className="flex items-center gap-1 min-w-0">
+                <h2 className="text-sm font-semibold truncate">{title}</h2>
+                {info && <InfoTip>{info}</InfoTip>}
+              </div>
               {subtitle && <p className="text-xs text-muted-foreground truncate">{subtitle}</p>}
             </div>
           </div>
@@ -261,7 +269,7 @@ export function SignDialog({ open, onOpenChange, title, meaning, onSign, busy, e
         <form onSubmit={(e) => { e.preventDefault(); if (pin) onSign(pin); }} className="space-y-3">
           <Input type="password" inputMode="numeric" autoFocus value={pin} onChange={(e) => setPin(e.target.value)} placeholder={tx('Signature PIN')} className="font-mono tracking-widest text-center text-lg h-11" />
           {error && <div className="text-sm text-rose-600">{error}</div>}
-          <p className="text-[11px] text-muted-foreground">{tx('Your PIN re-confirms who you are. The record is hashed and kept with your signature (21 CFR Part 11 style).')}</p>
+          <p className="flex items-center gap-1 text-[11px] text-muted-foreground"><InfoTip size="xs">{tx('Your PIN re-confirms who you are. The record is hashed and kept with your signature.')}</InfoTip>{tx('Signed with your PIN')}</p>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{tx('Cancel')}</Button>
             <Button type="submit" disabled={!pin || busy}>{busy && <Loader2 className="w-4 h-4 animate-spin" />}{tx('Sign')}</Button>

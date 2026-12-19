@@ -127,7 +127,7 @@ function Genealogy() {
         icon={Workflow}
         eyebrow={tx('Traceability')}
         title={tx('Genealogy')}
-        subtitle={tx('Parent serial, cells, devices, lots, copper heats, tests and shipment in one tree. Scan or type a serial, customer tag, cell number, lot, heat number, order or shipment.')}
+        info={tx('Parent serial, cells, devices, lots, copper heats, tests and shipment in one tree. Scan or type a serial, customer tag, cell number, lot, heat number, order or shipment.')}
         actions={data?.root.type === 'UNIT' && data.root.href ? (
           <div className="flex gap-2">
             <Link href={data.root.href} className="inline-flex items-center gap-1.5 rounded-lg border px-3 h-9 text-sm hover:bg-muted"><ListTree className="w-4 h-4" />{tx('Traveler')}</Link>
@@ -180,7 +180,7 @@ function Genealogy() {
             <Section
               icon={Workflow}
               title={tx('Family tree')}
-              subtitle={tx('Click a card for its details; the arrow opens or closes its branch.')}
+              info={tx('Click a card for its details; the arrow opens or closes its branch.')}
               bodyClassName="p-0"
               actions={(
                 <div className="flex gap-1.5">

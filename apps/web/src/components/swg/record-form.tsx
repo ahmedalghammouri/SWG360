@@ -14,6 +14,8 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { SelectMenu } from '@/components/ui/select-menu';
+import { InfoTip } from '@/components/swg/info-tip';
+import { shortHint } from '@/components/swg/form-bits';
 
 interface Option { id: string; label: string; labelAr?: string | null; hint: string | null; hintAr?: string | null }
 
@@ -145,14 +147,18 @@ export function RecordFields({ meta, model, values, onChange, only, pickers, lab
     <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
       {fields.map((f) => {
         const id = `${base}-${f.name}`;
+        const hint = hints?.[f.name] ?? (docs ? f.doc : undefined);
+        const hintText = hint ? tx(hint) : undefined;
         const label = (
-          <Label htmlFor={id} className="text-xs font-medium">
-            {tx(labels?.[f.name] ?? fieldLabel(f.name))}{isRequired(f) && <span className="text-rose-500"> *</span>}
-          </Label>
+          <div className="flex items-center gap-0.5">
+            <Label htmlFor={id} className="text-xs font-medium">
+              {tx(labels?.[f.name] ?? fieldLabel(f.name))}{isRequired(f) && <span className="text-rose-500"> *</span>}
+            </Label>
+            {hintText && !shortHint(hintText) && <InfoTip size="xs">{hintText}</InfoTip>}
+          </div>
         );
         const v = values[f.name] ?? '';
         const wide = f.kind === 'json' || (f.type === 'String' && LONG_TEXT.test(f.name));
-        const hint = hints?.[f.name] ?? (docs ? f.doc : undefined);
         let control: React.ReactNode;
         if (pickers?.[f.name]) {
           control = <RefPicker meta={meta} target={pickers[f.name]} value={v || null} onChange={(id) => onChange(f.name, id ?? '')} />;
@@ -185,7 +191,7 @@ export function RecordFields({ meta, model, values, onChange, only, pickers, lab
           <div key={f.name} className={cn('space-y-1.5', wide && 'sm:col-span-2')}>
             {label}
             {control}
-            {hint && <p className="text-[11px] text-muted-foreground">{tx(hint)}</p>}
+            {hintText && shortHint(hintText) && <p className="text-[11px] text-muted-foreground">{hintText}</p>}
           </div>
         );
       })}

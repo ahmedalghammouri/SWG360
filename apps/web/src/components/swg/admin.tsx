@@ -155,7 +155,7 @@ export function AdminHeader() {
     <PageHeader
       icon={p.icon}
       title={tx(p.title)}
-      subtitle={tx(p.hint)}
+      info={tx(p.hint)}
       eyebrow={<span>{tx('Administration')}{group && <> · {tx(group.title)}</>}</span>}
       actions={data ? (
         <span className="inline-flex items-center gap-2 rounded-lg border bg-card px-3 h-9 text-xs text-muted-foreground">

@@ -190,7 +190,7 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
 
             {/* Checkpoints */}
             {op.requiredCheckpoints.length > 0 && (
-              <Section title={tx('Checkpoints')} icon={ClipboardCheck} subtitle={tx('Mandatory checks of this operation (ITP)')}>
+              <Section title={tx('Checkpoints')} icon={ClipboardCheck} info={tx('Mandatory checks of this operation (ITP)')}>
                 <div className="space-y-2">
                   {op.requiredCheckpoints.map((cp: Any) => (
                     <CheckpointRow key={cp.id} cp={cp} opId={op.id} enabled={!!mine} tools={tools.data ?? []} onDone={refresh}

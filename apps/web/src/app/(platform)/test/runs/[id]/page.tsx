@@ -73,7 +73,7 @@ export default function TestRunPage() {
         ]} />
       </Section>
 
-      <Section title={tx('Test items')} subtitle={tx('A value outside the limits fails the item and opens an NCR with a hold on the panel')} bodyClassName="p-0">
+      <Section title={tx('Test items')} info={tx('A value outside the limits fails the item and opens an NCR with a hold on the panel')} bodyClassName="p-0">
         <div className="divide-y">
           {r.testResults.map((x: Any) => {
             const i = x.testPlanItem;

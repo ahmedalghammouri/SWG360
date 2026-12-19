@@ -26,6 +26,7 @@ import { CancelOrderDialog, HoldDialog, HoldLine, ReopenDialog, ResumeDialog } f
 import { ChangePlanDialog } from './plan-dialog';
 import { PackageDialog, docKindLabel } from './package-dialog';
 import { dueOf, priorityLabel, priorityTone, type HistoryEntry, type PlanOrder, fmtDay } from './types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface GateCheck { key: string; label: string; ok: boolean; blocking: boolean; detail?: string; items?: Array<Record<string, unknown>> }
 
@@ -198,7 +199,12 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
                   <div className="space-y-2">
                     {o.holds.map((h) => <HoldLine key={h.id} h={h} />)}
                     {o.holdNote && !o.holds.length && <HoldLine h={{ holdNo: '', type: 'CUSTOMER', reason: o.holdNote }} />}
-                    {o.holds.some((h) => !h.planning) && <p className="text-xs text-muted-foreground">{tx('A quality or safety hold is released from the quality screen, after its cause is settled.')} <Link href="/quality" className="font-medium text-brand-700 dark:text-brand-300 underline underline-offset-2">{tx('Quality control centre')}</Link></p>}
+                    {o.holds.some((h) => !h.planning) && (
+                      <p className="flex items-center gap-1 text-xs">
+                        <Link href="/quality" className="font-medium text-brand-700 dark:text-brand-300 underline underline-offset-2">{tx('Quality control centre')}</Link>
+                        <InfoTip>{tx('A quality or safety hold is released from the quality screen, after its cause is settled.')}</InfoTip>
+                      </p>
+                    )}
                   </div>
                 )}
                 {o.unitsOnHold > 0 && <Problems tone="warn" title={tx('{{n}} unit(s) of this order are on hold on the floor', { n: o.unitsOnHold })} />}
@@ -211,10 +217,10 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
                   {has('engineering:read') && o.orderType !== 'REWORK' && <Button size="sm" variant="outline" onClick={() => setDoing('package')}><FileStack className="w-4 h-4" />{tx('Engineering package')}</Button>}
                   {o.can.reopen && <Button size="sm" variant="outline" onClick={() => setDoing('reopen')}><RotateCcw className="w-4 h-4" />{tx('Reopen')}</Button>}
                   {o.can.cancel && <Button size="sm" variant="outline" className="text-rose-700 dark:text-rose-400" onClick={() => setDoing('cancel')}><Ban className="w-4 h-4" />{tx('Cancel order')}</Button>}
+                  {!o.can.cancel && o.can.hold && o.units.length > 0 && has('production:release') && (
+                    <InfoTip className="self-center">{tx('An order with units on the floor is not cancelled: put it on hold, and quality decides what happens to its units.')}</InfoTip>
+                  )}
                 </div>
-                {!o.can.cancel && o.can.hold && o.units.length > 0 && has('production:release') && (
-                  <p className="text-[11px] text-muted-foreground">{tx('An order with units on the floor is not cancelled: put it on hold, and quality decides what happens to its units.')}</p>
-                )}
 
                 <Block title={tx('When')} icon={CalendarClock}>
                   <div className="rounded-lg border px-3 py-2.5 space-y-2">
