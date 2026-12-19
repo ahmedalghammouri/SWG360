@@ -101,7 +101,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
       { label: 'Records', href: '/data', icon: Table2, tone: 'text-slate-600' },
       { label: 'Data model', href: '/data-model', icon: Network, tone: 'text-brand-700' },
       { label: 'Plant model', href: '/data/areas', icon: Factory, tone: 'text-emerald-700' },
-      { label: 'Oracle integration', href: '/integration', icon: ArrowLeftRight, tone: 'text-red-600' },
+      { label: 'ERP integration', href: '/integration', icon: ArrowLeftRight, tone: 'text-red-600' },
       { label: 'Integration endpoints', href: '/data/integration-endpoints', icon: Cable, tone: 'text-red-500' },
       { label: 'Retention policies', href: '/data/retention-policies', icon: Archive, tone: 'text-stone-600' },
       { label: 'Digital twin scenes', href: '/data/twin-scenes', icon: Map, tone: 'text-teal-600' },

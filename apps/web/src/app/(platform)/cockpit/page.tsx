@@ -315,7 +315,7 @@ export default function MainDashboard() {
         </Section>
       </div>
 
-      <Section title={tx('Oracle integration')} actions={<Link href="/integration" className="text-xs text-brand-700 dark:text-brand-300 hover:underline">{tx('Monitor')}</Link>}>
+      <Section title={tx('ERP integration')} actions={<Link href="/integration" className="text-xs text-brand-700 dark:text-brand-300 hover:underline">{tx('Monitor')}</Link>}>
         <div className="flex flex-wrap gap-2">
           {d.integration.length ? d.integration.map((i) => <StatusPill key={i.status} status={i.status} label={`${tx(humanize(i.status))} · ${i.count}`} />) : <span className="text-sm text-muted-foreground">{tx('No messages yet')}</span>}
           <span className="text-xs text-muted-foreground ms-auto">{tx('First-pass yield')} {fmtPct(k.fpy)} · {tx('Copper pieces made')} {fmtNum(p?.copper)}</span>
