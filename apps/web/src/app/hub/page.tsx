@@ -29,7 +29,7 @@ interface Me {
   employee: null | { id: string; employeeNo: string; name: string; nameAr: string | null; jobTitle: string | null; team: { code: string; name: string; area: { code: string; name: string; nameAr: string | null } | null } | null; skills: Array<{ code: string; name: string; nameAr: string | null; level: number; validUntil: string | null }> };
   shift: { start: string | null; end: string | null; working: boolean; dayOff?: boolean; timeZone: string };
   current: Array<{ labourType: string; since: string; operationId: string; opNo: number; name: string; nameAr: string | null; clientStep: string | null; std: number | null; elapsed: number; station: string | null; unitId: string; serial: string; tag: string; status: string }>;
-  tasks: Array<{ operationId: string; unitId: string | null; serial: string; orderNo: string; opNo: number; name: string; nameAr: string | null; station: string; start: string; end: string; minutes: number; status: string; color: string }>;
+  tasks: Array<{ operationId: string; unitId: string | null; serial: string; orderNo: string; opNo: number; name: string; nameAr: string | null; station: string; start: string; end: string; minutes: number; status: string; color: string; team?: { name: string | null } | null }>;
   hours: { direct: number; rework: number; waiting: number };
   attendance: { clockIn: string; clockOut: string | null } | null;
 }
@@ -62,6 +62,8 @@ export default function HubHome() {
   const clock = useAction((dir: 'in' | 'out') => sendAction<{ clockIn: string; clockOut: string | null }>({ kind: dir === 'in' ? 'clock-in' : 'clock-out', path: `/shop-floor/me/clock-${dir}` }), {
     success: (r) => (r.queued ? tx('No network: kept on the tablet and sent when the network returns. Your time counts from when you tapped.') : r.data.clockOut ? tx('Clocked out. Have a good rest.') : tx('Clocked in. Have a safe shift.')),
   });
+  // A step given to the person's team: whoever takes it first does it.
+  const take = useAction((operationId: string) => api.post(`/shop-floor/tasks/${operationId}/take`), { success: tx('The step is yours') });
   const kept = useOutbox((st) => st.items);
   // Today's clock as it will be once a kept clock-in or clock-out is sent.
   const m = useMemo(() => (me.data ? { ...me.data, attendance: overlayAttendance(me.data.attendance, kept.filter((a) => a.userId === user?.id)) } : undefined), [me.data, kept, user?.id]);
@@ -206,12 +208,12 @@ export default function HubHome() {
         </div>
 
         <div className="lg:col-span-3 rounded-2xl border bg-card p-4 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-semibold"><ListChecks className="w-5 h-5 text-brand-600" />{tx('My tasks')}<span className="text-xs font-normal text-muted-foreground">· {tx('given to you from the production schedule')}</span></div>
+          <div className="flex items-center gap-2 text-sm font-semibold"><ListChecks className="w-5 h-5 text-brand-600" />{tx('My tasks')}<span className="text-xs font-normal text-muted-foreground">· {tx('given to you or your team, in the order of the plan')}</span></div>
           {m?.tasks.length ? (
             <ul className="mt-3 space-y-2">
               {m.tasks.map((t) => (
-                <li key={t.operationId}>
-                  <Link href={t.unitId ? `/hub/unit/${t.unitId}?op=${t.operationId}` : '/hub/station'} className="flex items-center gap-3 rounded-xl border p-3 hover:bg-muted/40 active:scale-[0.99] transition">
+                <li key={t.operationId} className="flex items-stretch gap-2">
+                  <Link href={t.unitId ? `/hub/unit/${t.unitId}?op=${t.operationId}` : '/hub/station'} className={cn('flex-1 min-w-0 flex items-center gap-3 rounded-xl border p-3 hover:bg-muted/40 active:scale-[0.99] transition', t.team && 'border-dashed')}>
                     <span className="w-1.5 self-stretch rounded-full" style={{ background: t.color }} />
                     <div className="w-24 shrink-0 tabular-nums">
                       <div className="text-base font-semibold">{hm(t.start)}</div>
@@ -220,12 +222,16 @@ export default function HubHome() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2"><span className="font-mono font-bold">{t.serial}</span><span className="text-xs text-muted-foreground font-mono">{t.station}</span></div>
                       <div className="text-sm truncate"><span className="font-mono text-muted-foreground">{t.opNo}</span> {lang === 'ar' && t.nameAr ? t.nameAr : t.name}</div>
+                      {t.team && <div className="text-xs text-brand-600">{tx('Given to your team {{team}}: the first to take it does it', { team: tx(t.team.name ?? '') })}</div>}
                     </div>
                     <div className="text-end shrink-0">
                       <div className="text-sm tabular-nums">{fmtNum(t.minutes)} {tx('min')}</div>
                       <div className={cn('text-xs', t.status === 'running' ? 'text-emerald-600' : t.status === 'blocked' ? 'text-rose-600' : 'text-muted-foreground')}>{tx(t.status === 'running' ? 'Running' : t.status === 'blocked' ? 'Blocked' : t.status === 'paused' ? 'Paused' : 'Planned')}</div>
                     </div>
                   </Link>
+                  {t.team && (
+                    <button type="button" disabled={take.isPending} onClick={() => take.mutate(t.operationId)} className="shrink-0 min-w-24 rounded-xl bg-brand-600 px-4 text-white font-semibold disabled:opacity-50 active:scale-95 transition">{tx('Take it')}</button>
+                  )}
                 </li>
               ))}
             </ul>

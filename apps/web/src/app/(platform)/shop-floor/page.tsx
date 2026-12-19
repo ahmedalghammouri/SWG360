@@ -12,7 +12,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity, AlarmClock, AlertOctagon, CalendarRange, CheckCircle2, CircleDot, Clock, Factory, HardHat, ListChecks, MapPin,
-  PauseCircle, PlayCircle, Siren, Timer, UserCheck, Users, Wrench,
+  Lock, PauseCircle, PlayCircle, Siren, Timer, UserCheck, UserMinus, Users, Wrench,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
@@ -20,7 +20,7 @@ import { useAction } from '@/lib/actions';
 import { fmtDate, fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { SelectMenu } from '@/components/ui/select-menu';
+import { AbsenceDialog, AssignDialog, BulkAssignBar, DayPlanBar, type DayPlan } from '@/components/swg/dispatch';
 import { Bar, Empty, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
 
 type StationState = 'running' | 'paused' | 'blocked' | 'andon' | 'down' | 'planned' | 'idle';
@@ -45,12 +45,15 @@ interface CrewRow {
   current: { type: string; since: string; minutes: number; reason: string | null; reasonAr: string | null; serial: string; opNo: number; name: string; nameAr: string | null; station: string | null } | null;
   hours: { direct: number; rework: number; waiting: number };
   skills: Array<{ code: string; name: string; nameAr: string | null; level: number; validUntil: string | null }>;
-  expiringSkills: number; assigned: number;
+  expiringSkills: number; assigned: number; openTasks?: number;
 }
 interface TaskRow {
   taskId: string; operationId: string | null; unitId: string | null; serial: string; orderNo: string; opNo: number; name: string; nameAr: string | null; stage: string; color: string;
   station: string; stationId: string; department: string | null; start: string; end: string; minutes: number; status: string; pinned: boolean;
+  /** held at its station and start by the approved day plan */
+  frozen?: boolean;
   assignee: { id: string; name: string; nameAr?: string | null; employeeNo: string } | null;
+  team?: { id: string; code: string; name: string } | null;
   workers?: string[];
   workersAr?: string[];
 }
@@ -62,6 +65,9 @@ interface Board {
   orders: Array<{ id: string; orderNo: string; project: string; due: string | null; finish: string | null; late: boolean; slackDays: number | null; progress: number; units: number; forecast: boolean }>;
   canAssign: boolean;
   canAnswerAndon?: boolean;
+  dayPlan?: DayPlan;
+  canApprovePlan?: boolean;
+  teams?: Array<{ id: string; code: string; name: string }>;
 }
 
 const STATE: Record<StationState, { label: string; ring: string; dot: string; icon: React.ElementType }> = {
@@ -99,13 +105,10 @@ function ShopFloor() {
   const [area, setArea] = useState('');
   const { data, isLoading } = useQuery({ queryKey: ['shop-floor'], queryFn: () => api.get<Board>('/shop-floor'), refetchInterval: 20_000 });
 
-  const assign = useAction((a: { operationId: string; employeeId: string | null }) => api.post(`/shop-floor/tasks/${a.operationId}/assign`, { employeeId: a.employeeId }), { success: tx('Task assigned') });
-
-  const crewOptions = useMemo(() => [
-    { value: '', label: tx('Not assigned') },
-    ...(data?.crew ?? []).filter((c) => c.onShift || c.state !== 'off').concat((data?.crew ?? []).filter((c) => !c.onShift && c.state === 'off'))
-      .map((c) => ({ value: c.id, label: `${lang === 'ar' && c.nameAr ? c.nameAr : c.name} · ${c.employeeNo}${c.onShift ? '' : ` (${tx('off shift')})`}` })),
-  ], [data, tx, lang]);
+  const [giving, setGiving] = useState<string | null>(null);
+  const [absent, setAbsent] = useState<string | null>(null);
+  const crewByShift = useMemo(() => [...(data?.crew ?? [])].sort((a, b) => Number(b.onShift) - Number(a.onShift)), [data]);
+  const planToday = !data?.dayPlan || data.dayPlan.date === new Date(data.generatedAt).toLocaleDateString('en-CA', { timeZone: data.shift.timeZone });
 
   if (isLoading) return <Page><Loading /></Page>;
   if (!data) return <Page><Empty>{tx('No data')}</Empty></Page>;
@@ -230,6 +233,7 @@ function ShopFloor() {
                   <th className="px-4 py-2 text-start">{tx('Clock-in')}</th>
                   <th className="px-4 py-2 text-start w-56">{tx('Hours today')}</th>
                   <th className="px-4 py-2 text-end">{tx('Tasks given')}</th>
+                  {data.canAssign && <th className="px-4 py-2" />}
                   <th className="px-4 py-2 text-start">{tx('Skills')}</th>
                 </tr>
               </thead>
@@ -260,7 +264,14 @@ function ShopFloor() {
                         </div>
                         <div className="text-[11px] text-muted-foreground mt-1 tabular-nums">{tx('direct')} {c.hours.direct} · {tx('rework')} {c.hours.rework} · {tx('waiting')} {c.hours.waiting} h</div>
                       </td>
-                      <td className="px-4 py-2.5 text-end tabular-nums">{c.assigned}</td>
+                      <td className="px-4 py-2.5 text-end tabular-nums" title={tx('{{n}} open steps given in all', { n: c.openTasks ?? c.assigned })}>{c.assigned}{c.openTasks != null && c.openTasks !== c.assigned && <span className="text-muted-foreground text-xs"> / {c.openTasks}</span>}</td>
+                      {data.canAssign && (
+                        <td className="px-4 py-2.5 text-end">
+                          {!!c.openTasks && !c.current && (
+                            <button type="button" onClick={() => setAbsent(c.id)} className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] hover:bg-muted whitespace-nowrap"><UserMinus className="w-3.5 h-3.5" />{tx('Absent? Cover the steps')}</button>
+                          )}
+                        </td>
+                      )}
                       <td className="px-4 py-2.5">
                         <div className="flex flex-wrap gap-1 max-w-xs">
                           {c.skills.slice(0, 4).map((s) => {
@@ -279,8 +290,13 @@ function ShopFloor() {
         </Section>
       )}
 
+      {tab === 'tasks' && data.dayPlan && <DayPlanBar plan={data.dayPlan} canApprove={!!data.canApprovePlan} today={planToday} />}
+      {tab === 'tasks' && data.canAssign && <BulkAssignBar tasks={data.tasks} crew={crewByShift} teams={data.teams ?? []} />}
       {tab === 'tasks' && (
-        <Section title={tx('Today\'s dispatch list')} subtitle={tx('From the production schedule: each step planned for today, where and when, and the person it is given to')} icon={ListChecks} bodyClassName="p-0">
+        <Section
+          title={planToday ? tx('Today\'s dispatch list') : tx('Dispatch list for {{d}}', { d: fmtDate(data.dayPlan!.date) })}
+          subtitle={tx('From the production schedule: each step planned for the day, where and when, and the person or team it is given to. Only qualified people can be given a step.')}
+          icon={ListChecks} bodyClassName="p-0">
           {!data.tasks.length ? <Empty>{tx('No work planned today')}</Empty> : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
@@ -299,7 +315,7 @@ function ShopFloor() {
                   {data.tasks.map((t) => (
                     <tr key={t.taskId} className="border-b last:border-0">
                       <td className="px-4 py-2 tabular-nums whitespace-nowrap">{when(t.start, tz, lang)} <span className="text-muted-foreground">→</span> {when(t.end, tz, lang)}</td>
-                      <td className="px-4 py-2"><Mono>{t.station}</Mono></td>
+                      <td className="px-4 py-2"><span className="inline-flex items-center gap-1"><Mono>{t.station}</Mono>{t.frozen && <span title={tx('Held here by the approved day plan')}><Lock className="w-3 h-3 text-emerald-600" /></span>}</span></td>
                       <td className="px-4 py-2">{t.unitId ? <Link href={`/station/traveler/${t.unitId}`} className="hover:underline"><Mono className="font-semibold">{t.serial}</Mono></Link> : <Mono className="text-muted-foreground">{t.serial}</Mono>}<div className="text-[11px] text-muted-foreground">{t.orderNo}</div></td>
                       <td className="px-4 py-2"><div className="flex items-center gap-2"><span className="w-1.5 h-6 rounded-full" style={{ background: t.color }} /><div><Mono className="text-xs text-muted-foreground">{t.opNo}</Mono> {pick(t)}</div></div></td>
                       <td className="px-4 py-2 text-end tabular-nums">{fmtNum(t.minutes)}</td>
@@ -308,8 +324,11 @@ function ShopFloor() {
                         {t.workers?.length ? (
                           <span className="inline-flex items-center gap-1.5 text-sm"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />{(lang === 'ar' && t.workersAr?.length ? t.workersAr : t.workers).join(lang === 'ar' ? '، ' : ', ')}</span>
                         ) : t.operationId && data.canAssign && t.status !== 'forecast' ? (
-                          <SelectMenu size="md" value={t.assignee?.id ?? ''} onValueChange={(v) => assign.mutate({ operationId: t.operationId!, employeeId: v || null })} options={crewOptions} />
-                        ) : t.assignee ? <span>{lang === 'ar' && t.assignee.nameAr ? t.assignee.nameAr : t.assignee.name}</span> : <span className="text-muted-foreground">—</span>}
+                          <button type="button" onClick={() => setGiving(t.operationId)} className={cn('h-8 min-w-[10rem] rounded-md border px-2.5 text-start text-sm hover:bg-muted inline-flex items-center gap-1.5', !t.assignee && !t.team && 'text-muted-foreground border-dashed')}>
+                            {t.assignee ? (lang === 'ar' && t.assignee.nameAr ? t.assignee.nameAr : t.assignee.name) : t.team ? <><Users className="w-3.5 h-3.5" />{tx(t.team.name)}</> : tx('Give to…')}
+                          </button>
+                        ) : t.assignee ? <span>{lang === 'ar' && t.assignee.nameAr ? t.assignee.nameAr : t.assignee.name}</span>
+                          : t.team ? <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" />{tx(t.team.name)}</span> : <span className="text-muted-foreground">—</span>}
                       </td>
                     </tr>
                   ))}
@@ -319,6 +338,8 @@ function ShopFloor() {
           )}
         </Section>
       )}
+      <AssignDialog operationId={giving} open={!!giving} onOpenChange={(o) => !o && setGiving(null)} />
+      <AbsenceDialog employeeId={absent} open={!!absent} onOpenChange={(o) => !o && setAbsent(null)} />
     </Page>
   );
 }

@@ -4,22 +4,15 @@
 import { Bug, ClipboardCheck, ListChecks, ShieldAlert, TestTube2 } from 'lucide-react';
 
 import { Manage } from '@/components/swg/manage';
-import { AdminGuard, TabBar, useUrlTab } from '@/components/swg/admin';
+import { AdminGuard, useAdminTab } from '@/components/swg/admin';
 
 const TABS = ['checkpoints', 'itps', 'tests', 'defects', 'notices'] as const;
 
 export default function AdminQualityPage() {
-  const [tab, setTab] = useUrlTab(TABS, 'checkpoints');
+  const tab = useAdminTab('/admin/quality', TABS, 'checkpoints');
   return (
     <AdminGuard need={['config:read']}>
       <div className="space-y-4">
-        <TabBar value={tab} onChange={setTab} tabs={[
-          { key: 'checkpoints', label: 'Checkpoints', icon: ListChecks },
-          { key: 'itps', label: 'Inspection and test plans', icon: ClipboardCheck },
-          { key: 'tests', label: 'Test plans', icon: TestTube2 },
-          { key: 'defects', label: 'Defect codes', icon: Bug },
-          { key: 'notices', label: 'Safety notices', icon: ShieldAlert },
-        ]} />
         {tab === 'checkpoints' && (
           <Manage
             resource="checkpoint-definitions" title="Checkpoints" icon={ListChecks} noun="checkpoint"

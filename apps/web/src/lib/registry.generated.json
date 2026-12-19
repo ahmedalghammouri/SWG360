@@ -13215,7 +13215,7 @@
    "delegate": "taskAssignment",
    "table": "task_assignments",
    "domain": "production",
-   "doc": "Dispatch and schedule: who works on which operation, where and when; a pinned row is a planner's manual move that the scheduler keeps.",
+   "doc": "Dispatch and schedule: who (a person, or a team any member of which may take it) works on which operation, where and when; a pinned row is a planner's manual move, or a step of an approved day plan, that the scheduler keeps.",
    "soft": false,
    "ts": true,
    "created": true,
@@ -13365,6 +13365,18 @@
      "unique": false,
      "default": null,
      "doc": null
+    },
+    {
+     "name": "frozenAt",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "the supervisor approved the day's plan: station and start are held until released"
     }
    ],
    "uniques": [],

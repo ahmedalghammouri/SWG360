@@ -1,9 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 
 import { eventNow, notBefore } from '../../common/event-time';
 import { PrismaService } from '../../database/prisma.service';
 import { type Actor, can, factoryOf, requirePermission, round1 } from './common';
 import { ScheduleService, type PlanTask } from './schedule.service';
+import { DispatchService, planDayOf } from './dispatch.service';
 import { refusal, say, word } from '../../common/say';
 
 const MIN = 60_000;
@@ -22,6 +23,7 @@ export class ShopFloorService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly schedule: ScheduleService,
+    private readonly dispatch: DispatchService,
   ) {}
 
   async board(user: Actor) {
@@ -58,8 +60,9 @@ export class ShopFloorService {
       this.prisma.andonCall.findMany({ where: { factoryId, status: { not: 'RESOLVED' } }, include: { reasonCode: { select: { name: true, nameAr: true } }, panel: { select: { serialNo: true } }, raisedBy: { select: { name: true, nameAr: true } }, acknowledgedBy: { select: { name: true, nameAr: true } } }, orderBy: { createdAt: 'asc' } }),
       this.prisma.machineDowntime.findMany({ where: { factoryId, endAt: null }, include: { reasonCode: { select: { name: true, nameAr: true } }, machine: { select: { code: true, name: true } } } }),
       this.prisma.taskAssignment.findMany({
-        where: { factoryId, isActive: true, employeeId: { not: null }, operation: { status: { in: ['WAITING', 'READY', 'IN_PROGRESS', 'PAUSED'] } } },
-        select: { operationId: true, employee: { select: { id: true, name: true, nameAr: true, employeeNo: true } } },
+        where: { factoryId, isActive: true, OR: [{ employeeId: { not: null } }, { teamId: { not: null } }, { frozenAt: { not: null } }], operation: { status: { in: ['WAITING', 'READY', 'IN_PROGRESS', 'PAUSED'] } } },
+        select: { operationId: true, frozenAt: true, employee: { select: { id: true, name: true, nameAr: true, employeeNo: true } }, team: { select: { id: true, code: true, name: true } } },
+        orderBy: { updatedAt: 'desc' },
       }),
       this.prisma.employee.findMany({
         where: { factoryId, isActive: true },
@@ -74,7 +77,13 @@ export class ShopFloorService {
       this.prisma.panelUnit.count({ where: { factoryId, status: { in: [...WIP] } } }),
     ]);
 
-    const assignedTo = new Map(assignments.map((a) => [a.operationId, a.employee!]));
+    const assignedTo = new Map(assignments.filter((a) => a.employee).map((a) => [a.operationId, a.employee!]));
+    const teamOf = new Map(assignments.filter((a) => a.team).map((a) => [a.operationId, a.team!]));
+    const frozen = new Set(assignments.filter((a) => a.frozenAt).map((a) => a.operationId));
+    const openGiven = new Map<string, number>();
+    for (const a of assignments) if (a.employee) openGiven.set(a.employee.id, (openGiven.get(a.employee.id) ?? 0) + 1);
+    const dayPlan = await this.dispatch.dayPlan(factoryId, now);
+    const teams = await this.prisma.team.findMany({ where: { factoryId, isActive: true }, select: { id: true, code: true, name: true }, orderBy: { code: 'asc' } });
     const minutesSince = (t: Date | null) => (t ? Math.round(cal.between(t.getTime(), now)) : 0);
 
     // ── stations
@@ -155,17 +164,24 @@ export class ShopFloorService {
         skills: e.employeeSkills.map((s) => ({ code: s.skill.code, name: s.skill.name, nameAr: s.skill.nameAr, level: s.level, validUntil: s.validUntil })),
         expiringSkills: expiring.length,
         assigned: todayTasks.filter((t) => t.operationId && assignedTo.get(t.operationId)?.id === e.id).length,
+        openTasks: openGiven.get(e.id) ?? 0,
       };
     }).sort((x, y) => Number(y.onShift) - Number(x.onShift) || x.employeeNo.localeCompare(y.employeeNo));
 
-    // ── today's dispatch list (a running step shows who is booked on it now)
+    // ── the dispatch list of the day being planned: today's until the shift ends, then the next
+    // working day's (a running step shows who is booked on it now)
     const workingOn = new Map(stationRows.flatMap((r) => r.current.map((c) => [c.operationId, c] as const)));
-    const tasks = todayTasks
+    const { dayStart: planStart, dayEnd: planEnd } = planDayOf(cal, now);
+    const dispatchTasks = planStart === dayStart ? todayTasks : plan.tasks.filter((t) => t.status !== 'done' && (
+      (+new Date(t.end) > planStart && +new Date(t.start) < planEnd) || t.status === 'running' || t.status === 'paused'));
+    const tasks = dispatchTasks
       .sort((a, b) => +new Date(a.start) - +new Date(b.start))
       .map((t: PlanTask) => ({
         taskId: t.id, operationId: t.operationId, unitId: t.unitId, serial: t.serial, orderNo: t.orderKey, opNo: t.opNo, name: t.name, nameAr: t.nameAr,
         stage: t.stage, color: t.color, station: t.stationCode, stationId: t.resourceId, department: t.department, start: t.start, end: t.end, minutes: t.minutes,
-        status: t.status, pinned: t.pinned, assignee: t.operationId ? assignedTo.get(t.operationId) ?? null : null,
+        status: t.status, pinned: t.pinned, frozen: !!t.operationId && frozen.has(t.operationId),
+        assignee: t.operationId ? assignedTo.get(t.operationId) ?? null : null,
+        team: t.operationId ? teamOf.get(t.operationId) ?? null : null,
         workers: t.operationId ? workingOn.get(t.operationId)?.people ?? [] : [],
         workersAr: t.operationId ? workingOn.get(t.operationId)?.peopleAr ?? [] : [],
       }));
@@ -197,6 +213,10 @@ export class ShopFloorService {
       tasks,
       orders: plan.orders.slice(0, 12),
       canAssign: can(user, 'production:write') || can(user, 'workforce:write'),
+      // the day's plan: approved (each step held at its station and start) or still moving with the schedule
+      dayPlan,
+      canApprovePlan: can(user, 'production:approve'),
+      teams,
       // who may answer an andon call (the same rule as POST /production/andon/:id/acknowledge)
       canAnswerAndon: ['production:write', 'production:approve', 'workforce:write', 'quality:write', 'materials:write', 'equipment:write'].some((p) => can(user, p)),
     };
@@ -214,7 +234,7 @@ export class ShopFloorService {
       where: { factoryId, userId: user.id, isActive: true },
       select: {
         id: true, employeeNo: true, name: true, nameAr: true, jobTitle: true, department: true,
-        teamMembers: { where: { toDate: null }, select: { team: { select: { code: true, name: true, area: { select: { code: true, name: true, nameAr: true } } } } }, take: 1 },
+        teamMembers: { where: { toDate: null }, select: { team: { select: { id: true, code: true, name: true, area: { select: { code: true, name: true, nameAr: true } } } } }, take: 1 },
         employeeSkills: { select: { level: true, validUntil: true, skill: { select: { code: true, name: true, nameAr: true } } } },
       },
     });
@@ -241,19 +261,28 @@ export class ShopFloorService {
       }),
       this.prisma.operationLabour.findMany({ where: { employeeId: employee.id, startAt: { gte: new Date(dayStart) } }, select: { type: true, minutes: true, startAt: true, endAt: true } }),
       this.prisma.attendance.findFirst({ where: { employeeId: employee.id, OR: [{ clockIn: { gte: new Date(dayStart), lt: new Date(dayEnd) } }, { clockOut: null, clockIn: { gte: new Date(dayStart - 86_400_000) } }] }, orderBy: { clockIn: 'desc' } }),
-      this.prisma.taskAssignment.findMany({ where: { employeeId: employee.id, isActive: true }, select: { operationId: true } }),
+      this.prisma.taskAssignment.findMany({
+        // the steps given to the person, and the steps given to their team that nobody has taken yet
+        where: { isActive: true, OR: [{ employeeId: employee.id }, ...(employee.teamMembers[0] ? [{ teamId: employee.teamMembers[0].team.id, employeeId: null }] : [])] },
+        select: { operationId: true, employeeId: true, team: { select: { name: true } } },
+      }),
     ]);
     const mine = new Set(assigned.map((a) => a.operationId));
+    const teamTask = new Map(assigned.filter((a) => !a.employeeId).map((a) => [a.operationId, a.team?.name ?? null]));
     const sum = (type: string) => round1(labour.filter((l) => l.type === type).reduce((a, l) => a + (l.minutes ?? (l.endAt ? 0 : Math.max(0, now - l.startAt.getTime()) / MIN)), 0) / 60);
     const tasks = plan.tasks
       .filter((t) => t.operationId && mine.has(t.operationId) && t.status !== 'done')
       .sort((a, b) => +new Date(a.start) - +new Date(b.start))
       .slice(0, 12)
-      .map((t) => ({ operationId: t.operationId, unitId: t.unitId, serial: t.serial, orderNo: t.orderKey, opNo: t.opNo, name: t.name, nameAr: t.nameAr, station: t.stationCode, start: t.start, end: t.end, minutes: t.minutes, status: t.status, color: t.color }));
+      .map((t) => ({
+        operationId: t.operationId, unitId: t.unitId, serial: t.serial, orderNo: t.orderKey, opNo: t.opNo, name: t.name, nameAr: t.nameAr, station: t.stationCode, start: t.start, end: t.end, minutes: t.minutes, status: t.status, color: t.color,
+        // a team's step that nobody has taken: any qualified member may take it
+        team: teamTask.has(t.operationId!) ? { name: teamTask.get(t.operationId!) ?? null } : null,
+      }));
     return {
       employee: {
         id: employee.id, employeeNo: employee.employeeNo, name: employee.name, nameAr: employee.nameAr, jobTitle: employee.jobTitle,
-        team: employee.teamMembers[0]?.team ?? null,
+        team: employee.teamMembers[0] ? { code: employee.teamMembers[0].team.code, name: employee.teamMembers[0].team.name, area: employee.teamMembers[0].team.area } : null,
         skills: employee.employeeSkills.map((k) => ({ code: k.skill.code, name: k.skill.name, nameAr: k.skill.nameAr, level: k.level, validUntil: k.validUntil })),
       },
       shift,
@@ -410,28 +439,5 @@ export class ShopFloorService {
       totals: { people: people.length, clockedIn: people.filter((p) => p.clockIn).length, direct: tot('direct'), rework: tot('rework'), waiting: tot('waiting'), indirect: tot('indirect') },
       people,
     };
-  }
-
-  /** Give a task to a person (or take it back with employeeId null). */
-  async assign(user: Actor, operationId: string, body: { employeeId?: string | null }) {
-    if (!can(user, 'production:write') && !can(user, 'workforce:write')) requirePermission(user, 'production:write');
-    const factoryId = factoryOf(user);
-    const op = await this.prisma.panelOperation.findFirst({ where: { id: operationId, factoryId }, select: { id: true, status: true, opNo: true, stdMinutes: true, panel: { select: { serialNo: true } } } });
-    if (!op) throw new NotFoundException('Operation not found');
-    if (op.status === 'COMPLETED' || op.status === 'SKIPPED') throw new BadRequestException('This operation is finished');
-    let employeeId: string | null = null;
-    if (body.employeeId) {
-      const e = await this.prisma.employee.findFirst({ where: { id: body.employeeId, factoryId, isActive: true }, select: { id: true } });
-      if (!e) throw new BadRequestException('Employee not found');
-      employeeId = e.id;
-    }
-    const current = await this.prisma.taskAssignment.findFirst({ where: { operationId, isActive: true }, orderBy: { updatedAt: 'desc' } });
-    const row = current
-      ? await this.prisma.taskAssignment.update({ where: { id: current.id }, data: { employeeId, assignedById: user.id } })
-      : await this.prisma.taskAssignment.create({ data: { factoryId, operationId, employeeId, assignedById: user.id, plannedMinutes: op.stdMinutes } });
-    await this.prisma.auditLog.create({
-      data: { factoryId, userId: user.id, action: 'TASK_ASSIGN', module: 'production', entityType: 'PanelOperation', entityId: operationId, oldValues: { employeeId: current?.employeeId ?? null }, newValues: { employeeId, serialNo: op.panel.serialNo, opNo: op.opNo } },
-    }).catch(() => undefined);
-    return { operationId, employeeId, assignmentId: row.id };
   }
 }
