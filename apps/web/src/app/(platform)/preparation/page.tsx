@@ -8,6 +8,7 @@
  * work order is approved for production and released to the floor.
  */
 import { Suspense, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, ClipboardCheck, Download, FileStack, PackageSearch, PauseCircle, PlayCircle, Rocket, Send, Truck, XCircle } from 'lucide-react';
@@ -146,7 +147,7 @@ function OrderPrep({ id, canWrite, canApprove, canResume }: { id: string; canWri
         }>
         <Facts cols={4} items={[
           [tx('Project'), `${sol.salesOrder?.project?.code ?? ''} ${sol.salesOrder?.project?.name ?? ''}`],
-          [tx('Job / item'), <Mono key="j">{o.jobNo} / {o.itemNo}</Mono>],
+          [tx('Job / item'), o.jobNo ? <Link key="j" href={`/jobs/${encodeURIComponent(o.jobNo)}`} className="underline underline-offset-2" title={tx('Job journey')}><Mono>{o.jobNo} / {o.itemNo}</Mono></Link> : <Mono key="j">{o.jobNo} / {o.itemNo}</Mono>],
           [tx('Unit tag'), sol.tag ?? '—'],
           [tx('Family'), pick(o.family) || '—'],
           [tx('PRIF'), o.prif?.prifNo ?? '—'],
