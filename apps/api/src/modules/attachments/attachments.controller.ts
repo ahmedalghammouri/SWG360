@@ -61,6 +61,8 @@ export class AttachmentsController {
     res.setHeader('Content-Type', att.mimeType || 'application/octet-stream');
     res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(att.originalName)}`);
     res.setHeader('Cache-Control', 'private, max-age=300');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', 'sandbox');
     this.attachments.stream(att.storageKey).pipe(res);
   }
 

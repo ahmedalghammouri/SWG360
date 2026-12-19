@@ -22,6 +22,7 @@ import type {
 
 import { KPI_CATALOG } from '../mes/kpi.catalog';
 import { MV_OPS } from './library/mv-routing';
+import { loadMvGuides } from './library/load-guides';
 
 export interface StarterCtx {
   db: Prisma.TransactionClient;
@@ -364,6 +365,8 @@ export async function applyProcess(c: StarterCtx): Promise<PackCounts> {
       for (const [i, k] of (fl?.cps ?? []).entries()) await db.checkpointMatrix.create({ data: { routingOperationId: op.id, checkpointId: cp[k], isMandatory: k !== 'CP-MV-TQ', sortOrder: i } });
     }
     for (const op of MV_OPS) for (const p of op[10]) await db.routingOpDependency.create({ data: { operationId: byNo[op[0]], predecessorId: byNo[p] } });
+    // The step guides of the client process: instructions, drawings, pictures and the photos each step asks for.
+    bump(n, 'stepGuides', (await loadMvGuides(db, F, r.id, { id: adminId })).guides);
     const f = await db.productFamily.findUnique({ where: { id: fam['MV-SWG'] } });
     await db.productFamily.update({ where: { id: fam['MV-SWG'] }, data: { defaultRoutingId: f?.defaultRoutingId ?? r.id, defaultTestPlanId: f?.defaultTestPlanId ?? tpMv } });
     bump(n, 'routings');

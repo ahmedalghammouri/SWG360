@@ -26,6 +26,7 @@ import { Empty, Loading, Mono, Pager, Problems, SignDialog, StatusPill, usePaged
 import { ApiRefusal, useOrderAction } from './forecast';
 import { WAITING_APPROVAL, type BomLine, type OrderPackage, type PackageDoc, type Plate, type WireLine, fmtDay } from './types';
 import { InfoTip } from '@/components/swg/info-tip';
+import { DocFile } from '@/components/swg/doc-file';
 
 const DOC_KINDS: Array<{ value: string; label: string }> = [
   { value: 'SLD', label: 'Single line diagram (SLD)' }, { value: 'GA', label: 'General arrangement (GA)' }, { value: 'SCHEMATIC', label: 'Schematic' },
@@ -351,6 +352,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
                   { key: 'type', header: 'Kind of document', kind: 'select', options: DOC_KINDS, className: 'min-w-[190px]' },
                   { key: 'revision', header: 'Revision', mono: true, className: 'w-24' },
                   { key: 'customerCode', header: 'Customer review', kind: 'select', options: CUSTOMER_CODES, className: 'min-w-[190px]' },
+                  { key: 'file', header: 'Drawing file', className: 'min-w-[170px]', view: (r) => <DocFile revisionId={r.revisionId} file={r.file} locked={r.status === 'AFC' && !!r.file} onDone={() => q.refetch()} /> },
                   { key: 'status', header: 'Status', className: 'w-44', view: (r) => (r.status
                     ? <span className="flex flex-wrap items-center gap-1.5"><StatusPill status={r.status} label={r.status === 'IN_REVIEW' ? tx('Waiting for approval') : undefined} />{r.approvedRevision && r.approvedRevision !== r.revision && <span className="text-[11px] text-muted-foreground">{tx('rev {{rev}} approved', { rev: r.approvedRevision })}</span>}</span>
                     : <span className="text-[11px] text-muted-foreground">{tx('New')}</span>) },

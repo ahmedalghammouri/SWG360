@@ -5,8 +5,9 @@
  * the tablet's own frame. Big Start, Pause and Complete; before Complete, the
  * list of what is still left, in the words the server would refuse with; the
  * work of the step (scan, torque, wiring, checks) with touch-sized controls;
- * a call for help that carries the unit and the step; drawings and records
- * below. Supervisors keep the full e-traveler on the desktop.
+ * a call for help that carries the unit and the step; the guide of the step
+ * (what to do with its drawings and pictures, and the photos it asks for, each
+ * beside how it should look); drawings and records below. Supervisors keep the full e-traveler on the desktop.
  *
  * Without network the step goes on: Start, Pause, Complete, scans, torque and
  * checks are kept on the tablet and shown as they will be (lib/offline/queue.ts
@@ -32,6 +33,7 @@ import { Precheck } from '@/components/swg/precheck';
 import { UnitRecords } from '@/components/swg/unit-records';
 import { CheckpointRow, ScanPanel, TorquePanel, WiringPanel } from '@/components/swg/step-work';
 import { AndonButtons } from '@/components/swg/andon';
+import { StepGuide } from '@/components/swg/step-guide';
 import { sendAction, useOutbox } from '@/lib/offline/outbox';
 import { overlaySteps } from '@/lib/offline/queue';
 import { useOnline } from '@/lib/offline/use-send';
@@ -220,6 +222,9 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
                 <ChevronDown className="w-5 h-5 ms-auto" />
               </button>
             ) : <div className={TOUCH}><Precheck target={{ panelId: id, operationId: op.id }} compact /></div>)}
+
+            {/* How to do the step: drawings, pictures, what goes in and out, and the photos it asks for */}
+            <StepGuide opId={op.id} touch onChange={refresh} />
 
             <div className={cn('space-y-4', TOUCH)}>
               {op.bomLines.length > 0 && <ScanPanel op={op} enabled={op.status === 'IN_PROGRESS'} onDone={refresh} />}

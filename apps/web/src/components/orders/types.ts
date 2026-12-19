@@ -58,7 +58,11 @@ export interface OrderForm {
 
 export interface BomLine { itemNo: string; description?: string | null; descriptionAr?: string | null; quantity: number; position?: string | null; section?: string | null; operationCode?: number | null; mustScan?: boolean; torqueNm?: number | null; notes?: string | null }
 export interface WireLine { wireNo: string; fromTerminal: string; toTerminal: string; crossSectionMm2?: number | null; color?: string | null; markerText?: string | null; ferrule?: string | null; lengthMm?: number | null }
-export interface PackageDoc { docNo: string; title: string; titleAr?: string | null; type: string; revision: string; status?: string; customerCode?: string | null; approvedRevision?: string | null; revisions?: number }
+export interface PackageDoc {
+  docNo: string; title: string; titleAr?: string | null; type: string; revision: string; status?: string; customerCode?: string | null; approvedRevision?: string | null; revisions?: number;
+  /** the latest saved revision and its drawing file, which the steps of the unit open */
+  revisionId?: string | null; file?: { id: string; originalName: string; mimeType: string; size: number } | null;
+}
 export interface Plate { position: string; designation: string; textEn: string; textAr?: string | null; quantity: number }
 export interface OrderPackage {
   order: { id: string; orderNo: string; jobNo: string | null; itemNo: string | null; tag: string | null; status: string; prepStatus: string; family: { code: string; name: string; nameAr?: string | null }; quantity: number; packageApprovedAt: string | null };

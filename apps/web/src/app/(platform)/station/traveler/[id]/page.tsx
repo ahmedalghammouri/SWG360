@@ -20,6 +20,7 @@ import { useStationChoice } from '@/lib/station';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { Precheck } from '@/components/swg/precheck';
 import { UnitRecords } from '@/components/swg/unit-records';
+import { StepGuide, UnitEvidence } from '@/components/swg/step-guide';
 import { CheckpointRow, PauseMenu, ScanPanel, TorquePanel, WiringPanel } from '@/components/swg/step-work';
 
 type Any = Record<string, any>;
@@ -175,6 +176,8 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
 
             {['READY', 'PAUSED', 'IN_PROGRESS'].includes(op.status) && can('production:execute') && <Precheck target={{ panelId: id, operationId: op.id }} compact />}
 
+            <StepGuide opId={op.id} onChange={refresh} />
+
             {/* Scan-to-verify */}
             {op.bomLines.length > 0 && (
               <ScanPanel op={op} enabled={op.status === 'IN_PROGRESS'} onDone={refresh} />
@@ -231,6 +234,9 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
           </Section>
         </div>
       </div>
+
+      {/* Every step that asks for photos: how it should look beside what was done */}
+      <UnitEvidence panelId={id} />
 
       <SignDialog
         open={!!sign}

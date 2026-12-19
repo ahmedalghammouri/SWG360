@@ -1,13 +1,14 @@
 'use client';
 
-/** Process: product families, routings with their steps, stages, reason codes and tools. */
+/** Process: product families, routings with their steps, the guide of each step, stages, reason codes and tools. */
 import { Boxes, ListOrdered, MessageSquareWarning, Route, Wrench } from 'lucide-react';
 
 import { Manage } from '@/components/swg/manage';
 import { StepAfter } from '@/components/swg/routing-steps';
 import { AdminGuard, useAdminTab } from '@/components/swg/admin';
+import { StepGuideEditor } from '@/components/swg/step-guide-editor';
 
-const TABS = ['families', 'routings', 'stages', 'reasons', 'tools'] as const;
+const TABS = ['families', 'routings', 'guides', 'stages', 'reasons', 'tools'] as const;
 
 export default function AdminProcessPage() {
   const tab = useAdminTab('/admin/process', TABS, 'families');
@@ -62,6 +63,7 @@ export default function AdminProcessPage() {
             }]}
           />
         )}
+        {tab === 'guides' && <StepGuideEditor />}
         {tab === 'stages' && (
           <Manage
             resource="stages" title="Stages" icon={ListOrdered} noun="stage"
