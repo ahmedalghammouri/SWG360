@@ -18,6 +18,7 @@ import {
   Globe,
   AlertTriangle,
   Map,
+  Menu,
 } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
@@ -43,6 +44,8 @@ import { adminCrumb } from '@/components/swg/admin';
 import { roleKey } from '@/components/swg/form-bits';
 import { useWebSocketStatus } from '@/hooks/use-websocket';
 import { useBreadcrumbStore } from '@/store/breadcrumb-store';
+import { useSidebarStore } from '@/store/ui-store';
+import { useIsNarrow } from '@/hooks/use-media-query';
 import { NotificationBell } from './notification-bell';
 import { InboxButton } from './inbox-button';
 
@@ -240,9 +243,17 @@ export function Topbar() {
   const [searchOpen, setSearchOpen] = useState(false);
   const adminNeed = routePermission('/admin');
   const canAdmin = !adminNeed || hasPermission(adminNeed);
+  const narrow = useIsNarrow();
+  const expandSidebar = useSidebarStore((s) => s.expand);
 
   return (
-    <header className="h-14 border-b border-border/50 bg-background/80 backdrop-blur-xl flex items-center px-4 gap-3 shrink-0 sticky top-0 z-40">
+    <header className="h-14 border-b border-border/50 bg-background/80 backdrop-blur-xl flex items-center px-2 sm:px-4 gap-2 sm:gap-3 shrink-0 sticky top-0 z-40">
+      {/* On a phone the menu opens as a drawer */}
+      {narrow && (
+        <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={expandSidebar} aria-label={t('menu', { defaultValue: 'Menu' })}>
+          <Menu size={18} />
+        </Button>
+      )}
       {/* Breadcrumb */}
       <div className="flex-1 min-w-0">
         <Breadcrumb />
