@@ -43,6 +43,8 @@ import arIntegration from '@/locales/ar/integration.json';
 import arInbox from '@/locales/ar/inbox.json';
 // The floor screens: station HMI and team tablet, in a file of its own for the same reason.
 import arScreens from '@/locales/ar/screens.json';
+// The menu's categories and the Quick Action dock, in a file of their own for the same reason.
+import arNavigation from '@/locales/ar/navigation.json';
 // OEE (cockpit, dashboards, the OEE page and the twin), in a file of its own for the same reason.
 import arOee from '@/locales/ar/oee.json';
 // Explanations behind the (i) beside titles and labels, in a file of its own for the same reason.
@@ -70,7 +72,7 @@ if (!i18n.isInitialized) {
       ar: {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps, ...arOee.apps },
-        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav, ...arInbox.nav, ...arOee.nav },
+        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav, ...arInbox.nav, ...arOee.nav, ...arNavigation.nav },
         swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg, ...arIntegration.swg, ...arInbox.swg, ...arOee.swg, ...arScreens.swg, ...arInfo.swg },
       },
     },
