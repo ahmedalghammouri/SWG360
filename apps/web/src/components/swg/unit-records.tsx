@@ -42,7 +42,7 @@ export function UnitRecords({ panelId, operationId }: { panelId: string; operati
 
   return (
     <>
-      <Section title={tx('Current transformers')} icon={Zap} subtitle={tx('Each CT carries a unique warehouse tag; polarity and wiring are verified by a second person')}>
+      <Section title={tx('Current transformers')} icon={Zap} info={tx('Each CT carries a unique warehouse tag; polarity and wiring are verified by a second person')}>
         <ul className="space-y-1.5 text-sm">
           {(cts.data ?? []).map((c) => (
             <li key={c.id} className="flex flex-wrap items-center justify-between gap-2">
@@ -66,7 +66,7 @@ export function UnitRecords({ panelId, operationId }: { panelId: string; operati
         )}
       </Section>
 
-      <Section title={tx('Name plates')} icon={Tags} subtitle={tx('From the name plate schedule: install, then verify')}>
+      <Section title={tx('Name plates')} icon={Tags} info={tx('From the name plate schedule: install, then verify')}>
         <ul className="space-y-1.5 text-sm max-h-64 overflow-y-auto">
           {(plates.data ?? []).map((l) => (
             <li key={l.id} className="flex items-center justify-between gap-2">
@@ -82,7 +82,7 @@ export function UnitRecords({ panelId, operationId }: { panelId: string; operati
         </ul>
       </Section>
 
-      <Section title={tx('Snags')} icon={CircleAlert} subtitle={tx('Small defects found during the build, sent to the department that fixes them')}>
+      <Section title={tx('Snags')} icon={CircleAlert} info={tx('Small defects found during the build, sent to the department that fixes them')}>
         <ul className="space-y-1.5 text-sm">
           {(snags.data ?? []).map((s) => (
             <li key={s.id} className="flex items-start justify-between gap-2">

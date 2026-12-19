@@ -34,7 +34,7 @@ export default function IntegrationPage() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={Cable} title={tx('ERP integration')} subtitle={tx('The ERP stays the master of items, customers, projects and stock, and HR of people and skills; SWG360 takes them in one neutral format and sends what happened on the floor through an outbox that retries and never sends twice')}
+      <PageHeader icon={Cable} title={tx('ERP integration')} info={tx('The ERP stays the master of items, customers, projects and stock, and HR of people and skills; SWG360 takes them in one neutral format and sends what happened on the floor through an outbox that retries and never sends twice')}
         actions={has('governance:write') && <Button variant="outline" onClick={() => process.mutate()}><Play className="w-4 h-4" />{tx('Process outbox now')}</Button>} />
       <Tabs defaultValue="setup">
         <TabsList className="flex-wrap h-auto">
@@ -65,7 +65,7 @@ export default function IntegrationPage() {
               ]} />
             </Section>
           </div>
-          <Section title={tx('Latest messages')} subtitle={tx('Click a message to see the payload and what the ERP receives')}>
+          <Section title={tx('Latest messages')} info={tx('Click a message to see the payload and what the ERP receives')}>
             <DataTable rows={d.recent} onRowClick={setOpen} columns={[
               { key: 'dir', header: '', cell: (r) => (r.direction === 'INBOUND' ? <ArrowDownLeft className="w-4 h-4 text-sky-500" /> : <ArrowUpRight className="w-4 h-4 text-brand-600" />) },
               { key: 'messageType', header: tx('Message'), cell: (r) => <Mono>{r.messageType}</Mono> },

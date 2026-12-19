@@ -105,7 +105,7 @@ function ResourcePage() {
           <>
             <div className="grid gap-4 grid-cols-1 xl:grid-cols-[minmax(320px,1fr)_2fr]">
               <Section icon={Gauge} title={`${d.code} · ${kind === 'machine' ? tx('Machine OEE') : tx('Workstation OEE')}`}
-                subtitle={kind === 'machine' ? tx('Run time, ideal cycle time and good pieces') : tx('Time in use, speed against standard, right first time')}
+                info={kind === 'machine' ? tx('Run time, ideal cycle time and good pieces') : tx('Time in use, speed against standard, right first time')}
                 actions={<OeeStatusPill status={d.status} />}>
                 <OeeGauge value={r.oee} target={d.target} height={200} label={`${tx('Target')} ${targetLabel(d.targetText, tx)}`} />
                 <FactorBars f={r} />
@@ -119,7 +119,7 @@ function ResourcePage() {
                   <p className="mt-2 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">{tx('The work was done faster than its standard time ({{p}}%). Performance is counted as 100%; the standard times may be too long.', { p: fmtNum(r.performanceRaw, 1) })}</p>
                 )}
               </Section>
-              <Section icon={ListTree} title={tx('Time model')} subtitle={tx('Planned production time less each loss, down to the fully productive time; OEE is the last bar ÷ the first')}>
+              <Section icon={ListTree} title={tx('Time model')} info={tx('Planned production time less each loss, down to the fully productive time; OEE is the last bar ÷ the first')}>
                 <TimeModel r={r} height={300} />
               </Section>
             </div>
@@ -127,11 +127,11 @@ function ResourcePage() {
               <Section icon={TrendingUp} title={tx('OEE trend')} subtitle={d.bucket === 'week' ? tx('By week') : tx('By day')}>
                 <OeeTrend trend={d.trend} target={d.target} />
               </Section>
-              <Section icon={PauseOctagon} title={tx('Availability losses')} subtitle={kind === 'machine' ? tx('Stops by reason, and time with no job on the machine') : tx('Stops and waiting at the workstation by reason, and time with no work there')}>
+              <Section icon={PauseOctagon} title={tx('Availability losses')} info={kind === 'machine' ? tx('Stops by reason, and time with no job on the machine') : tx('Stops and waiting at the workstation by reason, and time with no work there')}>
                 <LossPareto losses={r.losses} />
               </Section>
             </div>
-            <Section icon={PauseOctagon} title={tx('Stops recorded')} subtitle={kind === 'machine' ? tx('Downtime of this machine in the period') : tx('Stops of this workstation in the period')}>
+            <Section icon={PauseOctagon} title={tx('Stops recorded')} info={kind === 'machine' ? tx('Downtime of this machine in the period') : tx('Stops of this workstation in the period')}>
               <OeeStops stops={d.stops} />
             </Section>
           </>

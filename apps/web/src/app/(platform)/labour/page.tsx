@@ -71,7 +71,7 @@ export default function LabourPage() {
       <PageHeader
         icon={Users}
         title={tx('Labour tracking')}
-        subtitle={tx('Who worked on what and when, hours against standard time, waiting and rework, and the load ahead of each bay')}
+        info={tx('Who worked on what and when, hours against standard time, waiting and rework, and the load ahead of each bay')}
         actions={
           <div className="flex rounded-lg border p-0.5 text-sm">
             {RANGES.map((d) => (
@@ -98,7 +98,7 @@ export default function LabourPage() {
 
       <DayTimeline />
 
-      <Section title={tx('Hours per day')} subtitle={tx('Direct, rework and waiting hours booked, standard hours earned and efficiency')} icon={Clock}>
+      <Section title={tx('Hours per day')} info={tx('Direct, rework and waiting hours booked, standard hours earned and efficiency')} icon={Clock}>
         {!T ? <Loading /> : (
           <Chart height={300} option={{
             tooltip: { trigger: 'axis' },
@@ -118,7 +118,7 @@ export default function LabourPage() {
       </Section>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Section title={tx('Waiting time by reason')} subtitle={tx('What people waited for, from the waiting time booked at the stations')} icon={Hourglass}>
+        <Section title={tx('Waiting time by reason')} info={tx('What people waited for, from the waiting time booked at the stations')} icon={Hourglass}>
           {!L.waitingByReason.some((w) => w.hours > 0) ? <Empty icon={Hourglass}>{tx('No waiting time booked in this period')}</Empty> : (
             <Chart height={Math.max(180, L.waitingByReason.length * 42)} option={{
               tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
@@ -129,7 +129,7 @@ export default function LabourPage() {
             }} />
           )}
         </Section>
-        <Section title={tx('Load ahead by bay')} subtitle={tx('Standard hours of open operations against weekly capacity of the people qualified there')} icon={Factory}>
+        <Section title={tx('Load ahead by bay')} info={tx('Standard hours of open operations against weekly capacity of the people qualified there')} icon={Factory}>
           <Chart height={Math.max(220, cap.data!.length * 56)} option={{
             tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
             legend: { top: 0 },
@@ -144,7 +144,7 @@ export default function LabourPage() {
         </Section>
       </div>
 
-      <Section title={tx('People')} subtitle={tx('Hours booked in the period, standard hours earned and efficiency per person')} icon={Users}>
+      <Section title={tx('People')} info={tx('Hours booked in the period, standard hours earned and efficiency per person')} icon={Users}>
         <DataTable rows={L.people} columns={[
           { key: 'name', header: tx('Name'), cell: (p) => <div><div className="font-medium">{lang === 'ar' && p.nameAr ? p.nameAr : p.name}</div><Mono className="text-[11px] text-muted-foreground">{p.employeeNo}</Mono></div> },
           { key: 'directH', header: tx('Direct h'), align: 'end', cell: (p) => fmtNum(p.directH, 1) },
@@ -204,7 +204,7 @@ function DayTimeline() {
   return (
     <Section
       title={tx('Day timeline')}
-      subtitle={tx('Each person’s bookings on the day: direct work, rework, waiting and indirect time, with the unit and step, against their clock-in')}
+      info={tx('Each person’s bookings on the day: direct work, rework, waiting and indirect time, with the unit and step, against their clock-in')}
       icon={Clock}
       actions={
         <div className="flex items-center gap-1.5">

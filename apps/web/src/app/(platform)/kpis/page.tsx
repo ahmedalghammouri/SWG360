@@ -44,7 +44,8 @@ export default function KpisPage() {
   return (
     <Page>
       <PageHeader icon={Target} eyebrow={tx('Performance')} title={tx('KPIs')}
-        subtitle={`${tx('The client KPI catalogue, last 30 days')} · ${fmtDate(q.data?.from)} – ${fmtDate(q.data?.to)}`}
+        subtitle={q.data ? `${fmtDate(q.data.from)} – ${fmtDate(q.data.to)}` : undefined}
+        info={tx('The client KPI catalogue, last 30 days')}
         actions={has('config:write') && <Button variant="outline" onClick={() => snap.mutate()} disabled={snap.isPending}><Camera className="w-4 h-4" />{tx('Save weekly snapshot')}</Button>} />
 
       <div className="flex flex-wrap gap-2">

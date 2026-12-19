@@ -69,7 +69,7 @@ export default function QualityCentrePage() {
       <PageHeader
         icon={ShieldAlert}
         title={tx('Quality control centre')}
-        subtitle={tx('What waits for quality and for whom: NCRs and their disposition, holds, hold points, incoming inspection, rework and CAPA')}
+        info={tx('What waits for quality and for whom: NCRs and their disposition, holds, hold points, incoming inspection, rework and CAPA')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-lg border p-0.5 text-sm">

@@ -57,7 +57,7 @@ export default function ApprovalsPage() {
   return (
     <Page>
       <PageHeader icon={ClipboardSignature} eyebrow={tx('Build')} title={tx('Approvals and shift handover')}
-        subtitle={tx('A completed stage is released to the next department only after its leader approves it')} />
+        info={tx('A completed stage is released to the next department only after its leader approves it')} />
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
         <Kpi label={tx('Stages waiting for approval')} value={pend.length} tone={pend.length ? 'warn' : 'good'} />
         <Kpi label={tx('Oldest waiting')} value={pend[0]?.completedAt ? fmtAgo(pend[0].completedAt) : '—'} />
@@ -72,7 +72,7 @@ export default function ApprovalsPage() {
         </TabsList>
 
         <TabsContent value="approvals">
-          <Section title={tx('Waiting for approval')} subtitle={tx('Next department cannot start until the stage is approved')}>
+          <Section title={tx('Waiting for approval')} info={tx('Next department cannot start until the stage is approved')}>
             {!pend.length ? <Empty>{tx('Nothing waiting for approval')}</Empty> : (
               <ul className="divide-y">
                 {<>{pPend.pageRows.map((o) => (

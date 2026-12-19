@@ -53,7 +53,7 @@ export function ReadinessSection({ data }: { data?: Readiness }) {
   const open = data.checks.filter((c) => !c.ok);
   return (
     <Section icon={CheckCircle2} title={tx('Integration readiness')}
-      subtitle={tx('What the plant still needs before the ERP link goes live. Real addresses and credentials come from the client\'s ERP team; until then everything stays simulated.')}
+      info={tx('What the plant still needs before the ERP link goes live. Real addresses and credentials come from the client\'s ERP team; until then everything stays simulated.')}
       actions={<StatusPill tone={data.ready ? 'good' : 'warn'} label={data.ready ? tx('Ready for go-live') : tx('{{n}} open', { n: open.length })} />}>
       <ul className="divide-y">
         {data.checks.map((c) => {
@@ -92,7 +92,7 @@ export function ConnectionsSection({ data }: { data?: Connections }) {
   if (!data) return null;
   return (
     <Section icon={Plug} title={tx('ERP and HR connections')}
-      subtitle={tx('One adapter per ERP translates the neutral MES messages. A connection goes live only after a passing test.')}
+      info={tx('One adapter per ERP translates the neutral MES messages. A connection goes live only after a passing test.')}
       actions={canWrite && <Button size="sm" variant="outline" onClick={() => setAdding(true)}><Plus className="w-4 h-4" />{tx('Add connection')}</Button>}>
       <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted-foreground">{tx('The plant posts to')}</span>
@@ -216,7 +216,7 @@ export function MasterDataSection({ kinds, last }: { kinds?: Kind[]; last?: Reco
   return (
     <>
       <Section icon={FileSpreadsheet} title={tx('Master data from the ERP and HR')}
-        subtitle={tx('The ERP sends these by API (POST /erp/master-data/<kind>), a polling adapter reads them, or someone uploads the Excel template. All three go through the same check, and a resend changes nothing.')}>
+        info={tx('The ERP sends these by API (POST /erp/master-data/<kind>), a polling adapter reads them, or someone uploads the Excel template. All three go through the same check, and a resend changes nothing.')}>
         <DataTable dense pageSize={false} rows={kinds.map((k) => ({ ...k, id: k.kind }))} columns={[
           { key: 'label', header: tx('Master data'), cell: (k) => <span className="font-medium">{lang === 'ar' ? k.labelAr : k.label}</span> },
           { key: 'key', header: tx('Matched by'), cell: (k) => <Mono>{k.key2 ? `${k.key} + ${k.key2}` : k.key}</Mono> },
@@ -230,7 +230,7 @@ export function MasterDataSection({ kinds, last }: { kinds?: Kind[]; last?: Reco
           ) },
         ]} />
       </Section>
-      <Section title={tx('Sync log')} subtitle={tx('Every master-data message received, with what it changed or why it was refused')}>
+      <Section title={tx('Sync log')} info={tx('Every master-data message received, with what it changed or why it was refused')}>
         <DataTable rows={log.data} loading={log.isLoading} empty={tx('No master data received yet')} columns={[
           { key: 'at', header: tx('Received'), cell: (r) => fmtDate(r.at, true) },
           { key: 'kind', header: tx('Master data'), cell: (r) => { const k = kinds.find((x) => x.kind === r.kind); return k ? (lang === 'ar' ? k.labelAr : k.label) : r.kind; } },

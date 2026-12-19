@@ -25,6 +25,7 @@ import type { ForecastChange, TwinForecast } from '@/components/twin/types';
 import { ApiRefusal, ForecastEffect, useOrderAction, usePreview } from './forecast';
 import { PriorityPicker } from './plan-dialog';
 import { endOfDay, startOfDay, type FormFamily, type OrderForm } from './types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface ItemDraft { key: number; itemNo: string; tag: string; familyCode: string; quantity: string; start: string; due: string; description: string; copyFrom: string }
 interface JobAnswer { jobNo: string; prifNo: string; orders: Array<{ id: string; orderNo: string; itemNo: string; packageComplete: boolean; packageProblems: string[]; packageCopiedFrom: string | null }> }
@@ -185,8 +186,7 @@ export function NewJobDialog({ base, onClose, onCreated }: { base?: TwinForecast
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold">{tx('Items')}</h3>
-                  <p className="text-xs text-muted-foreground">{tx('One item per panel type. An item of several units makes one work order with a serial number per unit.')}</p>
+                  <h3 className="text-sm font-semibold flex items-center gap-1">{tx('Items')}<InfoTip>{tx('One item per panel type. An item of several units makes one work order with a serial number per unit.')}</InfoTip></h3>
                 </div>
                 <Button type="button" variant="outline" size="sm" onClick={add} disabled={items.length >= 20}><Plus className="w-4 h-4" />{tx('Add an item')}</Button>
               </div>

@@ -53,7 +53,7 @@ function Copper() {
   return (
     <Page className="max-w-none">
       <PageHeader icon={Flame} eyebrow={tx('Build')} title={tx('Copper and busbar shop')}
-        subtitle={tx('Copper work orders per item number, identified by job and drawing control number; two shifts with overtime to 19:00')} />
+        info={tx('Copper work orders per item number, identified by job and drawing control number; two shifts with overtime to 19:00')} />
 
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4 xl:grid-cols-6">
         <Kpi label={tx('Open copper WOs')} value={orders.length} icon={Factory} />
@@ -65,7 +65,7 @@ function Copper() {
       </div>
 
       {has('copper:write') && (d.candidates ?? []).length > 0 && (
-        <Section title={tx('Raise a copper work order')} icon={Plus} subtitle={tx('One per item number, identified by job and drawing control number (CS-01). Jobs from ERP with a busbar block get theirs automatically.')}>
+        <Section title={tx('Raise a copper work order')} icon={Plus} info={tx('One per item number, identified by job and drawing control number. Jobs from ERP with a busbar block get theirs automatically.')}>
           <div className="flex flex-wrap items-center gap-2">
             <SelectMenu size="md" value={newWo.productionOrderId} onValueChange={(v) => setNewWo((s) => ({ ...s, productionOrderId: v }))} placeholder={tx('Work order')}
               options={(d.candidates as Any[]).map((c) => ({ value: c.id, label: `${c.orderNo} · ${c.jobNo}M${c.itemNo}` }))} />
@@ -110,7 +110,7 @@ function Copper() {
         </TabsContent>
 
         <TabsContent value="scrap" className="space-y-4">
-          <Section title={tx('Scrap and returns to stock')} icon={Recycle} subtitle={tx('Scrap is recorded by weight and approved by the Production Manager; excess material and usable offcuts go back to stock after a quality check')}>
+          <Section title={tx('Scrap and returns to stock')} icon={Recycle} info={tx('Scrap is recorded by weight and approved by the Production Manager; excess material and usable offcuts go back to stock after a quality check')}>
             <DataTable rows={d.scrap} empty={tx('No scrap or return waiting')} columns={[
               { key: 'requestNo', header: tx('Request'), cell: (r) => <Mono>{r.requestNo}</Mono> },
               { key: 'cwo', header: tx('Copper WO'), cell: (r) => <Mono>{r.cwo?.cwoNo ?? '—'}</Mono> },
@@ -129,7 +129,7 @@ function Copper() {
                 </div>) : <span className="text-xs text-muted-foreground">{tx('Waiting for the Production Manager')}</span> },
             ]} />
           </Section>
-          <Section title={tx('Waste disposal')} subtitle={tx('Plating chemicals, coating residue and copper dust go out through an approved contractor')}>
+          <Section title={tx('Waste disposal')} info={tx('Plating chemicals, coating residue and copper dust go out through an approved contractor')}>
             <DataTable rows={d.waste} empty={tx('No waste disposal request')} columns={[
               { key: 'requestNo', header: tx('Request'), cell: (r) => <Mono>{r.requestNo}</Mono> },
               { key: 'wasteType', header: tx('Waste'), cell: (r) => tx(human(r.wasteType)) },
@@ -145,7 +145,7 @@ function Copper() {
         </TabsContent>
 
         <TabsContent value="out" className="space-y-4">
-          <Section title={tx('Outsourcing')} icon={Truck} subtitle={tx('Steel Center is a separate entity: documents carry quantity and serial numbers; returned material is inspected')}>
+          <Section title={tx('Outsourcing')} icon={Truck} info={tx('Steel Center is a separate entity: documents carry quantity and serial numbers; returned material is inspected')}>
             <DataTable rows={d.outsourcing} empty={tx('Nothing outsourced')} columns={[
               { key: 'requestNo', header: tx('Request'), cell: (r) => <Mono>{r.requestNo}</Mono> },
               { key: 'cwo', header: tx('Copper WO'), cell: (r) => <Mono>{r.cwo?.cwoNo ?? '—'}</Mono> },
@@ -161,7 +161,7 @@ function Copper() {
                     : r.status === 'DISPATCHED' ? <Button size="sm" variant="outline" onClick={() => returnOut.mutate({ id: r.id, qtyReturned: r.qtySent })}>{tx('Receive back')}</Button> : null) },
             ]} />
           </Section>
-          <Section title={tx('Gate passes')} icon={Ticket} subtitle={tx('Material leaving or returning to the plant')}>
+          <Section title={tx('Gate passes')} icon={Ticket} info={tx('Material leaving or returning to the plant')}>
             <DataTable rows={d.passes} empty={tx('No open gate pass')} columns={[
               { key: 'passNo', header: tx('Gate pass'), cell: (r) => <Mono>{r.passNo}</Mono> },
               { key: 'direction', header: tx('Direction'), cell: (r) => tx(human(r.direction)) },

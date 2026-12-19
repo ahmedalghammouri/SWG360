@@ -10,7 +10,7 @@ export default function AccountPage() {
   const { tx } = useTx();
   return (
     <Page className="max-w-[1200px]">
-      <PageHeader icon={UserRound} title={tx('My account')} subtitle={tx('Your profile, language, password and signature PIN')} />
+      <PageHeader icon={UserRound} title={tx('My account')} info={tx('Your profile, language, password and signature PIN')} />
       <AccountPanel />
     </Page>
   );

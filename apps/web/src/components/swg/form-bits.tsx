@@ -14,6 +14,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { InfoTip } from '@/components/swg/info-tip';
+
+/** A hint short enough to sit under its field ("4 to 8 digits"); a longer one is an explanation and goes behind an (i). */
+export const shortHint = (h: React.ReactNode) => typeof h !== 'string' || h.length <= 40;
 
 export function Field({ label, hint, error, required, children, className }: {
   label: React.ReactNode; hint?: React.ReactNode; error?: React.ReactNode; required?: boolean; children: React.ReactNode; className?: string;
@@ -24,9 +28,12 @@ export function Field({ label, hint, error, required, children, className }: {
   const id = single ? single.props.id ?? auto : undefined;
   return (
     <div className={cn('space-y-1.5', className)}>
-      <Label htmlFor={id} className="text-xs font-medium">{label}{required && <span className="text-rose-500"> *</span>}</Label>
+      <div className="flex items-center gap-0.5">
+        <Label htmlFor={id} className="text-xs font-medium">{label}{required && <span className="text-rose-500"> *</span>}</Label>
+        {hint && !shortHint(hint) && <InfoTip size="xs">{hint}</InfoTip>}
+      </div>
       {single && !single.props.id ? cloneElement(single, { id }) : children}
-      {error ? <p className="text-[11px] text-rose-600">{error}</p> : hint ? <p className="text-[11px] text-muted-foreground">{hint}</p> : null}
+      {error ? <p className="text-[11px] text-rose-600">{error}</p> : hint && shortHint(hint) ? <p className="text-[11px] text-muted-foreground">{hint}</p> : null}
     </div>
   );
 }

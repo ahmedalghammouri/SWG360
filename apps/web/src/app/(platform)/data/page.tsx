@@ -29,7 +29,7 @@ export default function RecordsPage() {
       <PageHeader
         icon={Database}
         title={tx('Records')}
-        subtitle={tx('Every table of the data model, grouped by domain. Open one to browse, filter, add or edit its records.')}
+        info={tx('Every table of the data model, grouped by domain. Open one to browse, filter, add or edit its records.')}
         actions={<Link href="/data-model" className="text-sm text-brand-700 dark:text-brand-300 hover:underline">{tx('Data model and ERD')}</Link>}
       />
       <div className="relative max-w-md">
@@ -42,7 +42,7 @@ export default function RecordsPage() {
             const models = visible.filter((m) => m.domain === d.key);
             if (!models.length) return null;
             return (
-              <Section key={d.key} title={lang === 'ar' ? d.titleAr : d.title} subtitle={tx(d.desc)} bodyClassName="p-3">
+              <Section key={d.key} title={lang === 'ar' ? d.titleAr : d.title} info={tx(d.desc)} bodyClassName="p-3">
                 <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                   {models.map((m) => (
                     <Link key={m.name} href={`/data/${m.slug}`} className="group rounded-lg border bg-card px-3 py-2.5 hover:border-brand-500/50 hover:bg-brand-500/5 transition">

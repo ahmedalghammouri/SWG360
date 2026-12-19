@@ -193,7 +193,7 @@ function DataModel() {
       <PageHeader
         icon={Network}
         title={tx('Data model')}
-        subtitle={tx('One model file generates the database schema, the API, the record screens and this dictionary, so they never drift apart.')}
+        info={tx('One model file generates the database schema, the API, the record screens and this dictionary, so they never drift apart.')}
         actions={<div className="relative w-72"><Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tx('Find a table or field')} className="ps-9" /></div>}
       />
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
@@ -233,7 +233,7 @@ function DataModel() {
         <div className="space-y-4 min-w-0">
           <Section
             title={lang === 'ar' ? d.titleAr : d.title}
-            subtitle={tx(d.desc)}
+            info={tx(d.desc)}
             actions={
               <div className="flex rounded-lg border p-0.5 text-xs">
                 <button onClick={() => setKeysOnly(true)} className={cn('px-2.5 py-1 rounded-md', keysOnly && 'bg-muted font-medium')}>{tx('Keys')}</button>

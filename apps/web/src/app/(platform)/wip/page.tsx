@@ -29,7 +29,7 @@ export default function WipBoardPage() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={LayoutGrid} title={tx('WIP board')} subtitle={tx('Every panel in the building, where it is and what it is waiting for')} actions={<span className="text-sm text-muted-foreground">{data?.length ?? 0} {tx('panels')}</span>} />
+      <PageHeader icon={LayoutGrid} title={tx('WIP board')} info={tx('Every panel in the building, where it is and what it is waiting for')} actions={<span className="text-sm text-muted-foreground">{data?.length ?? 0} {tx('panels')}</span>} />
       {isLoading ? <Loading /> : !data?.length ? <Empty>{tx('No panels in work')}</Empty> : (
         <div className="flex gap-3 overflow-x-auto pb-4">
           {cols.map((st) => {

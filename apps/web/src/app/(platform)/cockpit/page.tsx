@@ -93,7 +93,7 @@ export default function MainDashboard() {
         icon={Gauge}
         eyebrow={factory ? `${factory.code} · ${pick(factory as unknown as Record<string, unknown>)}` : undefined}
         title={tx('Main dashboard')}
-        subtitle={tx('Output, efficiency, quality and delivery, the floor right now and what needs attention')}
+        info={tx('Output, efficiency, quality and delivery, the floor right now and what needs attention')}
         actions={(
           <div className="flex items-center gap-2">
             <div className="inline-flex rounded-lg border p-0.5 bg-muted/40">
@@ -129,13 +129,13 @@ export default function MainDashboard() {
       </Stagger>
 
       {/* OEE of each department, live (the client's MECH-OEE, ELEC-OEE, CU-OEE) */}
-      <Section icon={Gauge} title={tx('OEE by department, live')} subtitle={tx('Availability × Performance × Quality today so far, against the target; the KPI period below each gauge')} actions={<OeeLink />}>
+      <Section icon={Gauge} title={tx('OEE by department, live')} info={tx('Availability × Performance × Quality today so far, against the target; the KPI period below each gauge')} actions={<OeeLink />}>
         <OeeLiveStrip />
       </Section>
 
       {/* Performance and output */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <Section icon={Gauge} title={tx('Plant performance')} subtitle={tx('Efficiency × quality × delivery: a plant index beside OEE')}>
+        <Section icon={Gauge} title={tx('Plant performance')} info={tx('Efficiency × quality × delivery: a plant index beside OEE')}>
           <GaugeTrio items={[
             { label: tx('Efficiency'), value: effNow, max: 120, target: 95 },
             { label: tx('Quality (FPY)'), value: k.fpy ?? null, target: 95 },
@@ -151,7 +151,7 @@ export default function MainDashboard() {
             </div>
           </div>
         </Section>
-        <Section icon={Activity} title={tx('Output trend')} subtitle={tx('Standard hours earned against direct hours booked, and efficiency, per day')} className="xl:col-span-2">
+        <Section icon={Activity} title={tx('Output trend')} info={tx('Standard hours earned against direct hours booked, and efficiency, per day')} className="xl:col-span-2">
           {t ? (
             <Chart height={300} option={{
               tooltip: { trigger: 'axis' },
@@ -173,7 +173,7 @@ export default function MainDashboard() {
 
       {/* Floor now */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <Section icon={Factory} title={tx('Live floor')} subtitle={tx('Every station by its state now; click an area to open it on the shop floor')} className="xl:col-span-2"
+        <Section icon={Factory} title={tx('Live floor')} info={tx('Every station by its state now; click an area to open it on the shop floor')} className="xl:col-span-2"
           actions={(
             <div className="flex flex-wrap items-center gap-2.5 text-[10px] text-muted-foreground">
               {(['running', 'planned', 'paused', 'andon', 'idle'] as FloorState[]).map((s) => (
@@ -217,7 +217,7 @@ export default function MainDashboard() {
 
       {/* Plan, WIP, quality */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <Section icon={CalendarRange} title={tx('Orders at risk')} subtitle={tx('Projected finish from the schedule against the due date')}
+        <Section icon={CalendarRange} title={tx('Orders at risk')} info={tx('Projected finish from the schedule against the due date')}
           actions={<Link href="/schedule" className="text-xs text-brand-700 dark:text-brand-300 hover:underline inline-flex items-center gap-1">{tx('Schedule')}<ArrowRight className="w-3 h-3 rtl:rotate-180" /></Link>}>
           {atRisk.length ? (
             <ul className="space-y-2.5">
@@ -235,7 +235,7 @@ export default function MainDashboard() {
           ) : <Empty>{tx('No open orders')}</Empty>}
         </Section>
 
-        <Section icon={Boxes} title={tx('WIP by stage')} subtitle={tx('Each panel counted once, at its earliest open stage')}
+        <Section icon={Boxes} title={tx('WIP by stage')} info={tx('Each panel counted once, at its earliest open stage')}
           actions={<Link href="/wip" className="text-xs text-brand-700 dark:text-brand-300 hover:underline">{tx('WIP board')}</Link>}>
           {d.wipByStage.length ? (
             <Chart height={Math.max(160, d.wipByStage.length * 44)} option={{
@@ -248,7 +248,7 @@ export default function MainDashboard() {
           ) : <Empty>{tx('No panels in work')}</Empty>}
         </Section>
 
-        <Section icon={ShieldAlert} title={tx('NCR Pareto, 90 days')} subtitle={tx('By defect code, with the cumulative share')}
+        <Section icon={ShieldAlert} title={tx('NCR Pareto, 90 days')} info={tx('By defect code, with the cumulative share')}
           actions={<Link href="/quality" className="text-xs text-brand-700 dark:text-brand-300 hover:underline">{tx('NCRs')}</Link>}>
           {pareto.length ? (
             <Chart height={270} option={{
@@ -269,7 +269,7 @@ export default function MainDashboard() {
 
       {/* Quality, error-proofing, attention */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <Section icon={FlaskConical} title={tx('First-pass yield by week')} subtitle={tx('Routine tests, first attempts only')}>
+        <Section icon={FlaskConical} title={tx('First-pass yield by week')} info={tx('Routine tests, first attempts only')}>
           {d.fpyTrend.length ? (
             <Chart height={240} option={{
               tooltip: { trigger: 'axis' },
@@ -285,7 +285,7 @@ export default function MainDashboard() {
           ) : <Empty>{tx('No test runs yet')}</Empty>}
         </Section>
 
-        <Section icon={ScanLine} title={tx('Error-proofing, 30 days')} subtitle={tx('Wrong parts stopped at the scan and joints torqued right first time')}>
+        <Section icon={ScanLine} title={tx('Error-proofing, 30 days')} info={tx('Wrong parts stopped at the scan and joints torqued right first time')}>
           <GaugeTrio height={180} items={[
             { label: tx('Scan accepted'), value: scanTotal ? (ep.scansAccepted / scanTotal) * 100 : null, target: 95 },
             { label: tx('Torque first time'), value: ep.torqueFirstTimeRight, target: 95 },
@@ -296,7 +296,7 @@ export default function MainDashboard() {
           </div>
         </Section>
 
-        <Section icon={AlarmClock} title={tx('Needs attention')} subtitle={tx('Andon calls, safety alerts and open NCRs')}>
+        <Section icon={AlarmClock} title={tx('Needs attention')} info={tx('Andon calls, safety alerts and open NCRs')}>
           <div className="grid grid-cols-3 gap-2 mb-3">
             <Link href="/orders" className="rounded-lg border px-2.5 py-2 hover:bg-muted/40"><div className="flex items-center gap-1 text-[10px] uppercase text-muted-foreground"><PauseOctagon className="w-3 h-3" />{tx('Blocked orders')}</div><div className={cn('text-lg font-bold', d.orders.blocked && 'text-rose-600')}>{d.orders.blocked}</div></Link>
             <Link href="/materials" className="rounded-lg border px-2.5 py-2 hover:bg-muted/40"><div className="flex items-center gap-1 text-[10px] uppercase text-muted-foreground"><PackageX className="w-3 h-3" />{tx('Short kit lines')}</div><div className={cn('text-lg font-bold', (k.shortages ?? 0) > 0 && 'text-amber-600')}>{k.shortages ?? 0}</div></Link>

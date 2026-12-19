@@ -31,7 +31,7 @@ export default function JobsPage() {
   return (
     <Page>
       <PageHeader icon={Route} eyebrow={tx('Planning')} title={tx('Job journey')}
-        subtitle={tx('Follow one job from the PRIF to the archived record: its work orders, units and stages, where each order stands and who it waits on')} />
+        info={tx('Follow one job from the PRIF to the archived record: its work orders, units and stages, where each order stands and who it waits on')} />
       <Section>
         <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (rows.length === 1) router.push(jobHref(rows[0].jobNo)); }}>
           <div className="relative flex-1 min-w-[240px]">

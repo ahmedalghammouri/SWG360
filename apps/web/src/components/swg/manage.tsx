@@ -33,6 +33,7 @@ import { CellValue } from '@/components/swg/cell-value';
 import { ExcelMenu } from '@/components/swg/excel-menu';
 import { RecordFields, editableFields, formFields, initialValues, isRequired, toPayload } from '@/components/swg/record-form';
 import { ConfirmDialog, Toggle } from '@/components/swg/form-bits';
+import { InfoTip } from '@/components/swg/info-tip';
 
 export type Row = Record<string, unknown> & { id: string };
 interface ListAnswer { rows: Row[]; total: number; page: number; pageSize: number }
@@ -473,8 +474,8 @@ function RecordSheet({ meta, model, row, columns, kids, noun, canWrite, wording,
           )}
           {kids.map((k) => (
             <TabsContent key={k.resource + k.parentField} value={k.resource + k.parentField} className="mt-3">
-              {kids.length === 1 && <div className="text-sm font-semibold mb-1">{tx(k.title)}</div>}
-              {k.hint && <p className="text-xs text-muted-foreground mb-2">{tx(k.hint)}</p>}
+              {kids.length === 1 && <div className="text-sm font-semibold mb-1 flex items-center gap-1">{tx(k.title)}{k.hint && <InfoTip>{tx(k.hint)}</InfoTip>}</div>}
+              {kids.length > 1 && k.hint && <div className="flex justify-end -mb-1"><InfoTip align="end">{tx(k.hint)}</InfoTip></div>}
               <Manage embedded resource={k.resource} title={k.title} noun={k.noun} columns={k.columns} fields={k.fields} sort={k.sort} autoNumber={k.autoNumber}
                 fixed={{ [k.parentField]: row.id }} pickers={k.pickers} labels={k.labels} hints={k.hints} render={k.render} choices={k.choices} extra={k.extra} children={k.children} />
             </TabsContent>
