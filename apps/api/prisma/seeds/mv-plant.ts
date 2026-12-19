@@ -354,11 +354,11 @@ export async function seedMvPlant(c: MvContext) {
   // ═════════════════════════════════════════════════════════ projects, documents, BOM, nameplates
   const custId = (await prisma.customer.create({ data: { factoryId: F, code: 'C-NGU', name: 'National Grid Utility Contracting Co.', nameAr: 'الشركة الوطنية لمقاولات الشبكات الكهربائية', country: 'SA', specRef: 'NGU-MV-SPEC-03' } })).id;
   cust['C-NGU'] = custId;
-  const mvProjects: Array<[string, string, string, string]> = [
-    ['G26-009', '33/11 kV substation — 11 kV switchgear line-up', 'Ras Tanura', 'ACTIVE'], ['G26-007', '11 kV ring main substation package', 'Jubail', 'ACTIVE'],
-    ['G26-002', '11 kV switchgear for industrial substation', 'Dammam', 'ACTIVE'], ['G26-004', '11 kV feeder panels for water plant', 'Al Khobar', 'ACTIVE'],
+  const mvProjects: Array<[string, string, string, string, string]> = [
+    ['G26-009', '33/11 kV substation — 11 kV switchgear line-up', 'محطة تحويل 33/11 ك.ف — لوحات 11 ك.ف', 'Ras Tanura', 'ACTIVE'], ['G26-007', '11 kV ring main substation package', 'حزمة محطة الحلقة الرئيسية 11 ك.ف', 'Jubail', 'ACTIVE'],
+    ['G26-002', '11 kV switchgear for industrial substation', 'لوحات 11 ك.ف لمحطة تحويل صناعية', 'Dammam', 'ACTIVE'], ['G26-004', '11 kV feeder panels for water plant', 'لوحات مغذيات 11 ك.ف لمحطة مياه', 'Al Khobar', 'ACTIVE'],
   ];
-  for (const [code, name, site, status] of mvProjects) proj[code] = (await prisma.project.create({ data: { factoryId: F, customerId: custId, code, name, siteLocation: site, fatRequired: true, witnessRequired: true, dossierTemplate: 'STD-MV', status: status as 'ACTIVE' | 'CLOSED', consultant: 'Al-Bunyan Engineering Consultants' } })).id;
+  for (const [code, name, nameAr, site, status] of mvProjects) proj[code] = (await prisma.project.create({ data: { factoryId: F, customerId: custId, code, name, nameAr, siteLocation: site, fatRequired: true, witnessRequired: true, dossierTemplate: 'STD-MV', status: status as 'ACTIVE' | 'CLOSED', consultant: 'Al-Bunyan Engineering Consultants' } })).id;
 
   type BomLine = [string | null, string | null, string, number, number | null, boolean];
   const bomMV: BomLine[] = [

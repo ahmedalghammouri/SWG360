@@ -131,7 +131,7 @@ export function UnitCard({ unit, data, onClose, onZoom, onMove }: { unit: TwinUn
     <Card title={<span dir="ltr" className="font-mono">{unit.serial}</span>} onClose={onClose}>
       <div className="flex flex-wrap items-center gap-2"><span className="w-3 h-3 rounded-sm" style={{ background: unitColor(unit) }} /><StatusPill status={unit.status} /><span className="text-xs text-muted-foreground" dir="ltr">{unit.tag}</span></div>
       <Row k={tx('Order')}><Mono className="text-xs">{unit.orderNo}</Mono>{unit.jobNo && <> · <Mono className="text-xs">{unit.jobNo}</Mono></>}</Row>
-      {unit.project && <Row k={tx('Project')}><Mono className="text-xs">{unit.project.code}</Mono> {unit.project.name}</Row>}
+      {unit.project && <Row k={tx('Project')}><Mono className="text-xs">{unit.project.code}</Mono> <bdi>{pick(unit.project)}</bdi></Row>}
       <Row k={tx('Position')}>
         {area ? pick(area) : '—'}{unit.slot && <> · <Mono className="text-xs">{unit.slot.id}</Mono></>}
         {unit.slot?.kind === 'kit' && <span className="ms-1 text-xs text-muted-foreground">({tx('kit waiting for a bay')})</span>}

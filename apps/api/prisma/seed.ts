@@ -235,6 +235,7 @@ async function main() {
   const cust: Record<string, string> = {};
   for (const [code, name, nameAr] of custDefs) cust[code] = (await prisma.customer.create({ data: { factoryId: F, code, name, nameAr, country: 'SA', specRef: `${code}-SPEC-01` } })).id;
 
+  const projAr: Record<string, string> = {'P-2618': 'محطة المدينة الصناعية الثانية بالدمام — لوحات الجهد المنخفض', 'P-2622': 'برج الخبر متعدد الاستخدامات — اللوحات الرئيسية والفرعية', 'P-2630': 'مصنع عمليات الجبيل — مراكز التحكم في المحركات', 'P-2601': 'التجمع الصحي بالرياض — لوحات المبنى A', 'P-2607': 'مجمع الدمام اللوجستي — لوحات التوزيع'};
   const projDefs: Array<[string, string, string, string, boolean, boolean]> = [
     ['P-2618', 'Substation Dammam 2nd Industrial City — LV switchboards', 'C-EUD', 'Dammam', true, true],
     ['P-2622', 'Khobar Mixed-Use Tower — MDB and SMDBs', 'C-KMD', 'Al Khobar', true, false],
@@ -243,7 +244,7 @@ async function main() {
     ['P-2607', 'Dammam Logistics Park — distribution boards', 'C-EUD', 'Dammam', false, false],
   ];
   const proj: Record<string, string> = {};
-  for (const [code, name, c, site, fat, witness] of projDefs) proj[code] = (await prisma.project.create({ data: { factoryId: F, customerId: cust[c], code, name, siteLocation: site, fatRequired: fat, witnessRequired: witness, penaltyClause: code === 'P-2618', dossierTemplate: 'STD-LV', status: ['P-2601', 'P-2607'].includes(code) ? 'CLOSED' : 'ACTIVE' } })).id;
+  for (const [code, name, c, site, fat, witness] of projDefs) proj[code] = (await prisma.project.create({ data: { factoryId: F, customerId: cust[c], code, name, nameAr: projAr[code], siteLocation: site, fatRequired: fat, witnessRequired: witness, penaltyClause: code === 'P-2618', dossierTemplate: 'STD-LV', status: ['P-2601', 'P-2607'].includes(code) ? 'CLOSED' : 'ACTIVE' } })).id;
 
   // ════════════════════════════════════════════════════════════ configuration
   const stageDefs: Array<[string, string, string, string]> = [['KIT', 'Kitting', 'التجهيز', '#64748b'], ['MECH', 'Mechanical', 'الميكانيكا', '#0ea5e9'], ['BUSBAR', 'Busbar', 'القضبان', '#f59e0b'], ['DEVICE', 'Devices', 'الأجهزة', '#8b5cf6'], ['WIRING', 'Wiring', 'التوصيل', '#6366f1'], ['IPQC', 'In-process QC', 'فحص أثناء التصنيع', '#14b8a6'], ['FINAL', 'Final assembly', 'التجميع النهائي', '#22c55e'], ['TEST', 'Routine test', 'الاختبار', '#ef4444'], ['FAT', 'FAT', 'القبول', '#ec4899'], ['PACK', 'Packing', 'التغليف', '#0B5134']];

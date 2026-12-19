@@ -159,7 +159,7 @@ function OrderPrep({ id, canWrite, canApprove, canResume }: { id: string; canWri
           </div>
         }>
         <Facts cols={4} items={[
-          [tx('Project'), `${sol.salesOrder?.project?.code ?? ''} ${sol.salesOrder?.project?.name ?? ''}`],
+          [tx('Project'), <span key="p"><Mono>{sol.salesOrder?.project?.code ?? ''}</Mono> <bdi>{pick(sol.salesOrder?.project)}</bdi></span>],
           [tx('Job / item'), o.jobNo ? <Link key="j" href={`/jobs/${encodeURIComponent(o.jobNo)}`} className="underline underline-offset-2" title={tx('Job journey')}><Mono>{o.jobNo} / {o.itemNo}</Mono></Link> : <Mono key="j">{o.jobNo} / {o.itemNo}</Mono>],
           [tx('Unit tag'), sol.tag ?? '—'],
           [tx('Family'), pick(o.family) || '—'],

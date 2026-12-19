@@ -736,14 +736,15 @@ export class ProductionService {
       ? await this.prisma.designBomLine.findMany({ where: { designBomId: order.designBomId, operationCode: op.opNo }, include: { item: true } })
       : [];
 
-    const reject = async (reason: ScanRejectReason, message: string, extra: { inventoryUnitId?: string; expectedItemId?: string; lineId?: string } = {}) => {
+    const reject = async (reason: ScanRejectReason, said: Said, extra: { inventoryUnitId?: string; expectedItemId?: string; lineId?: string } = {}) => {
+      const message = said.message;
       const ev = await this.prisma.scanEvent.create({
         data: { factoryId, stationId: op.stationId, panelId: op.panelId, operationId: op.id, designBomLineId: extra.lineId, scannedCode: code, inventoryUnitId: extra.inventoryUnitId, expectedItemId: extra.expectedItemId, result: 'REJECTED', rejectReason: reason, message, userId: user.id },
       });
       if (reason === 'WRONG_ITEM' || reason === 'WRONG_RATING') {
         this.core.emit('swg.scan.rejected', { factoryId, title: `Wrong part blocked on ${op.panel.serialNo}`, message, link: `/station/traveler/${op.panelId}` });
       }
-      return { result: 'REJECTED' as const, reason, message, scanEventId: ev.id };
+      return { result: 'REJECTED' as const, reason, message, i18n: said.i18n, scanEventId: ev.id };
     };
 
     const raw = code.replace(/^SWG360:(IU|L):/i, '');
@@ -751,7 +752,7 @@ export class ProductionService {
       where: { factoryId, OR: [{ serialNo: raw }, { lotNo: raw }] },
       include: { item: { include: { itemClass: true } }, holds: { where: { status: 'ACTIVE' } } },
     });
-    if (!unit) return reject('UNKNOWN_SERIAL', `${raw} is not a received serial or lot`);
+    if (!unit) return reject('UNKNOWN_SERIAL', say`${raw} is not a received serial or lot`);
 
     // Open lines of this operation, the one picked on screen first.
     const remaining: typeof lines = [];
@@ -760,14 +761,14 @@ export class ProductionService {
       if (Number(inst._sum.quantity ?? 0) < Number(l.quantity)) remaining.push(l);
     }
     remaining.sort((a, b) => a.lineNo - b.lineNo);
-    if (!remaining.length) return reject('NOT_IN_KIT', `Nothing left to fit at operation ${op.opNo}`, { inventoryUnitId: unit.id });
+    if (!remaining.length) return reject('NOT_IN_KIT', say`Nothing left to fit at operation ${op.opNo}`, { inventoryUnitId: unit.id });
     // A position picked on the screen is binding: the part must suit that position,
     // even if it would fit another open position of the same operation.
     if (body.designBomLineId) {
       const picked = remaining.find((l) => l.id === body.designBomLineId);
       if (!picked) {
         const done = lines.find((l) => l.id === body.designBomLineId);
-        return reject('NOT_IN_KIT', done ? `${done.position ?? 'Line ' + done.lineNo} is already fitted` : 'That position is not part of this operation', { inventoryUnitId: unit.id });
+        return reject('NOT_IN_KIT', done ? say`${done.position ?? 'Line ' + done.lineNo} is already fitted` : word('That position is not part of this operation'), { inventoryUnitId: unit.id });
       }
       remaining.splice(0, remaining.length, picked);
     }
@@ -787,20 +788,24 @@ export class ProductionService {
     if (!line) {
       const expected = remaining.find((l) => l.item.itemClassId && l.item.itemClassId === unit.item.itemClassId) ?? remaining[0];
       const sameClass = expected.item.itemClassId && expected.item.itemClassId === unit.item.itemClassId;
-      const ratingNote = sameClass && expected.item.ratingA !== unit.item.ratingA ? ` (${unit.item.ratingA ?? '?'} A scanned, ${expected.item.ratingA ?? '?'} A required)` : '';
+      const want = `${expected.item.itemNo} ${expected.item.description}`;
+      const where = expected.position ?? `line ${expected.lineNo}`;
+      const got = `${unit.item.itemNo} ${unit.item.description}`;
       return reject(sameClass ? 'WRONG_RATING' : 'WRONG_ITEM',
-        `Expected ${expected.item.itemNo} ${expected.item.description} at ${expected.position ?? 'line ' + expected.lineNo}; scanned ${unit.item.itemNo} ${unit.item.description}${ratingNote}`,
+        sameClass && expected.item.ratingA !== unit.item.ratingA
+          ? say`Expected ${want} at ${where}; scanned ${got} (${unit.item.ratingA ?? '?'} A scanned, ${expected.item.ratingA ?? '?'} A required)`
+          : say`Expected ${want} at ${where}; scanned ${got}`,
         { inventoryUnitId: unit.id, expectedItemId: expected.itemId, lineId: expected.id });
     }
 
-    if (unit.status === 'INSTALLED' || unit.status === 'CONSUMED') return reject('ALREADY_INSTALLED', `${raw} is already fitted in another panel`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
-    if (unit.status === 'ON_HOLD' || unit.holds.length) return reject('ON_HOLD', `${raw} is on hold${unit.holds[0] ? ` (${unit.holds[0].holdNo})` : ''}`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
-    if (unit.status === 'QUARANTINE' || unit.iqcStatus === 'PENDING' || unit.iqcStatus === 'FAILED') return reject('IQC_PENDING', `${raw} has not been released by incoming inspection (${unit.iqcStatus})`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
-    if (unit.status === 'REJECTED' || unit.status === 'SCRAPPED') return reject('ON_HOLD', `${raw} is ${unit.status.toLowerCase()}`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
-    if (unit.expiryDate && unit.expiryDate < new Date()) return reject('EXPIRED_CERT', `${raw} expired on ${unit.expiryDate.toISOString().slice(0, 10)}`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
+    if (unit.status === 'INSTALLED' || unit.status === 'CONSUMED') return reject('ALREADY_INSTALLED', say`${raw} is already fitted in another panel`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
+    if (unit.status === 'ON_HOLD' || unit.holds.length) return reject('ON_HOLD', unit.holds[0] ? say`${raw} is on hold (${unit.holds[0].holdNo})` : say`${raw} is on hold`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
+    if (unit.status === 'QUARANTINE' || unit.iqcStatus === 'PENDING' || unit.iqcStatus === 'FAILED') return reject('IQC_PENDING', say`${raw} has not been released by incoming inspection (${word(unit.iqcStatus)})`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
+    if (unit.status === 'REJECTED' || unit.status === 'SCRAPPED') return reject('ON_HOLD', say`${raw} is ${word(unit.status.toLowerCase())}`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
+    if (unit.expiryDate && unit.expiryDate < new Date()) return reject('EXPIRED_CERT', say`${raw} expired on ${unit.expiryDate.toISOString().slice(0, 10)}`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
 
     const qty = unit.serialNo ? 1 : Number(line.quantity);
-    if (!unit.serialNo && Number(unit.remainingQty) < qty) return reject('NOT_IN_KIT', `Lot ${raw} has ${unit.remainingQty} left, ${qty} needed`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
+    if (!unit.serialNo && Number(unit.remainingQty) < qty) return reject('NOT_IN_KIT', say`Lot ${raw} has ${String(unit.remainingQty)} left, ${qty} needed`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
 
     const ev = await this.prisma.scanEvent.create({
       data: { factoryId, stationId: op.stationId, panelId: op.panelId, operationId: op.id, designBomLineId: line.id, scannedCode: code, inventoryUnitId: unit.id, expectedItemId: line.itemId, result: 'ACCEPTED', message: `${unit.item.itemNo} fitted at ${line.position ?? 'line ' + line.lineNo}`, userId: user.id, deviationId },
@@ -815,7 +820,7 @@ export class ProductionService {
     });
     await this.core.ledger({ factoryId, type: 'ISSUE_TO_WIP', itemId: unit.itemId, inventoryUnitId: unit.id, quantity: qty, fromLocationId: unit.locationId, productionOrderId: order.id, panelId: op.panelId, reference: `${op.panel.serialNo} ${line.position ?? ''}`.trim(), userId: user.id });
     await this.core.edge(factoryId, 'INVENTORY_UNIT', unit.id, 'PANEL', op.panelId, 'INSTALLED_IN', ev.id);
-    return { result: 'ACCEPTED' as const, message: ev.message, scanEventId: ev.id, installedId: inst.id, line: { id: line.id, position: line.position, itemNo: line.item.itemNo }, deviationId };
+    return { result: 'ACCEPTED' as const, message: ev.message, i18n: say`${unit.item.itemNo} fitted at ${line.position ?? `${line.lineNo}`}`.i18n, scanEventId: ev.id, installedId: inst.id, line: { id: line.id, position: line.position, itemNo: line.item.itemNo }, deviationId };
   }
 
   // ═════════════════════════════════════════════════════════ torque

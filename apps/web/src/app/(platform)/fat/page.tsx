@@ -110,7 +110,7 @@ function Fat() {
 }
 
 function FatDetail({ fat, fat2, canRun }: { fat: Any; fat2?: Any; canRun: boolean }) {
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   const router = useRouter();
   const id = fat.id;
   const [desc, setDesc] = useState('');
@@ -154,7 +154,7 @@ function FatDetail({ fat, fat2, canRun }: { fat: Any; fat2?: Any; canRun: boolea
           </div>
         }>
         <Facts cols={3} items={[
-          [tx('Project'), `${fat.project?.code ?? ''} ${fat.project?.name ?? ''}`],
+          [tx('Project'), <span key="p"><Mono>{fat.project?.code ?? ''}</Mono> <bdi>{pick(fat.project)}</bdi></span>],
           [tx('Scheduled'), fmtDate(fat.scheduledAt, true)],
           [tx('Lead'), fat.lead?.name ?? '—'],
           [tx('Customer witness'), fat.customerWitness ?? '—'],
