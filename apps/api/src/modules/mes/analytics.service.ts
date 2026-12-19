@@ -4,6 +4,7 @@ import type { Department, KpiDirection } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { type Actor, factoryOf, requirePermission, round1 } from './common';
 import { KPI_CATALOG, type KpiDef } from './kpi.catalog';
+import { OeeService } from './oee.service';
 
 type Val = { value: number | null; numerator?: number | null; denominator?: number | null; note?: string };
 const pct = (n: number, d: number): Val => ({ value: d ? round1((n / d) * 100) : null, numerator: n, denominator: d });
@@ -33,6 +34,7 @@ export const REPORTS: Array<{ code: string; title: string; titleAr: string; freq
   { code: 'daily-production', title: 'Daily Production Report', titleAr: 'تقرير الإنتاج اليومي', frequency: 'DAILY', days: 1 },
   { code: 'shift', title: 'Shift Report', titleAr: 'تقرير الوردية', frequency: 'DAILY', days: 1 },
   { code: 'downtime', title: 'Downtime Report', titleAr: 'تقرير التوقفات', frequency: 'DAILY', days: 1 },
+  { code: 'oee', title: 'OEE Report', titleAr: 'تقرير الفعالية الكلية (OEE)', frequency: 'WEEKLY', days: 7 },
   { code: 'material-consumption', title: 'Material Consumption Report', titleAr: 'تقرير استهلاك المواد', frequency: 'DAILY', days: 1 },
   { code: 'operator-productivity', title: 'Operator Productivity Report', titleAr: 'تقرير إنتاجية المشغلين', frequency: 'DAILY', days: 1 },
   { code: 'rework', title: 'Rework Report', titleAr: 'تقرير إعادة العمل', frequency: 'DAILY', days: 1 },
@@ -56,7 +58,7 @@ export const REPORTS: Array<{ code: string; title: string; titleAr: string; freq
  */
 @Injectable()
 export class AnalyticsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly oee: OeeService) {}
 
   private range(q: { from?: string; to?: string }, days = 30) {
     const to = q.to ? new Date(q.to) : new Date();
@@ -169,17 +171,9 @@ export class AnalyticsService {
         const avail = emps * (SHIFT_MIN[dept] ?? 540) * workDays(from, to);
         return { ...pct(lab.direct, avail), note: 'headcount × shift' };
       }
-      case 'oee': {
-        const lab = await this.labour(factoryId, dept, from, to);
-        const ops = await this.deptOps(factoryId, dept, from, to);
-        const std = ops.reduce((a, o) => a + (o.stdMinutes ?? 0), 0);
-        const f = await this.iqiFirst(factoryId, from, to);
-        if (!lab.direct) return { value: null, note: 'No labour booked' };
-        const A = lab.direct / (lab.direct + lab.waiting);
-        const P = Math.min(1, std / lab.direct);
-        const Q = f.total ? f.passed / f.total : 1;
-        return { value: round1(A * P * Q * 100), numerator: round1(A * 100), denominator: round1(P * 100), note: `A ${round1(A * 100)}% × P ${round1(P * 100)}% × Q ${round1(Q * 100)}%` };
-      }
+      case 'oee':
+        // Availability × Performance × Quality against the crew's planned shift hours (OeeService)
+        return this.oee.kpiValue(factoryId, dept, from, to);
       case 'wiring_error': {
         const recs = await this.prisma.wiringCheckRecord.findMany({ where: { factoryId, createdAt: { gte: from, lt: to } }, select: { panelId: true, result: true } });
         const panels = new Set(recs.map((r) => r.panelId));
@@ -240,14 +234,9 @@ export class AnalyticsService {
         const r = await this.copperRun(factoryId, from, to);
         return pct(r.run, r.available);
       }
-      case 'cu_oee': {
-        const r = await this.copperRun(factoryId, from, to);
-        if (!r.run) return { value: null, note: 'No machine run time' };
-        const A = r.run / (r.run + r.unplanned);
-        const P = Math.min(1, r.ideal / r.run);
-        const Q = r.total ? r.good / r.total : 1;
-        return { value: round1(A * P * Q * 100), numerator: round1(A * 100), denominator: round1(P * 100), note: `A ${round1(A * 100)}% × P ${round1(P * 100)}% × Q ${round1(Q * 100)}%` };
-      }
+      case 'cu_oee':
+        // Availability × Performance × Quality of the copper machines against the copper shifts (OeeService)
+        return this.oee.kpiValue(factoryId, 'COPPER', from, to);
       case 'fat_fpy':
       case 'fat_rework': {
         const fps = await this.prisma.fatPanel.findMany({ where: { fat: { factoryId, round: 1, status: { in: ['PASSED', 'PASSED_WITH_PUNCH', 'FAILED'] }, completedAt: { gte: from, lt: to } } }, include: { fat: { include: { punchItems: { select: { panelId: true } } } } } });
@@ -541,6 +530,20 @@ export class AnalyticsService {
           ...waits.map((w) => ({ start: w.startAt.toISOString(), source: `Crew ${w.operation.department?.toLowerCase() ?? ''}`.trim(), kind: 'WAITING', cause: w.reasonCode?.name ?? w.note ?? '-', minutes: round1(w.minutes ?? 0), open: !w.endAt })),
         ].sort((a, b) => a.start.localeCompare(b.start));
         return { ...base, columns: c(['start', 'Start'], ['source', 'Machine / crew'], ['kind', 'Type'], ['cause', 'Cause'], ['minutes', 'Minutes'], ['open', 'Still open']), rows, summary: { events: rows.length, hours: round1(rows.reduce((a, r) => a + r.minutes, 0) / 60) } };
+      }
+      case 'oee': {
+        const r = await this.oee.period(user, { from: from.toISOString(), to: to.toISOString() });
+        const rows: Array<Record<string, unknown>> = [];
+        for (const d of r.departments) {
+          const top = d.result.losses[0];
+          rows.push({ date: 'Period', department: d.department, plannedH: round1(d.result.time.planned / 60), operatingH: round1(d.result.time.operating / 60), availability: d.result.availability, performance: d.result.performance, quality: d.result.quality, oee: d.result.oee, target: d.targetText ?? '-', status: d.status, topLoss: top ? `${top.label} (${round1(top.minutes / 60)} h)` : '-' });
+          for (const t of d.trend) rows.push({ date: t.at, department: d.department, plannedH: null, operatingH: null, availability: t.availability, performance: t.performance, quality: t.quality, oee: t.oee, target: d.targetText ?? '-', status: kpiStatus(t.oee, d.target, 'HIGHER_BETTER'), topLoss: '' });
+        }
+        return {
+          ...base, columns: c(['date', 'Day'], ['department', 'Department'], ['plannedH', 'Planned production h'], ['operatingH', 'Operating h'], ['availability', 'Availability %'], ['performance', 'Performance %'], ['quality', 'Quality %'], ['oee', 'OEE %'], ['target', 'Target'], ['status', 'Status'], ['topLoss', 'Biggest loss']),
+          rows,
+          summary: Object.fromEntries(r.departments.map((d) => [`OEE ${d.department}`, d.result.oee ?? '—'])),
+        };
       }
       case 'material-consumption':
       case 'inventory-consumption': {

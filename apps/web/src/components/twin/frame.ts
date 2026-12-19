@@ -236,9 +236,10 @@ const shareOf = (n: number, of: number, basis: AreaShare['basis']): AreaShare =>
  * the same rule: units against unit positions (or running machines against
  * machines), and the share of units late or on hold (or of machines down).
  */
-export function areaHeat(data: TwinState, frame: Frame): Record<string, { load: AreaShare | null; delay: AreaShare | null }> {
-  if (frame.live) return Object.fromEntries(data.areas.map((a) => [a.code, { load: a.load, delay: a.delay }]));
-  const out: Record<string, { load: AreaShare | null; delay: AreaShare | null }> = {};
+export function areaHeat(data: TwinState, frame: Frame): Record<string, { load: AreaShare | null; delay: AreaShare | null; oee: AreaShare | null }> {
+  if (frame.live) return Object.fromEntries(data.areas.map((a) => [a.code, { load: a.load, delay: a.delay, oee: a.oee ?? null }]));
+  // OEE is measured on the live records only: a replay or the forecast shows the floor without it
+  const out: Record<string, { load: AreaShare | null; delay: AreaShare | null; oee: AreaShare | null }> = {};
   for (const a of data.areas) {
     const units = frame.units.filter((u) => u.area === a.code);
     const machines = data.machines.filter((m) => m.area === a.code && m.type !== 'CRANE');
@@ -246,6 +247,7 @@ export function areaHeat(data: TwinState, frame: Frame): Record<string, { load: 
     out[a.code] = {
       load: a.positions ? shareOf(units.filter((u) => u.form !== 'kit').length, a.positions, 'positions') : machines.length ? shareOf(machines.filter((m) => state(m) === 'RUNNING').length, machines.length, 'machines') : null,
       delay: units.length ? shareOf(units.filter((u) => u.held || u.late || u.blocked).length, units.length, 'units') : machines.length ? shareOf(machines.filter((m) => state(m) === 'DOWN').length, machines.length, 'machines') : null,
+      oee: null,
     };
   }
   return out;

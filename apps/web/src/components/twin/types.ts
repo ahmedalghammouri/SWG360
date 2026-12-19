@@ -16,7 +16,9 @@ export type AlertKind = 'hold' | 'lot-hold' | 'andon' | 'machine-down' | 'blocke
 
 export interface TwinFact { k: string; v: number | string; tone?: FactTone }
 /** A share of an area for the floor heat map: n of `of` as a whole percentage, and what is counted. */
-export interface AreaShare { n: number; of: number; pct: number; basis: 'positions' | 'machines' | 'units' }
+export interface AreaShare { n: number; of: number; pct: number; basis: 'positions' | 'machines' | 'units' | 'oee' }
+/** OEE today and its three factors (Availability × Performance × Quality). */
+export interface TwinOee { oee: number | null; availability: number | null; performance: number | null; quality: number | null }
 export interface TwinInfoRow { code: string; text: string; textAr?: string | null; status?: string | null; link?: string | null }
 
 export interface TwinArea {
@@ -27,6 +29,9 @@ export interface TwinArea {
   load: AreaShare | null;
   /** Share of its units that are late, on hold or blocked, or of its machines that are down. */
   delay: AreaShare | null;
+  /** OEE today of the department that works in this bay (mechanical, electrical or copper), when it is one. */
+  oee?: AreaShare | null;
+  oeeDept?: string | null;
   tools: Array<{ assetNo: string; name: string; status: string; due: string | null }>;
   facts: TwinFact[]; rows: TwinInfoRow[];
 }
@@ -47,6 +52,8 @@ export interface TwinMachine {
   job: { cwoId: string; cwoNo: string; step: string; stepAr: string | null; qty: number; since: string | null; operator: string | null; operatorAr: string | null } | null;
   queue: Array<{ cwoId: string; cwoNo: string; step: string; stepAr: string | null }>;
   nextPmDue: string | null;
+  /** OEE of the machine today so far (copper machines). */
+  oee?: TwinOee | null;
 }
 
 export interface TwinUnit {
@@ -81,6 +88,8 @@ export interface TwinAlert {
 
 export interface TwinState {
   generatedAt: string;
+  /** OEE of each department today so far and over its KPI period. */
+  oee?: { at: string; day: string; isToday: boolean; departments: Array<TwinOee & { department: string; code: string; target: number | null; targetText: string | null; status: string; period: TwinOee & { days: number } }> } | null;
   scene: {
     id: string; name: string; level: string; factory: string | null; factoryAr: string | null;
     building: { w: number; d: number; h: number };
@@ -357,7 +366,7 @@ export const ZONE_COLOR: Record<string, string> = {
 
 // ── floor heat map
 /** What the floor of the areas shows: what kind of area it is, how full it is, or how much of its work is held up. */
-export type AreaMode = 'type' | 'load' | 'delay';
+export type AreaMode = 'type' | 'load' | 'delay' | 'oee';
 export type HeatKind = Exclude<AreaMode, 'type'>;
 /**
  * Five steps of one hue per figure, light to dark on the light floor and dark
@@ -368,15 +377,17 @@ export type HeatKind = Exclude<AreaMode, 'type'>;
 export const HEAT_RAMP: Record<HeatKind, { light: string[]; dark: string[] }> = {
   load: { light: ['#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'], dark: ['#1757ac', '#2370cd', '#338ced', '#84b9f3', '#cce3fd'] },
   delay: { light: ['#ee955c', '#dc701c', '#b85902', '#8d4302', '#622b00'], dark: ['#924500', '#bc5b03', '#e37725', '#fca169', '#fed4bb'] },
+  // OEE reads bad to good: red below 40%, amber up to the 70% target, green at or above it
+  oee: { light: ['#e5484d', '#f08c4b', '#f2c14e', '#52b788', '#1b7a50'], dark: ['#c93c41', '#d9773a', '#d6a73c', '#3f9f72', '#6cc497'] },
 };
 /** The floor an area shows in a heat map when there is nothing to colour. */
 export const HEAT_FLOOR = { light: '#f8fafc', dark: '#1b2029' };
 /** Upper edge of each step, in per cent; the last step is everything above. */
-export const HEAT_EDGES: Record<HeatKind, number[]> = { load: [25, 50, 75, 100], delay: [10, 25, 50, 75] };
-export const HEAT_LABELS: Record<HeatKind, string[]> = { load: ['1–25%', '26–50%', '51–75%', '76–100%', '> 100%'], delay: ['1–10%', '11–25%', '26–50%', '51–75%', '> 75%'] };
+export const HEAT_EDGES: Record<HeatKind, number[]> = { load: [25, 50, 75, 100], delay: [10, 25, 50, 75], oee: [40, 55, 70, 85] };
+export const HEAT_LABELS: Record<HeatKind, string[]> = { load: ['1–25%', '26–50%', '51–75%', '76–100%', '> 100%'], delay: ['1–10%', '11–25%', '26–50%', '51–75%', '> 75%'], oee: ['0–40%', '41–55%', '56–70%', '71–85%', '> 85%'] };
 /** Step of a share on its ramp, or -1 when it is nothing (no positions, nothing standing, nothing held up). */
 export function heatStep(kind: HeatKind, v: AreaShare | null | undefined): number {
-  if (!v || v.n <= 0) return -1;
+  if (!v || (v.n <= 0 && v.basis !== 'oee')) return -1;
   const i = HEAT_EDGES[kind].findIndex((e) => v.pct <= e);
   return i < 0 ? HEAT_EDGES[kind].length : i;
 }
@@ -385,7 +396,7 @@ export function heatColor(kind: HeatKind, v: AreaShare | null | undefined, dark:
   return i < 0 ? (dark ? HEAT_FLOOR.dark : HEAT_FLOOR.light) : HEAT_RAMP[kind][dark ? 'dark' : 'light'][i];
 }
 /** The figure in a few characters, for a label on the floor: "4/6" positions taken, "2/5" held up. */
-export const heatText = (v: AreaShare | null | undefined) => (v ? `${v.n}/${v.of}` : '—');
+export const heatText = (v: AreaShare | null | undefined) => (v ? (v.basis === 'oee' ? `${Math.round(v.pct)}%` : `${v.n}/${v.of}`) : '—');
 
 /** Vest colour of each department, so crews read at a glance. */
 export const DEPT_COLOR: Record<string, string> = {

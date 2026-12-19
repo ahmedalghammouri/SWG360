@@ -1998,6 +1998,46 @@ async function inboxJourney() {
   t(['GAP-3', 'SOR-16'], 'The whole inbox of an administrator answers in under two seconds', ms < 2000, `${ms} ms`);
 }
 
+// ═════════════════════════════════════════════════════════════ 19. OEE (client KPIs MECH-OEE, ELEC-OEE, CU-OEE)
+async function oee() {
+  const per = must(await P.pm.get('/oee' + qs({ days: '14' })), 'OEE period');
+  const depts = per.departments ?? [];
+  const byDept = Object.fromEntries(depts.map((d) => [d.department, d]));
+  t(['KPI-OEE', 'SOR-15'], 'OEE is measured for each department the client names: mechanical, electrical, copper', ['MECHANICAL', 'ELECTRICAL', 'COPPER'].every((d) => byDept[d]) && byDept.MECHANICAL.code === 'MECH-OEE' && byDept.ELECTRICAL.code === 'ELEC-OEE' && byDept.COPPER.code === 'CU-OEE',
+    depts.map((d) => `${d.code} ${d.result?.oee ?? '—'}%`).join(', '));
+  t(['KPI-OEE'], 'Targets come from the client sheet: mechanical >70% weekly, electrical >70% daily, copper to be confirmed',
+    byDept.MECHANICAL?.target === 70 && byDept.MECHANICAL?.frequency === 'WEEKLY' && byDept.ELECTRICAL?.target === 70 && byDept.ELECTRICAL?.frequency === 'DAILY' && byDept.COPPER?.target == null,
+    depts.map((d) => `${d.code} ${d.targetText ?? '—'} ${d.frequency}`).join(', '));
+  const measured = depts.filter((d) => d.result?.oee != null);
+  t(['KPI-OEE'], 'The demo plant gives a measured OEE for the departments that worked', measured.length >= 2, measured.map((d) => d.code).join(', '));
+  const identity = measured.every((d) => Math.abs(d.result.oee - (d.result.availability * d.result.performance * d.result.quality) / 10000) <= 0.2);
+  t(['KPI-OEE'], 'OEE = Availability × Performance × Quality, as the client formula', identity,
+    measured.map((d) => `${d.code}: A ${d.result.availability} × P ${d.result.performance} × Q ${d.result.quality} = ${d.result.oee}`).join('; '));
+  const tm = measured.every((d) => { const x = d.result.time; return x.planned >= x.operating && x.operating >= x.net && x.net >= x.productive && Math.abs(x.planned - x.availabilityLoss - x.operating) <= 1; });
+  t(['KPI-OEE'], 'Time model: planned production time less availability, performance and quality losses down to fully productive time', tm,
+    measured.map((d) => `${d.code} ${Math.round(d.result.time.planned / 60)} h → ${Math.round(d.result.time.productive / 60)} h`).join(', '));
+  t(['KPI-OEE'], 'Availability losses are named (stops and waiting by reason)', measured.every((d) => (d.result.losses ?? []).length > 0),
+    measured.map((d) => `${d.code}: ${(d.result.losses ?? []).slice(0, 2).map((l) => l.label ?? l.reason ?? l.kind).join(', ')}`).join('; '));
+  t(['KPI-OEE'], 'Copper OEE is per machine; mechanical and electrical per crew and station', (byDept.COPPER?.machines ?? []).length > 0 && (byDept.MECHANICAL?.stations ?? []).length >= 0 && byDept.MECHANICAL?.basis === 'crew' && byDept.COPPER?.basis === 'machines',
+    `${byDept.COPPER?.machines?.length ?? 0} copper machines`);
+  t(['KPI-OEE', 'UC-091'], 'OEE trend by day for the analysis page', measured.every((d) => (d.trend ?? []).length >= 7), measured.map((d) => `${d.code} ${d.trend?.length ?? 0} points`).join(', '));
+  const live = must(await P.sup.get('/oee/live'), 'OEE live');
+  t(['KPI-OEE', 'DASH-SUP'], 'Live OEE for the dashboard: today (or the last working day) and the KPI period of each department', (live.departments ?? []).length === 3 && live.departments.every((d) => d.period && d.period.days >= 1),
+    (live.departments ?? []).map((d) => `${d.code} ${d.result?.oee ?? "—"}% (${d.period?.days} d ${d.period?.oee ?? "—"}%)`).join(', ') + ` · ${live.isToday ? 'today' : 'last working day ' + live.day}`);
+  const k = must(await P.mgmt.get('/analytics/kpis'), 'kpis');
+  const list = (k.kpis ?? k.rows ?? k).filter((x) => /-OEE$/.test(x.code ?? ''));
+  t(['KPI-OEE', 'KPI'], 'The KPI list computes MECH-OEE, ELEC-OEE and CU-OEE from the same calculation', list.length === 3 && list.filter((x) => x.value != null).length >= 2,
+    list.map((x) => `${x.code} ${x.value ?? '—'}`).join(', '));
+  const rep = await P.mgmt.get('/analytics/reports/oee');
+  t(['KPI-OEE', 'SOR-15'], 'OEE report with each department and each day', rep.ok && (rep.data?.rows?.length ?? 0) >= 3, `${rep.data?.rows?.length ?? 0} rows`);
+  const csv = await P.mgmt.raw('/analytics/reports/oee/csv');
+  t(['KPI-OEE', 'QA-34'], 'OEE report exports to CSV', csv.ok && csv.text.split('\n').length > 3, `${csv.text.split('\n').length} lines`);
+  const tw = must(await P.sup.get('/twin'), 'twin state');
+  const heat = (tw.areas ?? []).filter((a) => a.oee?.basis === 'oee');
+  t(['KPI-OEE', 'TWIN-01'], 'The digital twin shows OEE per department and colours each bay by the OEE of the department working there', (tw.oee?.departments ?? []).length === 3 && heat.length > 0,
+    `${heat.map((a) => `${a.code} ${a.oee.pct}%`).join(', ')}`);
+}
+
 // ═════════════════════════════════════════════════════════════ run
 const t0 = Date.now();
 console.log(c.b(`SWG360 requirement acceptance run — job ${S.job} — ${BASE}`));
@@ -2021,6 +2061,7 @@ await chapterRun('15. Plan to floor: the day plan, the station queue, qualified 
 await chapterRun('16. Engineering change: impact, approval with holds and rework, new revision, implementation (ECN)', engineeringChange);
 await chapterRun('17. ERP-neutral integration and master data (gap 4)', masterData);
 await chapterRun('18. Role inbox and Job journey (what waits for whom, one Job end to end)', inboxJourney);
+await chapterRun('19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin', oee);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;

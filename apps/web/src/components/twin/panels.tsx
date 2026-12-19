@@ -177,6 +177,16 @@ export function AreaCard({ area, data, frame, live, onClose, onPick, onZoom, can
         </div>
       )}
       {zones.filter((z) => z.active || !live).map((z) => <div key={z.id} className="rounded-md border border-rose-500/40 bg-rose-500/5 p-2 text-xs"><ShieldAlert className="inline w-3.5 h-3.5 text-rose-600 me-1" /><Mono className="text-xs">{z.code}</Mono> {z.name}{z.requiresPermit ? ` · ${tx('permit required')}` : ''}</div>)}
+      {live && area.oeeDept && (() => {
+        const d = data.oee?.departments.find((x) => x.department === area.oeeDept);
+        return d ? (
+          <Row k={tx('Live OEE')}>
+            <span className="font-mono font-bold">{d.oee == null ? '—' : `${d.oee}%`}</span>
+            <span className="ms-1.5 text-xs text-muted-foreground">{tx(d.department === 'COPPER' ? 'Copper / busbar' : d.department === 'ELECTRICAL' ? 'Electrical' : 'Mechanical')} · {tx('Target')} {d.targetText ?? '—'}</span>
+            <div className="text-xs text-muted-foreground font-mono" dir="ltr">A {d.availability ?? '—'}% · P {d.performance ?? '—'}% · Q {d.quality ?? '—'}%</div>
+          </Row>
+        ) : null;
+      })()}
       <Row k={tx('Units')}>{units.length} {area.positions ? <span className="text-muted-foreground">/ {area.positions} {tx('positions')}</span> : null}{live && area.people ? <span className="ms-2 text-muted-foreground"><HardHat className="inline w-3.5 h-3.5" /> {area.people}</span> : null}</Row>
       {units.length > 0 && (
         <div className="space-y-1 max-h-52 overflow-y-auto pe-1">
@@ -286,8 +296,14 @@ export function MachineCard({ machine, status, areaName, live, onClose }: { mach
           {machine.queue.map((q) => <div key={q.cwoId} className="text-xs"><Link href={`/copper?id=${q.cwoId}`} className="hover:underline"><Mono className="text-xs">{q.cwoNo}</Mono></Link> <span className="text-muted-foreground">{lang === 'ar' ? q.stepAr ?? q.step : q.step}</span></div>)}
         </Row>
       )}
+      {live && machine.oee && (
+        <Row k={tx('Live OEE')}>
+          <span className="font-mono font-bold">{machine.oee.oee == null ? '—' : `${machine.oee.oee}%`}</span>
+          <span className="ms-2 text-xs text-muted-foreground font-mono" dir="ltr">A {machine.oee.availability ?? '—'}% · P {machine.oee.performance ?? '—'}% · Q {machine.oee.quality ?? '—'}%</span>
+        </Row>
+      )}
       {machine.nextPmDue && <Row k={tx('Next PM')}>{fmtDate(machine.nextPmDue)}</Row>}
-      <div className="flex flex-wrap gap-2"><LinkBtn href="/equipment" icon={Cog}>{tx('Equipment')}</LinkBtn></div>
+      <div className="flex flex-wrap gap-2"><LinkBtn href="/equipment" icon={Cog}>{tx('Equipment')}</LinkBtn>{machine.oee && <LinkBtn href="/oee?department=COPPER" icon={Cog}>OEE</LinkBtn>}</div>
     </Card>
   );
 }
@@ -447,14 +463,14 @@ export function Legend({ mode, jobs, replay, areaMode = 'type', dark = false, fo
       <span className="inline-flex items-center gap-1 font-semibold text-rose-600"><span className="w-2.5 h-2.5 rounded-full" style={{ background: HOLD_COLOR }} />{tx('On hold')}</span>
       {areaMode !== 'type' && (
         <div className="basis-full flex flex-wrap items-center gap-x-2 gap-y-1 border-t pt-1.5 mt-0.5">
-          <span className="font-semibold">{areaMode === 'load' ? tx('Floor: load of the area') : tx('Floor: work held up')}</span>
+          <span className="font-semibold">{areaMode === 'load' ? tx('Floor: load of the area') : areaMode === 'oee' ? tx('Floor: live OEE') : tx('Floor: work held up')}</span>
           <span dir="ltr" className="inline-flex items-center">
-            <span className="inline-flex flex-col items-center"><span className="h-2.5 w-7 border border-foreground/30" style={{ background: dark ? HEAT_FLOOR.dark : HEAT_FLOOR.light }} /><span className="text-[10px] leading-tight">0</span></span>
+            <span className="inline-flex flex-col items-center"><span className="h-2.5 w-7 border border-foreground/30" style={{ background: dark ? HEAT_FLOOR.dark : HEAT_FLOOR.light }} /><span className="text-[10px] leading-tight">{areaMode === 'oee' ? '—' : '0'}</span></span>
             {HEAT_RAMP[areaMode][dark ? 'dark' : 'light'].map((c, i) => (
               <span key={c} className="inline-flex flex-col items-center"><span className="h-2.5 w-12 border-y border-e border-foreground/30" style={{ background: c }} /><span className="text-[10px] leading-tight">{HEAT_LABELS[areaMode][i]}</span></span>
             ))}
           </span>
-          <span className="text-muted-foreground">{areaMode === 'load' ? tx('units against unit positions, or machines running') : tx('units late, on hold or blocked, or machines down')}</span>
+          <span className="text-muted-foreground">{areaMode === 'load' ? tx('units against unit positions, or machines running') : areaMode === 'oee' ? tx('Availability × Performance × Quality of the department that works in the bay; target 70%') : tx('units late, on hold or blocked, or machines down')}</span>
         </div>
       )}
     </div>

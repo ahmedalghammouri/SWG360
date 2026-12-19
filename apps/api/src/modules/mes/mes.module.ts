@@ -15,6 +15,8 @@ import { CopperService } from './copper.service';
 import { FloorService } from './floor.service';
 import { ShippingService } from './shipping.service';
 import { AnalyticsService } from './analytics.service';
+import { OeeService } from './oee.service';
+import { OeeController } from './oee.controllers';
 import { ErpService } from './erp.service';
 import { WatchdogService } from './watchdog.service';
 import { DemoFlowService } from './demo-flow.service';
@@ -57,15 +59,15 @@ import {
     PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
     ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController, OrdersController, QualityCentreController, EcnController,
     ErpMasterDataController, IntegrationSetupController,
-    InboxController, JourneyController,
+    InboxController, JourneyController, OeeController,
   ],
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
-    PrepService, CopperService, FloorService, ShippingService, AnalyticsService, ErpService, WatchdogService, DemoFlowService,
+    PrepService, CopperService, FloorService, ShippingService, AnalyticsService, OeeService, ErpService, WatchdogService, DemoFlowService,
     ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService, EcnService,
     MasterDataService, MasterDataExcel, ConnectionsService,
     InboxService, JourneyService,
   ],
-  exports: [KpiService, MesCore, AnalyticsService, ScheduleService],
+  exports: [KpiService, MesCore, AnalyticsService, OeeService, ScheduleService],
 })
 export class MesModule {}

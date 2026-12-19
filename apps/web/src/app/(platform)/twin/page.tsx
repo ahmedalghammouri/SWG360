@@ -28,6 +28,7 @@ import {
 import { api } from '@/services/api.client';
 import { useAction } from '@/lib/actions';
 import { useWebSocketStatus } from '@/hooks/use-websocket';
+import Link from 'next/link';
 import { apiProblem, fmtDate, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Empty, Loading, Mono } from '@/components/swg/ui';
@@ -45,6 +46,7 @@ import { Minimap } from '@/components/twin/minimap';
 import { metres, pathArea, pathLength, dist as ptDist, type Hover, type Measurement } from '@/components/twin/scene/measure';
 import { ModelsPanel, type ModelDraft, type ModelTool } from '@/components/twin/models-panel';
 import type { ModelStatus } from '@/components/twin/scene/models';
+import { FactorBars, dayText, oeeColor, targetLabel } from '@/components/swg/oee';
 
 const PlantScene = dynamic(() => import('@/components/twin/plant-scene'), { ssr: false, loading: () => <div className="h-full grid place-items-center"><Loading /></div> });
 const LayoutEditor = dynamic(() => import('@/components/twin/layout-editor'), { ssr: false, loading: () => <div className="h-full grid place-items-center"><Loading /></div> });
@@ -134,7 +136,7 @@ function Twin() {
       const p = JSON.parse(window.localStorage.getItem(PREFS) ?? 'null') as { layers?: Partial<Layers>; mode?: ColorMode; areaMode?: AreaMode; quality?: Quality; detail?: Detail; startAt?: 'home' | 'plant' } | null;
       if (p?.layers) setLayers((l) => ({ ...l, ...p.layers }));
       if (p?.mode && ['status', 'job', 'progress', 'due'].includes(p.mode)) setMode(p.mode);
-      if (p?.areaMode && ['type', 'load', 'delay'].includes(p.areaMode)) setAreaMode(p.areaMode);
+      if (p?.areaMode && ['type', 'load', 'delay', 'oee'].includes(p.areaMode)) setAreaMode(p.areaMode);
       if (p?.quality && ['auto', 'high', 'light'].includes(p.quality)) setQuality(p.quality);
       if (p?.startAt === 'plant' || p?.startAt === 'home') setStartAt(p.startAt);
       // the detail this device settled on last time is where the automatic quality starts
@@ -468,7 +470,7 @@ function Twin() {
                     })}
                     <div className="border-t pt-1.5 mt-1">
                       <div className="px-1.5 pb-1 text-[11px] text-muted-foreground inline-flex items-center gap-1"><Flame className="w-3 h-3" />{tx('Colour the areas by')}</div>
-                      {([['type', 'Kind of area'], ['load', 'Load'], ['delay', 'Delays']] as Array<[AreaMode, string]>).map(([k, l]) => (
+                      {([['type', 'Kind of area'], ['load', 'Load'], ['delay', 'Delays'], ['oee', 'Live OEE']] as Array<[AreaMode, string]>).map(([k, l]) => (
                         <label key={k} className="flex items-center gap-2 rounded px-1.5 py-1 hover:bg-muted/60 cursor-pointer"><input type="radio" name="twin-area-colour" checked={areaMode === k} onChange={() => setAreaMode(k)} />{tx(l)}</label>
                       ))}
                     </div>
@@ -498,8 +500,8 @@ function Twin() {
                   </div>
                 )}
               </div>
-              <Tool active={areaMode !== 'type'} onClick={() => setAreaMode((m) => (m === 'type' ? 'load' : m === 'load' ? 'delay' : 'type'))} icon={Flame}
-                title={areaMode === 'type' ? tx('Heat map: load of each area') : areaMode === 'load' ? tx('Heat map: delays in each area') : tx('Back to the area colours')} />
+              <Tool active={areaMode !== 'type'} onClick={() => setAreaMode((m) => (m === 'type' ? 'load' : m === 'load' ? 'delay' : m === 'delay' ? 'oee' : 'type'))} icon={Flame}
+                title={areaMode === 'type' ? tx('Heat map: load of each area') : areaMode === 'load' ? tx('Heat map: delays in each area') : areaMode === 'delay' ? tx('Heat map: OEE of each department today') : tx('Back to the area colours')} />
               <Tool active={!!measure} onClick={() => { modelTool?.cancel(); setWalk(false); setTour(false); setMoving(null); setMeasure((m) => (m ? null : { pts: [], closed: false })); }} icon={Ruler} title={tx('Measure distances and areas')} />
               <Tool active={walk} onClick={() => { modelTool?.cancel(); setTour(false); setMeasure(null); setWalk((w) => !w); }} icon={Footprints} title={tx('Walk through the plant')} />
               <Tool active={tour} onClick={() => { setWalk(false); setMeasure(null); setTour((x) => !x); }} icon={tour ? Square : Play} title={tour ? tx('Stop the tour') : tx('Guided tour')} />
@@ -520,6 +522,10 @@ function Twin() {
                   <Figure v={data.kpis.onHold} l={tx('On hold')} tone={data.kpis.onHold ? 'bad' : undefined} />
                   <Figure v={data.kpis.late} l={tx('Late')} tone={data.kpis.late ? 'bad' : undefined} />
                   <Figure v={data.kpis.machinesDown} l={tx('Machines down')} tone={data.kpis.machinesDown ? 'bad' : undefined} />
+                  {data.oee?.departments.map((d) => (
+                    <Figure key={d.department} v={d.oee == null ? '—' : `${Math.round(d.oee)}%`} l={`OEE ${tx(d.department === 'COPPER' ? 'Copper' : d.department === 'ELECTRICAL' ? 'Electrical' : 'Mechanical')}`}
+                      tone={d.oee == null ? undefined : d.oee >= (d.target ?? 70) ? 'good' : 'bad'} />
+                  ))}
                 </div>
               </div>
               {hot.length > 0 && (
@@ -632,6 +638,7 @@ function Twin() {
                         <Stat label={tx('On shift')} value={data.kpis.onShift} />
                         <Stat label={tx('Working now')} value={data.kpis.working} tone="good" />
                       </div>
+                      {data.oee && <TwinOeeBlock oee={data.oee} onHeat={() => setAreaMode('oee')} />}
                       <div>
                         <div className="flex justify-between text-[11px] text-muted-foreground"><span>{tx('Shift')} <span dir="ltr" className="font-mono">{fmtTime(data.shift.start)}–{fmtTime(data.shift.end)}</span></span><span>{data.shift.working ? `${data.shift.elapsedPct}%` : tx('Outside working hours')}</span></div>
                         <div className="mt-1 h-1.5 rounded bg-muted overflow-hidden"><div className="h-full bg-brand-700" style={{ width: `${data.shift.working ? data.shift.elapsedPct : 0}%` }} /></div>
@@ -729,7 +736,7 @@ function Tool({ active, onClick, icon: Icon, title }: { active?: boolean; onClic
   return <button onClick={onClick} title={title} aria-label={title} aria-pressed={active} className={cn('grid h-7 w-7 place-items-center rounded-md transition', active ? 'bg-brand-700 text-white' : 'hover:bg-muted')}><Icon className="w-4 h-4" /></button>;
 }
 
-function Figure({ v, l, tone }: { v: number; l: string; tone?: 'good' | 'bad' }) {
+function Figure({ v, l, tone }: { v: number | string; l: string; tone?: 'good' | 'bad' }) {
   return <span className="inline-flex items-baseline gap-1.5"><span className={cn('font-mono text-2xl font-bold tabular-nums', tone === 'bad' && 'text-rose-600', tone === 'good' && 'text-emerald-600')}>{v}</span><span className="text-xs text-muted-foreground">{l}</span></span>;
 }
 
@@ -846,6 +853,33 @@ function WalkPad({ keys }: { keys: React.MutableRefObject<Set<string>> }) {
         </div>
         <button className={btn} {...hold('e')} aria-label={tx('Turn right')}><RotateCw className="w-4 h-4" /></button>
       </div>
+    </div>
+  );
+}
+
+/** OEE of each department today so far, from the live records, with its factors; a click colours the floor by it. */
+function TwinOeeBlock({ oee, onHeat }: { oee: NonNullable<TwinState['oee']>; onHeat: () => void }) {
+  const { tx, lang } = useTx();
+  const label = (d: string) => tx(d === 'COPPER' ? 'Copper / busbar' : d === 'ELECTRICAL' ? 'Electrical' : 'Mechanical');
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{oee.isToday ? tx('OEE today') : `OEE · ${dayText(oee.day, lang)}`}</span>
+        <span className="flex items-center gap-2 text-[11px]">
+          <button onClick={onHeat} className="text-brand-700 dark:text-brand-300 hover:underline">{tx('On the floor')}</button>
+          <Link href="/oee?range=today" className="text-brand-700 dark:text-brand-300 hover:underline">{tx('Analysis')}</Link>
+        </span>
+      </div>
+      {oee.departments.map((d) => (
+        <Link key={d.department} href={`/oee?department=${d.department}&range=today`} className="block rounded-md border px-2.5 py-2 hover:bg-muted/50">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium">{label(d.department)}</span>
+            <span className="font-mono font-bold text-sm" style={{ color: oeeColor(d.oee, d.target) }}>{d.oee == null ? '—' : `${d.oee}%`}</span>
+          </div>
+          <div className="mt-1"><FactorBars f={d} compact /></div>
+          <div className="mt-1 flex justify-between text-[10px] text-muted-foreground"><span>{tx('Target')} {targetLabel(d.targetText, tx)}</span>{d.period.days > 1 && <span>{d.period.days === 7 ? tx('Last 7 days') : tx('Last {{n}} days', { n: d.period.days })} {d.period.oee == null ? '—' : `${d.period.oee}%`}</span>}</div>
+        </Link>
+      ))}
     </div>
   );
 }

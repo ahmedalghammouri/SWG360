@@ -115,6 +115,7 @@ const navItems: NavItem[] = [
     children: [
       { label: 'Department dashboards', href: '/dashboards', icon: BarChart3 },
       { label: 'KPIs', href: '/kpis', icon: Target },
+      { label: 'OEE', href: '/oee', icon: Gauge, badge: 'New', badgeVariant: 'default' },
       { label: 'Reports', href: '/reports', icon: FileBarChart },
       { label: 'Insights', href: '/insights', icon: Brain },
     ],

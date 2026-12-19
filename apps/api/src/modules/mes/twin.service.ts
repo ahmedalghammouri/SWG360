@@ -10,6 +10,7 @@ import { ShopFloorService } from './shop-floor.service';
 import { TwinModelsService } from './twin-models.service';
 import { maySaveScenario, type Change, ForecastService } from './forecast.service';
 import { forecastPlay } from './twin.forecast';
+import { OEE_AREA_DEPT, OeeService } from './oee.service';
 import {
   type AreaInfo, type MachineInfo, type PlantLayout, type Placement, type Rect, type Slot, type SlotKind, type StationInfo,
   buildingOf, completeLayout, exportDxf, importDxf, overflowSlot, slotsFor, stagingSlot,
@@ -54,7 +55,7 @@ export interface TwinAlert {
 export interface LayoutChange { areas?: Record<string, Partial<Rect> & { slots?: SlotKind }>; machines?: Record<string, Placement>; stations?: Record<string, Placement>; height?: number }
 type Fact = { k: string; v: number | string; tone?: 'good' | 'warn' | 'bad' | 'info' };
 /** A share of an area, for the floor heat map: n of `of`, as a whole percentage, and what is counted. */
-export interface AreaShare { n: number; of: number; pct: number; basis: 'positions' | 'machines' | 'units' }
+export interface AreaShare { n: number; of: number; pct: number; basis: 'positions' | 'machines' | 'units' | 'oee' }
 const share = (n: number, of: number, basis: AreaShare['basis']): AreaShare => ({ n, of, pct: Math.round((n / of) * 100), basis });
 type InfoRow = { code: string; text: string; textAr?: string | null; status?: string | null; link?: string | null };
 const SEVERITY_ORDER: Record<AlertSeverity, number> = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
@@ -84,6 +85,7 @@ export class TwinService {
     private readonly storage: StorageService,
     private readonly models: TwinModelsService,
     private readonly forecasts: ForecastService,
+    private readonly oee: OeeService,
   ) {}
 
   // ═════════════════════════════════════════════════════════ plant and layout
@@ -238,6 +240,8 @@ export class TwinService {
     requirePermission(user, 'production:read');
     const factoryId = factoryOf(user);
     const now = Date.now();
+    // OEE today of each department and machine (kept for 30 s, so the twin's quick refresh stays light)
+    const oeeLive = this.oee.liveOf(factoryId).catch(() => null);
     const p = await this.plant(factoryId);
     const { layout, areas, machines } = p;
     const [board, panels, downtime, tools, cwos, cwoWaiting, permits, safety, cameras, zones, shortages, lotHolds, fats, runs, preps, shipments, stock, requests, employees, mine, models] = await Promise.all([
@@ -544,8 +548,24 @@ export class TwinService {
       };
     });
 
+    // the OEE heat map: each production bay shows its department's OEE today
+    const live = await oeeLive;
+    const oeeOf = (v: number | null | undefined): AreaShare | null => (v == null ? null : { n: Math.round(v), of: 100, pct: v, basis: 'oee' });
+    const machineOee = new Map((live?.machines ?? []).map((m) => [m.id, m]));
+    for (const a of areasOut as Array<(typeof areasOut)[number] & { oee?: AreaShare | null; oeeDept?: string | null }>) {
+      const dept = OEE_AREA_DEPT[a.type] ?? null;
+      const row = dept ? live?.departments.find((d) => d.department === dept) : undefined;
+      a.oeeDept = dept;
+      a.oee = oeeOf(row?.result.oee);
+    }
+    for (const m of machinesOut as Array<(typeof machinesOut)[number] & { oee?: unknown }>) {
+      const o = machineOee.get(m.id);
+      m.oee = o ? { oee: o.oee, availability: o.availability, performance: o.performance, quality: o.quality } : null;
+    }
+
     return {
       generatedAt: board.generatedAt,
+      oee: live ? { at: live.at, day: live.day, isToday: live.isToday, departments: live.departments.map((d) => ({ department: d.department, code: d.code, target: d.target, targetText: d.targetText, status: d.status, oee: d.result.oee, availability: d.result.availability, performance: d.result.performance, quality: d.result.quality, period: d.period })) } : null,
       scene: {
         id: p.scene.id, name: p.scene.name, level: p.scene.level, factory: p.factory?.name ?? null, factoryAr: p.factory?.nameAr ?? null,
         building: layout.building,
