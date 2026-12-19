@@ -124,7 +124,7 @@ export function CapacityPanel() {
             </ul>
             <p className="text-[11px] text-muted-foreground">
               {tx('A second or night shift is planned when it is marked "in the schedule". Shifts and the shift of each person are kept under')}{' '}
-              <Link href="/admin/people?tab=shifts" className="underline underline-offset-2">{tx('Administration, People, Shifts')}</Link>.
+              <Link href="/admin/people/shifts" className="underline underline-offset-2">{tx('Administration, People, Shifts')}</Link>.
             </p>
           </div>
 
