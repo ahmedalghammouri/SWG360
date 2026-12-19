@@ -279,7 +279,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
                   </div>
                 </div>
                 <Button type="button" variant="outline" disabled={!copyFrom || copy.isPending} onClick={() => copy.mutate()}>{copy.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Copy className="w-4 h-4" />}{tx('Copy into the editor')}</Button>
-                <p className="basis-full text-[11px] text-muted-foreground">{tx('BOM, wire table, documents and name plates are copied and renumbered for this order. Nothing is saved until you save.')}</p>
+                <InfoTip className="self-start">{tx('BOM, wire table, documents and name plates are copied and renumbered for this order. Nothing is saved until you save.')}</InfoTip>
               </div>
             )}
             <ApiRefusal error={copy.error} />
@@ -298,7 +298,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
                     <span className="block text-xs font-medium">{tx('BOM revision')}</span>
                     <Input value={d.revision} disabled={!edit} onChange={(e) => { setDraft({ ...d, revision: e.target.value }); setDirty((y) => ({ ...y, bom: true })); }} maxLength={10} dir="ltr" className="h-8 w-24 font-mono" />
                   </label>
-                  {edit && bomApproved && <span className="pb-1.5 text-xs text-amber-700 dark:text-amber-300">{tx('Revision {{rev}} is approved. A changed BOM is saved as a new revision.', { rev: pkg.bom!.revision })}</span>}
+                  {edit && bomApproved && <InfoTip className="self-start">{tx('Revision {{rev}} is approved. A changed BOM is saved as a new revision.', { rev: pkg.bom!.revision })}</InfoTip>}
                   <span className="flex-1" />
                   {edit && <Button type="button" variant="outline" size="sm" onClick={() => lines.add([{ itemNo: '', quantity: 1 }])}><Plus className="w-4 h-4" />{tx('Add a line')}</Button>}
                   {edit && <PasteBox<BomLine> has={!!d.lines.length} columns={['Item number', 'Quantity', 'Position', 'Routing step', 'Notes']} onReplace={lines.set} onAdd={lines.add}
@@ -313,7 +313,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
                   { key: 'mustScan', header: 'Scan at installation', kind: 'check', className: 'w-28' },
                   { key: 'notes', header: 'Notes', className: 'min-w-[140px]' },
                 ]} />
-                {edit && <p className="text-[11px] text-muted-foreground">{tx('Every item number must be in the item master. The routing step is the step at which the part is installed; a part marked for scanning is verified by serial or lot at that step.')}</p>}
+                {edit && <InfoTip className="self-start">{tx('Every item number must be in the item master. The routing step is the step at which the part is installed; a part marked for scanning is verified by serial or lot at that step.')}</InfoTip>}
               </div>
             )}
 
@@ -357,7 +357,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
                     ? <span className="flex flex-wrap items-center gap-1.5"><StatusPill status={r.status} label={r.status === 'IN_REVIEW' ? tx('Waiting for approval') : undefined} />{r.approvedRevision && r.approvedRevision !== r.revision && <span className="text-[11px] text-muted-foreground">{tx('rev {{rev}} approved', { rev: r.approvedRevision })}</span>}</span>
                     : <span className="text-[11px] text-muted-foreground">{tx('New')}</span>) },
                 ]} />
-                {edit && <p className="text-[11px] text-muted-foreground">{tx('A changed drawing gets a new revision: type it over the old one and save. The approved revision stays valid until the new one is approved for construction.')}</p>}
+                {edit && <InfoTip className="self-start">{tx('A changed drawing gets a new revision: type it over the old one and save. The approved revision stays valid until the new one is approved for construction.')}</InfoTip>}
               </div>
             )}
 

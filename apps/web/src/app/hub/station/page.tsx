@@ -18,6 +18,7 @@ import { apiProblem, fmtAgo, rowsOf, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Mono, StatusPill } from '@/components/swg/ui';
 import { AndonButtons, MyCalls, useMyCalls } from '@/components/swg/andon';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface StationRow { id: string; code: string; name: string; nameAr?: string; type: string; areaId: string; isActive?: boolean }
 interface QueueOp {
@@ -76,8 +77,7 @@ function StationScreen() {
     return (
       <div className="mx-auto max-w-6xl p-4 sm:p-6 space-y-4">
         <div>
-          <h1 className="text-2xl font-bold">{tx('Which station is this tablet at?')}</h1>
-          <p className="text-muted-foreground">{tx('Tap your station. The tablet remembers it.')}</p>
+          <h1 className="text-2xl font-bold flex items-center gap-1.5">{tx('Which station is this tablet at?')}<InfoTip size="md">{tx('Tap your station. The tablet remembers it.')}</InfoTip></h1>
         </div>
         {(areas.data ?? []).map((a) => {
           const list = (stations.data ?? []).filter((s) => s.areaId === a.id && s.isActive !== false);
@@ -139,15 +139,14 @@ function StationScreen() {
 
       {station.type === 'BUSBAR' && can('copper:execute') && (
         <Link href="/station/copper" className="flex items-center gap-3 rounded-2xl border bg-card p-4 shadow-sm hover:bg-muted/40 active:scale-[0.99] transition">
-          <Flame className="w-7 h-7 text-amber-700" /><div className="flex-1"><div className="font-semibold">{tx('Open copper work orders')}</div><div className="text-sm text-muted-foreground">{tx('Busbar cutting, punching, bending, plating and finishing for the copper work orders')}</div></div>
+          <Flame className="w-7 h-7 text-amber-700" /><div className="flex-1"><div className="font-semibold flex items-center gap-1">{tx('Open copper work orders')}<InfoTip>{tx('Busbar cutting, punching, bending, plating and finishing for the copper work orders')}</InfoTip></div></div>
           <ChevronRight className="w-5 h-5 rtl:rotate-180 text-muted-foreground" />
         </Link>
       )}
 
       <div className="grid gap-5 lg:grid-cols-5 items-start">
         <div className="lg:col-span-3 rounded-2xl border bg-card p-4 shadow-sm">
-          <div className="font-semibold">{tx('Work waiting at this station')}</div>
-          <div className="text-sm text-muted-foreground">{tx('Running steps first, then the steps planned here in the order of the plan')}</div>
+          <div className="font-semibold flex items-center gap-1">{tx('Work waiting at this station')}<InfoTip>{tx('Running steps first, then the steps planned here in the order of the plan')}</InfoTip></div>
           {queue.isLoading ? <div className="py-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div> : !ops.length ? (
             <div className="mt-3 rounded-xl border border-dashed p-6 text-center text-muted-foreground">{tx('Nothing waiting at this station')}</div>
           ) : (
@@ -165,8 +164,7 @@ function StationScreen() {
 
         <div ref={andonRef} className={cn('lg:col-span-2 rounded-2xl border bg-card p-4 shadow-sm space-y-4 scroll-mt-4', wantsHelp && 'ring-2 ring-amber-500/60')}>
           <div>
-            <div className="flex items-center gap-2 font-semibold"><Megaphone className="w-5 h-5 text-amber-600" />{tx('Call for help (andon)')}</div>
-            <div className="text-sm text-muted-foreground">{tx('Your supervisor is told at once. If nobody answers in 15 minutes, the managers are told too.')}</div>
+            <div className="flex items-center gap-2 font-semibold"><Megaphone className="w-5 h-5 text-amber-600" />{tx('Call for help (andon)')}<InfoTip>{tx('Your supervisor is told at once. If nobody answers in 15 minutes, the managers are told too.')}</InfoTip></div>
           </div>
           <AndonButtons stationId={station.id} />
           <div>

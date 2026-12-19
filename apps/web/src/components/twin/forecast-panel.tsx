@@ -26,6 +26,7 @@ import type {
 } from './types';
 import type { Frame, ReplayIndex } from './frame';
 import { Card, LinkBtn, Qty, Row, TextBtn, dayFace, fmtDay, fmtDayMonth, fmtTime, fmtWhen } from './panels';
+import { InfoTip } from '@/components/swg/info-tip';
 
 type Tx = (key: string, vars?: Record<string, unknown>) => string;
 const DAY = 86_400_000;
@@ -198,7 +199,7 @@ export const ForecastPanel = memo(function ForecastPanel({ fc, loading, error, d
             <div className="font-semibold" data-testid="forecast-plan">{scenario ? tx('Scenario') : tx('Forecast as things stand')}</div>
             {scenario
               ? <ul className="mt-0.5 space-y-0.5 text-muted-foreground">{fc.changes.map((c, i) => <li key={i}>{changeText(c, tx, areaName)}</li>)}</ul>
-              : <div className="text-muted-foreground">{tx('From the live records at {{time}}: the plan loaded on the stations with the times the plant really takes, run {{runs}} times for the range of each date.', { time: fmtTime(fc.generatedAt), runs: fc.runs })}</div>}
+              : <InfoTip className="self-start">{tx('From the live records at {{time}}: the plan loaded on the stations with the times the plant really takes, run {{runs}} times for the range of each date.', { time: fmtTime(fc.generatedAt), runs: fc.runs })}</InfoTip>}
           </div>
           <button onClick={onRefresh} title={tx('Work the forecast out again from the records as they are now')} aria-label={tx('Work the forecast out again from the records as they are now')} className="grid h-7 w-7 shrink-0 place-items-center rounded-md border bg-background hover:bg-muted"><RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} /></button>
         </div>
@@ -314,7 +315,7 @@ export const ForecastPanel = memo(function ForecastPanel({ fc, loading, error, d
                 <div className="mt-0.5 h-1.5 overflow-hidden rounded bg-muted"><div className="h-full rounded bg-[#2370cd]" style={{ width: `${Math.max(2, (w.hours / maxWait) * 100)}%` }} /></div>
               </div>
             ))}
-            <div className="text-[11px] text-muted-foreground">{tx('Working hours that the steps of this plan stand waiting, by what they wait for.')}</div>
+            <InfoTip className="self-start">{tx('Working hours that the steps of this plan stand waiting, by what they wait for.')}</InfoTip>
           </div>
         </Section>
       )}
@@ -363,7 +364,7 @@ export const ForecastPanel = memo(function ForecastPanel({ fc, loading, error, d
                 {bt.byHorizon.map((h) => <div key={h.fromDays} className="flex justify-between"><span>{h.toDays == null ? tx('More than {{n}} days ahead', { n: h.fromDays }) : tx('{{a}} to {{b}} days ahead', { a: h.fromDays, b: h.toDays })} ({h.n})</span><Qty n={h.meanAbsDays ?? '—'} unit={tx('d')} /></div>)}
               </div>
             )}
-            {bt.leftOut > 0 && <div className="text-[11px] text-muted-foreground">{tx('{{n}} finished unit(s) are left out: their records lie outside the working calendar, so their timing teaches nothing about a working day.', { n: bt.leftOut })}</div>}
+            {bt.leftOut > 0 && <InfoTip className="self-start">{tx('{{n}} finished unit(s) are left out: their records lie outside the working calendar, so their timing teaches nothing about a working day.', { n: bt.leftOut })}</InfoTip>}
             {rec && <div className="text-[11px] text-muted-foreground">{rec.n > 0
               ? tx('Day by day the plant keeps one forecast per unit: {{kept}} kept, {{n}} of them checked against the real finish (mean error {{err}} days).', { kept: rec.kept, n: rec.n, err: rec.meanAbsDays ?? '—' })
               : tx('Day by day the plant keeps one forecast per unit ({{kept}} so far); each is checked when its unit finishes.', { kept: rec.kept })}</div>}
@@ -497,7 +498,7 @@ function ScenarioBuilder({ fc, draft, setDraft, applied, onRun, onBase, loading,
             <button disabled={!name.trim() || save.isPending} onClick={() => save.mutate({ name: name.trim(), changes: draft })} className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border px-2 text-xs font-medium hover:bg-muted disabled:opacity-50" data-testid="sc-save"><Save className="h-3.5 w-3.5" />{tx('Save')}</button>
           </div>
         )}
-        <div className="text-[11px] text-muted-foreground">{tx('A scenario changes nothing in the plant: it is the forecast worked out again with these changes, drawn with the same numbers, so the difference is the change and not chance.')}</div>
+        <InfoTip className="self-start">{tx('A scenario changes nothing in the plant: it is the forecast worked out again with these changes, drawn with the same numbers, so the difference is the change and not chance.')}</InfoTip>
       </div>
       {(saved.data?.length ?? 0) > 0 && (
         <div className="space-y-1" data-testid="scenario-saved">
@@ -602,7 +603,7 @@ export function ForecastCrewCard({ id, play, t, onClose, onJump }: { id: string;
           ))}
         </div>
       </Row>
-      <div className="flex gap-1.5 rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground"><ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />{tx('The plan loads stations and machines, not named people: this figure stands for the crew, at the unit or machine of its step.')}</div>
+      <div className="flex justify-end"><InfoTip align="end">{tx('The plan loads stations and machines, not named people: this figure stands for the crew, at the unit or machine of its step.')}</InfoTip></div>
     </Card>
   );
 }

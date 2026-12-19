@@ -165,7 +165,7 @@ function RolesScreen() {
         {isFixed ? (
           <div className="px-4 pt-3"><Problems tone="good" title="This role always holds every permission, so someone can always administer the plant. It cannot be changed." /></div>
         ) : (
-          <p className="px-4 pt-3 text-xs text-muted-foreground">{tx('A saved change applies at once. The menus of a signed-in person follow the next time they open the system.')}</p>
+          <InfoTip className="self-start">{tx('A saved change applies at once. The menus of a signed-in person follow the next time they open the system.')}</InfoTip>
         )}
 
         <div className="p-4 columns-1 xl:columns-2 gap-3 [&>*]:mb-3 [&>*]:break-inside-avoid">

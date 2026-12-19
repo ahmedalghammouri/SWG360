@@ -37,6 +37,7 @@ import { StepGuide } from '@/components/swg/step-guide';
 import { sendAction, useOutbox } from '@/lib/offline/outbox';
 import { overlaySteps } from '@/lib/offline/queue';
 import { useOnline } from '@/lib/offline/use-send';
+import { InfoTip } from '@/components/swg/info-tip';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = Record<string, any>;
@@ -231,7 +232,7 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
               {(stage === 'BUSBAR' || op.torque.length > 0) && <TorquePanel op={op} tools={tools.data ?? []} enabled={op.status === 'IN_PROGRESS'} onDone={refresh} />}
               {stage === 'WIRING' && <WiringPanel op={op} enabled={op.status === 'IN_PROGRESS'} />}
               {op.requiredCheckpoints.length > 0 && (
-                <Section title={tx('Checkpoints')} icon={ClipboardCheck} subtitle={tx('Mandatory checks of this operation (ITP)')}>
+                <Section title={tx('Checkpoints')} icon={ClipboardCheck} info={tx('Mandatory checks of this operation (ITP)')}>
                   <div className="space-y-2">
                     {op.requiredCheckpoints.map((cp: Any) => (
                       <CheckpointRow key={cp.id} cp={cp} opId={op.id} panelId={id} enabled={op.status === 'IN_PROGRESS'} tools={tools.data ?? []} onDone={refresh}
@@ -274,8 +275,7 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
       {/* Pause: one tile per reason */}
       <Dialog open={pauseOpen} onOpenChange={setPauseOpen}>
         <DialogContent className="sm:max-w-2xl">
-          <DialogHeader><DialogTitle className="text-xl">{tx('Why do you pause?')}</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground -mt-2">{tx('The waiting time is booked to this reason until you resume.')}</p>
+          <DialogHeader><DialogTitle className="text-xl flex items-center gap-1.5">{tx('Why do you pause?')}<InfoTip>{tx('The waiting time is booked to this reason until you resume.')}</InfoTip></DialogTitle></DialogHeader>
           <div className="grid gap-2.5 sm:grid-cols-2 max-h-[60vh] overflow-auto">
             {pauseReasons.map((r) => (
               <button key={r.id} type="button" disabled={pause.isPending} onClick={() => pause.mutate({ id: r.id, note: pick(r) })}
@@ -291,8 +291,7 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
       {/* Call for help from this step */}
       <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
         <DialogContent className="sm:max-w-2xl">
-          <DialogHeader><DialogTitle className="text-xl">{tx('Call for help')}</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground -mt-2">{tx('The call names this unit and step. You see on the tablet home when someone answers.')}</p>
+          <DialogHeader><DialogTitle className="text-xl flex items-center gap-1.5">{tx('Call for help')}<InfoTip>{tx('The call names this unit and step. You see on the tablet home when someone answers.')}</InfoTip></DialogTitle></DialogHeader>
           {!online && <div className="rounded-xl border-2 border-amber-500/40 bg-amber-500/10 px-4 py-3 font-semibold text-amber-900 dark:text-amber-200">{tx('No network: a call cannot reach anyone now. Call your supervisor in person.')}</div>}
           <AndonButtons stationId={andonStation} panelId={p.id} operationId={op?.id} onDone={() => setHelpOpen(false)} />
           {!andonStation && <Link href="/hub/station" className="text-brand-600 font-semibold">{tx('Choose your station')}</Link>}

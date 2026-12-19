@@ -22,6 +22,7 @@ import {
   DEPT_LABEL, FactorBars, LossPareto, OEE_RANGES, OeeFig, OeeGauge, OeeStatusPill, OeeStops, OeeTrend, TimeModel, hoursText, oeeColor, oeeRangeParams, pctText, targetLabel,
   type OeeDept, type OeeFactors, type OeeResult, type OeeStop,
 } from '@/components/swg/oee';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface Resource {
   kind: 'machine' | 'station'; id: string; code: string; name: string; nameAr: string | null; area: string | null; type: string | null; status: string | null;
@@ -116,7 +117,7 @@ function ResourcePage() {
                   <OeeFig l={r.count?.unit === 'pieces' ? tx('Good pieces') : tx('Right first time')} v={fmtNum(r.count?.good ?? 0, 0)} />
                 </div>
                 {r.performanceRaw != null && r.performanceRaw > 100 && (
-                  <p className="mt-2 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">{tx('The work was done faster than its standard time ({{p}}%). Performance is counted as 100%; the standard times may be too long.', { p: fmtNum(r.performanceRaw, 1) })}</p>
+                  <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-800 dark:text-amber-200">{tx('Performance capped at 100%')}<InfoTip size="xs">{tx('The work was done faster than its standard time ({{p}}%). Performance is counted as 100%; the standard times may be too long.', { p: fmtNum(r.performanceRaw, 1) })}</InfoTip></span>
                 )}
               </Section>
               <Section icon={ListTree} title={tx('Time model')} info={tx('Planned production time less each loss, down to the fully productive time; OEE is the last bar ÷ the first')}>

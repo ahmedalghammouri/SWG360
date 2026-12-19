@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import type { ModelKind, ModelPlace, TwinModel, TwinModels, TwinState } from './types';
 import { alignTwoPoints, modelFloor, useModelStatus, type Alignment, type ModelStatus, type PickMark, type PickTool } from './scene/models';
 import type { Pt } from './scene/measure';
+import { InfoTip } from '@/components/swg/info-tip';
 
 /** A placement being tried out on the picture before it is saved. */
 export type ModelDraft = { id: string } & Partial<Pick<TwinModel, 'name' | 'x' | 'y' | 'z' | 'rx' | 'ry' | 'rz' | 'scale' | 'replace' | 'opacity' | 'cut'>>;
@@ -312,8 +313,7 @@ export function ModelsPanel({ data, models, draft, setDraft, onTool, onFly, laye
     <div className="space-y-3 text-xs" data-testid="twin-models">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-sm font-semibold">{tx('3D models')}</div>
-          <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">{tx('Real models shown with what the system draws, or in its place: the building, machines and other objects as GLB files, and a scan of the site as Gaussian splats.')}</p>
+          <div className="text-sm font-semibold flex items-center gap-1">{tx('3D models')}<InfoTip>{tx('Real models shown with what the system draws, or in its place: the building, machines and other objects as GLB files, and a scan of the site as Gaussian splats.')}</InfoTip></div>
         </div>
         {canEdit && (
           <button className={cn(primary, 'shrink-0')} disabled={!!up} onClick={() => { replacing.current = null; input.current?.click(); }} data-testid="model-add"><Plus className="h-3.5 w-3.5" />{tx('Add a model')}</button>
@@ -332,7 +332,7 @@ export function ModelsPanel({ data, models, draft, setDraft, onTool, onFly, laye
         <div className="space-y-2 rounded-md border border-brand-700/40 bg-brand-700/5 p-2.5" data-testid="model-pending">
           <div className="flex items-center gap-1.5 font-medium"><FileUp className="h-3.5 w-3.5 shrink-0" /><span className="truncate" dir="ltr">{pending.file.name}</span><span className="shrink-0 text-muted-foreground">· <span dir="ltr">{fmtBytes(pending.file.size)}</span></span></div>
           {pending.kind === 'scan' ? (
-            <p className="text-[11px] text-muted-foreground">{tx('A scan of the site as Gaussian splats. After the upload, lay it on the plan with two points.')}</p>
+            <InfoTip className="self-start">{tx('A scan of the site as Gaussian splats. After the upload, lay it on the plan with two points.')}</InfoTip>
           ) : (
             <div className="space-y-1">
               <div className="text-[11px] text-muted-foreground">{tx('What does this model stand for?')}</div>
@@ -349,7 +349,7 @@ export function ModelsPanel({ data, models, draft, setDraft, onTool, onFly, laye
                     <option value="">{tx('None: it stands on the plan on its own')}</option>
                     {machines.map((m) => <option key={m.id} value={m.code}>{m.code} · {pick(m)}{taken.has(m.code) ? ` (${tx('has a model')})` : ''}</option>)}
                   </select>
-                  {pending.machine && taken.has(pending.machine) && <span className="mt-1 block text-[11px] text-amber-700 dark:text-amber-300">{tx('This file takes the place of the model the machine has; its placement is kept.')}</span>}
+                  {pending.machine && taken.has(pending.machine) && <InfoTip className="self-start mt-1">{tx('This file takes the place of the model the machine has; its placement is kept.')}</InfoTip>}
                 </label>
               )}
             </div>

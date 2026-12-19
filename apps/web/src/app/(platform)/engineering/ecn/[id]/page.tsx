@@ -28,6 +28,7 @@ import { PackageDialog } from '@/components/orders/package-dialog';
 import {
   DISPOSITION_HINT, DISPOSITION_LABEL, ECN_FLOW, ECN_STATUS_LABEL, ECN_TONE, STATE_LABEL, type Disposition, type Ecn,
 } from '@/components/engineering/types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 const ACTION_LABEL: Record<string, string> = {
   ECN_RAISE: 'Raised', ECN_REVIEW: 'Impact reviewed', ECN_APPROVE: 'Approved', ECN_IMPLEMENT: 'Implemented', ECN_CANCEL: 'Cancelled',
@@ -202,7 +203,7 @@ export default function EcnPage() {
                 <div className="mt-3">
                   {e.package.ready ? <Problems tone="good" title={tx('The new revision is approved for construction: the change can be implemented.')} />
                     : <Problems tone="warn" title={e.package.pending ? tx('{{n}} revision(s) wait for approval for construction', { n: e.package.pending }) : tx('No new revision is approved for construction yet')} />}
-                  {!!e.counts.reworkOpen && <p className="mt-2 text-xs text-muted-foreground">{tx('Units waiting for their rework stay on hold after implementation until the rework is done.')}</p>}
+                  {!!e.counts.reworkOpen && <InfoTip className="self-start mt-1">{tx('Units waiting for their rework stay on hold after implementation until the rework is done.')}</InfoTip>}
                 </div>
               )}
             </Section>

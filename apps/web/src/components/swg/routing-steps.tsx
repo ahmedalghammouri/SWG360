@@ -16,6 +16,7 @@ import { useAction } from '@/lib/actions';
 import { useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import type { Row } from '@/components/swg/manage';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface Step { id: string; opNo: number; name: string; nameAr: string | null }
 interface Dep { id: string; operationId: string; predecessorId: string }
@@ -86,7 +87,7 @@ export function StepAfter({ step }: { step: Row }) {
               );
             })}
           </div>
-          <p className="px-2 pt-1.5 pb-1 text-[11px] text-muted-foreground border-t mt-1">{tx('With nothing ticked, the step can start as soon as the order is released.')}</p>
+          <InfoTip className="self-start mt-1">{tx('With nothing ticked, the step can start as soon as the order is released.')}</InfoTip>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
