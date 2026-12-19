@@ -29,6 +29,8 @@ import arOrders from '@/locales/ar/orders.json';
 import arTablet from '@/locales/ar/tablet.json';
 // The quality control centre (NCRs, holds, hold points, CAPA), in a file of its own for the same reason.
 import arQuality from '@/locales/ar/quality.json';
+// Plan to floor: day plan approval, assignment to qualified people and teams, absence cover, in a file of its own for the same reason.
+import arDispatch from '@/locales/ar/dispatch.json';
 // The ERP-neutral integration page (connections, master data, readiness), in a file of its own for the same reason.
 import arIntegration from '@/locales/ar/integration.json';
 
@@ -55,7 +57,7 @@ if (!i18n.isInitialized) {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps },
         nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arIntegration.swg },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arIntegration.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

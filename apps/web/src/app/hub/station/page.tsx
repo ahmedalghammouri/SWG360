@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Flame, Loader2, MapPin, Megaphone, PauseOctagon, ScanLine } from 'lucide-react';
+import { ChevronRight, Flame, Loader2, Lock, MapPin, Megaphone, PauseOctagon, ScanLine, Users } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
@@ -24,6 +24,10 @@ interface QueueOp {
   id: string; opNo: number; name: string; nameAr?: string; status: string; startedAt?: string;
   panel: { id: string; serialNo: string; tag: string; status: string; productionOrder: { orderNo: string; priority: number; plannedEnd?: string }; holds: Array<{ holdNo: string }> };
   stage: { code: string; name: string; nameAr?: string; color?: string }; performedBy?: { name: string; nameAr?: string | null } | null;
+  /** where and when the plan puts the step: here or at another station of the same kind, held by the approved day plan or not */
+  plan?: { start: string | null; end: string | null; station: { id: string; code: string } | null; here: boolean; fixed: boolean; held: boolean; late: boolean };
+  assignee?: { name: string; nameAr?: string | null } | null;
+  team?: { name: string } | null;
 }
 
 export default function TabletStationPage() {
@@ -95,7 +99,9 @@ function StationScreen() {
     );
   }
 
-  const ops = queue.data?.queue ?? [];
+  const all = queue.data?.queue ?? [];
+  const ops = all.filter((o) => o.plan?.here !== false);
+  const elsewhere = all.filter((o) => o.plan?.here === false);
   return (
     <div className="mx-auto max-w-6xl p-4 sm:p-6 space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -126,31 +132,19 @@ function StationScreen() {
       <div className="grid gap-5 lg:grid-cols-5 items-start">
         <div className="lg:col-span-3 rounded-2xl border bg-card p-4 shadow-sm">
           <div className="font-semibold">{tx('Work waiting at this station')}</div>
-          <div className="text-sm text-muted-foreground">{tx('Ready and running steps here, the most urgent order first')}</div>
+          <div className="text-sm text-muted-foreground">{tx('Running steps first, then the steps planned here in the order of the plan')}</div>
           {queue.isLoading ? <div className="py-8 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div> : !ops.length ? (
             <div className="mt-3 rounded-xl border border-dashed p-6 text-center text-muted-foreground">{tx('Nothing waiting at this station')}</div>
           ) : (
             <ul className="mt-3 space-y-2">
-              {ops.map((o) => {
-                const held = o.panel.holds.length > 0;
-                return (
-                  <li key={o.id}>
-                    <Link href={`/hub/unit/${o.panel.id}?op=${o.id}`} className={cn('flex items-center gap-3 rounded-xl border-2 px-4 py-3 min-h-[76px] hover:bg-muted/40 active:scale-[0.99] transition', held && 'border-rose-500/40')}>
-                      <span className="w-1.5 self-stretch rounded-full" style={{ background: o.stage.color ?? '#1f8a5c' }} />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap"><Mono className="text-lg font-bold">{o.panel.serialNo}</Mono><span className="text-sm text-muted-foreground">{o.panel.tag} · {o.panel.productionOrder.orderNo}</span></div>
-                        <div className="text-base"><span className="font-mono text-sm text-muted-foreground">{o.opNo}</span> {pick(o)}</div>
-                      </div>
-                      <div className="text-end shrink-0">
-                        {held ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-rose-600"><PauseOctagon className="w-4 h-4" />{tx('On hold')}</span> : <StatusPill status={o.status} className="text-xs" />}
-                        {o.performedBy && <div className="text-xs text-muted-foreground mt-1">{pick(o.performedBy)} · {fmtAgo(o.startedAt)}</div>}
-                      </div>
-                      <ChevronRight className="w-5 h-5 text-muted-foreground rtl:rotate-180" />
-                    </Link>
-                  </li>
-                );
-              })}
+              {ops.map((o) => <QueueRow key={o.id} o={o} />)}
             </ul>
+          )}
+          {!!elsewhere.length && (
+            <details className="mt-4">
+              <summary className="cursor-pointer text-sm text-muted-foreground">{tx('Also possible here: {{n}} steps the plan puts at another station', { n: elsewhere.length })}</summary>
+              <ul className="mt-2 space-y-2 opacity-80">{elsewhere.map((o) => <QueueRow key={o.id} o={o} />)}</ul>
+            </details>
           )}
         </div>
 
@@ -167,5 +161,35 @@ function StationScreen() {
         </div>
       </div>
     </div>
+  );
+}
+
+/** One step waiting at the station: the unit, the step, when the plan wants it and who it is given to. */
+function QueueRow({ o }: { o: QueueOp }) {
+  const { tx, pick } = useTx();
+  const held = o.panel.holds.length > 0;
+  const at = o.plan?.start ? new Date(o.plan.start) : null;
+  const when = at ? at.toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : null;
+  return (
+    <li>
+      <Link href={`/hub/unit/${o.panel.id}?op=${o.id}`} className={cn('flex items-center gap-3 rounded-xl border-2 px-4 py-3 min-h-[76px] hover:bg-muted/40 active:scale-[0.99] transition', held && 'border-rose-500/40')}>
+        <span className="w-1.5 self-stretch rounded-full" style={{ background: o.stage.color ?? '#1f8a5c' }} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap"><Mono className="text-lg font-bold">{o.panel.serialNo}</Mono><span className="text-sm text-muted-foreground">{o.panel.tag} · {o.panel.productionOrder.orderNo}</span></div>
+          <div className="text-base"><span className="font-mono text-sm text-muted-foreground">{o.opNo}</span> {pick(o)}</div>
+          <div className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-2">
+            {o.status !== 'IN_PROGRESS' && o.status !== 'PAUSED' && when && <span className={cn('tabular-nums', o.plan?.late && 'text-amber-600')}>{tx('Planned {{when}}', { when })}</span>}
+            {o.plan?.held && <span className="inline-flex items-center gap-1 text-emerald-700"><Lock className="w-3 h-3" />{tx('Held here by the day plan')}</span>}
+            {o.plan && !o.plan.here && o.plan.station && <span>{tx('Planned at {{code}}', { code: o.plan.station.code })}</span>}
+            {o.assignee ? <span>{tx('Given to {{name}}', { name: pick(o.assignee) })}</span> : o.team ? <span className="inline-flex items-center gap-1"><Users className="w-3 h-3" />{tx('Given to the team {{team}}', { team: tx(o.team.name) })}</span> : null}
+          </div>
+        </div>
+        <div className="text-end shrink-0">
+          {held ? <span className="inline-flex items-center gap-1 text-sm font-semibold text-rose-600"><PauseOctagon className="w-4 h-4" />{tx('On hold')}</span> : <StatusPill status={o.status} className="text-xs" />}
+          {o.performedBy && <div className="text-xs text-muted-foreground mt-1">{pick(o.performedBy)} · {fmtAgo(o.startedAt)}</div>}
+        </div>
+        <ChevronRight className="w-5 h-5 text-muted-foreground rtl:rotate-180" />
+      </Link>
+    </li>
   );
 }

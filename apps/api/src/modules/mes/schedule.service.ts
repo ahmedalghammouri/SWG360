@@ -154,7 +154,8 @@ export class ScheduleService {
       stationId = st.id;
     }
     const current = await this.prisma.taskAssignment.findFirst({ where: { operationId, isActive: true }, orderBy: { updatedAt: 'desc' } });
-    const data = { plannedStart: start, plannedMinutes: op.stdMinutes, pinned: true, stationId: stationId ?? current?.stationId ?? null, assignedById: user.id, note: body.note ?? current?.note ?? null };
+    // A planner's move makes the step the planner's own pin, no longer part of an approved day plan.
+    const data = { plannedStart: start, plannedMinutes: op.stdMinutes, pinned: true, frozenAt: null, stationId: stationId ?? current?.stationId ?? null, assignedById: user.id, note: body.note ?? current?.note ?? null };
     const row = current
       ? await this.prisma.taskAssignment.update({ where: { id: current.id }, data })
       : await this.prisma.taskAssignment.create({ data: { ...data, factoryId, operationId } });
@@ -168,7 +169,7 @@ export class ScheduleService {
   async unpin(user: Actor, operationId: string) {
     requirePermission(user, 'production:write');
     const factoryId = factoryOf(user);
-    const res = await this.prisma.taskAssignment.updateMany({ where: { factoryId, operationId, isActive: true, pinned: true }, data: { pinned: false, plannedStart: null } });
+    const res = await this.prisma.taskAssignment.updateMany({ where: { factoryId, operationId, isActive: true, pinned: true }, data: { pinned: false, plannedStart: null, frozenAt: null } });
     return { operationId, released: res.count };
   }
 
