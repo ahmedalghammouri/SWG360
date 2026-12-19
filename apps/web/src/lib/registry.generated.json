@@ -1909,6 +1909,11 @@
      "one": false
     },
     {
+     "name": "clientActions",
+     "model": "ClientAction",
+     "one": false
+    },
+    {
      "name": "twinScenes",
      "model": "TwinScene",
      "one": false
@@ -22897,6 +22902,118 @@
      "one": false
     }
    ]
+  },
+  "ClientAction": {
+   "name": "ClientAction",
+   "delegate": "clientAction",
+   "table": "client_actions",
+   "domain": "governance",
+   "doc": "A shop-floor action sent with an action id by the operator tablet, which keeps actions while the network is down and sends them again in order; a resend with the same id answers the first result instead of doing the work twice.",
+   "soft": false,
+   "ts": true,
+   "created": true,
+   "tenant": true,
+   "label": "key",
+   "fields": [
+    {
+     "name": "factoryId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "Factory",
+     "relField": "factory",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "key",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": true,
+     "default": null,
+     "doc": "action id made by the tablet, one per tap"
+    },
+    {
+     "name": "userId",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "method",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "path",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "status",
+     "kind": "scalar",
+     "type": "Int",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "HTTP status of the first answer; empty while it is being done"
+    },
+    {
+     "name": "response",
+     "kind": "scalar",
+     "type": "Json",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "the first answer, given again to a resend"
+    },
+    {
+     "name": "occurredAt",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "when the operator did it on the tablet, if it was sent later"
+    }
+   ],
+   "uniques": [],
+   "back": []
   },
   "TwinScene": {
    "name": "TwinScene",

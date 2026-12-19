@@ -136,7 +136,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             router.replace('/');
           }
         })
-        .catch(() => {
+        .catch((e: unknown) => {
+          // Without network the session stays: the tablet keeps working and refreshes once the network is back.
+          if (!(e as { response?: unknown })?.response) return;
           logout();
           router.replace('/');
         });

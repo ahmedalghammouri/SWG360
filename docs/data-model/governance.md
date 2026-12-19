@@ -79,6 +79,17 @@ erDiagram
         String idempotencyKey UK
         DateTime sentAt
     }
+    ClientAction {
+        String id PK
+        String factoryId FK
+        String key UK
+        String userId
+        String method
+        String path
+        Int status
+        Json response
+        DateTime occurredAt
+    }
     TwinScene {
         String id PK
         String factoryId FK
@@ -215,6 +226,21 @@ Table `integration_messages`. Outbox and inbox message with idempotency and retr
 | idempotencyKey | String | unique, required |  |
 | sentAt | DateTime |  |  |
 | ackAt | DateTime |  |  |
+
+## ClientAction
+
+Table `client_actions`. A shop-floor action sent with an action id by the operator tablet, which keeps actions while the network is down and sends them again in order; a resend with the same id answers the first result instead of doing the work twice.
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory |  |
+| key | String | unique, required | action id made by the tablet, one per tap |
+| userId | String | required |  |
+| method | String | required |  |
+| path | String | required |  |
+| status | Int |  | HTTP status of the first answer; empty while it is being done |
+| response | Json |  | the first answer, given again to a resend |
+| occurredAt | DateTime |  | when the operator did it on the tablet, if it was sent later |
 
 ## TwinScene
 

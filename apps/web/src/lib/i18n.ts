@@ -35,6 +35,8 @@ import arDispatch from '@/locales/ar/dispatch.json';
 import arSchedule from '@/locales/ar/schedule.json';
 // Engineering changes (ECN: impact review, approval, implementation), in a file of its own for the same reason.
 import arEcn from '@/locales/ar/ecn.json';
+// The tablet without network (kept actions, refusals on replay), in a file of its own for the same reason.
+import arOffline from '@/locales/ar/offline.json';
 
 export const SUPPORTED_LOCALES = ['en', 'ar'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -59,7 +61,7 @@ if (!i18n.isInitialized) {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps },
         nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

@@ -6,7 +6,7 @@
  * the floor apps your role may use, as big touch tiles.
  */
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -22,6 +22,8 @@ import { apiProblem, fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { useAction } from '@/lib/actions';
 import { MyCalls, useMyCalls } from '@/components/swg/andon';
+import { sendAction, useOutbox } from '@/lib/offline/outbox';
+import { overlayAttendance } from '@/lib/offline/queue';
 
 interface Me {
   employee: null | { id: string; employeeNo: string; name: string; nameAr: string | null; jobTitle: string | null; team: { code: string; name: string; area: { code: string; name: string; nameAr: string | null } | null } | null; skills: Array<{ code: string; name: string; nameAr: string | null; level: number; validUntil: string | null }> };
@@ -56,12 +58,15 @@ export default function HubHome() {
   const [err, setErr] = useState('');
   const me = useQuery({ queryKey: ['hub-me'], queryFn: () => api.get<Me>('/shop-floor/me'), refetchInterval: 30_000, retry: false, enabled: hasPermission('station:operate') });
   const calls = useMyCalls();
-  const clock = useAction((dir: 'in' | 'out') => api.post<{ clockIn: string; clockOut: string | null }>(`/shop-floor/me/clock-${dir}`), {
-    success: (r) => (r.clockOut ? tx('Clocked out. Have a good rest.') : tx('Clocked in. Have a safe shift.')),
+  // Without network the clock is kept on the tablet with the time of the tap, and sent when the network returns.
+  const clock = useAction((dir: 'in' | 'out') => sendAction<{ clockIn: string; clockOut: string | null }>({ kind: dir === 'in' ? 'clock-in' : 'clock-out', path: `/shop-floor/me/clock-${dir}` }), {
+    success: (r) => (r.queued ? tx('No network: kept on the tablet and sent when the network returns. Your time counts from when you tapped.') : r.data.clockOut ? tx('Clocked out. Have a good rest.') : tx('Clocked in. Have a safe shift.')),
   });
   // A step given to the person's team: whoever takes it first does it.
   const take = useAction((operationId: string) => api.post(`/shop-floor/tasks/${operationId}/take`), { success: tx('The step is yours') });
-  const m = me.data;
+  const kept = useOutbox((st) => st.items);
+  // Today's clock as it will be once a kept clock-in or clock-out is sent.
+  const m = useMemo(() => (me.data ? { ...me.data, attendance: overlayAttendance(me.data.attendance, kept.filter((a) => a.userId === user?.id)) } : undefined), [me.data, kept, user?.id]);
   const tz = m?.shift.timeZone ?? 'Asia/Riyadh';
   const hm = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
 

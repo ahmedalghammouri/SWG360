@@ -7,13 +7,17 @@
  * work of the step (scan, torque, wiring, checks) with touch-sized controls;
  * a call for help that carries the unit and the step; drawings and records
  * below. Supervisors keep the full e-traveler on the desktop.
+ *
+ * Without network the step goes on: Start, Pause, Complete, scans, torque and
+ * checks are kept on the tablet and shown as they will be (lib/offline/queue.ts
+ * overlaySteps), then sent in order when the network returns.
  */
-import { use, useEffect, useState } from 'react';
+import { use, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CheckCheck, CheckCircle2, ChevronDown, CircleDot, ClipboardCheck, FileText, ListChecks, Loader2, Lock, Megaphone, Pause, PauseOctagon, Play, ShieldCheck, X, XCircle,
+  CheckCheck, CheckCircle2, ChevronDown, CircleDot, CloudOff, ClipboardCheck, FileText, ListChecks, Loader2, Lock, Megaphone, Pause, PauseOctagon, Play, ShieldCheck, X, XCircle,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
@@ -28,6 +32,9 @@ import { Precheck } from '@/components/swg/precheck';
 import { UnitRecords } from '@/components/swg/unit-records';
 import { CheckpointRow, ScanPanel, TorquePanel, WiringPanel } from '@/components/swg/step-work';
 import { AndonButtons } from '@/components/swg/andon';
+import { sendAction, useOutbox } from '@/lib/offline/outbox';
+import { overlaySteps } from '@/lib/offline/queue';
+import { useOnline } from '@/lib/offline/use-send';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = Record<string, any>;
@@ -48,14 +55,19 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
   const tools = useQuery({ queryKey: ['tools'], queryFn: () => api.get('/data/tools', { params: { pageSize: 100, sort: 'assetNo:asc' } }).then((d) => rowsOf<Any>(d)) });
   const reasons = useQuery({ queryKey: ['reasons-all'], queryFn: () => api.get('/data/reason-codes', { params: { pageSize: 100 } }).then((d) => rowsOf<Any>(d)) });
 
-  const ops: Any[] = t.data?.operations ?? [];
+  // The steps as they will be once what is kept on the tablet is sent.
+  const online = useOnline();
+  const kept = useOutbox((s) => s.items);
+  const ops: Any[] = useMemo(() => overlaySteps(t.data?.operations ?? [], kept.filter((a) => a.panelId === id)), [t.data, kept, id]);
   const [opId, setOpId] = useState<string | null>(search.get('op'));
   const op = ops.find((o) => o.id === opId) ?? ops.find((o) => ['IN_PROGRESS', 'PAUSED'].includes(o.status)) ?? ops.find((o) => o.status === 'READY') ?? ops.find((o) => o.status !== 'COMPLETED') ?? ops[0];
   const open = !!op && ['IN_PROGRESS', 'PAUSED'].includes(op.status);
+  // Without network, or while this step's actions wait to be sent, the server checks what is left when they arrive.
+  const keptHere = !online || !!op?.queued;
   const left = useQuery({
     queryKey: ['step-left', op?.id, op?.status],
     queryFn: () => api.get<Left>(`/production/operations/${op!.id}/left`),
-    enabled: open,
+    enabled: open && !keptHere,
   });
 
   // The pre-check of the shift (drawings, tools, safety) folds away once it is done.
@@ -71,9 +83,12 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
   const [signErr, setSignErr] = useState<string | null>(null);
   useEffect(() => { setStepsOpen(false); }, [op?.id]);
 
-  const start = useAction(() => api.post(`/production/operations/${op!.id}/start`, stationId ? { stationId } : {}), { success: tx('Step started. Your time is booked from now.'), onDone: refresh });
-  const pause = useAction((r: { id: string; note: string }) => api.post(`/production/operations/${op!.id}/pause`, { reasonCodeId: r.id, note: r.note }), { success: tx('Paused; waiting time is recorded'), onDone: () => { setPauseOpen(false); refresh(); } });
-  const complete = useAction(() => api.post(`/production/operations/${op!.id}/complete`), { success: tx('Step complete'), onDone: refresh });
+  const keptSaid = tx('No network: kept on the tablet and sent when the network returns. Your time counts from when you tapped.');
+  const step = (kind: 'start' | 'pause' | 'complete', body?: Record<string, unknown>) =>
+    sendAction({ kind, path: `/production/operations/${op!.id}/${kind}`, body, panelId: id, operationId: op!.id, where: `${t.data?.panel?.serialNo ?? ''} · ${op!.opNo}` });
+  const start = useAction(() => step('start', stationId ? { stationId } : {}), { success: (r) => (r.queued ? keptSaid : tx('Step started. Your time is booked from now.')), onDone: refresh });
+  const pause = useAction((r: { id: string; note: string }) => step('pause', { reasonCodeId: r.id, note: r.note }), { success: (r) => (r.queued ? keptSaid : tx('Paused; waiting time is recorded')), onDone: () => { setPauseOpen(false); refresh(); } });
+  const complete = useAction(() => step('complete'), { success: (r) => (r.queued ? keptSaid : tx('Step complete')), onDone: refresh });
   const signIt = useAction((pin: string) => api.post(sign!.path, { pin }), { quiet: true, success: tx('Signed'), onDone: () => { setSign(null); refresh(); } });
 
   if (t.isLoading) return <div className="py-24 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
@@ -167,10 +182,10 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
                 {op.status === 'IN_PROGRESS' && mayRun && (
                   <>
                     <BigButton tone="plain" icon={Pause} label={tx('Pause')} disabled={busy} onClick={() => setPauseOpen(true)} />
-                    <BigButton tone="go" icon={CheckCheck} label={tx('Complete')} disabled={busy || left.isLoading || !left.data?.canComplete} onClick={() => complete.mutate()} />
+                    <BigButton tone="go" icon={CheckCheck} label={tx('Complete')} disabled={busy || (!keptHere && (left.isLoading || !left.data?.canComplete))} onClick={() => complete.mutate()} />
                   </>
                 )}
-                {op.isHoldPoint && !op.verifiedById && op.status === 'IN_PROGRESS' && can('quality:write') && (
+                {op.isHoldPoint && !op.verifiedById && op.status === 'IN_PROGRESS' && can('quality:write') && online && !op.queued && (
                   <BigButton tone="plain" icon={ShieldCheck} label={tx('QC verify')} onClick={() => setSign({ title: tx('Release hold point'), meaning: tx('I verified this operation and release the hold point.'), path: `/production/operations/${op.id}/verify` })} />
                 )}
                 <BigButton tone="help" icon={Megaphone} label={tx('Call for help')} onClick={() => setHelpOpen(true)} className={cn(!(['READY', 'PAUSED', 'IN_PROGRESS'].includes(op.status) && mayRun) && 'col-span-2')} />
@@ -178,7 +193,13 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
               {held && ['READY', 'PAUSED'].includes(op.status) && <div className="mt-2 text-sm text-rose-600">{tx('The unit is on hold: no step can start until the hold is lifted.')}</div>}
 
               {/* What is left before Complete */}
-              {open && left.data && (
+              {open && keptHere && (
+                <div className="mt-4 rounded-xl border-2 border-amber-500/40 bg-amber-500/5 px-4 py-3" data-testid="kept-note">
+                  <div className="flex items-center gap-2 font-semibold"><CloudOff className="w-5 h-5 text-amber-600" />{online ? tx('Sending what you did on this step') : tx('No network: keep working')}</div>
+                  <div className="mt-1 text-sm">{tx('The server checks what is left before Complete when your actions arrive. If it refuses one, the tablet tells you why.')}</div>
+                </div>
+              )}
+              {open && !keptHere && left.data && (
                 <div className={cn('mt-4 rounded-xl border-2 px-4 py-3', left.data.canComplete ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-amber-500/40 bg-amber-500/5')}>
                   <div className="flex items-center gap-2 font-semibold">
                     {left.data.canComplete ? <CheckCircle2 className="w-5 h-5 text-emerald-600" /> : <ListChecks className="w-5 h-5 text-amber-600" />}
@@ -208,7 +229,7 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
                 <Section title={tx('Checkpoints')} icon={ClipboardCheck} subtitle={tx('Mandatory checks of this operation (ITP)')}>
                   <div className="space-y-2">
                     {op.requiredCheckpoints.map((cp: Any) => (
-                      <CheckpointRow key={cp.id} cp={cp} opId={op.id} enabled={op.status === 'IN_PROGRESS'} tools={tools.data ?? []} onDone={refresh}
+                      <CheckpointRow key={cp.id} cp={cp} opId={op.id} panelId={id} enabled={op.status === 'IN_PROGRESS'} tools={tools.data ?? []} onDone={refresh}
                         onVerify={(resultId) => setSign({ title: tx('Second-person verification'), meaning: `${pick(cp)}: ${tx('I witnessed this result.')}`, path: `/production/checkpoint-results/${resultId}/verify` })} />
                     ))}
                   </div>
@@ -267,6 +288,7 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader><DialogTitle className="text-xl">{tx('Call for help')}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground -mt-2">{tx('The call names this unit and step. You see on the tablet home when someone answers.')}</p>
+          {!online && <div className="rounded-xl border-2 border-amber-500/40 bg-amber-500/10 px-4 py-3 font-semibold text-amber-900 dark:text-amber-200">{tx('No network: a call cannot reach anyone now. Call your supervisor in person.')}</div>}
           <AndonButtons stationId={andonStation} panelId={p.id} operationId={op?.id} onDone={() => setHelpOpen(false)} />
           {!andonStation && <Link href="/hub/station" className="text-brand-600 font-semibold">{tx('Choose your station')}</Link>}
         </DialogContent>

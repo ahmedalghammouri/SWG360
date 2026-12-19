@@ -4,7 +4,8 @@
  * Operator tablet: touch-first chrome for the shop floor, without the desktop
  * side menu (as MES360's Operation Hub). Big targets, the clock, the person,
  * language, theme and sign-out. Sign-in and the operator lock are handled by
- * the global AuthProvider.
+ * the global AuthProvider. The floor does not stop when the network does: shop-floor
+ * actions are kept on the tablet and sent in order when it returns (offline.tsx).
  */
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -17,6 +18,7 @@ import { useFactoryStore } from '@/store/factory-store';
 import { useLocale } from '@/lib/use-locale';
 import { useTx } from '@/lib/swg';
 import { roleKey } from '@/components/swg/form-bits';
+import { OfflineBar, OfflineProvider } from '@/components/swg/offline';
 
 export default function HubLayout({ children }: { children: React.ReactNode }) {
   const { tx, pick } = useTx();
@@ -81,7 +83,8 @@ export default function HubLayout({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </header>
-      <main className="flex-1 overflow-auto">{mounted ? children : null}</main>
+      {mounted && <OfflineBar />}
+      <main className="flex-1 overflow-auto">{mounted ? <OfflineProvider>{children}</OfflineProvider> : null}</main>
     </div>
   );
 }
