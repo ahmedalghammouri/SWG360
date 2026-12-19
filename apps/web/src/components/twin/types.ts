@@ -244,6 +244,8 @@ export interface ForecastUnit extends ForecastDates {
 export interface ForecastOrder extends ForecastDates {
   id: string; orderNo: string; jobNo: string | null; project: string | null; customer: string | null; customerAr: string | null; family: string | null;
   units: number; released: boolean; isNew?: boolean; priority: number;
+  /** where the order's units wait longest for a free station or a free qualified person */
+  waitsAt?: { station: string; stations: string[]; area: string; hours: number; people: boolean } | null;
 }
 export interface ForecastKpis { units: number; orders: number; late: number; atRisk: number; onTime: number; lastFinish: string | null; remainingHours: number; lateDays: number }
 export interface ForecastAssumption { code: string; subject?: string | null; values?: Record<string, string | number | null> }

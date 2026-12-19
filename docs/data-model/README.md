@@ -1,12 +1,12 @@
 # SWG360 data model
 
-171 entities and 113 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
+172 entities and 113 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
 PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (tenant key, ISA-95 site).
 
 | # | Domain | Entities | What it holds |
 |---|---|---|---|
 | 1 | [1. Platform, plant model and security](platform.md) | 15 | Enterprise, factories (sites on the map), areas and bays, stations, users, roles, permissions, sessions, audit, notifications, files, e-signatures. |
-| 2 | [2. Workforce](workforce.md) | 10 | Employees, teams, shifts, attendance, skills and qualifications that gate who may perform an operation. |
+| 2 | [2. Workforce](workforce.md) | 11 | Employees, teams, shifts, attendance, skills and qualifications that gate who may perform an operation. |
 | 3 | [3. Items, partners and orders](master.md) | 13 | Items and their tracking policy, manufacturers, suppliers and the approved vendor list, customers, projects, sales and purchase orders (Oracle-mastered). |
 | 4 | [4. Engineering, documents and change](engineering.md) | 12 | Controlled documents and revisions, customer approval codes, CAD imports, design BOM and wire lists, ECNs with effectivity, technical queries and transmittals. |
 | 5 | [5. Manufacturing configuration](config.md) | 15 | Product families, stages, routing templates, checkpoint definitions and matrix, ITPs, digital forms, reason and defect codes, tools and instruments with calibration. |
