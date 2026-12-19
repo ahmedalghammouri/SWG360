@@ -20,7 +20,7 @@ import { useMeta } from '@/lib/meta';
 type Any = Record<string, any>;
 
 function Dispatch() {
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   const router = useRouter();
   const sp = useSearchParams();
   const has = useAuthStore((s) => s.hasPermission);
@@ -64,7 +64,7 @@ function Dispatch() {
           <div className="space-y-4 min-w-0">
             <Section title={<span className="flex items-center gap-2"><Mono>{s.shipmentNo}</Mono><StatusPill status={s.status} /></span>}>
               <Facts cols={3} items={[
-                [tx('Project'), `${s.project?.code} ${s.project?.name}`], [tx('Customer'), s.project?.customer?.name], [tx('Destination'), s.destination],
+                [tx('Project'), <span key="p"><Mono>{s.project?.code}</Mono> <bdi>{pick(s.project)}</bdi></span>], [tx('Customer'), <bdi key="c">{pick(s.project?.customer)}</bdi>], [tx('Destination'), s.destination],
                 [tx('Planned'), fmtDate(s.plannedAt)], [tx('Carrier / vehicle'), [s.carrier, s.vehicleNo].filter(Boolean).join(' · ') || '—'], [tx('Dispatched'), fmtDate(s.dispatchedAt, true)],
               ]} />
             </Section>

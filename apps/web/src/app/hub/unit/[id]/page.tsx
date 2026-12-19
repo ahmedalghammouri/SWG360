@@ -114,7 +114,7 @@ export default function TabletUnitPage({ params }: { params: Promise<{ id: strin
           <div className="w-12 h-12 rounded-xl bg-brand-700 text-white flex items-center justify-center shrink-0"><ClipboardCheck className="w-6 h-6" /></div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap"><Mono className="text-2xl sm:text-3xl font-bold">{p.serialNo}</Mono><span className="text-lg text-muted-foreground">{p.tag}</span><StatusPill status={p.status} /></div>
-            <div className="text-sm text-muted-foreground mt-0.5"><Mono>{p.productionOrder.orderNo}</Mono> · {p.productionOrder.salesOrderLine.salesOrder.project.name}{p.currentStation ? <> · <Mono>{p.currentStation.code}</Mono></> : null}</div>
+            <div className="text-sm text-muted-foreground mt-0.5"><Mono>{p.productionOrder.orderNo}</Mono> · <bdi>{pick(p.productionOrder.salesOrderLine.salesOrder.project)}</bdi>{p.currentStation ? <> · <Mono>{p.currentStation.code}</Mono></> : null}</div>
           </div>
           <div className="flex-1 min-w-[200px]">
             <Bar value={ops.length ? (done / ops.length) * 100 : 0} tone={held ? 'bad' : 'progress'} />

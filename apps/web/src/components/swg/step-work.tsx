@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Cable, CheckCircle2, Clock3, Pause, ScanLine, ShieldCheck, Wrench, XCircle } from 'lucide-react';
 
-import { apiProblem, humanize, useTx } from '@/lib/swg';
+import { apiProblem, humanize, useTx, saidText } from '@/lib/swg';
 import { useSend } from '@/lib/offline/use-send';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -86,7 +86,7 @@ export function ScanPanel({ op, enabled, onDone }: { op: Any; enabled: boolean; 
             {last.result === 'ACCEPTED' ? <CheckCircle2 className="w-6 h-6" /> : last.result === 'KEPT' ? <Clock3 className="w-6 h-6" /> : <XCircle className="w-6 h-6" />}
             {last.result === 'ACCEPTED' ? tx('Accepted') : last.result === 'KEPT' ? tx('Kept on the tablet') : `${tx('Blocked')}${last.reason ? ` · ${tx(last.reason.replace(/_/g, ' ').toLowerCase())}` : ''}`}
           </div>
-          <div className="text-sm mt-1">{last.message}</div>
+          <div className="text-sm mt-1">{saidText(last)}</div>
         </div>
       )}
       <div className="overflow-x-auto -mx-4">

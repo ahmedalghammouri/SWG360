@@ -87,7 +87,7 @@ export default function TravelerPage({ params }: { params: Promise<{ id: string 
         <div className="px-5 py-3 border-t">
           <Facts cols={6} items={[
             [tx('Order'), <Mono key="o">{po.orderNo}</Mono>],
-            [tx('Project'), <span key="p"><Mono>{project.code}</Mono> {project.name}</span>],
+            [tx('Project'), <span key="p"><Mono>{project.code}</Mono> <bdi>{pick(project)}</bdi></span>],
             [tx('Customer'), project.customer?.name],
             [tx('Rating'), `${p.ratedCurrentA ?? '—'} A · ${p.shortCircuitKa ?? '—'} kA · ${p.ipRating ?? ''}`],
             [tx('Form'), p.formOfSeparation ?? '—'],
