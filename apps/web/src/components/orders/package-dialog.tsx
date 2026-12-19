@@ -11,7 +11,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, CheckCircle2, ClipboardPaste, Copy, FileStack, Loader2, Lock, Plus, Save, Trash2, XCircle } from 'lucide-react';
+import { BadgeCheck, CheckCircle2, ClipboardPaste, Copy, FileStack, GitPullRequest, Loader2, Lock, Plus, Save, Trash2, XCircle } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { apiProblem, humanize, useTx } from '@/lib/swg';
@@ -255,6 +255,14 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
                 <span>{tx(pkg.locked === 'released' ? 'The order is released to the floor. Its package is changed through an engineering change, not here.'
                   : pkg.locked === 'approved' ? 'The Production Supervisor has approved the production package and material is requested against it. A change now is an engineering change.'
                     : 'The order is cancelled. Reopen it to work on its package.')}</span>
+                {pkg.canRaiseEcn && <Link href={`/engineering/ecn?orderId=${pkg.order.id}`} className="ms-auto shrink-0 font-medium text-brand-600 hover:underline">{tx('Raise an engineering change')}</Link>}
+              </div>
+            )}
+            {pkg.ecn && (
+              <div className="flex items-start gap-2 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/5 px-3 py-2 text-sm">
+                <GitPullRequest className="w-4 h-4 mt-0.5 shrink-0 text-fuchsia-600" />
+                <span>{tx('Changed under the approved engineering change {{ecn}}: {{title}}. A changed document or BOM is saved as a new revision and approved for construction here; the change is then implemented from its page.', { ecn: pkg.ecn.ecnNo, title: pkg.ecn.title })}</span>
+                <Link href={`/engineering/ecn/${pkg.ecn.id}`} className="ms-auto shrink-0 font-medium text-brand-600 hover:underline">{pkg.ecn.ecnNo}</Link>
               </div>
             )}
             {!pkg.locked && !pkg.canEdit && <p className="text-xs text-muted-foreground">{tx('Your role reads the package. Engineering enters it and changes it.')}</p>}

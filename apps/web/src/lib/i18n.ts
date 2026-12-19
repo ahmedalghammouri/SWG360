@@ -33,6 +33,8 @@ import arQuality from '@/locales/ar/quality.json';
 import arDispatch from '@/locales/ar/dispatch.json';
 // Capacity of the schedule (shifts, overtime, people on shift, stops) and the date to promise, in a file of its own for the same reason.
 import arSchedule from '@/locales/ar/schedule.json';
+// Engineering changes (ECN: impact review, approval, implementation), in a file of its own for the same reason.
+import arEcn from '@/locales/ar/ecn.json';
 
 export const SUPPORTED_LOCALES = ['en', 'ar'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -56,8 +58,8 @@ if (!i18n.isInitialized) {
       ar: {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps },
-        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg },
+        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount
