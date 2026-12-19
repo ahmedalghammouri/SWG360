@@ -5,6 +5,9 @@ Locations, goods receipts, serial and lot inventory units, supplier certificates
 ```mermaid
 erDiagram
     Area |o--o{ InventoryLocation : "area"
+    Item ||--o{ StockLevel : "item"
+    InventoryLocation |o--o{ StockLevel : "location"
+    IntegrationMessage |o--o{ StockLevel : "integrationMessage"
     PurchaseOrder ||--o{ GoodsReceipt : "purchaseOrder"
     GoodsReceipt ||--o{ GoodsReceiptLine : "receipt"
     PurchaseOrderLine ||--o{ GoodsReceiptLine : "poLine"
@@ -44,6 +47,18 @@ erDiagram
         String oracleSubinventory
         String oracleLocator
         Boolean isActive
+    }
+    StockLevel {
+        String id PK
+        String factoryId FK
+        String itemId FK
+        String locationCode
+        String locationId FK
+        WarehouseType warehouse
+        Decimal quantity
+        DateTime asOf
+        IntegrationSystem source
+        String integrationMessageId FK
     }
     GoodsReceipt {
         String id PK
@@ -160,6 +175,23 @@ Table `inventory_locations`. Stock location (warehouse bin, quarantine, kit area
 | oracleLocator | String |  |  |
 | isActive | Boolean | default true, required |  |
 | *unique* | | factoryId, code | |
+
+## StockLevel
+
+Table `stock_levels`. On-hand quantity of an item at an ERP stock location, from the last stock snapshot the ERP sent. A suggestion for the warehouse confirmation (PP-05), never a reservation.
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| itemId | String | FK → Item, required |  |
+| locationCode | String | required | ERP subinventory / locator / bin as the ERP names it |
+| locationId | String | FK → InventoryLocation |  |
+| warehouse | WarehouseType |  |  |
+| quantity | Decimal | required |  |
+| asOf | DateTime | required | time of the ERP snapshot |
+| source | IntegrationSystem | required |  |
+| integrationMessageId | String | FK → IntegrationMessage |  |
+| *unique* | | factoryId, itemId, locationCode | |
 
 ## GoodsReceipt
 

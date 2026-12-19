@@ -84,8 +84,10 @@ export class ErpService {
 
     const { prif, prifNo, created } = await this.createJob(user, body, { source: 'ERP' });
     const response = { prifNo, orders: created };
+    // Logged against the plant's ERP profile, the same system its outbox posts to.
+    const system = (await this.prisma.factory.findUnique({ where: { id: factoryId }, select: { erpProfile: true } }))?.erpProfile ?? 'ORACLE_FUSION';
     const msg = await this.prisma.integrationMessage.create({
-      data: { factoryId, direction: 'INBOUND', system: 'ORACLE_EBS', messageType: 'WORK_ORDER_RELEASE', entityType: 'Prif', entityId: prif.id, payload: body as unknown as Prisma.InputJsonValue, response: response as Prisma.InputJsonValue, status: 'ACKNOWLEDGED', idempotencyKey: key, ackAt: new Date() },
+      data: { factoryId, direction: 'INBOUND', system, messageType: 'WORK_ORDER_RELEASE', entityType: 'Prif', entityId: prif.id, payload: body as unknown as Prisma.InputJsonValue, response: response as Prisma.InputJsonValue, status: 'ACKNOWLEDGED', idempotencyKey: key, ackAt: new Date() },
     });
     this.core.emit('swg.erp.received', { factoryId, title: `Job ${body.jobNo} received from ERP`, message: `${prifNo}: ${created.length} work order(s) waiting for preparation`, link: '/preparation' });
     return { duplicate: false, messageId: msg.id, ...response };

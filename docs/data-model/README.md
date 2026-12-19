@@ -1,6 +1,6 @@
 # SWG360 data model
 
-172 entities and 113 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
+173 entities and 113 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
 PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (tenant key, ISA-95 site).
 
 | # | Domain | Entities | What it holds |
@@ -11,7 +11,7 @@ PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (ten
 | 4 | [4. Engineering, documents and change](engineering.md) | 12 | Controlled documents and revisions, customer approval codes, CAD imports, design BOM and wire lists, ECNs with effectivity, technical queries and transmittals. |
 | 5 | [5. Manufacturing configuration](config.md) | 15 | Product families, stages, routing templates, checkpoint definitions and matrix, ITPs, digital forms, reason and defect codes, tools and instruments with calibration. |
 | 6 | [6. Production execution](production.md) | 15 | Production orders, panel units (the digital identity), the electronic traveler of operations, assignments, labour time, andon, holds, handovers, panel location. |
-| 7 | [7. Materials and inventory](materials.md) | 10 | Locations, goods receipts, serial and lot inventory units, supplier certificates, kits and the material transaction ledger posted to Oracle. |
+| 7 | [7. Materials and inventory](materials.md) | 11 | Locations, goods receipts, serial and lot inventory units, supplier certificates, kits and the material transaction ledger posted to Oracle. |
 | 8 | [8. Execution records and genealogy](records.md) | 9 | Installed components, scan-to-verify events, checkpoint results, torque and wiring records, tool use and the materialised genealogy graph. |
 | 9 | [9. Quality](quality.md) | 8 | Inspections and results, NCRs with disposition, rework orders, deviations and concessions, CAPA and corrective actions. |
 | 10 | [10. Test, FAT, data book and dispatch](test.md) | 17 | IEC 61439 / 62271 test plans, runs and results, certificates, FAT and punch lists, the manufacturing data book, digital passport, shipments and dispatch scans. |
@@ -104,7 +104,7 @@ PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (ten
 | AlertType | ZONE_INTRUSION, PPE_MISSING, CRANE_EXCLUSION, PERSON_DOWN, FIRE_SMOKE, OTHER |
 | AlertStatus | OPEN, ACKNOWLEDGED, ESCALATED, CLOSED, FALSE_POSITIVE |
 | LegalBasis | CONSENT, CONTRACT, LEGAL_OBLIGATION, VITAL_INTEREST, PUBLIC_INTEREST, LEGITIMATE_INTEREST |
-| IntegrationSystem | ORACLE_EBS, ORACLE_FUSION, CAD, TEST_SET, TORQUE_TOOL, ATTENDANCE, EMAIL |
+| IntegrationSystem | ORACLE_EBS, ORACLE_FUSION, CAD, TEST_SET, TORQUE_TOOL, ATTENDANCE, EMAIL, GENERIC_ERP, HR |
 | MessageDirection | INBOUND, OUTBOUND |
 | MessageStatus | PENDING, SENT, ACKNOWLEDGED, FAILED, DEAD_LETTER |
 | TwinLevel | T0, T1, T2, T3 |

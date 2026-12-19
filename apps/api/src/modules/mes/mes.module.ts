@@ -36,6 +36,10 @@ import { JourneyService } from './journey.service';
 import { InboxController, JourneyController } from './inbox.controllers';
 import { EcnService } from './ecn.service';
 import { EcnController } from './ecn.controllers';
+import { ConnectionsService } from './integration/connections.service';
+import { MasterDataService } from './integration/master-data.service';
+import { MasterDataExcel } from './integration/master-data.excel';
+import { ErpMasterDataController, IntegrationSetupController } from './integration/integration.controllers';
 import { DashboardController, GenealogyController, ScheduleController, ShopFloorController, TwinController } from './plan.controllers';
 import {
   PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
@@ -52,12 +56,14 @@ import {
     DossierController, PassportController, DispatchController, SafetyController, IntegrationController,
     PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
     ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController, OrdersController, QualityCentreController, EcnController,
+    ErpMasterDataController, IntegrationSetupController,
     InboxController, JourneyController,
   ],
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, ErpService, WatchdogService, DemoFlowService,
     ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService, EcnService,
+    MasterDataService, MasterDataExcel, ConnectionsService,
     InboxService, JourneyService,
   ],
   exports: [KpiService, MesCore, AnalyticsService, ScheduleService],

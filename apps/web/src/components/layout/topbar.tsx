@@ -52,7 +52,7 @@ const breadcrumbLabels: Record<string, string> = {
   station: 'Station terminal', traveler: 'E-traveler', materials: 'Materials & IQC', test: 'Test bay', runs: 'Test runs',
   fat: 'Factory acceptance', quality: 'Quality control centre', ncr: 'NCR', capa: 'CAPA', trace: 'Traceability', databook: 'Data books',
   dispatch: 'Dispatch', safety: 'Permits, LOTO & alerts', vision: 'AI vision', data: 'Records', 'data-model': 'Data model',
-  integration: 'Oracle integration', notifications: 'Notifications', rules: 'Notification rules', preferences: 'Preferences',
+  integration: 'ERP integration', notifications: 'Notifications', rules: 'Notification rules', preferences: 'Preferences',
   users: 'Users', panel: 'Panel', account: 'My account',
   preparation: 'Production preparation', copper: 'Copper and busbar shop', approvals: 'Approvals and shift handover',
   equipment: 'Equipment and calibration', iqi: 'Integrated quality inspection', shipping: 'Shipping preparation',

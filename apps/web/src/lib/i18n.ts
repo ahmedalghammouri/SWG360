@@ -37,6 +37,8 @@ import arSchedule from '@/locales/ar/schedule.json';
 import arEcn from '@/locales/ar/ecn.json';
 // The tablet without network (kept actions, refusals on replay), in a file of its own for the same reason.
 import arOffline from '@/locales/ar/offline.json';
+// The ERP-neutral integration page (connections, master data, readiness), in a file of its own for the same reason.
+import arIntegration from '@/locales/ar/integration.json';
 // The role inbox and the Job journey, in a file of its own for the same reason.
 import arInbox from '@/locales/ar/inbox.json';
 
@@ -63,7 +65,7 @@ if (!i18n.isInitialized) {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps },
         nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav, ...arInbox.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg, ...arInbox.swg },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg, ...arIntegration.swg, ...arInbox.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

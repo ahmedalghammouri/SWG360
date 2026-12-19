@@ -139,7 +139,7 @@ const navItems: NavItem[] = [
     children: [
       { label: 'Records', href: '/data', icon: Table2 },
       { label: 'Data model', href: '/data-model', icon: Network },
-      { label: 'Oracle integration', href: '/integration', icon: ArrowLeftRight },
+      { label: 'ERP integration', href: '/integration', icon: ArrowLeftRight },
     ],
   },
   { label: ADMIN_MODULES.title, href: ADMIN_MODULES.href, icon: ADMIN_MODULES.icon, permission: ADMIN_MODULES.need },
