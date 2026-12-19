@@ -17,7 +17,7 @@ const isPublicRoute = (pathname: string) =>
 // The operator tablet and the station terminal: the ONLY surfaces station-locked
 // roles (no platform:access) may reach. Everything else redirects them to the tablet.
 const HUB_ROUTE = '/hub';
-const isHubRoute = (pathname: string) => pathname.startsWith('/hub') || pathname.startsWith('/station');
+const isHubRoute = (pathname: string) => pathname.startsWith('/hub') || pathname.startsWith('/station') || pathname.startsWith('/hmi');
 
 /** The tablet page of a desktop station page, if it has one. */
 const toTablet = (pathname: string) => {

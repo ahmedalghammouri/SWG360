@@ -41,6 +41,8 @@ import arOffline from '@/locales/ar/offline.json';
 import arIntegration from '@/locales/ar/integration.json';
 // The role inbox and the Job journey, in a file of its own for the same reason.
 import arInbox from '@/locales/ar/inbox.json';
+// The floor screens: station HMI and team tablet, in a file of its own for the same reason.
+import arScreens from '@/locales/ar/screens.json';
 // OEE (cockpit, dashboards, the OEE page and the twin), in a file of its own for the same reason.
 import arOee from '@/locales/ar/oee.json';
 // Explanations behind the (i) beside titles and labels, in a file of its own for the same reason.
@@ -69,7 +71,7 @@ if (!i18n.isInitialized) {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps, ...arOee.apps },
         nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav, ...arInbox.nav, ...arOee.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg, ...arIntegration.swg, ...arInbox.swg, ...arOee.swg, ...arInfo.swg },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg, ...arIntegration.swg, ...arInbox.swg, ...arOee.swg, ...arScreens.swg, ...arInfo.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

@@ -9,7 +9,7 @@ import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Flame, Loader2, Lock, MapPin, Megaphone, PauseOctagon, ScanLine, Users } from 'lucide-react';
+import { ChevronRight, Eye, Flame, Loader2, Lock, MapPin, Megaphone, MonitorSmartphone, PauseOctagon, ScanLine, Users } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
@@ -48,7 +48,10 @@ function StationScreen() {
 
   const stations = useQuery({ queryKey: ['stations'], queryFn: () => api.get('/data/stations', { params: { pageSize: 200, sort: 'code:asc' } }).then((d) => rowsOf<StationRow>(d)) });
   const areas = useQuery({ queryKey: ['areas'], queryFn: () => api.get('/data/areas', { params: { pageSize: 100, sort: 'code:asc' } }).then((d) => rowsOf<{ id: string; code: string; name: string; nameAr?: string }>(d)) });
-  const station = stations.data?.find((s) => s.id === stationId);
+  // ?station=CODE opens another station's screen (from the twin, in a new tab) without changing the one this device stands at
+  const shown = search.get('station');
+  const mirror = shown ? stations.data?.find((s) => s.code === shown || s.id === shown) : undefined;
+  const station = mirror ?? stations.data?.find((s) => s.id === stationId);
   const queue = useQuery({ queryKey: ['queue', stationId], queryFn: () => api.get<{ queue: QueueOp[] }>(`/production/stations/${stationId}/queue`), enabled: !!station, refetchInterval: 15_000 });
   const calls = useMyCalls();
 
@@ -69,7 +72,7 @@ function StationScreen() {
 
   if (stations.isLoading) return <div className="py-24 flex justify-center"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>;
 
-  if (!station || choosing) {
+  if (!station || (choosing && !mirror)) {
     return (
       <div className="mx-auto max-w-6xl p-4 sm:p-6 space-y-4">
         <div>
@@ -109,8 +112,20 @@ function StationScreen() {
           <div className="text-sm text-muted-foreground">{tx('Station')}</div>
           <h1 className="text-2xl sm:text-3xl font-bold"><Mono>{station.code}</Mono> · {pick(station)}</h1>
         </div>
-        <button type="button" onClick={() => setChoosing(true)} className="h-12 px-5 rounded-xl border text-sm font-semibold hover:bg-accent active:scale-95 transition">{tx('Change station')}</button>
+        <div className="flex flex-wrap gap-2">
+          <a href={`/hmi/station/${encodeURIComponent(station.code)}`} target="_blank" rel="noopener" className="h-12 px-4 rounded-xl border text-sm font-semibold hover:bg-accent active:scale-95 transition inline-flex items-center gap-2"><MonitorSmartphone className="w-5 h-5" />{tx('Station screen (HMI)')}</a>
+          {mirror ? (
+            <button type="button" onClick={() => router.replace('/hub/station')} className="h-12 px-5 rounded-xl border text-sm font-semibold hover:bg-accent active:scale-95 transition">{tx('Back to this tablet\'s station')}</button>
+          ) : (
+            <button type="button" onClick={() => setChoosing(true)} className="h-12 px-5 rounded-xl border text-sm font-semibold hover:bg-accent active:scale-95 transition">{tx('Change station')}</button>
+          )}
+        </div>
       </div>
+      {mirror && mirror.id !== stationId && (
+        <div className="rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 text-sm text-sky-800 dark:text-sky-300 flex items-center gap-2">
+          <Eye className="w-4 h-4 shrink-0" />{tx('You are looking at the tablet of {{code}}. The station this device stands at is not changed.', { code: mirror.code })}
+        </div>
+      )}
 
       <form onSubmit={open} className="rounded-2xl border-2 border-brand-500/40 bg-card p-3 sm:p-4 flex gap-3 items-center shadow-sm">
         <ScanLine className="w-8 h-8 text-brand-600 shrink-0" />
