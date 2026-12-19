@@ -1,6 +1,6 @@
 # SWG360 data model
 
-173 entities and 113 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
+175 entities and 114 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
 PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (tenant key, ISA-95 site).
 
 | # | Domain | Entities | What it holds |
@@ -9,7 +9,7 @@ PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (ten
 | 2 | [2. Workforce](workforce.md) | 11 | Employees, teams, shifts, attendance, skills and qualifications that gate who may perform an operation. |
 | 3 | [3. Items, partners and orders](master.md) | 13 | Items and their tracking policy, manufacturers, suppliers and the approved vendor list, customers, projects, sales and purchase orders (Oracle-mastered). |
 | 4 | [4. Engineering, documents and change](engineering.md) | 12 | Controlled documents and revisions, customer approval codes, CAD imports, design BOM and wire lists, ECNs with effectivity, technical queries and transmittals. |
-| 5 | [5. Manufacturing configuration](config.md) | 15 | Product families, stages, routing templates, checkpoint definitions and matrix, ITPs, digital forms, reason and defect codes, tools and instruments with calibration. |
+| 5 | [5. Manufacturing configuration](config.md) | 17 | Product families, stages, routing templates, checkpoint definitions and matrix, ITPs, digital forms, reason and defect codes, tools and instruments with calibration. |
 | 6 | [6. Production execution](production.md) | 15 | Production orders, panel units (the digital identity), the electronic traveler of operations, assignments, labour time, andon, holds, handovers, panel location. |
 | 7 | [7. Materials and inventory](materials.md) | 11 | Locations, goods receipts, serial and lot inventory units, supplier certificates, kits and the material transaction ledger posted to Oracle. |
 | 8 | [8. Execution records and genealogy](records.md) | 9 | Installed components, scan-to-verify events, checkpoint results, torque and wiring records, tool use and the materialised genealogy graph. |
@@ -44,6 +44,7 @@ PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (ten
 | SalesOrderStatus | OPEN, IN_PROGRESS, CLOSED, CANCELLED |
 | PurchaseOrderStatus | OPEN, PARTIAL, RECEIVED, CLOSED, CANCELLED |
 | DocType | SLD, GA, SCHEMATIC, TERMINAL_DIAGRAM, WIRE_LIST, BOM, ITP, WORK_INSTRUCTION, DATASHEET, TEST_PROCEDURE, MANUAL, CERTIFICATE, OTHER |
+| EvidenceKind | PHOTO, FILE |
 | RevisionStatus | DRAFT, IN_REVIEW, APPROVED, AFC, SUPERSEDED, REJECTED |
 | ApprovalDecision | PENDING, APPROVED, REJECTED, COMMENTED |
 | CustomerCode | CODE_1, CODE_2, CODE_3, CODE_4 |

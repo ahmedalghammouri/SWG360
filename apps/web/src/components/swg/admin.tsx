@@ -12,6 +12,7 @@ import {
   Award, Boxes, Bug, Building2, CalendarClock, ClipboardCheck, Factory, FolderKanban, KeyRound, Landmark, LayoutGrid,
   ListChecks, ListOrdered, type LucideIcon, MessageSquareWarning, MonitorSmartphone, Package, Power, Rocket, Route, Ruler,
   Shapes, ShieldAlert, ShieldCheck, Stamp, TestTube2, Truck, UserCog, Users, UsersRound, Warehouse, Wrench,
+  BookOpenCheck,
 } from 'lucide-react';
 
 import { useAuthStore } from '@/store/auth-store';
@@ -66,10 +67,11 @@ export const ADMIN_GROUPS: AdminGroup[] = [
     ],
   },
   {
-    key: 'process', title: 'Process', hint: 'Product families, routings, stages, reasons and tools', icon: Route, need: ['config:read'], href: '/admin/process',
+    key: 'process', title: 'Process', hint: 'Product families, routings, step guides, stages, reasons and tools', icon: Route, need: ['config:read'], href: '/admin/process',
     pages: [
       page('process', 'families', 'Product families', 'The kinds of panel the plant builds, each with its default routing', Boxes, true),
       page('process', 'routings', 'Routings', 'The steps a panel goes through, in order, with their station, time and skills', Route),
+      page('process', 'guides', 'Step guides', 'What the operator sees at each step: drawings, pictures, parts and the photos asked for', BookOpenCheck),
       page('process', 'stages', 'Stages', 'The stages of production that steps belong to', ListOrdered),
       page('process', 'reasons', 'Reason codes', 'Why work waits, stops or calls for help', MessageSquareWarning),
       page('process', 'tools', 'Tools', 'Torque tools and instruments, and when each is due for calibration', Wrench),

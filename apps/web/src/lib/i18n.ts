@@ -49,6 +49,8 @@ import arNavigation from '@/locales/ar/navigation.json';
 import arOee from '@/locales/ar/oee.json';
 // Explanations behind the (i) beside titles and labels, in a file of its own for the same reason.
 import arInfo from '@/locales/ar/info.json';
+// Step guides (instructions, drawings, parts, the photos a step asks for) and their editor, in a file of its own for the same reason.
+import arGuide from '@/locales/ar/guide.json';
 
 export const SUPPORTED_LOCALES = ['en', 'ar'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -72,8 +74,8 @@ if (!i18n.isInitialized) {
       ar: {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps, ...arOee.apps },
-        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav, ...arInbox.nav, ...arOee.nav, ...arNavigation.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg, ...arIntegration.swg, ...arInbox.swg, ...arOee.swg, ...arScreens.swg, ...arInfo.swg },
+        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav, ...arInbox.nav, ...arOee.nav, ...arGuide.nav, ...arNavigation.nav },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg, ...arIntegration.swg, ...arInbox.swg, ...arOee.swg, ...arScreens.swg, ...arInfo.swg, ...arGuide.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

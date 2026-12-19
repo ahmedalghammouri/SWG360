@@ -57,7 +57,8 @@ export class AttachmentsService {
   async remove(factoryId: string | null, id: string) {
     const att = await this.getOne(factoryId, id);
     await this.prisma.attachment.delete({ where: { id } });
-    await this.storage.delete(att.storageKey);
+    // A stored file can be shared (the pictures of the process library are stored once per plant).
+    if (!(await this.prisma.attachment.count({ where: { storageKey: att.storageKey } }))) await this.storage.delete(att.storageKey);
     return { deleted: true };
   }
 }

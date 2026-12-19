@@ -667,7 +667,7 @@ export class OrdersService {
     const may = this.may(user);
     const docs = await this.prisma.document.findMany({
       where: { factoryId, salesOrderLineId: o.salesOrderLineId }, orderBy: { docNo: 'asc' },
-      include: { documentRevisions: { orderBy: { createdAt: 'desc' }, select: { id: true, revision: true, status: true, customerCode: true, changeSummary: true, createdAt: true } } },
+      include: { documentRevisions: { orderBy: { createdAt: 'desc' }, select: { id: true, revision: true, status: true, customerCode: true, changeSummary: true, createdAt: true, attachment: { select: { id: true, originalName: true, mimeType: true, size: true } } } } },
     });
     const sources = await this.prisma.productionOrder.findMany({
       where: { factoryId, deletedAt: null, familyId: o.familyId, id: { not: o.id }, designBomId: { not: null }, status: { not: 'CANCELLED' }, orderType: { not: 'REWORK' } },
@@ -695,7 +695,9 @@ export class OrdersService {
       documents: docs.map((d) => {
         const latest = d.documentRevisions[0];
         const afc = d.documentRevisions.find((r) => r.status === 'AFC');
-        return { docNo: d.docNo, title: d.title, titleAr: d.titleAr, type: d.type, revision: latest?.revision ?? '', status: latest?.status ?? 'DRAFT', customerCode: latest?.customerCode ?? null, approvedRevision: afc?.revision ?? null, revisions: d.documentRevisions.length };
+        return { docNo: d.docNo, title: d.title, titleAr: d.titleAr, type: d.type, revision: latest?.revision ?? '', status: latest?.status ?? 'DRAFT', customerCode: latest?.customerCode ?? null, approvedRevision: afc?.revision ?? null, revisions: d.documentRevisions.length,
+          /** the drawing file of the latest revision, which the steps of the unit open */
+          revisionId: latest?.id ?? null, file: latest?.attachment ?? null };
       }),
       missingTypes: PRODUCTION_DOCS.filter((t) => !docs.some((d) => d.type === t)),
       nameplates: o.nameplateLines.map((p) => ({ position: p.position, designation: p.designation, textEn: p.textEn, textAr: p.textAr, quantity: p.quantity })),

@@ -15,6 +15,9 @@ erDiagram
     CheckpointDefinition ||--o{ CheckpointMatrix : "checkpoint"
     ItemClass |o--o{ CheckpointMatrix : "itemClass"
     Customer |o--o{ CheckpointMatrix : "customer"
+    RoutingOperation ||--o{ StepGuide : "routingOperation"
+    StepGuide ||--o{ StepEvidenceRule : "guide"
+    Attachment |o--o{ StepEvidenceRule : "reference"
     FormTemplate ||--o{ FormTemplateVersion : "form"
     ProductFamily |o--o{ Itp : "family"
     Project |o--o{ Itp : "project"
@@ -104,6 +107,37 @@ erDiagram
         String customerId FK
         String sampling
         Boolean isMandatory
+        Int sortOrder
+    }
+    StepGuide {
+        String id PK
+        String factoryId FK
+        String routingOperationId FK
+        String revision
+        String summary
+        String summaryAr
+        Json instructions
+        Json inputs
+        Json outputs
+        Json keyPoints
+        Json docTypes
+        String source
+        String approvedById FK
+        DateTime approvedAt
+        String updatedById FK
+    }
+    StepEvidenceRule {
+        String id PK
+        String guideId FK
+        String code
+        String label
+        String labelAr
+        String hint
+        String hintAr
+        EvidenceKind kind
+        Int minCount
+        Boolean isMandatory
+        String referenceId FK
         Int sortOrder
     }
     FormTemplate {
@@ -320,6 +354,46 @@ Table `checkpoint_matrix`. Which checkpoints apply at which routing operation, f
 | sampling | String |  | ALL, 1_IN_N, FIRST_ARTICLE |
 | isMandatory | Boolean | default true, required |  |
 | sortOrder | Int | default 0, required |  |
+
+## StepGuide
+
+Table `step_guides`. Work instruction of one routing step: purpose, numbered instructions, inputs and outputs, key points and the evidence the worker leaves (OP-02, PCA-02, ME-10, EL-14).
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| factoryId | String | FK → Factory, required |  |
+| routingOperationId | String | FK → RoutingOperation, unique, required |  |
+| revision | String | default A, required |  |
+| summary | String |  |  |
+| summaryAr | String |  |  |
+| instructions | Json | default [], required | [{ text, textAr, kind: DO|CHECK|CAUTION, mediaId? }] in order |
+| inputs | Json | default [], required | [{ name, nameAr, from, fromAr, itemNo?, qty?, mediaId? }] |
+| outputs | Json | default [], required | [{ name, nameAr, to, toAr, mediaId? }] |
+| keyPoints | Json | default [], required | [{ kind: SAFETY|QUALITY|TIP, text, textAr }] |
+| docTypes | Json | default [], required | the unit documents the step opens, by type (GA, SCHEMATIC, WIRE_LIST...): the AFC revision of the unit is shown (PP-02, ME-31) |
+| source | String |  | where the content comes from, e.g. the client task list |
+| approvedById | String | FK → User |  |
+| approvedAt | DateTime |  |  |
+| updatedById | String | FK → User |  |
+
+## StepEvidenceRule
+
+Table `step_evidence_rules`. Evidence the worker leaves on a step before it can be completed, such as a photo of the assembly as built (ME-16, EL-17, AS-17).
+
+| Field | Type | Rules | Meaning |
+|---|---|---|---|
+| guideId | String | FK → StepGuide, required |  |
+| code | String | required |  |
+| label | String | required |  |
+| labelAr | String |  |  |
+| hint | String |  |  |
+| hintAr | String |  |  |
+| kind | EvidenceKind | default PHOTO, required |  |
+| minCount | Int | default 1, required |  |
+| isMandatory | Boolean | default true, required |  |
+| referenceId | String | FK → Attachment | the picture of how the work must look |
+| sortOrder | Int | default 0, required |  |
+| *unique* | | guideId, code | |
 
 ## FormTemplate
 

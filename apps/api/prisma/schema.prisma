@@ -216,6 +216,7 @@ model Factory {
   stages                 Stage[]                 @relation("Stage_factory")
   routingTemplates       RoutingTemplate[]       @relation("RoutingTemplate_factory")
   checkpointDefinitions  CheckpointDefinition[]  @relation("CheckpointDefinition_factory")
+  stepGuides             StepGuide[]             @relation("StepGuide_factory")
   formTemplates          FormTemplate[]          @relation("FormTemplate_factory")
   itps                   Itp[]                   @relation("Itp_factory")
   reasonCodes            ReasonCode[]            @relation("ReasonCode_factory")
@@ -445,6 +446,8 @@ model User {
   technicalQueriesAsRaisedBy            TechnicalQuery[]         @relation("TechnicalQuery_raisedBy")
   technicalQueriesAsAnsweredBy          TechnicalQuery[]         @relation("TechnicalQuery_answeredBy")
   routingTemplates                      RoutingTemplate[]        @relation("RoutingTemplate_approvedBy")
+  stepGuidesAsApprovedBy                StepGuide[]              @relation("StepGuide_approvedBy")
+  stepGuidesAsUpdatedBy                 StepGuide[]              @relation("StepGuide_updatedBy")
   formTemplateVersions                  FormTemplateVersion[]    @relation("FormTemplateVersion_approvedBy")
   itps                                  Itp[]                    @relation("Itp_approvedBy")
   calibrationRecords                    CalibrationRecord[]      @relation("CalibrationRecord_recordedBy")
@@ -772,11 +775,18 @@ model Attachment {
   description    String?
   uploadedById   String?
   uploadedByName String?
+  kind           String? // what the file shows: DRAWING, CAD, PHOTO, RESULT, COMPONENT, VIDEO, DOCUMENT; on step evidence the code of the rule
+  title          String?
+  titleAr        String?
+  sortOrder      Int      @default(0)
+  evidenceRuleId String? // step evidence: the rule this photo or file answers (ME-16, EL-17)
   createdAt      DateTime @default(now())
 
   factory            Factory             @relation("Attachment_factory", fields: [factoryId], references: [id], onDelete: Restrict)
+  evidenceRule       StepEvidenceRule?   @relation("Attachment_evidenceRule", fields: [evidenceRuleId], references: [id], onDelete: SetNull)
   documentRevisions  DocumentRevision[]  @relation("DocumentRevision_attachment")
   cadImports         CadImport[]         @relation("CadImport_attachment")
+  stepEvidenceRules  StepEvidenceRule[]  @relation("StepEvidenceRule_reference")
   calibrationRecords CalibrationRecord[] @relation("CalibrationRecord_attachment")
   certificates       Certificate[]       @relation("Certificate_attachment")
   testRuns           TestRun[]           @relation("TestRun_certificateAttachment")
@@ -789,6 +799,7 @@ model Attachment {
 
   @@index([entityType, entityId])
   @@index([factoryId])
+  @@index([evidenceRuleId])
   @@map("attachments")
 }
 
@@ -1931,6 +1942,12 @@ model TechnicalQuery {
 // Product families, stages, routing templates, checkpoint definitions and matrix, ITPs, digital forms, reason and defect codes, tools and instruments with calibration.
 // ============================================================================
 
+/// What a step evidence rule asks for: a photo taken on the floor or any file.
+enum EvidenceKind {
+  PHOTO
+  FILE
+}
+
 enum CheckpointType {
   SCAN_VERIFY
   TORQUE
@@ -2086,6 +2103,7 @@ model RoutingOperation {
   routingOpDependenciesAsOperation   RoutingOpDependency[] @relation("RoutingOpDependency_operation")
   routingOpDependenciesAsPredecessor RoutingOpDependency[] @relation("RoutingOpDependency_predecessor")
   checkpointMatrices                 CheckpointMatrix[]    @relation("CheckpointMatrix_routingOperation")
+  stepGuide                          StepGuide?            @relation("StepGuide_routingOperation")
   panelOperations                    PanelOperation[]      @relation("PanelOperation_routingOperation")
 
   @@unique([routingId, opNo])
@@ -2163,6 +2181,64 @@ model CheckpointMatrix {
   @@index([itemClassId])
   @@index([customerId])
   @@map("checkpoint_matrix")
+}
+
+/// Work instruction of one routing step: purpose, numbered instructions, inputs and outputs, key points and the evidence the worker leaves (OP-02, PCA-02, ME-10, EL-14).
+model StepGuide {
+  id                 String    @id @default(uuid())
+  factoryId          String
+  routingOperationId String    @unique
+  revision           String    @default("A")
+  summary            String?
+  summaryAr          String?
+  instructions       Json      @default("[]") // [{ text, textAr, kind: DO|CHECK|CAUTION, mediaId? }] in order
+  inputs             Json      @default("[]") // [{ name, nameAr, from, fromAr, itemNo?, qty?, mediaId? }]
+  outputs            Json      @default("[]") // [{ name, nameAr, to, toAr, mediaId? }]
+  keyPoints          Json      @default("[]") // [{ kind: SAFETY|QUALITY|TIP, text, textAr }]
+  docTypes           Json      @default("[]") // the unit documents the step opens, by type (GA, SCHEMATIC, WIRE_LIST...): the AFC revision of the unit is shown (PP-02, ME-31)
+  source             String? // where the content comes from, e.g. the client task list
+  approvedById       String?
+  approvedAt         DateTime?
+  updatedById        String?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  factory           Factory            @relation("StepGuide_factory", fields: [factoryId], references: [id], onDelete: Restrict)
+  routingOperation  RoutingOperation   @relation("StepGuide_routingOperation", fields: [routingOperationId], references: [id], onDelete: Cascade)
+  approvedBy        User?              @relation("StepGuide_approvedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  updatedBy         User?              @relation("StepGuide_updatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  stepEvidenceRules StepEvidenceRule[] @relation("StepEvidenceRule_guide")
+
+  @@index([factoryId])
+  @@index([approvedById])
+  @@index([updatedById])
+  @@map("step_guides")
+}
+
+/// Evidence the worker leaves on a step before it can be completed, such as a photo of the assembly as built (ME-16, EL-17, AS-17).
+model StepEvidenceRule {
+  id          String       @id @default(uuid())
+  guideId     String
+  code        String
+  label       String
+  labelAr     String?
+  hint        String?
+  hintAr      String?
+  kind        EvidenceKind @default(PHOTO)
+  minCount    Int          @default(1)
+  isMandatory Boolean      @default(true)
+  referenceId String? // the picture of how the work must look
+  sortOrder   Int          @default(0)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  guide       StepGuide    @relation("StepEvidenceRule_guide", fields: [guideId], references: [id], onDelete: Cascade)
+  reference   Attachment?  @relation("StepEvidenceRule_reference", fields: [referenceId], references: [id], onDelete: SetNull)
+  attachments Attachment[] @relation("Attachment_evidenceRule")
+
+  @@unique([guideId, code])
+  @@index([referenceId])
+  @@map("step_evidence_rules")
 }
 
 /// Digital form (IPQC checklist, PPE check, toolbox talk).

@@ -17,6 +17,8 @@ import { SafetyService } from './safety.service';
 import { ScheduleService } from './schedule.service';
 import { ErpService, type ErpWorkOrderFeed } from './erp.service';
 import { CopperService } from './copper.service';
+import { GuideService } from './guide.service';
+import { samplePhoto } from '../setup/library/load-guides';
 
 const PIN = process.env.SEED_PIN ?? '1234';
 const DAY = 86400000;
@@ -95,6 +97,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
     private readonly shipping: ShippingService,
     private readonly safety: SafetyService,
     private readonly schedule: ScheduleService,
+    private readonly guides: GuideService,
     private readonly erp: ErpService,
     private readonly copper: CopperService,
   ) {}
@@ -533,6 +536,14 @@ export class DemoFlowService implements OnApplicationBootstrap {
         if (step === 'PX-22') await this.step(`verify ${l.designation}`, () => this.floor.nameplate(u, l.id, { action: 'VERIFY', result: 'PASS' }));
       }
     }
+    // The photos the step guide asks for (ME-16, AS-17, EL-17), taken by the operator on the step.
+    const rules = await this.prisma.stepEvidenceRule.findMany({ where: { guide: { routingOperationId: op.routingOperationId }, isMandatory: true } });
+    for (const r of rules) {
+      const photo = await samplePhoto(step);
+      for (let k = 0; photo && k < r.minCount; k++) {
+        await this.step(`${step} photo ${r.code}`, () => this.guides.addEvidence(u, opId, { originalname: photo.name, mimetype: 'image/jpeg', size: photo.buffer.length, buffer: photo.buffer }, { ruleId: r.id }));
+      }
+    }
     if (op.isHoldPoint) await this.step(`${step} QC verify`, () => this.production.verify(this.as('qc.inspector'), opId, { pin: PIN, note: 'CTQs and traceability verified (ST-03)' }));
   }
 
@@ -642,6 +653,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
         if (!slot || +slot.end > Date.now()) break;
         const { start, end, minutes } = slot;
         await this.prisma.panelOperation.update({ where: { id: op.id }, data: { startedAt: start, completedAt: end, actualMinutes: minutes, ...(op.approvedAt ? { approvedAt: new Date(+end + 35 * 60000) } : {}) } });
+        await this.prisma.attachment.updateMany({ where: { entityType: 'PanelOperation', entityId: op.id, category: 'EVIDENCE' }, data: { createdAt: new Date(+end - 4 * 60000) } });
         await this.prisma.operationLabour.updateMany({ where: { operationId: op.id, type: 'DIRECT' }, data: { startAt: start, endAt: end, minutes } });
         if (op.stage.code === 'IQI') {
           await this.prisma.inspection.updateMany({ where: { panelId, type: 'INTEGRATED' }, data: { startedAt: start, completedAt: end, approvedAt: new Date(+end + 40 * 60000) } });

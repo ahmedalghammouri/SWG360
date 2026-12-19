@@ -4,6 +4,7 @@ import type { Department, Prisma, ScanRejectReason, WiringCircuitType } from '@p
 import { eventNow, notBefore } from '../../common/event-time';
 import { MesCore } from './core.service';
 import { FloorService } from './floor.service';
+import { GuideService } from './guide.service';
 import { QualityService } from './quality.service';
 import { ScheduleService } from './schedule.service';
 import { type Actor, can, factoryOf, judge, minutesBetween, nextNo, requirePermission, round1 } from './common';
@@ -39,7 +40,7 @@ export function nthTag(tag: string, i: number) {
 
 @Injectable()
 export class ProductionService {
-  constructor(private readonly core: MesCore, private readonly floor: FloorService, private readonly quality: QualityService, private readonly schedule: ScheduleService) {}
+  constructor(private readonly core: MesCore, private readonly floor: FloorService, private readonly quality: QualityService, private readonly schedule: ScheduleService, private readonly guides: GuideService) {}
 
   private get prisma() { return this.core.prisma; }
 
@@ -509,7 +510,7 @@ export class ProductionService {
    * What still stands between a step and its completion, in the words complete()
    * refuses with: an active hold, a mandatory checkpoint not passed or not
    * witnessed, a part not scanned in, a joint out of torque, a record of the
-   * client process, the self-inspection and the QC hold point. The tablet shows
+   * client process, a photo the step guide asks for, the self-inspection and the QC hold point. The tablet shows
    * it before the operator presses Complete; nothing is changed by asking.
    */
   async completionLeft(user: Actor, opId: string) {
@@ -554,6 +555,8 @@ export class ProductionService {
     for (const [joint, t] of latestByJoint) if (t.result !== 'PASS') problems.push(say`Torque ${joint} not in tolerance (${Number(t.actualNm)} Nm)`);
 
     if (op.clientStep) problems.push(...(await this.floor.completionProblems(op)));
+    // The photos the step guide asks for (ME-16, AS-17, EL-17: self-inspection with photo capture).
+    problems.push(...(await this.guides.missing(op)));
     // Self-inspection (UC-064): on a step marked for self-inspection, the operator who did
     // the work records the self-inspection checklist before the step can close. A step with
     // no checklist configured cannot be self-inspected, so the rule waits for one.

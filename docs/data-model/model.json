@@ -96,6 +96,8 @@
     "RoutingOpDependency",
     "CheckpointDefinition",
     "CheckpointMatrix",
+    "StepGuide",
+    "StepEvidenceRule",
     "FormTemplate",
     "FormTemplateVersion",
     "Itp",
@@ -466,6 +468,10 @@
    "MANUAL",
    "CERTIFICATE",
    "OTHER"
+  ],
+  "EvidenceKind": [
+   "PHOTO",
+   "FILE"
   ],
   "RevisionStatus": [
    "DRAFT",
@@ -2722,6 +2728,46 @@
      "optional": true,
      "unique": false,
      "doc": null
+    },
+    {
+     "name": "kind",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "what the file shows: DRAWING, CAD, PHOTO, RESULT, COMPONENT, VIDEO, DOCUMENT; on step evidence the code of the rule"
+    },
+    {
+     "name": "title",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "titleAr",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "sortOrder",
+     "type": "Int",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "evidenceRuleId",
+     "type": "String",
+     "ref": "StepEvidenceRule",
+     "optional": true,
+     "unique": false,
+     "doc": "step evidence: the rule this photo or file answers (ME-16, EL-17)"
     }
    ],
    "uniques": []
@@ -6339,6 +6385,229 @@
     }
    ],
    "uniques": []
+  },
+  {
+   "name": "StepGuide",
+   "table": "step_guides",
+   "domain": "config",
+   "doc": "Work instruction of one routing step: purpose, numbered instructions, inputs and outputs, key points and the evidence the worker leaves (OP-02, PCA-02, ME-10, EL-14).",
+   "fields": [
+    {
+     "name": "factoryId",
+     "type": "String",
+     "ref": "Factory",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "routingOperationId",
+     "type": "String",
+     "ref": "RoutingOperation",
+     "optional": false,
+     "unique": true,
+     "doc": null
+    },
+    {
+     "name": "revision",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "summary",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "summaryAr",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "instructions",
+     "type": "Json",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "[{ text, textAr, kind: DO|CHECK|CAUTION, mediaId? }] in order"
+    },
+    {
+     "name": "inputs",
+     "type": "Json",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "[{ name, nameAr, from, fromAr, itemNo?, qty?, mediaId? }]"
+    },
+    {
+     "name": "outputs",
+     "type": "Json",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "[{ name, nameAr, to, toAr, mediaId? }]"
+    },
+    {
+     "name": "keyPoints",
+     "type": "Json",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "[{ kind: SAFETY|QUALITY|TIP, text, textAr }]"
+    },
+    {
+     "name": "docTypes",
+     "type": "Json",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "the unit documents the step opens, by type (GA, SCHEMATIC, WIRE_LIST...): the AFC revision of the unit is shown (PP-02, ME-31)"
+    },
+    {
+     "name": "source",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "where the content comes from, e.g. the client task list"
+    },
+    {
+     "name": "approvedById",
+     "type": "String",
+     "ref": "User",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "approvedAt",
+     "type": "DateTime",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "updatedById",
+     "type": "String",
+     "ref": "User",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    }
+   ],
+   "uniques": []
+  },
+  {
+   "name": "StepEvidenceRule",
+   "table": "step_evidence_rules",
+   "domain": "config",
+   "doc": "Evidence the worker leaves on a step before it can be completed, such as a photo of the assembly as built (ME-16, EL-17, AS-17).",
+   "fields": [
+    {
+     "name": "guideId",
+     "type": "String",
+     "ref": "StepGuide",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "code",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "label",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "labelAr",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "hint",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "hintAr",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "kind",
+     "type": "EvidenceKind",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "minCount",
+     "type": "Int",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "isMandatory",
+     "type": "Boolean",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "referenceId",
+     "type": "String",
+     "ref": "Attachment",
+     "optional": true,
+     "unique": false,
+     "doc": "the picture of how the work must look"
+    },
+    {
+     "name": "sortOrder",
+     "type": "Int",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    }
+   ],
+   "uniques": [
+    [
+     "guideId",
+     "code"
+    ]
+   ]
   },
   {
    "name": "FormTemplate",
