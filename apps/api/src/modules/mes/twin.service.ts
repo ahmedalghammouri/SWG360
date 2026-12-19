@@ -438,6 +438,34 @@ export class TwinService {
       };
     });
 
+    // ── team tablets: each team's tablet goes with its leader, else with a member at work, else rests on its charging dock in the team's area
+    const teamRows = await this.prisma.team.findMany({
+      where: { factoryId, isActive: true },
+      select: { id: true, code: true, name: true, leaderId: true, area: { select: { code: true } }, teamMembers: { where: { toDate: null }, select: { employeeId: true } } },
+      orderBy: { code: 'asc' },
+    });
+    const personById = new Map(people.map((x) => [x.id, x]));
+    const docks = new Map<string, number>();
+    const teams = teamRows.map((t) => {
+      const here = t.teamMembers.map((m) => personById.get(m.employeeId)).filter((x): x is (typeof people)[number] => !!x && x.onShift && !!x.pos);
+      const lead = t.leaderId ? here.find((x) => x.id === t.leaderId) : undefined;
+      const carrier = lead ?? here.find((x) => x.state === 'working' || x.state === 'rework') ?? here[0] ?? null;
+      const area = t.area?.code && layout.areas[t.area.code] ? t.area.code : null;
+      let dock: { x: number; z: number } | null = null;
+      if (area) {
+        const r = layout.areas[area];
+        const k = docks.get(area) ?? 0;
+        docks.set(area, k + 1);
+        dock = r.d >= r.w ? { x: round2(r.x + 0.9), z: round2(r.z + 2 + k * 1.1) } : { x: round2(r.x + 2 + k * 1.1), z: round2(r.z + 0.9) };
+      }
+      return {
+        id: t.id, code: t.code, name: t.name, area, device: `TAB-${t.code}`,
+        members: t.teamMembers.length, onShift: here.length, working: here.filter((x) => x.state === 'working' || x.state === 'rework').length,
+        carrier: carrier?.id ?? null, carrierName: carrier?.name ?? null, carrierNameAr: carrier?.nameAr ?? null, dock,
+        units: [...new Set(here.map((x) => x.task?.serial).filter((x): x is string => !!x))],
+      };
+    });
+
     // ── cameras and restricted zones
     const camCount = new Map<string, number>();
     const camerasOut = cameras.map((c) => {
@@ -580,6 +608,7 @@ export class TwinService {
       machines: machinesOut,
       units,
       people,
+      teams,
       cameras: camerasOut,
       zones: zonesOut,
       alerts,
