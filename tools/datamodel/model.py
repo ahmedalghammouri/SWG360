@@ -519,10 +519,11 @@ MODELS = [
     MD('PanelOperationDependency', 'panel_operation_dependencies', 'production', 'Instantiated precedence between traveler operations.', [
         'operationId ref PanelOperation cascade', 'predecessorId ref PanelOperation cascade', 'type DependencyType =FINISH_TO_START',
     ], uniques=[['operationId', 'predecessorId']], ts=False),
-    MD('TaskAssignment', 'task_assignments', 'production', 'Dispatch and schedule: who works on which operation, where and when; a pinned row is a planner\'s manual move that the scheduler keeps.', [
+    MD('TaskAssignment', 'task_assignments', 'production', 'Dispatch and schedule: who (a person, or a team any member of which may take it) works on which operation, where and when; a pinned row is a planner\'s manual move, or a step of an approved day plan, that the scheduler keeps.', [
         'factoryId ref Factory', 'operationId ref PanelOperation cascade', 'employeeId ref? Employee', 'teamId ref? Team', 'assignedById ref? User',
         'plannedStart DateTime?', 'plannedMinutes Float?', 'sequence Int =0', 'isActive Boolean =true',
         'stationId ref? Station', 'pinned Boolean =false', 'note String?',
+        'frozenAt DateTime? // the supervisor approved the day\'s plan: station and start are held until released',
     ], indexes=[['operationId', 'isActive']]),
     MD('OperationLabour', 'operation_labour', 'production', 'Time segment a person spent on an operation (direct, rework, waiting with cause).', [
         'factoryId ref Factory', 'operationId ref PanelOperation cascade', 'employeeId ref Employee', 'type LabourType =DIRECT', 'reasonCodeId ref? ReasonCode',

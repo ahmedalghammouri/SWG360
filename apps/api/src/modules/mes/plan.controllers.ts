@@ -5,9 +5,10 @@ import type { Response } from 'express';
 
 import { AuditLog } from '../../common/decorators/audit-log.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
-import type { Actor } from './common';
+import { type Actor, factoryOf, requirePermission } from './common';
 import { ScheduleService } from './schedule.service';
 import { ShopFloorService } from './shop-floor.service';
+import { type BulkBody, DispatchService } from './dispatch.service';
 import { GenealogyService } from './genealogy.service';
 import { DashboardService } from './dashboard.service';
 import { TwinService } from './twin.service';
@@ -43,7 +44,7 @@ export class ScheduleController {
 @ApiBearerAuth('JWT-auth')
 @Controller('shop-floor')
 export class ShopFloorController {
-  constructor(private readonly svc: ShopFloorService) {}
+  constructor(private readonly svc: ShopFloorService, private readonly dispatch: DispatchService) {}
 
   @Get('me')
   @ApiOperation({ summary: "The signed-in person's current step, today's tasks given to them, hours booked and clock-in (operator tablet)" })
@@ -65,9 +66,37 @@ export class ShopFloorController {
   @ApiOperation({ summary: 'Live shop floor: stations with the unit and step in work, crew on shift, today\'s dispatch list' })
   board(@CurrentUser() u: Actor) { return this.svc.board(u); }
 
+  @Get('tasks/:operationId/candidates')
+  @ApiOperation({ summary: 'Who may take a step: qualified people on shift, best first with the reason, the people left out and why, and the teams with a qualified member' })
+  candidates(@CurrentUser() u: Actor, @Param('operationId') id: string) { return this.dispatch.candidates(u, id); }
+
   @Post('tasks/:operationId/assign')
-  @ApiOperation({ summary: 'Give a task to a person, or take it back (employeeId null)' })
-  assign(@CurrentUser() u: Actor, @Param('operationId') id: string, @Body() b: Body_) { return this.svc.assign(u, id, b as never); }
+  @ApiOperation({ summary: 'Give a task to a person (employeeId) or a team (teamId), or take it back (both null); an unqualified person is refused' })
+  assign(@CurrentUser() u: Actor, @Param('operationId') id: string, @Body() b: Body_) { return this.dispatch.assign(u, id, b as never); }
+
+  @Post('tasks/:operationId/take') @AuditLog('TASK_TAKE')
+  @ApiOperation({ summary: "A team member takes a step given to their team (operator tablet)" })
+  take(@CurrentUser() u: Actor, @Param('operationId') id: string) { return this.dispatch.take(u, id); }
+
+  @Post('assign/bulk')
+  @ApiOperation({ summary: 'Give many steps at once (a unit, a stage, a department, today\'s shift, or explicit pairs) to a person, a team or each to the best qualified person' })
+  bulk(@CurrentUser() u: Actor, @Body() b: Body_) { return this.dispatch.bulk(u, b as BulkBody); }
+
+  @Get('absence/:employeeId')
+  @ApiOperation({ summary: "An absent person's open steps, each with suggested replacements" })
+  absence(@CurrentUser() u: Actor, @Param('employeeId') id: string) { return this.dispatch.absence(u, id); }
+
+  @Get('day-plan')
+  @ApiOperation({ summary: "Whether the day's plan is approved (date=YYYY-MM-DD, default today)" })
+  dayPlan(@CurrentUser() u: Actor, @Query('date') date?: string) { requirePermission(u, 'production:read'); return this.dispatch.dayPlan(factoryOf(u), Date.now(), date); }
+
+  @Post('day-plan/approve')
+  @ApiOperation({ summary: "Approve the day's plan: every step the schedule puts in the day is held at its station and start" })
+  approveDay(@CurrentUser() u: Actor, @Body() b: Body_) { return this.dispatch.approveDay(u, b as never); }
+
+  @Post('day-plan/release')
+  @ApiOperation({ summary: "Release the day's plan: the steps it held go back to the scheduler" })
+  releaseDay(@CurrentUser() u: Actor, @Body() b: Body_) { return this.dispatch.releaseDay(u, b as never); }
 }
 
 @ApiTags('Traceability')

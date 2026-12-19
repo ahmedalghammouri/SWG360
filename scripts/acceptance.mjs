@@ -1563,7 +1563,139 @@ async function twin() {
     `${acc.record.kept} kept, of ${today.length} of the ${fc.units.length} units in work today; ${acc.record.n} settled against a real finish${acc.record.n ? `, mean error ${acc.record.meanAbsDays} days` : ''}`);
 }
 
-// ═════════════════════════════════════════════════════════════ 15. Engineering change (ECN)
+// ═════════════════════════════════════════════════════════════ 15. plan to floor
+/**
+ * The plan reaches the station and the person: the supervisor approves the
+ * day's plan (each step held at its station and start), the station queue
+ * follows it, steps go only to qualified people (the start() rule) with a
+ * suggested best person, to a team any member takes, in bulk, and an absent
+ * person's steps are covered.
+ */
+async function planToFloor() {
+  const arKeys = new Set();
+  for (const f of ['swg', 'tablet', 'orders', 'quality', 'admin', 'dispatch']) {
+    try { const j = JSON.parse(readFileSync(join(ROOT, 'apps', 'web', 'src', 'locales', 'ar', `${f}.json`), 'utf8')); for (const k of Object.keys(j.swg ?? j)) arKeys.add(k); } catch { /* a file a later version renamed */ }
+  }
+  const board = must(await P.sup.get('/shop-floor'), 'shop floor');
+  const dp = board.dayPlan;
+  t(['GAP-01', 'UC-093'], 'The shop floor says which day is being planned and whether its plan is approved', !!dp && /^\d{4}-\d{2}-\d{2}$/.test(dp.date) && typeof dp.approved === 'boolean' && board.canApprovePlan === true,
+    dp ? `${dp.date}: ${dp.approved ? 'approved' : 'not approved'}, ${dp.held} steps held` : 'no day plan on the board');
+
+  // one step: who may take it
+  const open = board.tasks.filter((x) => x.operationId && x.status === 'planned');
+  let cand = null;
+  let task = null;
+  for (const x of open.slice(0, 30)) {
+    const c = await P.sup.get(`/shop-floor/tasks/${x.operationId}/candidates`);
+    if (c.ok && c.data.skill && c.data.eligible.length && c.data.excluded.some((p) => !p.qualified)) { cand = c.data; task = x; break; }
+  }
+  t(['GAP-02', 'BR-05'], 'The people offered for a step are only the qualified ones (on shift when anyone is), best first; the others are listed with why they are left out',
+    !!cand && cand.eligible.every((p) => p.qualified && (p.onShift || !cand.anyOnShift)) && cand.excluded.every((p) => p.reasons.length > 0) && cand.suggested === cand.eligible[0].id
+      && cand.eligible.every((p, i, a) => i === 0 || a[i - 1].score >= p.score),
+    cand ? `${task.serial} op ${task.opNo} needs ${cand.skill.code} L${cand.skill.level}: ${cand.eligible.length} offered (best ${cand.eligible[0].employeeNo}, score ${cand.eligible[0].score}), ${cand.excluded.length} left out, e.g. ${cand.excluded[0].employeeNo}: ${cand.excluded[0].reasons.map((r) => r.message).join('; ')}` : 'no planned step with a skill found');
+  if (!cand) return;
+
+  const bad = cand.excluded.find((p) => !p.qualified);
+  const refused = await P.sup.post(`/shop-floor/tasks/${task.operationId}/assign`, { employeeId: bad.id });
+  const key = refused.raw?.i18n?.key ?? refused.raw?.error?.i18n?.key ?? refused.raw?.message?.i18n?.key;
+  t(['GAP-02', 'BR-05', 'Q-AR'], 'Giving a step to a person who is not qualified is refused, with the reason start() gives, in English and Arabic',
+    blocked(refused) && /not qualified/.test(msg(refused)) && !!key && arKeys.has(key) && (refused.raw?.i18nProblems ?? []).every((k) => arKeys.has(k.key)),
+    `${bad.employeeNo}: ${msg(refused)} (Arabic sentence ${key && arKeys.has(key) ? 'present' : 'missing'})`);
+  const given = await P.sup.post(`/shop-floor/tasks/${task.operationId}/assign`, { employeeId: cand.suggested });
+  t(['GAP-02', 'UC-010'], 'The suggested person is given the step', given.ok && given.data.employeeId === cand.suggested, msg(given));
+
+  // a team: any qualified member takes it at the tablet
+  const [emps, members, users] = await Promise.all([rows('employees', {}), rows('team_members', {}), rows('users', {})]);
+  const login = (e) => users.find((u) => u.id === e?.userId)?.email?.replace('@swg360.demo', '');
+  const byWho = (w) => Object.values(P).find((q) => q.who === w);
+  const inTeam = (employeeId, teamId) => members.some((m) => m.employeeId === employeeId && m.teamId === teamId && !m.toDate);
+  let teamCase = null;
+  for (const x of open.slice(0, 30)) {
+    const c = x.operationId === task.operationId ? cand : (await P.sup.get(`/shop-floor/tasks/${x.operationId}/candidates`)).data;
+    if (!c) continue;
+    for (const p of [...c.eligible, ...c.excluded].filter((q) => q.qualified)) {
+      const e = emps.find((y) => y.id === p.id);
+      const m = members.find((y) => y.employeeId === p.id && !y.toDate);
+      const team = m && c.teams.find((tm) => tm.id === m.teamId);
+      const who = login(e);
+      if (team && who && byWho(who)) {
+        const out = emps.find((y) => y.id !== p.id && byWho(login(y)) && !inTeam(y.id, team.id));
+        teamCase = { x, team, who, outsider: out ? byWho(login(out)) : null };
+        break;
+      }
+    }
+    if (teamCase) break;
+  }
+  if (teamCase) {
+    const { x, team, who, outsider } = teamCase;
+    const tg = await P.sup.post(`/shop-floor/tasks/${x.operationId}/assign`, { teamId: team.id });
+    const me = must(await byWho(who).get('/shop-floor/me'), 'my tasks');
+    const shown = me.tasks.find((y) => y.operationId === x.operationId);
+    const notMine = outsider ? await outsider.post(`/shop-floor/tasks/${x.operationId}/take`) : null;
+    const took = await byWho(who).post(`/shop-floor/tasks/${x.operationId}/take`);
+    t(['GAP-02', 'UC-010'], 'A step given to a team shows on its members\' tablets; a member takes it, somebody outside the team cannot',
+      tg.ok && !!shown?.team && took.ok && (!notMine || blocked(notMine)),
+      `${x.serial} op ${x.opNo} to ${team.code}: on ${who}'s tablet ${shown ? 'as a team step' : 'missing'}; ${outsider ? `${outsider.who} ${notMine.status}; ` : ''}${who} takes it ${took.status}`);
+  } else t(['GAP-02'], 'A step given to a team shows on its members\' tablets; a member takes it', false, 'no signed-in qualified team member found for a planned step');
+
+  // many steps at once: a unit, each to the best qualified person
+  const unit = open.find((x) => x.unitId && open.filter((y) => y.unitId === x.unitId).length > 1)?.unitId;
+  const bulk = unit ? await P.sup.post('/shop-floor/assign/bulk', { unitId: unit, auto: true, onlyUnassigned: false }) : null;
+  t(['GAP-02', 'UC-093'], 'The steps of a unit are given in one go, each to the best qualified person; every step answers given or why not',
+    !!bulk?.ok && bulk.data.asked > 1 && bulk.data.given > 0 && bulk.data.results.every((r) => r.ok ? !!r.employeeId : !!r.reason?.message),
+    bulk ? (bulk.ok ? `${bulk.data.given} of ${bulk.data.asked} given (${[...new Set(bulk.data.results.filter((r) => r.ok).map((r) => r.to))].join(', ')})${bulk.data.refused ? `; refused: ${bulk.data.results.find((r) => !r.ok).reason.message}` : ''}` : msg(bulk)) : 'no unit with planned steps');
+  const noTarget = await P.sup.post('/shop-floor/assign/bulk', { scope: 'today' });
+  t(['GAP-02'], 'A bulk assignment that does not say to whom is refused', blocked(noTarget), msg(noTarget));
+
+  // the day's plan: held at the station, and the queue follows it
+  const viewerTry = await P.viewer.post('/shop-floor/day-plan/approve', {});
+  const ok = await P.sup.post('/shop-floor/day-plan/approve', {});
+  const after = must(await P.sup.get('/shop-floor/day-plan'), 'day plan');
+  t(['GAP-01', 'SOR-17'], 'The supervisor approves the day\'s plan: each step is held at its station and start, with who and when; a viewer may not', forbidden(viewerTry) && ok.ok && ok.data.held + ok.data.keptPins === ok.data.steps && after.approved && after.held >= ok.data.held && !!after.by,
+    ok.ok ? `${ok.data.date}: ${ok.data.held} held, ${ok.data.keptPins} planner pins kept; approved by ${after.by?.name}; viewer ${viewerTry.status}` : msg(ok));
+  const b2 = must(await P.sup.get('/shop-floor'), 'shop floor');
+  const stations = b2.areas.flatMap((a) => a.stations);
+  const heldTasks = b2.tasks.filter((x) => x.frozen);
+  let proof = null;
+  for (const h of heldTasks.slice(0, 40)) {
+    const st = stations.find((s) => s.id === h.stationId);
+    const twins = stations.filter((s) => s.id !== st?.id && s.area === st?.area && s.type === st?.type);
+    if (!st || !twins.length) continue;
+    const q = must(await P.sup.get(`/production/stations/${st.id}/queue`), 'queue');
+    const hit = q.queue.find((o) => o.id === h.operationId);
+    if (!hit) continue; // not ready yet: it waits for an earlier step
+    const elsewhere = [];
+    for (const tw of twins) { const q2 = must(await P.sup.get(`/production/stations/${tw.id}/queue`), 'queue'); if (q2.queue.some((o) => o.id === h.operationId)) elsewhere.push(tw.code); }
+    proof = { h, st, hit, twins, elsewhere };
+    break;
+  }
+  t(['GAP-01', 'OP-01', 'UC-010'], 'A step held at a station by the day plan shows only in that station\'s queue, marked as held there, not at the other stations of its kind',
+    !!proof && proof.hit.plan?.held && proof.hit.plan.here && !proof.elsewhere.length,
+    proof ? `${proof.h.serial} op ${proof.h.opNo} at ${proof.st.code}; not at ${proof.twins.map((s) => s.code).join(', ')}${proof.elsewhere.length ? `; but also at ${proof.elsewhere.join(', ')}` : ''}` : `${heldTasks.length} held steps, none ready at a station that has a twin`);
+  if (proof) {
+    const q = must(await P.sup.get(`/production/stations/${proof.st.id}/queue`), 'queue');
+    const waiting = q.queue.filter((o) => o.status === 'READY' && o.plan?.here && o.plan.start);
+    t(['GAP-01', 'UC-010'], 'The station queue lists running steps first, then the steps planned there in the order of the plan',
+      q.queue.every((o, i, a) => i === 0 || !['IN_PROGRESS', 'PAUSED'].includes(o.status) || ['IN_PROGRESS', 'PAUSED'].includes(a[i - 1].status)) && waiting.every((o, i, a) => i === 0 || a[i - 1].plan.start <= o.plan.start),
+      `${proof.st.code}: ${q.queue.slice(0, 5).map((o) => `${o.panel.serialNo}/${o.opNo} ${o.status}${o.plan?.start ? ' ' + o.plan.start.slice(5, 16) : ''}`).join(' · ')}`);
+  }
+
+  // absence: the person's open steps with replacements
+  const crew = b2.crew.filter((x) => (x.openTasks ?? 0) > 0);
+  const away = crew[0];
+  const ab = away ? await P.sup.get(`/shop-floor/absence/${away.id}`) : null;
+  t(['GAP-02', 'UC-093'], 'When a person is absent, their open steps are listed, each with qualified replacements (not the absent person)',
+    !!ab?.ok && ab.data.tasks.length > 0 && ab.data.tasks.every((x) => x.suggestions.every((s) => s.id !== away.id && s.qualified)) && ab.data.tasks.some((x) => x.suggestions.length > 0),
+    ab?.ok ? `${away.employeeNo}: ${ab.data.tasks.length} steps; e.g. ${ab.data.tasks[0].serial} op ${ab.data.tasks[0].opNo} → ${ab.data.tasks[0].suggestions.map((s) => s.employeeNo).join(', ') || 'nobody'}` : ab ? msg(ab) : 'nobody has open steps');
+
+  const rel = await P.sup.post('/shop-floor/day-plan/release', {});
+  const last = must(await P.sup.get('/shop-floor/day-plan'), 'day plan');
+  const trail = await rows('audit_logs', { entityType: 'DayPlan', entityId: ok.data?.date ?? '' });
+  t(['GAP-01', 'SOR-12.2'], 'Releasing the plan gives its steps back to the scheduler; approval and release are in the audit trail', rel.ok && !last.approved && last.held === 0 && trail.some((a) => a.action === 'DAY_PLAN_APPROVE') && trail.some((a) => a.action === 'DAY_PLAN_RELEASE'),
+    rel.ok ? `${rel.data.released} released; audit ${trail.map((a) => a.action).join(', ')}` : msg(rel));
+}
+
+// ═════════════════════════════════════════════════════════════ 16. Engineering change (ECN)
 /** A refusal the screen can say in Arabic: the API sent the sentence with its blanks (common/say.ts). */
 const bilingual = (r) => !!(r.raw?.i18n ?? r.raw?.error?.i18n);
 async function engineeringChange() {
@@ -1662,7 +1794,8 @@ await chapterRun('11. Alerts (SOR §14)', alerts);
 await chapterRun('12. Reports, dashboards and KPIs (SOR §15)', reporting);
 await chapterRun('13. Security, data and integration (SOR §12, §13, §17)', security);
 await chapterRun('14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)', twin);
-await chapterRun('15. Engineering change: impact, approval with holds and rework, new revision, implementation (ECN)', engineeringChange);
+await chapterRun('15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence', planToFloor);
+await chapterRun('16. Engineering change: impact, approval with holds and rework, new revision, implementation (ECN)', engineeringChange);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;
