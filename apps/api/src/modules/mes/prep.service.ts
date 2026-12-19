@@ -4,6 +4,7 @@ import type { HoldType, PackageItemType, PrepStatus, Prisma, ReplenishmentType, 
 import { PrismaService } from '../../database/prisma.service';
 import { MesCore } from './core.service';
 import { QualityService } from './quality.service';
+import { MasterDataService } from './integration/master-data.service';
 import { ACTIVE_HOLD, type Actor, can, factoryOf, nextNo, requirePermission } from './common';
 
 /** Documents a production package must hold before the supervisor may approve it (PP-02). */
@@ -45,6 +46,7 @@ export class PrepService {
     private readonly prisma: PrismaService,
     private readonly core: MesCore,
     private readonly quality: QualityService,
+    private readonly master: MasterDataService,
   ) {}
 
   // ═════════════════════════════════════════════════════════ board
@@ -101,7 +103,9 @@ export class PrepService {
       },
     });
     if (!order) throw new NotFoundException('Work order not found');
-    return { order, readiness: await this.readiness(user, orderId) };
+    // What the ERP last reported on hand for each requested item: a suggestion for the warehouse (PP-05), never a reservation.
+    const stock = await this.master.stockFor(factoryId, [...new Set(order.materialRequests.flatMap((r) => r.materialRequestLines.map((l) => l.itemId)))]);
+    return { order, readiness: await this.readiness(user, orderId), stock };
   }
 
   // ═════════════════════════════════════════════════════════ PP-01 / PP-02: intake and package

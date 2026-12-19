@@ -105,7 +105,7 @@ function OrderPrep({ id, canWrite, canApprove, canResume }: { id: string; canWri
   const intake = useAction(() => api.post(`/prep/orders/${id}/intake`), { success: tx('Production package built') });
   const review = useAction((v: { decision: 'APPROVE' | 'CORRECTION'; pin?: string; itemId?: string; comment?: string }) => api.post(`/prep/orders/${id}/review`, v), { quiet: true, success: tx('Package review recorded'), onDone: () => setSigning(null) });
   const issue = useAction(() => api.post(`/prep/orders/${id}/material-requests`), { success: tx('Material requests sent to the warehouses') });
-  const line = useAction((v: { id: string; availability: string; confirmedQty?: number }) => api.post(`/prep/lines/${v.id}`, v), { success: tx('Availability recorded') });
+  const line = useAction((v: { id: string; availability: string; confirmedQty?: number; storageLocation?: string }) => api.post(`/prep/lines/${v.id}`, v), { success: tx('Availability recorded') });
   const confirm = useAction((rid: string) => api.post(`/prep/requests/${rid}/confirm`), { success: tx('Material request confirmed') });
   const evaluate = useAction(() => api.post<Any>(`/prep/orders/${id}/evaluate`), { success: (r) => (!r?.complete ? tx('Waiting for every warehouse to confirm') : r?.shortCount ? tx('Short Material Report raised') : tx('All material available')) });
   const planShort = useAction((v: { id: string; replenishment: string; ref?: string; eta?: string }) => api.post(`/prep/shortages/${v.id}/plan`, v), { success: tx('Replenishment planned') });
@@ -119,6 +119,18 @@ function OrderPrep({ id, canWrite, canApprove, canResume }: { id: string; canWri
   const sol = o.salesOrderLine ?? {};
   const items: Any[] = o.productionPackageItems ?? [];
   const reqs: Any[] = o.materialRequests ?? [];
+  // On-hand stock the ERP last reported, by item: a suggestion for the warehouse, never a reservation.
+  const stock: Record<string, { total: number; asOf: string; locations: Array<{ code: string; quantity: number }> }> = q.data?.stock ?? {};
+  /** The availability the ERP stock suggests for a line, with the location that holds the most. */
+  const fromErp = (l: Any) => {
+    const s = stock[l.itemId];
+    if (!s) return null;
+    const need = Number(l.requiredQty);
+    const at = s.locations[0]?.code;
+    return s.total >= need ? { availability: 'AVAILABLE', confirmedQty: need, storageLocation: at }
+      : s.total > 0 ? { availability: 'PARTIAL', confirmedQty: s.total, storageLocation: at }
+      : { availability: 'NO_STOCK', confirmedQty: 0 };
+  };
   const shorts: Any[] = o.shortageItems ?? [];
   const blocking = (r?.checks ?? []).filter((c: Any) => c.blocking && !c.ok).length;
   // Holds on the whole order (a hold on one unit belongs to the quality screen). Planning's own kinds are lifted with Resume.
@@ -231,9 +243,20 @@ function OrderPrep({ id, canWrite, canApprove, canResume }: { id: string; canWri
                     { key: 'requiredQty', header: tx('Required'), align: 'end', cell: (l) => fmtNum(l.requiredQty) },
                     { key: 'confirmedQty', header: tx('Confirmed'), align: 'end', cell: (l) => (l.confirmedQty == null ? '—' : fmtNum(l.confirmedQty)) },
                     { key: 'storageLocation', header: tx('Location'), cell: (l) => l.storageLocation ?? '—' },
+                    { key: 'erp', header: tx('ERP stock'), align: 'end', cell: (l) => {
+                      const s = stock[l.itemId];
+                      if (!s) return <span className="text-xs text-muted-foreground">—</span>;
+                      return (
+                        <span title={s.locations.map((x) => `${x.code}: ${fmtNum(x.quantity)}`).join('\n')} className={cn('text-xs', s.total >= Number(l.requiredQty) ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300')}>
+                          <Mono>{fmtNum(s.total)}</Mono>{s.locations[0] ? ` · ${s.locations[0].code}` : ''}
+                          <span className="block text-[10px] text-muted-foreground">{tx('as of')} {fmtDate(s.asOf, true)}</span>
+                        </span>
+                      );
+                    } },
                     { key: 'availability', header: tx('Availability'), cell: (l) => <StatusPill status={l.availability} /> },
                     ...(canWrite && m.status !== 'CONFIRMED' ? [{ key: 'act', header: '', align: 'end' as const, cell: (l: Any) => (
                       <div className="flex justify-end gap-1">
+                        {fromErp(l) && <Button size="sm" variant="outline" title={tx('Record what the ERP stock says; check the shelf before you confirm the request')} onClick={() => line.mutate({ id: l.id, ...fromErp(l)! })}>{tx('Use ERP stock')}</Button>}
                         <Button size="sm" variant="ghost" className="text-emerald-700" onClick={() => line.mutate({ id: l.id, availability: 'AVAILABLE', confirmedQty: Number(l.requiredQty) })}>{tx('Available')}</Button>
                         <Button size="sm" variant="ghost" className="text-amber-700" onClick={() => line.mutate({ id: l.id, availability: 'PARTIAL', confirmedQty: Math.max(0, Number(l.requiredQty) - 1) })}>{tx('Partial')}</Button>
                         <Button size="sm" variant="ghost" className="text-rose-700" onClick={() => line.mutate({ id: l.id, availability: 'NO_STOCK', confirmedQty: 0 })}>{tx('No stock')}</Button>

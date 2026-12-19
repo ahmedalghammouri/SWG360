@@ -1,0 +1,163 @@
+{
+  "payloads": {
+    "MATERIAL_ISSUE_TO_WIP": {
+      "itemNumber": "CB-630A",
+      "quantity": 2,
+      "workOrderNumber": "WO-12579-001",
+      "serialNumber": "SN-1",
+      "lotNumber": "L-7",
+      "sourceTransactionId": "tx-1"
+    },
+    "MATERIAL_RETURN_FROM_WIP": {
+      "itemNumber": "CU-10010",
+      "quantity": 1.5,
+      "workOrderNumber": "WO-12579-002",
+      "lotNumber": "L-8",
+      "sourceTransactionId": "tx-2"
+    },
+    "OPERATION_COMPLETION": {
+      "workOrderNumber": "WO-12579-001",
+      "operationSequence": 30,
+      "quantity": 1
+    },
+    "WORK_ORDER_RELEASE": {
+      "workOrderNumber": "WO-12579-001",
+      "quantity": 3
+    },
+    "SHIP_CONFIRM": {
+      "deliveryNumber": "DLV-1",
+      "serials": [
+        "12579M001",
+        "12579M002"
+      ],
+      "shipDate": "2026-12-01T00:00:00.000Z"
+    },
+    "CUSTOM_EVENT": {
+      "a": 1
+    }
+  },
+  "out": {
+    "ORACLE_EBS/MATERIAL_ISSUE_TO_WIP": {
+      "resource": "MTL_TRANSACTIONS_INTERFACE",
+      "body": {
+        "SOURCE_CODE": "SWG360",
+        "TRANSACTION_TYPE_ID": 35,
+        "ITEM_SEGMENT1": "CB-630A",
+        "TRANSACTION_QUANTITY": -2,
+        "TRANSACTION_SOURCE_NAME": "WO-12579-001",
+        "SOURCE_LINE_ID": "tx-1",
+        "PROCESS_FLAG": 1,
+        "TRANSACTION_MODE": 3
+      }
+    },
+    "ORACLE_EBS/MATERIAL_RETURN_FROM_WIP": {
+      "resource": "MTL_TRANSACTIONS_INTERFACE",
+      "body": {
+        "SOURCE_CODE": "SWG360",
+        "TRANSACTION_TYPE_ID": 35,
+        "ITEM_SEGMENT1": "CU-10010",
+        "TRANSACTION_QUANTITY": -1.5,
+        "TRANSACTION_SOURCE_NAME": "WO-12579-002",
+        "SOURCE_LINE_ID": "tx-2",
+        "PROCESS_FLAG": 1,
+        "TRANSACTION_MODE": 3
+      }
+    },
+    "ORACLE_EBS/OPERATION_COMPLETION": {
+      "resource": "WIP_MOVE_TXN_INTERFACE",
+      "body": {
+        "SOURCE_CODE": "SWG360",
+        "WIP_ENTITY_NAME": "WO-12579-001",
+        "FM_OPERATION_SEQ_NUM": 30,
+        "TO_OPERATION_SEQ_NUM": 40,
+        "TRANSACTION_QUANTITY": 1,
+        "PROCESS_PHASE": 1,
+        "PROCESS_STATUS": 1
+      }
+    },
+    "ORACLE_EBS/WORK_ORDER_RELEASE": {
+      "resource": "WIP_JOB_SCHEDULE_INTERFACE",
+      "body": {
+        "JOB_NAME": "WO-12579-001",
+        "STATUS_TYPE": 3,
+        "LOAD_TYPE": 3,
+        "START_QUANTITY": 3
+      }
+    },
+    "ORACLE_EBS/SHIP_CONFIRM": {
+      "resource": "WSH_DELIVERIES (ship confirm API)",
+      "body": {
+        "DELIVERY_NAME": "DLV-1",
+        "SERIALS": [
+          "12579M001",
+          "12579M002"
+        ]
+      }
+    },
+    "ORACLE_EBS/CUSTOM_EVENT": {
+      "resource": "CUSTOM_EVENT",
+      "body": {
+        "a": 1
+      }
+    },
+    "ORACLE_FUSION/MATERIAL_ISSUE_TO_WIP": {
+      "resource": "/fscmRestApi/resources/11.13.18.05/inventoryStagedTransactions",
+      "body": {
+        "TransactionTypeName": "Work Order Issue",
+        "ItemNumber": "CB-630A",
+        "TransactionQuantity": 2,
+        "WorkOrderNumber": "WO-12579-001",
+        "SerialNumber": "SN-1",
+        "LotNumber": "L-7",
+        "SourceCode": "SWG360",
+        "SourceLineId": "tx-1"
+      }
+    },
+    "ORACLE_FUSION/MATERIAL_RETURN_FROM_WIP": {
+      "resource": "/fscmRestApi/resources/11.13.18.05/inventoryStagedTransactions",
+      "body": {
+        "TransactionTypeName": "Work Order Return",
+        "ItemNumber": "CU-10010",
+        "TransactionQuantity": 1.5,
+        "WorkOrderNumber": "WO-12579-002",
+        "LotNumber": "L-8",
+        "SourceCode": "SWG360",
+        "SourceLineId": "tx-2"
+      }
+    },
+    "ORACLE_FUSION/OPERATION_COMPLETION": {
+      "resource": "/fscmRestApi/resources/11.13.18.05/operationTransactions",
+      "body": {
+        "WorkOrderNumber": "WO-12579-001",
+        "OperationSequenceNumber": 30,
+        "TransactionQuantity": 1,
+        "TransactionType": "COMPLETE",
+        "SourceSystemCode": "SWG360"
+      }
+    },
+    "ORACLE_FUSION/WORK_ORDER_RELEASE": {
+      "resource": "/fscmRestApi/resources/11.13.18.05/workOrders",
+      "body": {
+        "WorkOrderNumber": "WO-12579-001",
+        "WorkOrderStatusCode": "RELEASED"
+      }
+    },
+    "ORACLE_FUSION/SHIP_CONFIRM": {
+      "resource": "/fscmRestApi/resources/11.13.18.05/shipmentLines",
+      "body": {
+        "Shipment": "DLV-1",
+        "SerialNumbers": [
+          "12579M001",
+          "12579M002"
+        ],
+        "ActualShipDate": "2026-12-01T00:00:00.000Z"
+      }
+    },
+    "ORACLE_FUSION/CUSTOM_EVENT": {
+      "resource": "CUSTOM_EVENT",
+      "body": {
+        "a": 1
+      }
+    }
+  }
+}

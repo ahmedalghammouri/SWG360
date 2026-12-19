@@ -198,7 +198,7 @@ const hasTime = (f: FieldMeta) => /At$|time|clock|start|end|shipped|received/i.t
  * Reads the zip directory before the workbook is opened, so a small upload
  * that unpacks to gigabytes is refused instead of filling the memory.
  */
-function guardZip(buf: Buffer) {
+export function guardZip(buf: Buffer) {
   const bad = () => new BadRequestException('This is not an Excel workbook (.xlsx)');
   if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) throw bad();
   let eocd = -1;
@@ -235,14 +235,14 @@ function plain(v: CellValue | undefined): unknown {
   return v;
 }
 
-interface SheetRows { name: string; rows: Array<{ number: number; values: unknown[] }>; more: number }
+export interface SheetRows { name: string; rows: Array<{ number: number; values: unknown[] }>; more: number }
 
 /**
  * Reads every sheet's filled rows with the streaming reader, which skips
  * comments, drawings and other parts that spreadsheet tools write in their
  * own ways. Stops keeping rows past the import limit but counts them.
  */
-async function readSheets(file: Buffer): Promise<SheetRows[]> {
+export async function readSheets(file: Buffer): Promise<SheetRows[]> {
   const out: SheetRows[] = [];
   try {
     const reader = new xlsxStream.xlsx.WorkbookReader(Readable.from(file), {

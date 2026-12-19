@@ -37,6 +37,8 @@ import arSchedule from '@/locales/ar/schedule.json';
 import arEcn from '@/locales/ar/ecn.json';
 // The tablet without network (kept actions, refusals on replay), in a file of its own for the same reason.
 import arOffline from '@/locales/ar/offline.json';
+// The ERP-neutral integration page (connections, master data, readiness), in a file of its own for the same reason.
+import arIntegration from '@/locales/ar/integration.json';
 
 export const SUPPORTED_LOCALES = ['en', 'ar'] as const;
 export type Locale = (typeof SUPPORTED_LOCALES)[number];
@@ -61,7 +63,7 @@ if (!i18n.isInitialized) {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps },
         nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arEcn.swg, ...arOffline.swg, ...arIntegration.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

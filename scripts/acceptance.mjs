@@ -1775,6 +1775,111 @@ async function engineeringChange() {
   }
 }
 
+// ═════════════════════════════════════════════════════════════ 17. ERP-neutral integration and master data (gap 4)
+async function masterData() {
+  const tag = `MD${S.job}`;
+  const send = (who, kind, body, check = false) => P[who].post(`/erp/master-data/${kind}${check ? '?check=true' : ''}`, body);
+
+  // Items by API: check first, then load, then the same message again.
+  const items = { messageId: `${tag}-items-1`, records: [
+    { itemNo: `${tag}-1`, description: 'Acceptance ERP item: cable gland M25', uom: 'EA', tracking: 'lot' },
+    { itemNo: `${tag}-2`, description: 'Acceptance ERP item: cable lug 95 mm2', uom: 'EA', erpId: 'INV-77' },
+  ] };
+  const op = await send('op1', 'items', items);
+  t(['SOR-17', 'GAP-4'], 'Only roles that maintain master data can send it', forbidden(op), `${op.status}`);
+  const chk = await send('admin', 'items', items, true);
+  const none = await rows('items', { q: `${tag}-` });
+  t(['GAP-4', 'SOR-12.1'], 'A master-data check names what would change and writes nothing', chk.ok && chk.data.create === 2 && !chk.data.committed && none.length === 0, chk.ok ? `${chk.data.create} new, saved ${none.length}` : msg(chk));
+  const first = await send('admin', 'items', items);
+  const made = await rows('items', { q: `${tag}-` });
+  t(['GAP-4', 'SOR-12.1'], 'Items from the ERP are created in the neutral format', first.ok && first.data.committed && first.data.create === 2 && made.length === 2 && made.some((i) => i.tracking === 'LOT' && i.itemNo === `${tag}-1`), first.ok ? `${made.map((i) => `${i.itemNo} ${i.tracking}`).join(', ')}` : msg(first));
+  const again = await send('admin', 'items', items);
+  const still = await rows('items', { q: `${tag}-` });
+  t(['GAP-4', 'SOR-18'], 'The same master-data message sent twice is recognised and changes nothing', again.ok && again.data.duplicate === true && still.length === 2 && again.data.messageId === first.data?.messageId, JSON.stringify(again.data ?? {}).slice(0, 140));
+  const noId = { records: [items.records[0], { ...items.records[1], description: 'Acceptance ERP item: cable lug 95 mm2 (tinned)' }] };
+  const upd = await send('admin', 'items', noId);
+  const upd2 = await send('admin', 'items', noId);
+  t(['GAP-4', 'SOR-18'], 'Without a message id the content is the key: a change updates, an exact resend does not', upd.ok && upd.data.update === 1 && upd.data.unchanged === 1 && upd2.ok && upd2.data.duplicate === true, `${upd.data?.update} updated, ${upd.data?.unchanged} unchanged; resend duplicate=${upd2.data?.duplicate}`);
+  const bad = await send('admin', 'items', { records: [{ itemNo: `${tag}-3`, description: 'x', uom: 'NOPE' }, { itemNo: `${tag}-4`, uom: 'EA' }] });
+  const notMade = await rows('items', { q: `${tag}-3` });
+  t(['GAP-4', 'SOR-18'], 'A master-data message with a problem is refused whole and names each record', bad.status === 400 && /Record 1: uom NOPE/.test(JSON.stringify(bad.problems ?? bad.error)) && /Record 2: description is required/.test(JSON.stringify(bad.problems ?? bad.error)) && notMade.length === 0, msg(bad).slice(0, 220));
+
+  // Customers and projects; a project names a customer the MES knows.
+  const cu = await send('admin', 'customers', { records: [{ code: `${tag}-C`, name: 'Acceptance utility customer', nameAr: 'عميل اختبار القبول', country: 'SA' }] });
+  const pr = await send('admin', 'projects', { records: [{ code: `${tag}-P`, name: 'Acceptance substation', customer: `${tag}-C`, status: 'active' }] });
+  const prBad = await send('admin', 'projects', { records: [{ code: `${tag}-Q`, name: 'x', customer: 'NO-SUCH-CUSTOMER' }] });
+  const proj = await row('projects', { code: `${tag}-P` });
+  t(['GAP-4', 'SOR-12.1'], 'Customers and projects from the ERP; a project of an unknown customer is refused', cu.ok && pr.ok && !!proj?.customerId && prBad.status === 400, `${proj?.code ?? '—'} · unknown customer: ${prBad.status}`);
+
+  // HR: an employee with skills; HR's list is the whole list.
+  const emp = `${tag}-E`;
+  const hr1 = await send('admin', 'employees', { records: [{ employeeNo: emp, name: 'Acceptance HR employee', costCenter: 'CC-410', skills: 'LV_WIRING:2, BUSBAR_TORQUE:1' }] });
+  const e1 = await row('employees', { employeeNo: emp });
+  const s1 = e1 ? await rows('employee_skills', { employeeId: e1.id }) : [];
+  const hr2 = await send('admin', 'employees', { records: [{ employeeNo: emp, name: 'Acceptance HR employee', skills: 'LV_WIRING:3' }] });
+  const s2 = e1 ? await rows('employee_skills', { employeeId: e1.id }) : [];
+  const hrBad = await send('admin', 'employees', { records: [{ employeeNo: emp, name: 'x', skills: 'NO_SUCH_SKILL:1' }] });
+  t(['GAP-4', 'UC-089', 'MES-16'], 'Employees and their skills from HR: a new list replaces the old, an unknown skill is refused', hr1.ok && s1.length === 2 && hr2.ok && hr2.data.update === 1 && s2.length === 1 && s2[0].level === 3 && hrBad.status === 400, `${s1.length} skills → ${s2.length} (level ${s2[0]?.level}); unknown skill: ${hrBad.status}`);
+  await send('admin', 'employees', { records: [{ employeeNo: emp, name: 'Acceptance HR employee', isActive: false }] });
+
+  // Stock snapshot feeds the warehouse confirmation as a suggestion.
+  const det = must(await P.wh.get(`/prep/orders/${S.A.id}`), 'prep detail');
+  const line = (det.order?.materialRequests ?? []).flatMap((r) => r.materialRequestLines)[0];
+  const st = await send('admin', 'stock', { asOf: new Date().toISOString(), records: [
+    { itemNo: line?.item?.itemNo, location: `${tag}-BIN`, quantity: 999, warehouse: 'material' },
+    { itemNo: 'NOT-A-MES-ITEM', location: `${tag}-BIN`, quantity: 5 },
+  ] });
+  const det2 = must(await P.wh.get(`/prep/orders/${S.A.id}`), 'prep detail');
+  const sug = det2.stock?.[line?.itemId];
+  t(['GAP-4', 'PP-05', 'UC-048'], 'An ERP stock snapshot shows beside the warehouse confirmation; unknown items are left out', st.ok && st.data.create === 1 && st.data.skipped === 1 && sug?.total >= 999 && sug.locations.some((l) => l.code === `${tag}-BIN`), st.ok ? `${line?.item?.itemNo}: ${sug?.total} on hand at ${sug?.locations?.map((l) => l.code).join(', ')}; ${st.data.skipped} line left out` : msg(st));
+  const stOp = await send('op1', 'stock', { records: [] });
+  t(['SOR-17'], 'Only material roles may send stock', forbidden(stOp), `${stOp.status}`);
+
+  // Excel: the template, a file with a problem, a clean file, the same file again.
+  const tplRes = await fetch(`${BASE}/integration/master-data/customers/template`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await login('factory.admin')}` }, body: JSON.stringify({ lang: 'ar' }) });
+  const tpl = Buffer.from(await tplRes.arrayBuffer());
+  t(['GAP-4', 'SOR-12.1', 'UC-082'], 'Excel template for ERP master data (column keys, Arabic help)', tplRes.status === 200 && tpl.subarray(0, 2).toString() === 'PK', `${tplRes.status} · ${tpl.length} bytes`);
+  const head = ['code', 'name', 'country'];
+  const badX = xlsxOf([head, [`${tag}-X1`, 'Excel customer one', 'SA'], [`${tag}-X2`, '', 'SA']]);
+  const xChk = await sendFile('factory.admin', '/integration/master-data/customers/import?commit=false', badX, 'customers.xlsx');
+  const p0 = xChk.data?.problems?.[0];
+  t(['GAP-4', 'SOR-18'], 'An Excel upload is checked first and each problem is named by its Excel row', xChk.ok && !xChk.data.committed && p0?.record === 3 && p0?.field === 'name' && /^Row 3: name is required/.test(p0?.text?.message ?? ''), p0 ? `${p0.text?.message}` : msg(xChk));
+  const good = xlsxOf([head, [`${tag}-X1`, 'Excel customer one', 'SA'], [`${tag}-X2`, 'Excel customer two', 'AE']]);
+  const x1 = await sendFile('factory.admin', '/integration/master-data/customers/import?commit=true', good, 'customers.xlsx');
+  const x2 = await sendFile('factory.admin', '/integration/master-data/customers/import?commit=true', good, 'customers.xlsx');
+  const xs = await rows('customers', { q: `${tag}-X` });
+  t(['GAP-4', 'SOR-12.1', 'SOR-18'], 'A clean Excel file loads once; the same file uploaded again is recognised', x1.ok && x1.data.committed && x1.data.create === 2 && x2.ok && x2.data.duplicate === true && xs.length === 2, `${xs.length} customers; second upload duplicate=${x2.data?.duplicate}`);
+
+  // Sync log
+  const log = must(await P.admin.get('/integration/sync-log'), 'sync log');
+  const mine = log.find((m) => m.id === first.data?.messageId);
+  t(['GAP-4', 'UC-081', 'SOR-19.8'], 'The sync log keeps every master-data message with what it changed, refusals and resends', !!mine && mine.create === 2 && mine.resends >= 1 && log.some((m) => m.status === 'FAILED') && log.some((m) => m.channel === 'EXCEL'), mine ? `${log.length} messages; first: ${mine.create} new, resent ${mine.resends}×` : 'not in the log');
+
+  // Connections: ERP profiles, test, live only after a passing test.
+  const con = must(await P.admin.get('/integration/connections'), 'connections');
+  const profiles = con.profiles.map((p) => p.system);
+  t(['INT-001', 'G-02'], 'Adapters for Oracle EBS, Oracle Fusion and an ERP-neutral profile; the plant picks one', ['ORACLE_EBS', 'ORACLE_FUSION', 'GENERIC_ERP'].every((s) => profiles.includes(s)) && !!con.erpProfile, `${profiles.join(', ')} · plant: ${con.erpProfile}`);
+  const badProfile = await P.admin.patch('/integration/profile', { erpProfile: 'SAP_S4' });
+  t(['G-02', 'SOR-18'], 'An ERP without an adapter cannot be chosen yet', badProfile.status === 400, `${badProfile.status}`);
+  const fusion = con.endpoints.find((e) => e.system === 'ORACLE_FUSION');
+  const early = fusion ? await P.admin.patch(`/integration/endpoints/${fusion.id}`, { mode: 'live' }) : null;
+  t(['INT-001', 'SOR-18'], 'A connection cannot go live without a passing connection test', !!early && early.status === 409, early ? `${early.status} ${early.error ?? ''}`.slice(0, 160) : 'no Fusion endpoint');
+  const creds = await P.admin.post('/integration/endpoints', { system: 'GENERIC_ERP', name: 'x', baseUrl: 'https://user:secret@erp.example' });
+  t(['SOR-17'], 'Credentials are refused inside an endpoint address', creds.status === 400, `${creds.status}`);
+  const health = BASE.replace(/\/api\/v1$/, '') + '/health';
+  const ep = must(await P.admin.post('/integration/endpoints', { system: 'GENERIC_ERP', name: `Acceptance bridge ${tag}`, baseUrl: health }), 'endpoint');
+  const test = await P.admin.post(`/integration/endpoints/${ep.id}/test`);
+  const live = await P.admin.patch(`/integration/endpoints/${ep.id}`, { mode: 'live' });
+  const opLive = await P.op1.patch(`/integration/endpoints/${ep.id}`, { mode: 'simulate' });
+  const back = await P.admin.patch(`/integration/endpoints/${ep.id}`, { mode: 'simulate', isActive: false });
+  t(['INT-001', 'UC-081'], 'Connection test, then the switch to live and back to simulated, per endpoint', test.ok && test.data.ok === true && live.ok && live.data.config?.mode === 'live' && forbidden(opLive) && back.ok && back.data.config?.mode === 'simulate', `test ${test.data?.ok ? 'passed' : 'failed'} (HTTP ${test.data?.status}, ${test.data?.ms} ms) → ${live.data?.config?.mode} → ${back.data?.config?.mode}`);
+
+  // Readiness checklist
+  const rd = must(await P.admin.get('/integration/readiness'), 'readiness');
+  const by = Object.fromEntries(rd.checks.map((c) => [c.key, c]));
+  t(['INT-001', 'GAP-4', 'G-02'], 'Integration readiness checklist: ERP, mapping, endpoint, test, live, outbox and master data', ['erp-chosen', 'erp-mapped', 'endpoint', 'connection', 'live', 'outbox', 'items', 'customers', 'projects', 'employees', 'stock'].every((k) => k in by) && by['erp-mapped'].ok && by.items.ok && by.stock.ok && typeof rd.ready === 'boolean', rd.checks.map((c) => `${c.key}:${c.ok ? 'ok' : 'open'}`).join(' '));
+}
+
 // ═════════════════════════════════════════════════════════════ run
 const t0 = Date.now();
 console.log(c.b(`SWG360 requirement acceptance run — job ${S.job} — ${BASE}`));
@@ -1796,6 +1901,7 @@ await chapterRun('13. Security, data and integration (SOR §12, §13, §17)', se
 await chapterRun('14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)', twin);
 await chapterRun('15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence', planToFloor);
 await chapterRun('16. Engineering change: impact, approval with holds and rework, new revision, implementation (ECN)', engineeringChange);
+await chapterRun('17. ERP-neutral integration and master data (gap 4)', masterData);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;

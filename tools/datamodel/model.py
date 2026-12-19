@@ -164,7 +164,8 @@ ENUMS = [
     E('AlertStatus', 'ai', 'OPEN ACKNOWLEDGED ESCALATED CLOSED FALSE_POSITIVE'),
     # governance
     E('LegalBasis', 'governance', 'CONSENT CONTRACT LEGAL_OBLIGATION VITAL_INTEREST PUBLIC_INTEREST LEGITIMATE_INTEREST', 'PDPL legal basis for processing personal data.'),
-    E('IntegrationSystem', 'governance', 'ORACLE_EBS ORACLE_FUSION CAD TEST_SET TORQUE_TOOL ATTENDANCE EMAIL'),
+    E('IntegrationSystem', 'governance', 'ORACLE_EBS ORACLE_FUSION CAD TEST_SET TORQUE_TOOL ATTENDANCE EMAIL GENERIC_ERP HR',
+      'GENERIC_ERP is the neutral profile used until the client picks its ERP; HR is the source of employees and skills.'),
     E('MessageDirection', 'governance', 'INBOUND OUTBOUND'),
     E('MessageStatus', 'governance', 'PENDING SENT ACKNOWLEDGED FAILED DEAD_LETTER'),
     E('TwinLevel', 'governance', 'T0 T1 T2 T3', 'T0 3D model, T1 live status, T2 simulation, T3 predictive.'),
@@ -562,6 +563,11 @@ MODELS = [
     MD('InventoryLocation', 'inventory_locations', 'materials', 'Stock location (warehouse bin, quarantine, kit area, line side, WIP, FG, shipping).', [
         'factoryId ref Factory', 'code String', 'name String', 'type LocationType', 'areaId ref? Area', 'oracleSubinventory String?', 'oracleLocator String?', 'isActive Boolean =true',
     ], uniques=[['factoryId', 'code']]),
+    MD('StockLevel', 'stock_levels', 'materials', 'On-hand quantity of an item at an ERP stock location, from the last stock snapshot the ERP sent. A suggestion for the warehouse confirmation (PP-05), never a reservation.', [
+        'factoryId ref Factory', 'itemId ref Item', 'locationCode String // ERP subinventory / locator / bin as the ERP names it', 'locationId ref? InventoryLocation',
+        'warehouse WarehouseType?', 'quantity Decimal @db.Decimal(14,3)', 'asOf DateTime // time of the ERP snapshot', 'source IntegrationSystem',
+        'integrationMessageId ref? IntegrationMessage',
+    ], uniques=[['factoryId', 'itemId', 'locationCode']], indexes=[['factoryId', 'asOf']]),
     MD('GoodsReceipt', 'goods_receipts', 'materials', 'Receipt against a PO (Oracle GRN mirrored, MES adds serials and certificates).', [
         'factoryId ref Factory', 'grnNo String', 'purchaseOrderId ref PurchaseOrder', 'receivedAt DateTime =now', 'receivedById ref? User', 'deliveryNote String?',
         'oracleReceiptId String?',
