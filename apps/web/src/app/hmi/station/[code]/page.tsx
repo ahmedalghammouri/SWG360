@@ -187,7 +187,7 @@ export default function StationHmiPage({ params }: { params: Promise<{ code: str
                       <div className="flex items-center gap-2"><Mono className="font-semibold">{w.unit.serial}</Mono><span className="text-xs text-muted-foreground truncate">{w.unit.tag}</span>{w.unit.held && <Lock className="w-3.5 h-3.5 text-rose-600" />}{w.late && <StatusPill tone="bad" label={tx('Late')} />}</div>
                       <div className="text-sm truncate"><Mono className="text-xs">{w.opNo}</Mono> {pick(w)}</div>
                       <div className="text-xs text-muted-foreground">
-                        {w.start ? <span dir="ltr">{new Date(w.start).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })}</span> : tx('Not planned yet')}
+                        {w.start ? <span>{new Date(w.start).toLocaleString(lang === 'ar' ? 'ar-u-nu-latn-ca-gregory' : 'en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: tz })}</span> : tx('Not planned yet')}
                         {(w.assignee || w.team) && <> · {w.assignee ? pick(w.assignee) : w.team!.name}</>}
                       </div>
                     </div>

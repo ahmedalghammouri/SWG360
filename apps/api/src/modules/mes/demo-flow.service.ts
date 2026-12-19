@@ -680,6 +680,12 @@ export class DemoFlowService implements OnApplicationBootstrap {
         if (op.stage.code === 'IQI') {
           await this.prisma.inspection.updateMany({ where: { panelId, type: 'INTEGRATED' }, data: { startedAt: start, completedAt: end, approvedAt: new Date(+end + 40 * 60000) } });
         }
+        if (op.stage.code === 'TEST') {
+          // The routine test runs sit inside the time of the test step.
+          const runs = await this.prisma.testRun.findMany({ where: { panelId, OR: [{ operationId: op.id }, { operationId: null }] }, orderBy: { startedAt: 'asc' } });
+          const slice = Math.max(10, Math.floor(minutes / Math.max(1, runs.length)));
+          for (const [j, r] of runs.entries()) await this.prisma.testRun.update({ where: { id: r.id }, data: { startedAt: new Date(+start + j * slice * 60000), completedAt: r.completedAt ? new Date(+start + ((j + 1) * slice - 5) * 60000) : null } });
+        }
         if (op.stage.code === 'FAT') {
           // The witnessed tests sit inside the FAT window of the unit.
           const runs = await this.prisma.testRun.findMany({ where: { panelId }, orderBy: { startedAt: 'asc' } });
@@ -826,6 +832,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
       await this.wakeTheFloor(factoryId, start, now);
       await this.advanceTheFloor(factoryId, now, end);
       await this.giveNextTasks(factoryId);
+      await this.advanceCopper(factoryId, now, end);
       await this.planCopperToday(factoryId, start, end);
     } else {
       for (const a of today.filter((x) => !x.clockOut)) {
@@ -1046,6 +1053,48 @@ export class DemoFlowService implements OnApplicationBootstrap {
   }
 
   /** Today: a copper machine with no busbar work started or in work on it is not scheduled for the shift. */
+  /**
+   * The copper shop through the day: a running step reports its pieces as the
+   * machine makes them, and once its time is up the operator completes it,
+   * measured inside the drawing tolerance, and starts the set's next step on
+   * its machine (a machine that is down keeps the set waiting).
+   */
+  private async advanceCopper(factoryId: string, now: number, end: number) {
+    if (!this.actors.size) await this.loadActors();
+    const running = await this.prisma.copperOperation.findMany({
+      where: { factoryId, status: 'IN_PROGRESS', startedAt: { not: null }, machineId: { not: null } },
+      include: { machine: { select: { idealCycleMin: true, status: true } }, cwo: { select: { cwoNo: true, copperOperations: { orderBy: { seq: 'asc' } } } } },
+    });
+    for (const o of running) {
+      if (o.machine?.status === 'DOWN') continue;
+      const ideal = o.machine?.idealCycleMin ?? (o.stdMinutes ?? 30) / Math.max(1, o.qtyPlanned);
+      const elapsed = (now - +o.startedAt!) / 60000;
+      const due = Math.max(o.stdMinutes ?? 0, ideal * o.qtyPlanned) * (1.02 + (hashOf(o.id) % 15) / 100);
+      const who = [...this.actors.values()].find((a) => a.id === o.operatorId) ?? this.as('operator4');
+      if (elapsed < due || now > end - 20 * 60000) {
+        const pieces = Math.min(o.qtyPlanned - 1, Math.floor(elapsed / (ideal * 1.12)));
+        if (pieces > o.qtyDone) await this.prisma.copperOperation.update({ where: { id: o.id }, data: { qtyDone: pieces } });
+        continue;
+      }
+      const measured: Record<string, number> = {};
+      for (const [k, spec] of Object.entries((o.parameters ?? {}) as Record<string, { nominal?: number; tol?: number }>)) {
+        if (spec?.nominal != null) measured[k] = Math.round((spec.nominal + (spec.tol ?? 0) * ((hashOf(o.id + k) % 5) - 2) * 0.2) * 10) / 10;
+      }
+      const ok = await this.step(`pulse ${o.cwo.cwoNo} complete ${o.clientStep ?? o.seq}`, () => this.copper.completeOp(who, o.id, { qtyDone: o.qtyPlanned, qtyRejected: 0, measured }));
+      if (!ok) continue;
+      const next = o.cwo.copperOperations.find((x) => x.seq > o.seq && !['INSPECT', 'PACK', 'TRANSFER'].includes(x.type) && ['READY', 'WAITING'].includes(x.status));
+      if (!next?.machineId) continue;
+      const [machine, busy] = await Promise.all([
+        this.prisma.machine.findUnique({ where: { id: next.machineId }, select: { status: true } }),
+        this.prisma.copperOperation.findFirst({ where: { machineId: next.machineId, status: 'IN_PROGRESS' }, select: { id: true } }),
+      ]);
+      if (busy || machine?.status === 'DOWN' || machine?.status === 'MAINTENANCE') continue;
+      // the machine was planned idle today: its planned stop ends where the work starts
+      await this.prisma.machineDowntime.updateMany({ where: { machineId: next.machineId, kind: 'PLANNED', startAt: { lte: new Date(now) }, endAt: { gt: new Date(now) } }, data: { endAt: new Date(now) } });
+      await this.step(`pulse ${o.cwo.cwoNo} start ${next.clientStep ?? next.seq}`, () => this.copper.startOp(who, next.id, {}));
+    }
+  }
+
   private async planCopperToday(factoryId: string, start: number, end: number) {
     const reasonCodeId = await this.noLoadReason(factoryId);
     for (const m of await this.copperMachines(factoryId)) {

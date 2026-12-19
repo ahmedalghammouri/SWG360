@@ -679,7 +679,7 @@ export async function seedMvPlant(c: MvContext) {
     }
     shpSeq++;
     const dispatched = new Date(Math.min(Math.max(+ago(h.startAgo - 15), jobShipAt + 4 * 3600000), Date.now() - 3600000));
-    const shipment = await prisma.shipment.create({ data: { factoryId: F, shipmentNo: `SHP-26-0${shpSeq}`, projectId: proj[h.proj], destination: `${mvProjects.find((x) => x[0] === h.proj)![2]} substation`, carrier: 'Eastern Heavy Transport Co.', vehicleNo: `${5000 + shpSeq} DMM`, status: 'DELIVERED', plannedAt: new Date(+dispatched - day), dispatchedAt: dispatched, dispatchedById: users['logistics'] } });
+    const shipment = await prisma.shipment.create({ data: { factoryId: F, shipmentNo: `SHP-26-0${shpSeq}`, projectId: proj[h.proj], destination: `${mvProjects.find((x) => x[0] === h.proj)![3]} substation`, carrier: 'Eastern Heavy Transport Co.', vehicleNo: `${5000 + shpSeq} DMM`, status: 'DELIVERED', plannedAt: new Date(+dispatched - day), dispatchedAt: dispatched, dispatchedById: users['logistics'] } });
     for (const [k, p] of panels.entries()) {
       const su = await prisma.shippingUnit.create({ data: { shipmentId: shipment.id, unitNo: `${shipment.shipmentNo}-${String(k + 1).padStart(2, '0')}`, description: p.serial, weightKg: 1350 + rand() * 300, scannedAt: dispatched } });
       await prisma.shippingUnitContent.create({ data: { shippingUnitId: su.id, panelId: p.id } });
