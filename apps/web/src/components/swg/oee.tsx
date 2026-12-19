@@ -13,11 +13,11 @@ import { useTheme } from 'next-themes';
 import { ArrowRight, Cog, Gauge as GaugeIcon, Users } from 'lucide-react';
 
 import { api } from '@/services/api.client';
-import { fmtNum, useTx } from '@/lib/swg';
+import { fmtDate, fmtNum, humanize, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Chart } from '@/components/swg/chart';
 import { BAD, GOOD, INFO, WARN } from '@/components/swg/dash';
-import { Empty, Loading, StatusPill } from '@/components/swg/ui';
+import { Empty, Loading, Mono, StatusPill } from '@/components/swg/ui';
 
 export type OeeDept = 'MECHANICAL' | 'ELECTRICAL' | 'COPPER';
 export interface OeeLoss { key: string; label: string; labelAr?: string | null; minutes: number; kind: 'stop' | 'waiting' | 'idle' }
@@ -38,6 +38,7 @@ export interface OeeLive {
   day: string; isToday: boolean;
   departments: Array<OeeDeptRow & { period: OeeFactors & { days: number; from: string } }>;
   machines: Array<OeeFactors & { id: string; code: string; area: string | null; status: string }>;
+  stations: Array<OeeFactors & { id: string; code: string; area: string; department: OeeDept; status: string }>;
   areaDept: Record<string, OeeDept>;
 }
 
@@ -274,4 +275,53 @@ export function OeeLink({ department }: { department?: OeeDept }) {
       {tx('OEE analysis')}<ArrowRight className="w-3 h-3 rtl:rotate-180" />
     </Link>
   );
+}
+
+
+// ── shared by the OEE page and the machine or workstation page
+
+export const OEE_RANGES = [
+  { key: 'today', label: 'Today' },
+  { key: '7', label: '7 days' },
+  { key: '30', label: '30 days' },
+  { key: '90', label: '90 days' },
+  { key: 'custom', label: 'Dates' },
+] as const;
+
+/** The query of a range: today so far, the last n days, or two dates (the last day included). */
+export function oeeRangeParams(range: string, from: string, to: string): Record<string, string> {
+  if (range === 'today') return { today: '1' };
+  if (range === 'custom' && from && to) return { from: new Date(`${from}T00:00:00`).toISOString(), to: new Date(+new Date(`${to}T00:00:00`) + 86_400_000).toISOString() };
+  return { days: range === 'custom' ? '7' : range };
+}
+
+export function OeeFig({ l, v }: { l: string; v: string }) {
+  return <div className="rounded-lg border px-2.5 py-1.5"><div className="text-[10px] uppercase tracking-wide text-muted-foreground truncate">{l}</div><div className="font-mono font-semibold">{v}</div></div>;
+}
+
+export interface OeeStop { where?: string; kind: string; reason: string; reasonAr: string | null; start: string; minutes: number; open: boolean }
+
+export function OeeStops({ stops }: { stops: OeeStop[] }) {
+  const { tx, lang } = useTx();
+  if (!stops.length) return <Empty>{tx('No stops recorded')}</Empty>;
+  return (
+    <ul className="divide-y -my-1 max-h-[300px] overflow-auto text-sm">
+      {stops.map((s, i) => (
+        <li key={i} className="py-2 flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="font-medium truncate">{s.where && <><Mono className="text-xs">{s.where}</Mono> · </>}{lang === 'ar' && s.reasonAr ? s.reasonAr : tx(s.reason)}</div>
+            <div className="text-[11px] text-muted-foreground">{tx(humanize(s.kind))} · {fmtDate(s.start, true)}</div>
+          </div>
+          <span className={cn('font-mono text-xs shrink-0', s.open && 'text-rose-600 font-semibold')}>{s.open ? tx('Still down') : `${fmtNum(s.minutes, 0)} ${tx('min')}`}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The status pill of a figure against its target. */
+export function OeeStatusPill({ status }: { status: string }) {
+  const { tx } = useTx();
+  return <StatusPill tone={status === 'ON_TARGET' ? 'good' : status === 'NEAR' ? 'warn' : status === 'OFF_TARGET' ? 'bad' : 'muted'}
+    label={status === 'ON_TARGET' ? tx('On target') : status === 'NEAR' ? tx('Near target') : status === 'OFF_TARGET' ? tx('Below target') : status === 'NO_TARGET' ? tx('Target to be confirmed') : tx('No data')} />;
 }

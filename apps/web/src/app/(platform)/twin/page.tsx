@@ -692,7 +692,7 @@ function Twin() {
                 : picked?.kind === 'person' && past ? <ReplayPersonCard id={picked.id} replay={rq.data!} t={t} onClose={() => setPicked(null)} />
                 : unit ? <UnitCard unit={unit} data={data} onClose={() => setPicked(null)} onZoom={() => go({ mode: 'unit', unit: unit.id })} onMove={data.scene.canMove && !replaying ? () => { setWalk(false); setTour(false); setTarget(''); setMoving(unit.id); if (unit.slot) go({ mode: 'area', area: unit.slot.area }); } : undefined} />
                 : area ? <>{future && fc && <ForecastLoad title={tx('In the plan')} row={fc.areas.find((a) => a.code === area.code)} />}<AreaCard area={area} data={data} frame={frame} live={!replaying} canEdit={data.scene.canEdit} onClose={() => setPicked(null)} onPick={locate} onZoom={() => go({ mode: 'area', area: area.code })} /></>
-                : station ? <>{future && fc && <StationPlan fc={fc} code={station.code} />}<StationCard station={station} areaName={areaName(station.area)} onClose={() => setPicked(null)} onPick={locate} /></>
+                : station ? <>{future && fc && <StationPlan fc={fc} code={station.code} />}<StationCard station={station} areaName={areaName(station.area)} live={!replaying} onClose={() => setPicked(null)} onPick={locate} /></>
                 : machine ? <MachineCard machine={machine} status={frame.machine[machine.id] ?? machine.status} areaName={areaName(machine.area)} live={!replaying} onClose={() => setPicked(null)} />
                 : person ? <PersonCard person={person} areaName={areaName(person.area)} onClose={() => setPicked(null)} onPick={locate} />
                 : cam ? <CameraCard cam={cam} areaName={areaName(cam.area)} onClose={() => setPicked(null)} />

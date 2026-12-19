@@ -1,6 +1,7 @@
 {
   "nav": {
-    "OEE": "الفعالية الكلية (OEE)"
+    "OEE": "الفعالية الكلية (OEE)",
+    "Machine or workstation": "ماكينة أو محطة عمل"
   },
   "apps": {
     "OEE": "الفعالية الكلية (OEE)"
@@ -121,6 +122,32 @@
     "Live OEE {{v}}%": "OEE لحظي {{v}}%",
     "No live OEE": "لا يوجد OEE لحظي",
     "Floor: live OEE": "الأرضية: OEE لحظي",
-    "Live OEE": "OEE لحظي"
+    "Live OEE": "OEE لحظي",
+    "CU-OEE · run time, ideal cycle, good pieces": "CU-OEE · وقت التشغيل، الدورة المثالية، القطع السليمة",
+    "Downtime of this machine in the period": "توقفات هذه الماكينة في الفترة",
+    "Each workstation": "كل محطة عمل",
+    "In use h": "ساعات الاستخدام",
+    "Live OEE of this machine": "OEE لحظي لهذه الماكينة",
+    "Live OEE of this workstation": "OEE لحظي لمحطة العمل هذه",
+    "Machine OEE": "OEE الماكينة",
+    "No OEE for this object: OEE is measured for the copper machines and the mechanical and electrical workstations": "لا يوجد OEE لهذا العنصر: يُقاس OEE لماكينات النحاس ولمحطات العمل الميكانيكية والكهربائية",
+    "No workstations in this department": "لا توجد محطات عمل في هذا القسم",
+    "OEE details": "تفاصيل OEE",
+    "OEE of each workstation as a work centre: time in use, speed against standard, right first time. Open one for its detail.": "OEE كل محطة عمل كمركز عمل: وقت الاستخدام، والسرعة مقابل الوقت القياسي، والصحيح من أول مرة. افتح أي محطة لتفاصيلها.",
+    "Pick a machine or a workstation from the OEE page or the digital twin": "اختر ماكينة أو محطة عمل من صفحة OEE أو من التوأم الرقمي",
+    "Run time": "وقت التشغيل",
+    "Run time, ideal cycle time and good pieces": "وقت التشغيل، وزمن الدورة المثالي، والقطع السليمة",
+    "Std h earned": "الساعات القياسية المحققة",
+    "Stops and waiting at the workstation by reason, and time with no work there": "التوقفات والانتظار عند المحطة حسب السبب، والوقت بدون شغل عليها",
+    "Stops of this workstation in the period": "توقفات محطة العمل هذه في الفترة",
+    "Time in use": "وقت الاستخدام",
+    "Time in use, speed against standard, right first time": "وقت الاستخدام، والسرعة مقابل الوقت القياسي، والصحيح من أول مرة",
+    "Work centre: time in use, speed against standard, right first time": "مركز عمل: وقت الاستخدام، والسرعة مقابل الوقت القياسي، والصحيح من أول مرة",
+    "Workstation": "محطة العمل",
+    "Workstation OEE": "OEE محطة العمل",
+    "the station is a work unit. Availability = hours someone worked there ÷ the shift hours less planned stops; stops and waiting at the station are the losses. Performance = standard minutes earned there ÷ person-minutes worked there. Quality as above.": "المحطة وحدة عمل. التوفر = الساعات اللي اشتغل فيها حد على المحطة ÷ ساعات الوردية ناقص التوقفات المخططة؛ والتوقفات والانتظار عند المحطة هي الفواقد. الأداء = الدقائق القياسية المحققة عليها ÷ دقائق العمالة عليها. الجودة زي ما فوق.",
+    "{{n}} people worked here": "{{n}} فرد اشتغلوا هنا",
+    "No work at the station": "لا يوجد شغل على المحطة",
+    "Machine or workstation": "ماكينة أو محطة عمل"
   }
 }

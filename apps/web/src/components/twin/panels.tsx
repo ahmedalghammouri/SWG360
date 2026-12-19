@@ -8,13 +8,14 @@
 import Link from 'next/link';
 import {
   AlertTriangle, ArrowRight, Ban, Camera, CircleAlert, ClipboardX, Clock, Cog, Crosshair, ExternalLink, FileWarning, GitBranch, HardHat, Hourglass,
-  MonitorSmartphone, Move, PackageX, PauseOctagon, ShieldAlert, ShieldCheck, Siren, Users, Wrench, X, Zap,
+  Gauge, MonitorSmartphone, Move, PackageX, PauseOctagon, ShieldAlert, ShieldCheck, Siren, Users, Wrench, X, Zap,
 } from 'lucide-react';
 
 import { dateLocale, fmtAgo, fmtDate, humanize, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Bar, Mono, StatusPill } from '@/components/swg/ui';
 import { Attachments } from '@/components/ui/attachments';
+import { FactorBars, oeeColor, pctText } from '@/components/swg/oee';
 import {
   ALERT_LABEL, DEPT_COLOR, DUE_LEGEND, HEAT_FLOOR, HEAT_LABELS, HEAT_RAMP, HOLD_COLOR, MACHINE_COLOR, PERSON_STATE, PLANNED_COLOR, SEVERITY_COLOR, STATION_COLOR, UNIT_COLOR, jobColor, progressColor, unitColor,
   type AlertKind, type AreaMode, type ColorMode, type TwinAlert, type TwinArea, type TwinCamera, type TwinMachine, type TwinPerson, type TwinPick, type TwinState, type TwinStation, type TwinUnit,
@@ -69,6 +70,21 @@ export function Card({ title, onClose, children, icon: Icon }: { title: React.Re
         {onClose && <button onClick={onClose} title={tx('Close')} className="text-muted-foreground hover:text-foreground shrink-0"><X className="w-4 h-4" /></button>}
       </div>
       {children}
+    </div>
+  );
+}
+
+/** OEE on an object's card: the figure, its three factors and the way to its own analysis. */
+function OeeBlock({ title, sub, f, target, href }: { title: string; sub?: string; f: { oee: number | null; availability: number | null; performance: number | null; quality: number | null }; target?: number | null; href: string }) {
+  const { tx } = useTx();
+  return (
+    <div className="rounded-md border p-2 space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <div className="min-w-0"><div className="text-[11px] text-muted-foreground">{title}</div>{sub && <div className="text-[10px] text-muted-foreground truncate">{sub}</div>}</div>
+        <span className="font-mono text-lg font-bold tabular-nums" style={{ color: oeeColor(f.oee, target) }} dir="ltr">{pctText(f.oee)}</span>
+      </div>
+      <FactorBars f={f} compact />
+      <Link href={href} className="inline-flex items-center gap-1 text-xs text-brand-700 dark:text-brand-300 hover:underline"><Gauge className="w-3.5 h-3.5" />{tx('OEE details')}<ArrowRight className="w-3 h-3 rtl:rotate-180" /></Link>
     </div>
   );
 }
@@ -180,11 +196,8 @@ export function AreaCard({ area, data, frame, live, onClose, onPick, onZoom, can
       {live && area.oeeDept && (() => {
         const d = data.oee?.departments.find((x) => x.department === area.oeeDept);
         return d ? (
-          <Row k={tx('Live OEE')}>
-            <span className="font-mono font-bold">{d.oee == null ? '—' : `${d.oee}%`}</span>
-            <span className="ms-1.5 text-xs text-muted-foreground">{tx(d.department === 'COPPER' ? 'Copper / busbar' : d.department === 'ELECTRICAL' ? 'Electrical' : 'Mechanical')} · {tx('Target')} {d.targetText ?? '—'}</span>
-            <div className="text-xs text-muted-foreground font-mono" dir="ltr">A {d.availability ?? '—'}% · P {d.performance ?? '—'}% · Q {d.quality ?? '—'}%</div>
-          </Row>
+          <OeeBlock title={tx('Live OEE')} sub={`${tx(d.department === 'COPPER' ? 'Copper / busbar' : d.department === 'ELECTRICAL' ? 'Electrical' : 'Mechanical')} · ${d.code} · ${tx('Target')} ${d.targetText ?? '—'}`}
+            f={d} target={d.target} href={`/oee?department=${d.department}&range=today`} />
         ) : null;
       })()}
       <Row k={tx('Units')}>{units.length} {area.positions ? <span className="text-muted-foreground">/ {area.positions} {tx('positions')}</span> : null}{live && area.people ? <span className="ms-2 text-muted-foreground"><HardHat className="inline w-3.5 h-3.5" /> {area.people}</span> : null}</Row>
@@ -251,7 +264,7 @@ export function AreaCard({ area, data, frame, live, onClose, onPick, onZoom, can
 const AREA_LINK: Record<string, string> = { STORES: '/materials', BUSBAR: '/copper', COPPER: '/copper', PLATING: '/copper', HV_TEST: '/test', FAT: '/fat', DISPATCH: '/shipping' };
 const AREA_LINK_LABEL: Record<string, string> = { STORES: 'Materials', BUSBAR: 'Copper shop', COPPER: 'Copper shop', PLATING: 'Copper shop', HV_TEST: 'Testing', FAT: 'FAT', DISPATCH: 'Shipping' };
 
-export function StationCard({ station, areaName, onClose, onPick }: { station: TwinStation; areaName: string; onClose: () => void; onPick: (p: TwinPick) => void }) {
+export function StationCard({ station, areaName, live = true, onClose, onPick }: { station: TwinStation; areaName: string; live?: boolean; onClose: () => void; onPick: (p: TwinPick) => void }) {
   const { tx, pick, lang } = useTx();
   return (
     <Card title={<><Mono>{station.code}</Mono> {pick(station)}</>} onClose={onClose} icon={MonitorSmartphone}>
@@ -269,6 +282,7 @@ export function StationCard({ station, areaName, onClose, onPick }: { station: T
           {station.next.map((n) => <div key={n.serial + n.opNo} className="text-xs"><Mono className="text-xs">{n.serial}</Mono> <span className="text-muted-foreground">{pick(n)}</span></div>)}
         </Row>
       )}
+      {live && station.oee && <OeeBlock title={tx('Live OEE of this workstation')} sub={tx('Work centre: time in use, speed against standard, right first time')} f={station.oee} target={70} href={`/oee/resource?kind=station&id=${station.id}&range=today`} />}
       <div className="flex flex-wrap gap-2"><LinkBtn href={`/shop-floor?area=${station.area}`}>{tx('Shop floor')}</LinkBtn></div>
     </Card>
   );
@@ -296,14 +310,9 @@ export function MachineCard({ machine, status, areaName, live, onClose }: { mach
           {machine.queue.map((q) => <div key={q.cwoId} className="text-xs"><Link href={`/copper?id=${q.cwoId}`} className="hover:underline"><Mono className="text-xs">{q.cwoNo}</Mono></Link> <span className="text-muted-foreground">{lang === 'ar' ? q.stepAr ?? q.step : q.step}</span></div>)}
         </Row>
       )}
-      {live && machine.oee && (
-        <Row k={tx('Live OEE')}>
-          <span className="font-mono font-bold">{machine.oee.oee == null ? '—' : `${machine.oee.oee}%`}</span>
-          <span className="ms-2 text-xs text-muted-foreground font-mono" dir="ltr">A {machine.oee.availability ?? '—'}% · P {machine.oee.performance ?? '—'}% · Q {machine.oee.quality ?? '—'}%</span>
-        </Row>
-      )}
+      {live && machine.oee && <OeeBlock title={tx('Live OEE of this machine')} sub={tx('CU-OEE · run time, ideal cycle, good pieces')} f={machine.oee} href={`/oee/resource?kind=machine&id=${machine.id}&range=today`} />}
       {machine.nextPmDue && <Row k={tx('Next PM')}>{fmtDate(machine.nextPmDue)}</Row>}
-      <div className="flex flex-wrap gap-2"><LinkBtn href="/equipment" icon={Cog}>{tx('Equipment')}</LinkBtn>{machine.oee && <LinkBtn href="/oee?department=COPPER" icon={Cog}>OEE</LinkBtn>}</div>
+      <div className="flex flex-wrap gap-2"><LinkBtn href="/equipment" icon={Cog}>{tx('Equipment')}</LinkBtn>{machine.oee && <LinkBtn href={`/oee/resource?kind=machine&id=${machine.id}`} icon={Gauge}>OEE</LinkBtn>}</div>
     </Card>
   );
 }

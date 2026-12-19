@@ -36,7 +36,7 @@ export interface OeeData {
   personPlan: Map<string, Iv[]>;
   labour: LabourSeg[];
   steps: Map<string, Step>;
-  stations: Map<string, { code: string; name: string; nameAr: string | null; dept: OeeDept | null }>;
+  stations: Map<string, { code: string; name: string; nameAr: string | null; dept: OeeDept | null; area: string; type: string }>;
   machines: MachineRow[];
   cuWindows: Iv[];
   downs: Down[];
@@ -155,7 +155,7 @@ export class OeeService {
       }) : [],
       stepIds.length ? this.prisma.operationLabour.findMany({ where: { operationId: { in: stepIds }, type: 'DIRECT' }, select: { operationId: true, minutes: true, startAt: true, endAt: true } }) : [],
       crewIds.size ? this.prisma.attendance.findMany({ where: { factoryId, employeeId: { in: [...crewIds.keys()] }, clockIn: { lt: toD, gte: new Date(from - DAY) } }, select: { employeeId: true, clockIn: true, clockOut: true } }) : [],
-      this.prisma.station.findMany({ where: { factoryId }, select: { id: true, code: true, name: true, nameAr: true, area: { select: { code: true, type: true } } } }),
+      this.prisma.station.findMany({ where: { factoryId }, select: { id: true, code: true, name: true, nameAr: true, type: true, area: { select: { code: true, type: true } } } }),
     ]);
 
     // ── planned hours of each person
@@ -182,7 +182,7 @@ export class OeeService {
     // a booker with no crew of their own (a person off the employee list) is clipped to the department's hours
     const deptWin: Record<string, Iv[]> = { MECHANICAL: windowsOf(cal.MECHANICAL, from, to), ELECTRICAL: windowsOf(cal.ELECTRICAL, from, to) };
 
-    const stations = new Map(areaRows.map((s) => [s.id, { code: s.code, name: s.name, nameAr: s.nameAr, dept: OEE_AREA_DEPT[s.area.type] ?? null }]));
+    const stations = new Map(areaRows.map((s) => [s.id, { code: s.code, name: s.name, nameAr: s.nameAr, dept: OEE_AREA_DEPT[s.area.type] ?? null, area: s.area.code, type: s.type as string }]));
     const labour: LabourSeg[] = [];
     for (const l of labourRows) {
       const d = deptOf(l.operation.department);
@@ -325,10 +325,100 @@ export class OeeService {
     return { totals, resources: people.length, stations };
   }
 
+  /**
+   * OEE of each mechanical or electrical workstation (the work centre the crew
+   * comes to) between a and b, as a work unit:
+   *   planned production time = the department's shift hours at the station,
+   *     less planned stops booked on it;
+   *   operating time = the hours someone did direct or rework labour there,
+   *     less unplanned stops; waiting at the station by reason (while nobody
+   *     worked there), stops by reason and time with no work are the losses;
+   *   performance = standard minutes earned there ÷ the person-minutes worked
+   *     there (several people can work at one station at once);
+   *   quality = standard minutes of steps right first time ÷ earned.
+   * Earned and good are carried in operating-time units (scaled by occupied ÷
+   * person-minutes) so that computeOee gives P = earned ÷ person-minutes and
+   * the time model stays A × P × Q.
+   */
+  stationsIn(data: OeeData, a: number, b: number, only?: string) {
+    const out: Array<{ id: string; station: { code: string; name: string; nameAr: string | null; dept: OeeDept; area: string; type: string }; totals: OeeTotals; people: number }> = [];
+    for (const [id, st] of data.stations) {
+      if (only && id !== only) continue;
+      if (!st.dept || st.dept === 'COPPER') continue;
+      const dept = st.dept;
+      const shift = windowsOf(data.cal[dept], a, b);
+      const own = data.downs.filter((d) => d.station === id);
+      const plannedStopIv = intersect(merge(own.filter((d) => d.kind === 'PLANNED').map((d) => d.seg)), shift);
+      const plannedIv = subtract(shift, plannedStopIv);
+      const unplanned = own.filter((d) => d.kind !== 'PLANNED');
+      const downIv = intersect(merge(unplanned.map((d) => d.seg)), plannedIv);
+      const losses: Loss[] = [];
+      const addLoss = (key: string, label: string, labelAr: string | null, minutes: number, kind: Loss['kind']) => {
+        if (minutes <= 0) return;
+        const c = losses.find((x) => x.key === key);
+        if (c) c.minutes += minutes; else losses.push({ key, label, labelAr, minutes, kind });
+      };
+      for (const d of unplanned) {
+        const label = d.reason?.name ?? (d.kind === 'BREAKDOWN' ? 'Breakdown' : 'Unplanned stop');
+        addLoss(`stop:${d.kind}:${d.reason?.code ?? '-'}`, label, d.reason?.nameAr ?? null, overlapMin(d.seg, plannedIv), 'stop');
+      }
+      const mine = data.labour.filter((l) => l.station === id);
+      const work = mine.filter((l) => l.type === 'DIRECT' || l.type === 'REWORK');
+      const busyIv = subtract(intersect(merge(work.map((l) => l.seg)), plannedIv), downIv);
+      const occupied = minutesOf(busyIv);
+      // waiting at the station while nobody worked there and it was not stopped
+      let free = subtract(subtract(plannedIv, downIv), busyIv);
+      for (const l of mine.filter((x) => x.type !== 'DIRECT' && x.type !== 'REWORK').sort((x, y) => x.seg[0] - y.seg[0])) {
+        const m = overlapMin(l.seg, free);
+        if (m <= 0) continue;
+        free = subtract(free, [l.seg]);
+        if (l.type === 'WAITING') addLoss(`wait:${l.reason?.code ?? '-'}`, l.reason ? l.reason.name : 'Waiting, no reason given', l.reason?.nameAr ?? null, m, 'waiting');
+        else addLoss('indirect', 'Indirect work', null, m, 'waiting');
+      }
+      let personMin = 0;
+      const people = new Set<string>();
+      const byStep = new Map<string, { inMin: number; before: number }>();
+      for (const l of work) {
+        const wall = (l.seg[1] - l.seg[0]) / MINUTE;
+        if (wall <= 0) continue;
+        const inPlan = l.eff * (overlapMin(l.seg, plannedIv) / wall);
+        personMin += inPlan;
+        if (inPlan > 0) people.add(l.person);
+        if (l.type !== 'DIRECT') continue;
+        const s = byStep.get(l.op) ?? { inMin: 0, before: 0 };
+        s.inMin += inPlan;
+        s.before += l.eff * (overlapMin(l.seg, [[l.seg[0], a]]) / wall);
+        byStep.set(l.op, s);
+      }
+      let earned = 0, good = 0;
+      for (const [op, v] of byStep) {
+        const step = data.steps.get(op);
+        if (!step) continue;
+        const e = earnedIn({ std: step.std, done: step.done, labourAll: step.labourAll, labourBefore: v.before, labourIn: v.inMin });
+        earned += e;
+        if (step.firstFail == null || step.firstFail >= b) good += e;
+      }
+      let total = 0, right = 0;
+      for (const s of data.steps.values()) {
+        if (s.station !== id || !s.completedAt || s.completedAt < a || s.completedAt >= b) continue;
+        total++;
+        if (s.firstFail == null || s.firstFail >= b) right++;
+      }
+      const scale = personMin > 0 ? occupied / personMin : 0;
+      losses.push({ key: 'idle', label: 'No work at the station', labelAr: null, minutes: 0, kind: 'idle' });
+      const totals: OeeTotals = {
+        planned: minutesOf(plannedIv), plannedStops: minutesOf(plannedStopIv), operating: occupied,
+        earned: earned * scale, good: good * scale, losses, count: { total, good: right, unit: 'steps' },
+      };
+      out.push({ id, station: { ...st, dept }, totals, people: people.size });
+    }
+    return out;
+  }
+
   /** OEE totals of each copper machine between a and b. */
-  machinesIn(data: OeeData, a: number, b: number) {
+  machinesIn(data: OeeData, a: number, b: number, only?: string) {
     const shift = clip(data.cuWindows, a, b);
-    return data.machines.map((m) => {
+    return data.machines.filter((m) => !only || m.id === only).map((m) => {
       const own = data.downs.filter((d) => d.machine === m.id);
       const plannedStopIv = intersect(merge(own.filter((d) => d.kind === 'PLANNED').map((d) => d.seg)), shift);
       const plannedIv = subtract(shift, plannedStopIv);
@@ -422,20 +512,80 @@ export class OeeService {
     return { a: cal.midnight(today), b: now, dayIx: today, isToday: true };
   }
 
-  /** OEE of a period by department, with the time model, the losses, the trend and each station or machine. */
-  async period(user: Actor, q: { from?: string; to?: string; department?: string; days?: string; today?: string }) {
-    requirePermission(user, 'cockpit:read');
-    const factoryId = factoryOf(user);
+  /** The records of the period a screen asks for: the last n days, two dates, or today so far (the last working day on a day off). */
+  private async window(factoryId: string, q: { from?: string; to?: string; days?: string; today?: string }) {
     const now = Date.now();
     const to = q.to ? +new Date(q.to) : now;
     const from = q.today ? now - 9 * DAY : q.from ? +new Date(q.from) : to - Math.min(Math.max(Number(q.days) || 7, 1), 366) * DAY;
     if (!isFinite(from) || !isFinite(to) || from >= to) throw new BadRequestException('Invalid period');
     if (to - from > 366 * DAY) throw new BadRequestException('A period of at most a year');
     const data = await this.load(factoryId, from, to, now);
-    // today so far: from the plant's midnight
     let day: string | null = null, isToday = true;
     if (q.today === '1' || q.today === 'true') { const w = this.workingDay(data, now); data.from = w.a; data.to = w.b; day = new Date(w.dayIx * DAY).toISOString().slice(0, 10); isToday = w.isToday; }
     const bucket: 'day' | 'week' = data.to - data.from > 62 * DAY ? 'week' : 'day';
+    return { data, day, isToday, bucket };
+  }
+
+  /** One row per workstation of a department, with its own A × P × Q. */
+  private stationRows(data: OeeData, dept: OeeDept, a: number, b: number) {
+    const hours = new Map(this.crew(data, dept, a, b).stations.map((x) => [x.id, x]));
+    return this.stationsIn(data, a, b).filter((x) => x.station.dept === dept).map(({ id, station: st, totals, people }) => {
+      const r = computeOee(totals);
+      const h = hours.get(id);
+      return {
+        id, code: st.code, name: st.name, nameAr: st.nameAr, area: st.area, type: st.type, ...pickFactors(r),
+        plannedH: round1(r.time.planned / 60), occupiedH: round1(r.time.operating / 60), operatingH: h?.operatingH ?? 0, earnedH: h?.earnedH ?? 0,
+        people, steps: r.count?.total ?? 0, rightFirstTime: r.count?.good ?? 0, status: oeeStatus(r.oee, data.targets[dept].target),
+      };
+    }).sort((x, y) => (y.oee ?? -1) - (x.oee ?? -1) || y.occupiedH - x.occupiedH);
+  }
+
+  /**
+   * The OEE of one machine or one workstation: its factors, time model, losses,
+   * trend and stops, with the other machines or stations of its department to move to.
+   */
+  async resource(user: Actor, q: { kind?: string; id?: string; from?: string; to?: string; days?: string; today?: string }) {
+    requirePermission(user, 'cockpit:read');
+    const kind = q.kind === 'machine' ? 'machine' : q.kind === 'station' ? 'station' : null;
+    if (!kind || !q.id) throw new BadRequestException('Name a machine or a workstation');
+    const { data, day, isToday, bucket } = await this.window(factoryOf(user), q);
+    const id = q.id;
+    const totalsIn = (a: number, b: number) => kind === 'machine' ? this.machinesIn(data, a, b, id)[0]?.totals : this.stationsIn(data, a, b, id)[0]?.totals;
+    let head: { code: string; name: string; nameAr: string | null; area: string | null; type: string | null; status: string | null; department: OeeDept; people?: number };
+    if (kind === 'machine') {
+      const m = data.machines.find((x) => x.id === id);
+      if (!m) throw new BadRequestException('OEE is measured for the active copper machines');
+      head = { code: m.code, name: m.name, nameAr: m.nameAr, area: m.area, type: null, status: m.status, department: 'COPPER' };
+    } else {
+      const st = data.stations.get(id);
+      if (!st || !st.dept || st.dept === 'COPPER') throw new BadRequestException('OEE is measured for the mechanical and electrical workstations');
+      head = { code: st.code, name: st.name, nameAr: st.nameAr, area: st.area, type: st.type, status: null, department: st.dept, people: this.stationsIn(data, data.from, data.to, id)[0]?.people ?? 0 };
+    }
+    const totals = totalsIn(data.from, data.to)!;
+    const result = computeOee(totals);
+    const t = data.targets[head.department];
+    const trend = this.buckets(data, data.from, data.to, bucket).map((k) => {
+      const r = computeOee(totalsIn(k.a, k.b)!);
+      return { at: k.at, oee: r.oee, availability: r.availability, performance: r.performance, quality: r.quality };
+    });
+    const stops = data.downs.filter((d) => (kind === 'machine' ? d.machine === id : d.station === id) && overlapMin(d.seg, [[data.from, data.to]]) > 0)
+      .map((d) => ({ kind: d.kind, reason: d.reason?.name ?? d.note ?? '-', reasonAr: d.reason?.nameAr ?? null, start: new Date(d.seg[0]).toISOString(), minutes: round1(overlapMin(d.seg, [[data.from, data.to]])), open: d.seg[1] >= data.now - 1000 }))
+      .sort((x, y) => y.start.localeCompare(x.start)).slice(0, 50);
+    const siblings = kind === 'machine'
+      ? this.machinesIn(data, data.from, data.to).map(({ machine: m, totals: x }) => ({ id: m.id, code: m.code, name: m.name, nameAr: m.nameAr, oee: computeOee(x).oee }))
+      : this.stationsIn(data, data.from, data.to).filter((x) => x.station.dept === head.department).map((x) => ({ id: x.id, code: x.station.code, name: x.station.name, nameAr: x.station.nameAr, oee: computeOee(x.totals).oee }));
+    return {
+      kind, id, ...head, basis: kind === 'machine' ? 'machine' : 'station', kpi: KPI_OF[head.department],
+      target: t.target, targetText: t.targetText, frequency: t.frequency, status: oeeStatus(result.oee, t.target), result,
+      from: new Date(data.from).toISOString(), to: new Date(data.to).toISOString(), timeZone: data.timeZone, bucket, day, isToday,
+      trend, stops, siblings: siblings.sort((x, y) => x.code.localeCompare(y.code)),
+    };
+  }
+
+  /** OEE of a period by department, with the time model, the losses, the trend and each station or machine. */
+  async period(user: Actor, q: { from?: string; to?: string; department?: string; days?: string; today?: string }) {
+    requirePermission(user, 'cockpit:read');
+    const { data, day, isToday, bucket } = await this.window(factoryOf(user), q);
     const depts = OEE_DEPTS.filter((d) => !q.department || d === q.department);
     const buckets = this.buckets(data, data.from, data.to, bucket);
     const departments = depts.map((dept) => {
@@ -452,7 +602,7 @@ export class OeeService {
             return { id: m.id, code: m.code, name: m.name, nameAr: m.nameAr, status: m.status, ...pickFactors(r), plannedH: round1(r.time.planned / 60), operatingH: round1(r.time.operating / 60), downH: round1(totals.losses!.filter((l) => l.kind === 'stop').reduce((n, l) => n + l.minutes, 0) / 60), pieces: r.count?.total ?? 0, good: r.count?.good ?? 0, statusVsTarget: oeeStatus(r.oee, data.targets.COPPER.target) };
           }),
         }
-        : { stations: this.crew(data, dept, data.from, data.to).stations };
+        : { stations: this.stationRows(data, dept, data.from, data.to) };
       const stops = data.downs.filter((d) => d.kind !== 'PLANNED' && (dept === 'COPPER' ? !!d.machine && data.machines.some((m) => m.id === d.machine) : !!d.station && data.stations.get(d.station)?.dept === dept))
         .map((d) => ({ where: d.machine ? data.machines.find((m) => m.id === d.machine)?.code ?? '-' : data.stations.get(d.station!)?.code ?? '-', kind: d.kind, reason: d.reason?.name ?? d.note ?? '-', reasonAr: d.reason?.nameAr ?? null, start: new Date(d.seg[0]).toISOString(), minutes: round1(overlapMin(d.seg, [[data.from, data.to]])), open: d.seg[1] >= data.now - 1000 }))
         .sort((x, y) => y.start.localeCompare(x.start)).slice(0, 50);
@@ -492,7 +642,11 @@ export class OeeService {
       const r = computeOee(totals);
       return { id: m.id, code: m.code, area: m.area, ...pickFactors(r), status: oeeStatus(r.oee, data.targets.COPPER.target) };
     });
-    return { at: new Date(now).toISOString(), from: new Date(a).toISOString(), to: new Date(b).toISOString(), day: new Date(dayIx * DAY).toISOString().slice(0, 10), isToday, timeZone: data.timeZone, departments, machines, areaDept: OEE_AREA_DEPT };
+    const stations = this.stationsIn(data, a, b).map(({ id, station: st, totals }) => {
+      const r = computeOee(totals);
+      return { id, code: st.code, area: st.area, department: st.dept, ...pickFactors(r), status: oeeStatus(r.oee, data.targets[st.dept].target) };
+    });
+    return { at: new Date(now).toISOString(), from: new Date(a).toISOString(), to: new Date(b).toISOString(), day: new Date(dayIx * DAY).toISOString().slice(0, 10), isToday, timeZone: data.timeZone, departments, machines, stations, areaDept: OEE_AREA_DEPT };
   }
 }
 

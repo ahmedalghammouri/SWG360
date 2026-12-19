@@ -357,7 +357,7 @@ export function Terminal({ st, state, selected, onPick, labels }: { st: TwinStat
       {selected && <Ring r={0.9} />}
       {labels && (
         <Tag position={[0, 2.65, 0]} near={alarm || selected ? 400 : 42} z={15}>
-          <div dir="ltr" className="whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow" style={{ background: `${c}e6` }}>{st.code}</div>
+          <div dir="ltr" className="whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white shadow" style={{ background: `${c}e6` }}>{st.code}{st.oee?.oee != null && <span className="ms-1 rounded bg-black/30 px-1" title="OEE">OEE {Math.round(st.oee.oee)}%</span>}</div>
         </Tag>
       )}
     </group>

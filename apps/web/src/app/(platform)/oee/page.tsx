@@ -8,6 +8,7 @@
  * day, each station or machine, and the stops recorded. Today refreshes live.
  */
 import { Suspense, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Activity, Cog, Download, Gauge, Info, ListTree, PauseOctagon, Printer, Sigma, TrendingUp } from 'lucide-react';
@@ -21,23 +22,17 @@ import { Chart } from '@/components/swg/chart';
 import { BAD, GOOD, INFO } from '@/components/swg/dash';
 import { Empty, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
 import {
-  DEPT_LABEL, DeptOeeCard, FactorBars, LossPareto, OeeGauge, OeeTrend, TimeModel, hoursText, lossLabel, oeeColor, pctText, targetLabel,
-  type OeeDept, type OeeDeptRow, type OeeFactors,
+  DEPT_LABEL, DeptOeeCard, FactorBars, LossPareto, OEE_RANGES, OeeFig as Fig, OeeGauge, OeeStatusPill, OeeStops, OeeTrend, TimeModel, hoursText, lossLabel, oeeColor, oeeRangeParams, pctText, targetLabel,
+  type OeeDept, type OeeDeptRow, type OeeFactors, type OeeStop,
 } from '@/components/swg/oee';
 
-interface StationRow { id: string; code: string; name: string; nameAr: string | null; operatingH: number; earnedH: number; performance: number | null; quality: number | null }
+interface StationRow extends OeeFactors { id: string; code: string; name: string; nameAr: string | null; area: string; plannedH: number; occupiedH: number; operatingH: number; earnedH: number; people: number; steps: number; rightFirstTime: number; status: string }
 interface MachineRow extends OeeFactors { id: string; code: string; name: string; nameAr: string | null; status: string; plannedH: number; operatingH: number; downH: number; pieces: number; good: number; statusVsTarget: string }
-interface Stop { where: string; kind: string; reason: string; reasonAr: string | null; start: string; minutes: number; open: boolean }
+type Stop = OeeStop;
 type DeptPeriod = OeeDeptRow & { trend: Array<OeeFactors & { at: string }>; stops: Stop[]; stations?: StationRow[]; machines?: MachineRow[] };
 interface Period { from: string; to: string; timeZone: string; bucket: 'day' | 'week'; day: string | null; isToday: boolean; departments: DeptPeriod[] }
 
-const RANGES = [
-  { key: 'today', label: 'Today' },
-  { key: '7', label: '7 days' },
-  { key: '30', label: '30 days' },
-  { key: '90', label: '90 days' },
-  { key: 'custom', label: 'Dates' },
-] as const;
+const RANGES = OEE_RANGES;
 const DEPTS: OeeDept[] = ['MECHANICAL', 'ELECTRICAL', 'COPPER'];
 const DEPT_COLOR: Record<OeeDept, string> = { MECHANICAL: INFO, ELECTRICAL: GOOD, COPPER: '#eb6834' };
 
@@ -54,11 +49,7 @@ function OeePage() {
     if (v == null) p.delete(k); else p.set(k, v);
     router.replace(`/oee?${p.toString()}`);
   };
-  const params = useMemo(() => {
-    if (range === 'today') return { today: '1' };
-    if (range === 'custom' && from && to) return { from: new Date(`${from}T00:00:00`).toISOString(), to: new Date(+new Date(`${to}T00:00:00`) + 86_400_000).toISOString() };
-    return { days: range === 'custom' ? '7' : range };
-  }, [range, from, to]);
+  const params = useMemo(() => oeeRangeParams(range, from, to), [range, from, to]);
   const q = useQuery({
     queryKey: ['oee-period', params], queryFn: () => api.get<Period>('/oee', { params }), placeholderData: keepPreviousData,
     refetchInterval: range === 'today' ? 30_000 : range === '7' ? 120_000 : false,
@@ -137,13 +128,13 @@ function OeePage() {
           <Method />
         </>
       ) : !one ? <Empty>{tx('No data')}</Empty> : (
-        <DeptView row={one} bucket={d.bucket} />
+        <DeptView row={one} bucket={d.bucket} range={range} />
       )}
     </Page>
   );
 }
 
-function DeptView({ row, bucket }: { row: DeptPeriod; bucket: 'day' | 'week' }) {
+function DeptView({ row, bucket, range }: { row: DeptPeriod; bucket: 'day' | 'week'; range: string }) {
     const { tx, pick, lang } = useTx();
     const r = row.result;
     return (
@@ -151,8 +142,7 @@ function DeptView({ row, bucket }: { row: DeptPeriod; bucket: 'day' | 'week' }) 
         <div className="grid gap-4 grid-cols-1 xl:grid-cols-[minmax(320px,1fr)_2fr]">
           <Section icon={Gauge} title={`${tx(DEPT_LABEL[row.department])} · ${row.code}`}
             subtitle={row.basis === 'machines' ? tx('{{n}} machines', { n: row.resources }) : tx('{{n}} people on the crew', { n: row.resources })}
-            actions={<StatusPill tone={row.status === 'ON_TARGET' ? 'good' : row.status === 'NEAR' ? 'warn' : row.status === 'OFF_TARGET' ? 'bad' : 'muted'}
-              label={row.status === 'ON_TARGET' ? tx('On target') : row.status === 'NEAR' ? tx('Near target') : row.status === 'OFF_TARGET' ? tx('Below target') : row.status === 'NO_TARGET' ? tx('Target to be confirmed') : tx('No data')} />}>
+            actions={<OeeStatusPill status={row.status} />}>
             <OeeGauge value={r.oee} target={row.target} height={200} label={`${tx('Target')} ${targetLabel(row.targetText, tx)}`} />
             <FactorBars f={r} />
             <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
@@ -179,7 +169,7 @@ function DeptView({ row, bucket }: { row: DeptPeriod; bucket: 'day' | 'week' }) 
           </Section>
         </div>
 
-        <div className="grid gap-4 grid-cols-1 xl:grid-cols-[2fr_1fr]">
+        <div className={cn('grid gap-4 grid-cols-1', row.machines && 'xl:grid-cols-[2fr_1fr]')}>
           {row.machines ? (
             <Section icon={Cog} title={tx('Each machine')} subtitle={tx('OEE of each copper machine over the period')}>
               {row.machines.length ? (
@@ -192,7 +182,7 @@ function DeptView({ row, bucket }: { row: DeptPeriod; bucket: 'day' | 'week' }) 
                     <tbody>
                       {row.machines.map((m) => (
                         <tr key={m.id} className="border-b last:border-0">
-                          <td className="py-2 pe-2"><Mono className="text-xs font-semibold">{m.code}</Mono> <span className="text-muted-foreground">{pick(m)}</span></td>
+                          <td className="py-2 pe-2"><Link href={`/oee/resource?kind=machine&id=${m.id}&range=${range}`} className="hover:underline"><Mono className="text-xs font-semibold">{m.code}</Mono> <span className="text-muted-foreground">{pick(m)}</span></Link></td>
                           <td className="text-end px-2 font-mono font-semibold" style={{ color: oeeColor(m.oee, row.target) }}>{pctText(m.oee)}</td>
                           <td className="text-end px-2 font-mono">{pctText(m.availability)}</td><td className="text-end px-2 font-mono">{pctText(m.performance)}</td><td className="text-end px-2 font-mono">{pctText(m.quality)}</td>
                           <td className="text-end px-2 font-mono">{fmtNum(m.plannedH, 1)}</td><td className="text-end px-2 font-mono">{fmtNum(m.operatingH, 1)}</td><td className={cn('text-end px-2 font-mono', m.downH > 0 && 'text-rose-600')}>{fmtNum(m.downH, 1)}</td>
@@ -205,37 +195,32 @@ function DeptView({ row, bucket }: { row: DeptPeriod; bucket: 'day' | 'week' }) 
               ) : <Empty>{tx('No copper machines recorded')}</Empty>}
             </Section>
           ) : (
-            <Section icon={Activity} title={tx('Each station')} subtitle={tx('Hours worked, standard hours earned, performance and right first time where the crew worked')}>
+            <Section icon={Activity} title={tx('Each workstation')} subtitle={tx('OEE of each workstation as a work centre: time in use, speed against standard, right first time. Open one for its detail.')}>
               {row.stations?.length ? (
-                <Chart height={Math.max(200, row.stations.length * 34)} option={{
-                  tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-                  legend: { top: 0 },
-                  grid: { left: 8, right: 40, top: 28, bottom: 4, containLabel: true },
-                  xAxis: [{ type: 'value', name: 'h' }, { type: 'value', max: 100, show: false }],
-                  yAxis: { type: 'category', inverse: true, data: row.stations.map((s) => s.code), axisTick: { show: false } },
-                  series: [
-                    { name: tx('Hours worked'), type: 'bar', data: row.stations.map((s) => s.operatingH), barMaxWidth: 12, itemStyle: { color: INFO, borderRadius: 3 } },
-                    { name: tx('Standard hours earned'), type: 'bar', data: row.stations.map((s) => s.earnedH), barMaxWidth: 12, itemStyle: { color: GOOD, borderRadius: 3 } },
-                    { name: tx('Performance'), type: 'scatter', xAxisIndex: 1, data: row.stations.map((s) => s.performance), symbolSize: 9, itemStyle: { color: BAD } },
-                  ],
-                } as never} />
-              ) : <Empty>{tx('No work booked at a station in this period')}</Empty>}
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead><tr className="text-[11px] uppercase tracking-wide text-muted-foreground border-b">
+                      <th className="text-start py-2 pe-2">{tx('Workstation')}</th><th className="text-end px-2">OEE</th><th className="text-end px-2">{tx('Availability')}</th><th className="text-end px-2">{tx('Performance')}</th><th className="text-end px-2">{tx('Quality')}</th>
+                      <th className="text-end px-2">{tx('Planned h')}</th><th className="text-end px-2">{tx('In use h')}</th><th className="text-end px-2">{tx('Std h earned')}</th><th className="text-end px-2">{tx('People')}</th><th className="text-end ps-2">{tx('Right first time')}</th>
+                    </tr></thead>
+                    <tbody>
+                      {row.stations.map((m) => (
+                        <tr key={m.id} className="border-b last:border-0">
+                          <td className="py-2 pe-2"><Link href={`/oee/resource?kind=station&id=${m.id}&range=${range}`} className="hover:underline inline-flex items-baseline gap-1.5 whitespace-nowrap"><Mono className="text-xs font-semibold">{m.code}</Mono> <span className="text-muted-foreground truncate max-w-[260px]">{pick(m)}</span></Link></td>
+                          <td className="text-end px-2 font-mono font-semibold" style={{ color: oeeColor(m.oee, row.target) }}>{pctText(m.oee)}</td>
+                          <td className="text-end px-2 font-mono">{pctText(m.availability)}</td><td className="text-end px-2 font-mono">{pctText(m.performance)}</td><td className="text-end px-2 font-mono">{pctText(m.quality)}</td>
+                          <td className="text-end px-2 font-mono">{fmtNum(m.plannedH, 1)}</td><td className="text-end px-2 font-mono">{fmtNum(m.occupiedH, 1)}</td><td className="text-end px-2 font-mono">{fmtNum(m.earnedH, 1)}</td>
+                          <td className="text-end px-2 font-mono">{m.people}</td><td className="text-end ps-2 font-mono">{fmtNum(m.rightFirstTime, 0)}/{fmtNum(m.steps, 0)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <Empty>{tx('No workstations in this department')}</Empty>}
             </Section>
           )}
           <Section icon={PauseOctagon} title={tx('Stops recorded')} subtitle={row.basis === 'machines' ? tx('Machine downtime in the period') : tx('Stations stopped in the period')}>
-            {row.stops.length ? (
-              <ul className="divide-y -my-1 max-h-[300px] overflow-auto text-sm">
-                {row.stops.map((s, i) => (
-                  <li key={i} className="py-2 flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="font-medium truncate"><Mono className="text-xs">{s.where}</Mono> · {lang === 'ar' && s.reasonAr ? s.reasonAr : tx(s.reason)}</div>
-                      <div className="text-[11px] text-muted-foreground">{tx(humanize(s.kind))} · {fmtDate(s.start, true)}</div>
-                    </div>
-                    <span className={cn('font-mono text-xs shrink-0', s.open && 'text-rose-600 font-semibold')}>{s.open ? tx('Still down') : `${fmtNum(s.minutes, 0)} ${tx('min')}`}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : <Empty>{tx('No stops recorded')}</Empty>}
+            <OeeStops stops={row.stops} />
           </Section>
         </div>
         <Method dept={row.department} />
@@ -304,6 +289,7 @@ function Method({ dept: md }: { dept?: OeeDept }) {
                 <li><b>{tx('Performance')}</b>: {tx('standard minutes earned ÷ operating time. A finished step shares its standard time over the days it was worked; a step in work earns what is worked on it up to its standard time.')}</li>
                 <li><b>{tx('Quality')}</b>: {tx('standard minutes of steps right first time ÷ standard minutes earned. A step is not right first time when a check, torque, wiring point or inspection on it failed, an NCR names it, or rework was booked on it.')}</li>
               </ul>
+              <p className="text-xs text-muted-foreground"><b>{tx('Each workstation')}</b>: {tx('the station is a work unit. Availability = hours someone worked there ÷ the shift hours less planned stops; stops and waiting at the station are the losses. Performance = standard minutes earned there ÷ person-minutes worked there. Quality as above.')}</p>
             </div>
           )}
           {cu && (
@@ -323,9 +309,6 @@ function Method({ dept: md }: { dept?: OeeDept }) {
     );
 }
 
-function Fig({ l, v }: { l: string; v: string }) {
-  return <div className="rounded-lg border px-2.5 py-1.5"><div className="text-[10px] uppercase tracking-wide text-muted-foreground truncate">{l}</div><div className="font-mono font-semibold">{v}</div></div>;
-}
 
 export default function Page_() {
   return <Suspense fallback={<Page><Loading /></Page>}><OeePage /></Suspense>;
