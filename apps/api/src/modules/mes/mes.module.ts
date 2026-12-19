@@ -21,6 +21,7 @@ import { DemoFlowService } from './demo-flow.service';
 import { ScheduleService } from './schedule.service';
 import { CapacityService } from './capacity.service';
 import { ShopFloorService } from './shop-floor.service';
+import { DispatchService } from './dispatch.service';
 import { GenealogyService } from './genealogy.service';
 import { DashboardService } from './dashboard.service';
 import { TwinService } from './twin.service';
@@ -50,7 +51,7 @@ import {
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, ErpService, WatchdogService, DemoFlowService,
-    ScheduleService, CapacityService, ShopFloorService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService,
+    ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService,
   ],
   exports: [KpiService, MesCore, AnalyticsService, ScheduleService],
 })
