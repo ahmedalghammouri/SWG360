@@ -49,6 +49,14 @@ export class ShopFloorController {
   @ApiOperation({ summary: "The signed-in person's current step, today's tasks given to them, hours booked and clock-in (operator tablet)" })
   me(@CurrentUser() u: Actor) { return this.svc.me(u); }
 
+  @Post('me/clock-in') @AuditLog('CLOCK_IN')
+  @ApiOperation({ summary: 'Clock in at the tablet' })
+  clockIn(@CurrentUser() u: Actor) { return this.svc.clockIn(u); }
+
+  @Post('me/clock-out') @AuditLog('CLOCK_OUT')
+  @ApiOperation({ summary: 'Clock out; refused while a step runs in the person\'s name' })
+  clockOut(@CurrentUser() u: Actor) { return this.svc.clockOut(u); }
+
   @Get('timeline')
   @ApiOperation({ summary: 'One day of labour per person: direct, rework, waiting and indirect bookings with the step, against clock-in (date=YYYY-MM-DD)' })
   timeline(@CurrentUser() u: Actor, @Query('date') date?: string) { return this.svc.timeline(u, date); }

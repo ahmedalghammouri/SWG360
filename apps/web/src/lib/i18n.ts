@@ -25,6 +25,8 @@ import arSwg from '@/locales/ar/swg.json';
 import arAdmin from '@/locales/ar/admin.json';
 // The planning board (orders, holds, engineering package), in a file of its own for the same reason.
 import arOrders from '@/locales/ar/orders.json';
+// The operator tablet (step screen, station, andon, clock), in a file of its own for the same reason.
+import arTablet from '@/locales/ar/tablet.json';
 // The quality control centre (NCRs, holds, hold points, CAPA), in a file of its own for the same reason.
 import arQuality from '@/locales/ar/quality.json';
 
@@ -51,7 +53,7 @@ if (!i18n.isInitialized) {
         common: arCommon, shell: arShell, modules: arModules,
         apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps },
         nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

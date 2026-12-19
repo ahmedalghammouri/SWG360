@@ -69,7 +69,9 @@ export function Precheck({ target, compact }: { target: Target; compact?: boolea
             ))}
           </ul>
           {pc.toolsVerifiedAt ? <div className="text-[11px] text-muted-foreground">{tx('Verified')} {fmtDate(pc.toolsVerifiedAt, true)}</div>
-            : <Button size="sm" onClick={() => tools.mutate(sel)} disabled={!sel.length || tools.isPending}>{tx('Verify {{n}} tool(s)', { n: sel.length })}</Button>}
+            : !(d.tools ?? []).length
+              ? <><div className="text-[11px] text-muted-foreground">{tx('No calibrated tool is registered for this work')}</div><Button size="sm" onClick={() => tools.mutate([])} disabled={tools.isPending}>{tx('No tool needed')}</Button></>
+              : <Button size="sm" onClick={() => tools.mutate(sel)} disabled={!sel.length || tools.isPending}>{tx('Verify {{n}} tool(s)', { n: sel.length })}</Button>}
         </Step>
         <Step done={!pending.length && !!pc.safetyAckAt} icon={HardHat} title={tx('Safety notices')}>
           <ul className="space-y-1.5 text-xs mb-2 max-h-36 overflow-y-auto">
