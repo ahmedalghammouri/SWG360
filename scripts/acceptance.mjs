@@ -1579,8 +1579,10 @@ async function inboxJourney() {
   const payload = JSON.parse(JSON.stringify(sample));
   payload.jobNo = job;
   payload.title = `Inbox job ${job}`;
+  // the sample copies the newest order of the plant; an earlier chapter may leave one without a name plate schedule
   payload.items = payload.items.slice(0, 1).map((it) => ({
     ...it, tag: `INB-${job}-SG-401`,
+    nameplates: it.nameplates?.length ? it.nameplates : [{ position: 'PANEL', designation: 'NP-01', textEn: `INB-${job}-SG-401 incomer`, quantity: 1 }],
     busbar: it.busbar ? { ...it.busbar, drawingControlNo: `DCN-${job}-${it.itemNo}-BB1` } : undefined,
     documents: (it.documents ?? []).map((d) => ({ ...d, docNo: `${job}-${it.itemNo}-${d.type}` })),
   }));
