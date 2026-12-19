@@ -156,7 +156,7 @@ export function NewJobDialog({ base, onClose, onCreated }: { base?: TwinForecast
             {!f.families.length && <Problems tone="warn" title="There is no product family yet" problems={['A product family carries the routing, the test plan and the inspection plan of its panels. Load the starter library or add a family first.']} />}
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>{tx('Close')}</Button>
-              {!f.projects.length && <Button asChild><Link href="/admin/business">{tx('Open customers and projects')}</Link></Button>}
+              {!f.projects.length && <Button asChild><Link href="/admin/business/projects">{tx('Open customers and projects')}</Link></Button>}
               {!!f.projects.length && <Button asChild><Link href="/admin/process">{tx('Open product families')}</Link></Button>}
             </DialogFooter>
           </div>
@@ -169,6 +169,7 @@ export function NewJobDialog({ base, onClose, onCreated }: { base?: TwinForecast
               <Field label={tx('Project')} required className="lg:col-span-2" hint={known ? tx('The project of job {{job}}', { job }) : projectRow ? pick(projectRow.customer) : undefined} error={tried && problems.project ? tx(problems.project) : null}>
                 <SelectMenu fullWidth size="md" value={project} onValueChange={setProjectCode} disabled={!!known} placeholder={tx('Pick a project')}
                   options={(projectRow || !known ? f.projects : [...f.projects, { code: known.projectCode, name: known.projectCode, customer: { name: '' } }]).map((p) => ({ value: p.code, text: `${p.code} · ${pick(p)}`, label: <span className="block py-0.5"><span className="block font-medium"><bdi className="font-mono text-[13px]">{p.code}</bdi> · {pick(p)}</span><span className="block text-[11px] text-muted-foreground">{pick(p.customer)}</span></span> }))} />
+                {!known && <Link href="/admin/business/projects" target="_blank" className="mt-1 inline-block text-[11px] font-medium text-brand-700 dark:text-brand-300 hover:underline underline-offset-2">{tx('Add, change or delete projects')}</Link>}
               </Field>
               <Field label={tx('Required date')} hint={tx('The due date of every item that has none of its own')}>
                 <Input type="date" value={required} onChange={(e) => { setRequired(e.target.value); preview.reset(); }} />

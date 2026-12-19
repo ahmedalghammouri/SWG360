@@ -212,6 +212,12 @@ function ManageList(props: ManageProps & { meta: Meta; model: MetaModel }) {
   const [form, setForm] = useState<{ row: Row | null } | null>(null);
   const [deleting, setDeleting] = useState<Row | null>(null);
   const [opened, setOpened] = useState<string | null>(null);
+  // A link may open the list already searched, e.g. /admin/business/projects?q=P-1042 from the schedule.
+  useEffect(() => {
+    if (embedded) return;
+    const start = new URLSearchParams(window.location.search).get('q');
+    if (start) { setQ(start); setTerm(start.trim()); }
+  }, [embedded]);
   useEffect(() => { const t = setTimeout(() => { setTerm(q.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
 
   const byName = useMemo(() => new Map(model.fields.map((f) => [f.name, f])), [model]);

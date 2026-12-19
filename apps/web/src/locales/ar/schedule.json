@@ -80,6 +80,21 @@
     "The time it is expected back must be ahead": "موعد العودة المتوقع يجب أن يكون في المستقبل",
     "A stop is expected back within 60 days": "موعد عودة التوقف يكون خلال 60 يوماً",
     "Say whether the plan counts people: true or false": "حدد هل تحسب الخطة الأفراد: true أو false",
-    "Waits for a qualified person on shift": "ينتظر فرداً مؤهلاً في الوردية"
+    "Waits for a qualified person on shift": "ينتظر فرداً مؤهلاً في الوردية",
+    "Step {{n}}": "الخطوة {{n}}",
+    "Order late": "الأمر متأخر",
+    "On the calendar": "على التقويم",
+    "Longer on the calendar than the work itself: it runs across breaks, nights or days off.": "مدتها على التقويم أطول من العمل نفسه: تمر عبر الاستراحات أو الليل أو أيام العطلة.",
+    "The order": "الأمر",
+    "Edit the project": "تعديل المشروع",
+    "Open the project": "فتح المشروع",
+    "This step has started on the floor, so it stays where it is.": "بدأت هذه الخطوة على أرض المصنع، لذلك تبقى في مكانها.",
+    "{{m}} min": "{{m}} دقيقة",
+    "{{h}} h {{m}} min": "{{h}} س {{m}} د",
+    "{{h}} h": "{{h}} ساعة",
+    "{{d}} d {{h}} h": "{{d}} يوم {{h}} س",
+    "Add, change or delete projects": "إضافة المشاريع أو تعديلها أو حذفها",
+    "Projects": "المشاريع",
+    "{{h}} h to do": "متبقٍ {{h}} ساعة"
   }
 }

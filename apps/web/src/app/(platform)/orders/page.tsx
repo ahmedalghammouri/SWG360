@@ -10,9 +10,10 @@ import { Suspense, useCallback, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CalendarRange, ClipboardList, FilePlus2, Hammer, Layers, PackageSearch, PauseCircle, Search, Truck } from 'lucide-react';
+import { AlertTriangle, CalendarRange, ClipboardList, FilePlus2, FolderKanban, Hammer, Layers, PackageSearch, PauseCircle, Search, Truck } from 'lucide-react';
 
 import { api } from '@/services/api.client';
+import { useAuthStore } from '@/store/auth-store';
 import { fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -148,6 +149,7 @@ function Orders() {
     { key: 'reason', header: tx('Reason'), cell: (o) => <span className="text-sm text-muted-foreground line-clamp-2 max-w-[360px]"><bdi>{o.cancelled?.reason || '—'}</bdi></span> },
   ];
 
+  const canProjects = useAuthStore((st) => st.hasPermission('master:read'));
   if (board.isLoading) return <Page><Loading /></Page>;
   const may = board.data?.may;
   const totals = board.data?.totals ?? { open: 0, done: 0, cancelled: 0 };
@@ -165,6 +167,7 @@ function Orders() {
           <>
             <Button asChild variant="outline" size="sm"><Link href="/schedule"><CalendarRange className="w-4 h-4" />{tx('Production schedule')}</Link></Button>
             <Button asChild variant="outline" size="sm"><Link href="/preparation"><PackageSearch className="w-4 h-4" />{tx('Production preparation')}</Link></Button>
+            {canProjects && <Button asChild variant="outline" size="sm" title={tx('Add, change or delete projects')}><Link href="/admin/business/projects"><FolderKanban className="w-4 h-4" />{tx('Projects')}</Link></Button>}
             {may?.create && <Button size="sm" onClick={() => setCreating(true)}><FilePlus2 className="w-4 h-4" />{tx('New job')}</Button>}
           </>
         }
