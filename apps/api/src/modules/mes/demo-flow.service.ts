@@ -133,6 +133,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
     await this.spreadTimes(panels);
     await this.retimeCopper();
     await this.planCopperDays(factoryId, Date.now() - 45 * DAY, Date.now());
+    await this.trimIdleAttendance(factoryId, Date.now() - 12 * DAY);
     await this.giveNextTasks(factoryId);
     this.log.log(`Demo flow done in ${Math.round((Date.now() - t0) / 1000)} s${this.failures.length ? `; ${this.failures.length} step(s) failed: ${this.failures.join(' | ')}` : ''}`);
     return { ran: true, failures: this.failures };
@@ -648,11 +649,22 @@ export class DemoFlowService implements OnApplicationBootstrap {
     let back = Math.ceil((totalMin / 540) * 1.4) + 2;
     let plan = simulate(new Date(new Date(Date.now() - back * DAY).setHours(7, 0, 0, 0)));
     const at = (n: number) => simulate(new Date(new Date(Date.now() - n * DAY).setHours(7, 0, 0, 0)));
-    const cutoff = Date.now() - 2 * 3600000;
+    // The plan ends close to the end of the last shift worked (two hours before
+    // now inside a shift; 16:30 of the last working day otherwise), so the last
+    // working days before the demo are as busy as the rest of the month.
+    const lastShiftEnd = (() => {
+      const now = new Date();
+      const inShift = now.getDay() !== 5 && now.getDay() !== 6 && now.getHours() >= 9 && now.getHours() < 17;
+      if (inShift) return Date.now() - 2 * 3600000;
+      let d = new Date(now); if (d.getHours() < 17) d = new Date(+d - DAY);
+      while (d.getDay() === 5 || d.getDay() === 6) d = new Date(+d - DAY);
+      return d.setHours(16, 30, 0, 0);
+    })();
+    const cutoff = Math.min(Date.now() - 2 * 3600000, lastShiftEnd);
     for (let i = 0; i < 8; i++) {
       const gap = cutoff - plan.last;
       if (gap < 0) back += Math.ceil(-gap / DAY) + 1;
-      else if (gap > 2 * DAY && back > 2) back -= Math.max(1, Math.floor(gap / DAY) - 1);
+      else if (gap > 0.6 * DAY && back > 2) back -= Math.max(1, Math.floor(gap / DAY));
       else break;
       plan = at(back);
     }
@@ -952,6 +964,54 @@ export class DemoFlowService implements OnApplicationBootstrap {
    * machine had no load is booked as a planned stop ("No load planned"), keeping a
    * realistic margin of free time on the hours it was planned to run.
    */
+  /**
+   * The last days before the demo carry less work than the month before them
+   * (the history jobs are done, the plant-load jobs are mid-way). The assembly
+   * people with no booked work on such a day were lent to other work: they are
+   * taken off that day's attendance, so the crews' OEE counts the people who
+   * really worked the shift. Today is left as it is.
+   */
+  private async trimIdleAttendance(factoryId: string, from: number) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const rows = await this.prisma.attendance.findMany({
+      where: { factoryId, clockIn: { gte: new Date(from), lt: today }, employee: { OR: [{ department: { contains: 'Mech', mode: 'insensitive' } }, { department: { contains: 'Elec', mode: 'insensitive' } }] } },
+      select: { id: true, employeeId: true, clockIn: true, clockOut: true, employee: { select: { department: true } } },
+    });
+    if (!rows.length) return;
+    const labour = await this.prisma.operationLabour.findMany({
+      where: { factoryId, startAt: { gte: new Date(from), lt: today }, employeeId: { in: [...new Set(rows.map((r) => r.employeeId))] } },
+      select: { employeeId: true, minutes: true, startAt: true, endAt: true },
+    });
+    const dayOf = (d: Date) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return +x; };
+    const worked = new Map<string, { minutes: number; first: number; last: number }>();
+    for (const l of labour) {
+      const k = `${l.employeeId}|${dayOf(l.startAt)}`;
+      const w = worked.get(k) ?? { minutes: 0, first: Infinity, last: 0 };
+      w.minutes += l.minutes ?? 0; w.first = Math.min(w.first, +l.startAt); w.last = Math.max(w.last, +(l.endAt ?? l.startAt));
+      worked.set(k, w);
+    }
+    const groups = new Map<string, Array<{ id: string; clockIn: Date; clockOut: Date | null; w?: { minutes: number; first: number; last: number } }>>();
+    for (const r of rows) {
+      const g = `${/mech/i.test(r.employee.department ?? '') ? 'M' : 'E'}|${dayOf(r.clockIn)}`;
+      if (!groups.has(g)) groups.set(g, []);
+      groups.get(g)!.push({ id: r.id, clockIn: r.clockIn, clockOut: r.clockOut, w: worked.get(`${r.employeeId}|${dayOf(r.clockIn)}`) });
+    }
+    let dropped = 0, shortened = 0;
+    for (const list of groups.values()) {
+      list.sort((x, y) => (y.w?.minutes ?? 0) - (x.w?.minutes ?? 0));
+      if (!list[0]?.w?.minutes) continue;
+      for (const [i, x] of list.entries()) {
+        if (!x.w?.minutes) { if (i > 0) { await this.prisma.attendance.delete({ where: { id: x.id } }); dropped++; } continue; }
+        if (x.w.minutes >= 300 || !x.clockOut) continue;
+        // little work that day: on the shift only around it, lent to other work the rest of the day
+        const clockIn = new Date(Math.max(+x.clockIn, x.w.first - 20 * 60000));
+        const clockOut = new Date(Math.min(+x.clockOut, x.w.last + 20 * 60000));
+        if (clockOut > clockIn) { await this.prisma.attendance.update({ where: { id: x.id }, data: { clockIn, clockOut } }); shortened++; }
+      }
+    }
+    this.log.log(`Attendance: ${dropped} idle and ${shortened} short assembly days in the last days`);
+  }
+
   private async planCopperDays(factoryId: string, from: number, to: number) {
     const reasonCodeId = await this.noLoadReason(factoryId);
     const { cal } = await this.schedule.calendar(factoryId);
