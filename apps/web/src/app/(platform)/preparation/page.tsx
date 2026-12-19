@@ -25,6 +25,7 @@ import { SelectMenu } from '@/components/ui/select-menu';
 import { DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Pager, Section, SignDialog, StatusPill, usePaged } from '@/components/swg/ui';
 import { HoldDialog, HoldLine, ResumeDialog } from '@/components/orders/order-dialogs';
 import { WAITING_APPROVAL, type OrderHold } from '@/components/orders/types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 type Any = Record<string, any>;
 
@@ -177,7 +178,7 @@ function OrderPrep({ id, canWrite, canApprove, canResume }: { id: string; canWri
             {legacyHold && <HoldLine h={{ holdNo: '', type: 'CUSTOMER', reason: o.holdReason ?? tx('On hold') }} />}
             <div className="flex flex-wrap items-center gap-2">
               {canResume && (legacyHold || holds.some((h) => h.planning)) && <Button size="sm" variant="outline" className="text-emerald-700 dark:text-emerald-400" onClick={() => setHolding('resume')}><PlayCircle className="w-4 h-4" />{tx('Resume')}</Button>}
-              <span className="text-xs text-muted-foreground">{tx('While it is on hold the order cannot be released and none of its units can start a step.')}</span>
+              <InfoTip className="self-start">{tx('While it is on hold the order cannot be released and none of its units can start a step.')}</InfoTip>
             </div>
           </div>
         )}

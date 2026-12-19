@@ -22,6 +22,7 @@ import {
 } from './types';
 import type { Frame, ReplayIndex } from './frame';
 import type { TwinReplay } from './types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 type Tx = (key: string, vars?: Record<string, unknown>) => string;
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -354,7 +355,7 @@ export function PersonCard({ person, areaName, onClose, onPick, tablet }: { pers
           <div className="text-xs text-muted-foreground">{person.task.minutes != null ? `${person.task.minutes} ${tx('min')}` : ''}{person.task.reason ? ` · ${pick(person.task, 'reason')}` : ''}</div>
         </Row>
       )}
-      <div className="rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground flex gap-1.5"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Position by task: the person is shown at the unit or machine of the current booking. Nobody is tracked.')}</div>
+      <div className="flex justify-end"><InfoTip align="end">{tx('Position by task: the person is shown at the unit or machine of the current booking. Nobody is tracked.')}</InfoTip></div>
       <div className="flex flex-wrap gap-2"><LinkBtn href="/labour">{tx('Labour tracking')}</LinkBtn></div>
     </Card>
   );
@@ -385,7 +386,7 @@ export function TeamCard({ team, data, areaName, onClose, onPick }: { team: Twin
           ))}
         </div>
       )}
-      <div className="rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground flex gap-1.5"><TabletSmartphone className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('The team tablet goes with the team leader, else with a member at work; with nobody on shift it rests on its dock.')}</div>
+      <div className="flex justify-end"><InfoTip align="end">{tx('The team tablet goes with the team leader, else with a member at work; with nobody on shift it rests on its dock.')}</InfoTip></div>
       <div className="flex flex-wrap gap-2">
         <TabBtn href={`/hub/team?team=${encodeURIComponent(team.code)}`} icon={TabletSmartphone} tone="sky">{tx('Open the team tablet')}</TabBtn>
         <LinkBtn href="/shop-floor">{tx('Shop floor')}</LinkBtn>
@@ -456,7 +457,7 @@ export function ReplayPersonCard({ id, replay, t, onClose }: { id: string; repla
           {p.work.map((w) => <div key={w.from + w.subject} className={cn('text-xs', w === seg && 'font-semibold')}><span dir="ltr" className={dayFace()}>{fmtWhen(w.from, multi)}–{fmtTime(w.to)}</span> <Mono className="text-xs">{w.subject}</Mono> <span className="text-muted-foreground">{pick(w, 'label')}</span></div>)}
         </div>
       </Row>
-      <div className="rounded-md bg-muted/50 p-2 text-[11px] text-muted-foreground flex gap-1.5"><ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Position by task: the person is shown at the unit or machine of the current booking. Nobody is tracked.')}</div>
+      <div className="flex justify-end"><InfoTip align="end">{tx('Position by task: the person is shown at the unit or machine of the current booking. Nobody is tracked.')}</InfoTip></div>
     </Card>
   );
 }

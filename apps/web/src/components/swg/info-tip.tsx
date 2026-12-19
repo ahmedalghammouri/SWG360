@@ -12,7 +12,7 @@ import { Info } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useTx } from '@/lib/swg';
 
-export function InfoTip({ children, className, size = 'sm', label, side = 'bottom', align = 'start' }: {
+export function InfoTip({ children, className, size = 'sm', label, side = 'bottom', align = 'start', wide }: {
   children: React.ReactNode;
   className?: string;
   size?: 'xs' | 'sm' | 'md';
@@ -20,6 +20,8 @@ export function InfoTip({ children, className, size = 'sm', label, side = 'botto
   label?: string;
   side?: 'top' | 'bottom' | 'left' | 'right';
   align?: 'start' | 'center' | 'end';
+  /** A longer explanation (a method, a formula): a wider panel that scrolls. */
+  wide?: boolean;
 }) {
   const { tx } = useTx();
   if (children == null || children === false || children === '') return null;
@@ -49,7 +51,8 @@ export function InfoTip({ children, className, size = 'sm', label, side = 'botto
           sideOffset={6}
           collisionPadding={12}
           onClick={(e) => e.stopPropagation()}
-          className="z-[60] max-w-[min(22rem,calc(100vw-24px))] rounded-lg border bg-popover px-3.5 py-2.5 text-xs leading-relaxed text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95"
+          className={cn('z-[60] rounded-lg', wide ? 'w-[min(44rem,calc(100vw-24px))] max-h-[70vh] overflow-y-auto' : 'max-w-[min(22rem,calc(100vw-24px))]',
+            'border bg-popover px-3.5 py-2.5 text-xs leading-relaxed text-popover-foreground shadow-lg animate-in fade-in-0 zoom-in-95')}
         >
           <div className="flex gap-2">
             <Info className="mt-0.5 w-3.5 h-3.5 shrink-0 text-brand-600 dark:text-brand-300" />

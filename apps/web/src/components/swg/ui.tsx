@@ -27,8 +27,8 @@ export function Page({ children, className }: { children: React.ReactNode; class
  * `subtitle` is a short line of live context (a date, a count, a job).
  * `info` is an explanation: it waits behind an (i) beside the title and opens on a click.
  */
-export function PageHeader({ title, subtitle, info, icon: Icon, actions, eyebrow }: {
-  title: React.ReactNode; subtitle?: React.ReactNode; info?: React.ReactNode; icon?: React.ElementType; actions?: React.ReactNode; eyebrow?: React.ReactNode;
+export function PageHeader({ title, subtitle, info, wideInfo, icon: Icon, actions, eyebrow }: {
+  title: React.ReactNode; subtitle?: React.ReactNode; info?: React.ReactNode; wideInfo?: boolean; icon?: React.ElementType; actions?: React.ReactNode; eyebrow?: React.ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -40,7 +40,7 @@ export function PageHeader({ title, subtitle, info, icon: Icon, actions, eyebrow
         )}
         <div className="min-w-0">
           {eyebrow && <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mb-0.5">{eyebrow}</div>}
-          <h1 className="text-xl font-bold tracking-tight text-foreground">{title}{info && <InfoTip className="ms-1.5 -mt-0.5" size="md">{info}</InfoTip>}</h1>
+          <h1 className="text-xl font-bold tracking-tight text-foreground">{title}{info && <InfoTip className="ms-1.5 -mt-0.5" size="md" wide={wideInfo}>{info}</InfoTip>}</h1>
           {subtitle && <p className="text-sm text-muted-foreground mt-0.5">{subtitle}</p>}
         </div>
       </div>

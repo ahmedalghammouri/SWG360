@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { Mono } from '@/components/swg/ui';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface Said { message: string; i18n?: { key: string; vars?: Record<string, unknown> } }
 interface PersonRow {
@@ -133,7 +134,7 @@ export function AssignDialog({ operationId, open, onOpenChange }: { operationId:
             </div>
             {!!c.teams.length && (
               <div>
-                <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1">{tx('Or give it to a team: any qualified member takes it at the tablet')}</div>
+                <InfoTip className="self-start">{tx('Or give it to a team: any qualified member takes it at the tablet')}</InfoTip>
                 <div className="flex flex-wrap gap-2">
                   {c.teams.map((t) => (
                     <Button key={t.id} size="sm" variant={c.current?.teamId === t.id ? 'default' : 'outline'} disabled={give.isPending} onClick={() => give.mutate({ teamId: t.id })}>

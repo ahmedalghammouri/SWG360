@@ -11,7 +11,7 @@ import { Suspense, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Activity, Cog, Download, Gauge, Info, ListTree, PauseOctagon, Printer, Sigma, TrendingUp } from 'lucide-react';
+import { Activity, Cog, Download, Gauge, ListTree, PauseOctagon, Printer, Sigma, TrendingUp } from 'lucide-react';
 
 import { api, apiClient } from '@/services/api.client';
 import { fmtDate, fmtNum, humanize, useTx } from '@/lib/swg';
@@ -25,6 +25,7 @@ import {
   DEPT_LABEL, DeptOeeCard, FactorBars, LossPareto, OEE_RANGES, OeeFig as Fig, OeeGauge, OeeStatusPill, OeeStops, OeeTrend, TimeModel, hoursText, lossLabel, oeeColor, oeeRangeParams, pctText, targetLabel,
   type OeeDept, type OeeDeptRow, type OeeFactors, type OeeStop,
 } from '@/components/swg/oee';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface StationRow extends OeeFactors { id: string; code: string; name: string; nameAr: string | null; area: string; plannedH: number; occupiedH: number; operatingH: number; earnedH: number; people: number; steps: number; rightFirstTime: number; status: string }
 interface MachineRow extends OeeFactors { id: string; code: string; name: string; nameAr: string | null; status: string; plannedH: number; operatingH: number; downH: number; pieces: number; good: number; statusVsTarget: string }
@@ -75,7 +76,8 @@ function OeePage() {
     <Page className="max-w-none">
       <PageHeader
         icon={Gauge} eyebrow={tx('Performance')} title={tx('OEE')}
-        info={tx('Availability × Performance × Quality for each department, as the client defines MECH-OEE, ELEC-OEE and CU-OEE')}
+        info={<Method dept={dept ?? undefined} />}
+        wideInfo
         actions={(
           <div className="flex flex-wrap items-center gap-2 print:hidden">
             <div className="inline-flex rounded-lg border p-0.5 bg-muted/40">
@@ -125,7 +127,6 @@ function OeePage() {
               </div>
             </Section>
           </div>
-          <Method />
         </>
       ) : !one ? <Empty>{tx('No data')}</Empty> : (
         <DeptView row={one} bucket={d.bucket} range={range} />
@@ -152,7 +153,7 @@ function DeptView({ row, bucket, range }: { row: DeptPeriod; bucket: 'day' | 'we
               <Fig l={r.count?.unit === 'pieces' ? tx('Good pieces') : tx('Right first time')} v={fmtNum(r.count?.good ?? 0, 0)} />
             </div>
             {r.performanceRaw != null && r.performanceRaw > 100 && (
-              <p className="mt-2 rounded-md bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">{tx('The work was done faster than its standard time ({{p}}%). Performance is counted as 100%; the standard times may be too long.', { p: fmtNum(r.performanceRaw, 1) })}</p>
+              <span className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-800 dark:text-amber-200">{tx('Performance capped at 100%')}<InfoTip size="xs">{tx('The work was done faster than its standard time ({{p}}%). Performance is counted as 100%; the standard times may be too long.', { p: fmtNum(r.performanceRaw, 1) })}</InfoTip></span>
             )}
           </Section>
           <Section icon={ListTree} title={tx('Time model')} info={tx('Planned production time less each loss, down to the fully productive time; OEE is the last bar ÷ the first')}>
@@ -223,7 +224,6 @@ function DeptView({ row, bucket, range }: { row: DeptPeriod; bucket: 'day' | 'we
             <OeeStops stops={row.stops} />
           </Section>
         </div>
-        <Method dept={row.department} />
       </>
     );
   }
@@ -277,25 +277,30 @@ function Method({ dept: md }: { dept?: OeeDept }) {
     const crew = !md || md !== 'COPPER';
     const cu = !md || md === 'COPPER';
     return (
-      <Section icon={Info} title={tx('How OEE is worked out')} info={tx('The client\'s formula (KPIs and data sources): OEE = Availability × Performance × Quality × 100, the ISO 22400 definition')}>
-        <div className="grid gap-4 md:grid-cols-2 text-sm">
+      <div className="space-y-3">
+        <div>
+          <div className="text-sm font-semibold">{tx('How OEE is worked out')}</div>
+          <p className="text-muted-foreground">{tx('Availability × Performance × Quality for each department, as the client defines MECH-OEE, ELEC-OEE and CU-OEE')}</p>
+          <p className="text-muted-foreground">{tx('The client\'s formula (KPIs and data sources): OEE = Availability × Performance × Quality × 100, the ISO 22400 definition')}</p>
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
           {crew && (
             <div className="space-y-1.5">
               <div className="font-semibold">{tx('Mechanical and electrical: the crew is the work centre')}</div>
-              <p className="text-muted-foreground text-xs">{tx('A unit stays in its place and the crews move, so OEE is measured on the crew.')}</p>
-              <ul className="list-disc ps-5 text-xs space-y-1">
+              <p className="text-muted-foreground">{tx('A unit stays in its place and the crews move, so OEE is measured on the crew.')}</p>
+              <ul className="list-disc ps-5 space-y-1">
                 <li><b>{tx('Planned production time')}</b>: {tx('each person\'s shift hours and planned overtime, less breaks; on a day the department clocks in, only the hours each person was clocked in.')}</li>
                 <li><b>{tx('Availability')}</b>: {tx('direct and rework labour booked on the department\'s steps inside those hours ÷ planned production time. Waiting (by reason), indirect work and time not booked to any step are the losses.')}</li>
                 <li><b>{tx('Performance')}</b>: {tx('standard minutes earned ÷ operating time. A finished step shares its standard time over the days it was worked; a step in work earns what is worked on it up to its standard time.')}</li>
                 <li><b>{tx('Quality')}</b>: {tx('standard minutes of steps right first time ÷ standard minutes earned. A step is not right first time when a check, torque, wiring point or inspection on it failed, an NCR names it, or rework was booked on it.')}</li>
               </ul>
-              <p className="text-xs text-muted-foreground"><b>{tx('Each workstation')}</b>: {tx('the station is a work unit. Availability = hours someone worked there ÷ the shift hours less planned stops; stops and waiting at the station are the losses. Performance = standard minutes earned there ÷ person-minutes worked there. Quality as above.')}</p>
+              <p className="text-muted-foreground"><b>{tx('Each workstation')}</b>: {tx('the station is a work unit. Availability = hours someone worked there ÷ the shift hours less planned stops; stops and waiting at the station are the losses. Performance = standard minutes earned there ÷ person-minutes worked there. Quality as above.')}</p>
             </div>
           )}
           {cu && (
             <div className="space-y-1.5">
               <div className="font-semibold">{tx('Copper: each CNC and machine')}</div>
-              <ul className="list-disc ps-5 text-xs space-y-1">
+              <ul className="list-disc ps-5 space-y-1">
                 <li><b>{tx('Planned production time')}</b>: {tx('the copper shifts (both shifts and planned overtime), less breaks and planned stops.')}</li>
                 <li><b>{tx('Availability')}</b>: {tx('run time of the machine\'s operations, less recorded downtime ÷ planned production time. Breakdowns and other stops by reason, and time with no job on the machine, are the losses.')}</li>
                 <li><b>{tx('Performance')}</b>: {tx('ideal cycle time × pieces made ÷ operating time.')}</li>
@@ -304,8 +309,8 @@ function Method({ dept: md }: { dept?: OeeDept }) {
             </div>
           )}
         </div>
-        <p className="mt-3 text-[11px] text-muted-foreground">{tx('A figure with nothing planned or nothing recorded shows as —, never as 0%. Performance above 100% is counted as 100%, and the page says so.')}</p>
-      </Section>
+        <p className="text-[11px] text-muted-foreground">{tx('A figure with nothing planned or nothing recorded shows as —, never as 0%. Performance above 100% is counted as 100%, and the page says so.')}</p>
+      </div>
     );
 }
 

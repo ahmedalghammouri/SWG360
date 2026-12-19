@@ -21,6 +21,7 @@ import { apiProblem, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Mono, StatusPill } from '@/components/swg/ui';
 import { MyCalls, useMyCalls } from '@/components/swg/andon';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface TeamRow { id: string; code: string; name: string; area: { code: string; name: string; nameAr: string | null } | null; leader: { name: string; nameAr: string | null } | null; members: number }
 interface Board {
@@ -88,8 +89,7 @@ function TeamScreen() {
     return (
       <div className="mx-auto max-w-5xl p-4 sm:p-6 space-y-4">
         <div>
-          <h1 className="text-2xl font-bold">{tx('Which team does this tablet go with?')}</h1>
-          <p className="text-muted-foreground">{tx('Tap your team. The tablet remembers it and goes with the team from unit to unit.')}</p>
+          <h1 className="text-2xl font-bold flex items-center gap-1.5">{tx('Which team does this tablet go with?')}<InfoTip size="md">{tx('Tap your team. The tablet remembers it and goes with the team from unit to unit.')}</InfoTip></h1>
           {board.isError && <p className="mt-2 text-sm text-rose-600">{apiProblem(board.error).message}</p>}
         </div>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -207,8 +207,7 @@ function TeamScreen() {
           </div>
 
           <div className="rounded-2xl border bg-card p-4 shadow-sm">
-            <div className="font-semibold">{tx('Work given to the team')}</div>
-            <div className="text-sm text-muted-foreground">{tx('Steps given to the team or to one of its members, running first, then in the order of the plan')}</div>
+            <div className="font-semibold flex items-center gap-1">{tx('Work given to the team')}<InfoTip>{tx('Steps given to the team or to one of its members, running first, then in the order of the plan')}</InfoTip></div>
             {d.work.length ? (
               <ul className="mt-3 space-y-2">
                 {d.work.map((w) => (

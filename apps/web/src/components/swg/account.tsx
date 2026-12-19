@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loading, Problems, Section, StatusPill } from '@/components/swg/ui';
 import { Field, PasswordInput, PasswordRules, PinInput, passwordOk, pinOk, roleKey } from '@/components/swg/form-bits';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface Me extends User {
   hasPin: boolean;
@@ -160,7 +161,7 @@ export function AccountPanel({ touch = false }: { touch?: boolean }) {
             <PasswordRules value={pw.next} />
             {pwError && <Problems title={pwError} />}
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <p className="text-[11px] text-muted-foreground">{tx('Changing your password signs you out everywhere. You sign in again with the new one.')}</p>
+              <InfoTip className="self-start">{tx('Changing your password signs you out everywhere. You sign in again with the new one.')}</InfoTip>
               <Button type="submit" className={touch ? 'h-12 px-6 text-base' : undefined} disabled={!pwReady || pwBusy}>
                 {pwBusy && <Loader2 className="w-4 h-4 animate-spin" />}{tx('Change password')}
               </Button>

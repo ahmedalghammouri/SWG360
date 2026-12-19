@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Mono, Problems } from '@/components/swg/ui';
 import { ZONE_COLOR, type DxfImport, type PlantLayout, type TwinLayout } from './types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 const UNITS = ['auto', 'mm', 'cm', 'm', 'in', 'ft'] as const;
 const UNIT_NAME: Record<string, string> = { mm: 'millimetres', cm: 'centimetres', m: 'metres', in: 'inches', ft: 'feet' };
@@ -111,8 +112,7 @@ export function DxfDialog({ plant, dark, onClose, onDone }: { plant: TwinLayout;
           <PencilRuler className="mx-auto mb-2 w-7 h-7 text-brand-600" />
           {file
             ? <div className="text-sm font-medium"><Mono>{file.name}</Mono> <span className="text-muted-foreground">· <bdi>{fmtNum(Math.max(1, Math.round(file.size / 1024)))} KB</bdi></span></div>
-            : <div className="text-sm font-medium">{tx('Choose the DXF file of the plant layout')}</div>}
-          <p className="mx-auto mt-1 max-w-2xl text-xs text-muted-foreground">{tx('In AutoCAD use Save As and pick DXF. Each area is the closed polyline with its code or name written inside it; a machine or a terminal stands where its code is written. Every other line is kept under the plan as a guide.')}</p>
+            : <div className="text-sm font-medium flex items-center gap-1">{tx('Choose the DXF file of the plant layout')}<InfoTip>{tx('In AutoCAD use Save As and pick DXF. Each area is the closed polyline with its code or name written inside it; a machine or a terminal stands where its code is written. Every other line is kept under the plan as a guide.')}</InfoTip></div>}
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
             <Button size="sm" onClick={() => input.current?.click()} disabled={!!busy}><Upload className="w-4 h-4" />{file ? tx('Choose another file') : tx('Choose file')}</Button>
             <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">

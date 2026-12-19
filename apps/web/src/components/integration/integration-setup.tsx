@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DataTable, Mono, Problems, Section, StatusPill } from '@/components/swg/ui';
+import { InfoTip } from '@/components/swg/info-tip';
 
 type Any = Record<string, any>;
 
@@ -166,7 +167,7 @@ function EndpointDialog({ endpoint, kinds, onClose }: { endpoint: Any | null; ki
           )}
           <label className="block space-y-1"><span className="text-xs text-muted-foreground">{tx('Name')}</span><Input value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label className="block space-y-1"><span className="text-xs text-muted-foreground">{tx('Address (https://…)')}</span><Input dir="ltr" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://" /></label>
-          <p className="text-xs text-muted-foreground">{tx('Credentials are never typed here: the client\'s integration user is set up on the server. A changed address needs a new test before going live.')}</p>
+          <InfoTip className="self-start">{tx('Credentials are never typed here: the client\'s integration user is set up on the server. A changed address needs a new test before going live.')}</InfoTip>
           {endpoint && (
             <div className="rounded-lg border p-2.5 space-y-2">
               <label className="flex items-center gap-2"><input type="checkbox" checked={pollOn} onChange={(e) => setPollOn(e.target.checked)} />{tx('Poll this ERP for master data (for an ERP that does not push)')}</label>
@@ -287,8 +288,7 @@ function UploadDialog({ kind, onClose }: { kind: Kind; onClose: () => void }) {
           <div className="rounded-xl border-2 border-dashed p-5 text-center" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(e.dataTransfer.files?.[0]); }}>
             <input ref={input} type="file" accept=".xlsx" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
             <FileSpreadsheet className="mx-auto mb-2 w-8 h-8 text-emerald-600" />
-            <div className="text-sm font-medium">{file ? <Mono>{file.name}</Mono> : tx('Choose the filled template')}</div>
-            <p className="mt-1 text-xs text-muted-foreground">{tx('Every row is checked first; nothing is saved until the whole file is clean.')}</p>
+            <div className="text-sm font-medium flex items-center gap-1">{file ? <Mono>{file.name}</Mono> : tx('Choose the filled template')}<InfoTip>{tx('Every row is checked first; nothing is saved until the whole file is clean.')}</InfoTip></div>
             <div className="mt-3 flex flex-wrap justify-center gap-2">
               <Button size="sm" onClick={() => input.current?.click()} disabled={!!busy}><Upload className="w-4 h-4" />{tx('Choose file')}</Button>
               <Button size="sm" variant="outline" onClick={() => download(kind.kind, lang)}><Download className="w-4 h-4" />{tx('Template')}</Button>
