@@ -11,6 +11,7 @@ import { useAction } from '@/lib/actions';
 import { useMeta } from '@/lib/meta';
 import { apiProblem, fmtAgo, fmtDate, humanize, rowsOf, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
+import { isAdminRole } from '@/lib/roles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -46,7 +47,7 @@ function PermitDetail({ id }: { id: string }) {
   if (p.isLoading) return <Loading />;
   const x = p.data!;
   const pending = steps.data?.find((s) => s.decision === 'PENDING');
-  const myStep = pending && x.status === 'REQUESTED' && (pending.role === user?.role || ['SUPER_ADMIN', 'FACTORY_ADMIN'].includes(user?.role ?? '')) && x.requestedById !== user?.id;
+  const myStep = pending && x.status === 'REQUESTED' && (pending.role === user?.role || isAdminRole(user?.role)) && x.requestedById !== user?.id;
   const record = iso.data?.[0];
   const canWrite = has('safety:write');
 

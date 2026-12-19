@@ -10,6 +10,7 @@ import { BellRing, Save } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAction } from '@/lib/actions';
+import { isAdminRole } from '@/lib/roles';
 import { useTx } from '@/lib/swg';
 import { useAuthStore } from '@/store/auth-store';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,7 @@ const FIELDS: Array<{ key: string; label: string; unit: string; hint: string }> 
 
 export function AlertThresholdsCard() {
   const { tx } = useTx();
-  const canWrite = useAuthStore((s) => (s.user?.permissions ?? []).includes('config:write') || ['SUPER_ADMIN', 'FACTORY_ADMIN'].includes(s.user?.role ?? ''));
+  const canWrite = useAuthStore((s) => (s.user?.permissions ?? []).includes('config:write') || isAdminRole(s.user?.role));
   const q = useQuery({ queryKey: ['alert-settings'], queryFn: () => api.get<Settings>('/analytics/alert-settings'), retry: false });
   const [form, setForm] = useState<Record<string, string>>({});
   useEffect(() => {

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth-store';
 import { authService } from '@/services/auth.service';
+import { isAdminRole } from '@/lib/roles';
 
 const isPublicRoute = (pathname: string) =>
   pathname === '/' ||
@@ -67,7 +68,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // and when trying to deep-link into any platform page by URL. Only decided once
     // the permission set is actually known (Array present) — otherwise we'd bounce
     // a still-loading session before the self-heal fetch above populates it.
-    const permsKnown = user?.role === 'SUPER_ADMIN' || Array.isArray(user?.permissions);
+    const permsKnown = isAdminRole(user?.role) || Array.isArray(user?.permissions);
     const hubLocked = isAuthenticated && permsKnown && !hasPermission('platform:access');
 
     // The public passport stays open to signed-in users too.

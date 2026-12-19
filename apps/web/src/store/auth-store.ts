@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import { immer } from 'zustand/middleware/immer';
 
+import { isAdminRole } from '@/lib/roles';
+
 export interface User {
   id: string;
   name: string;
@@ -105,12 +107,12 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         return roles.includes(user.role);
       },
 
-      // SUPER_ADMIN implicitly holds every permission (matches the backend guard).
+      // Administrators (SUPER_ADMIN, FACTORY_ADMIN) hold every permission (matches the API).
       // For an array, ANY match grants (OR semantics) — nav items list alternatives.
       hasPermission: (permission: string | string[]) => {
         const { user } = get();
         if (!user) return false;
-        if (user.role === 'SUPER_ADMIN') return true;
+        if (isAdminRole(user.role)) return true;
         const needed = Array.isArray(permission) ? permission : [permission];
         if (needed.length === 0) return true;
         const held = user.permissions ?? [];

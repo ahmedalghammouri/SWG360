@@ -4,6 +4,7 @@ import type { AlertType, AlarmSeverity, Prisma, UserRole, VisionVerdict } from '
 import { MesCore } from './core.service';
 import { QualityService } from './quality.service';
 import { type Actor, can, factoryOf, nextNo, requirePermission } from './common';
+import { isAdmin } from '../../common/rbac/admin';
 
 /** Approval steps per permit type: the area owner, then HSE. */
 const PERMIT_STEPS: Record<string, UserRole[]> = {
@@ -47,7 +48,7 @@ export class SafetyService {
     if (p.status !== 'REQUESTED') throw new ConflictException(`Permit is ${p.status}`);
     const step = p.permitApprovals.find((a) => a.decision === 'PENDING');
     if (!step) throw new ConflictException('No step waiting');
-    if (user.role !== 'SUPER_ADMIN' && user.role !== step.role && user.role !== 'FACTORY_ADMIN') throw new ConflictException(`Step ${step.step} needs a ${step.role.replace(/_/g, ' ').toLowerCase()}`);
+    if (!isAdmin(user.role) && user.role !== step.role) throw new ConflictException(`Step ${step.step} needs a ${step.role.replace(/_/g, ' ').toLowerCase()}`);
     if (p.requestedById === user.id) throw new ConflictException('The requester cannot approve their own permit');
     await this.core.sign(user, body.pin, body.decision === 'APPROVED' ? 'APPROVED' : 'REJECTED', 'Permit', p.id, { permit: p.permitNo, step: step.step }, body.comment);
     await this.prisma.permitApproval.update({ where: { id: step.id }, data: { decision: body.decision, approverId: user.id, comment: body.comment, decidedAt: new Date() } });

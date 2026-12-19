@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Department, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { isAdmin } from '../../common/rbac/admin';
 import { type Said, type SaidKey, say } from '../../common/say';
 import { type Actor, can } from './common';
 
@@ -418,7 +419,7 @@ export class InboxService {
     // ── safety: a permit step waits for one role; the requester never approves their own.
     tasks.push((async () => {
       const steps = await this.prisma.permitApproval.findMany({
-        where: { decision: 'PENDING', permit: { factoryId, status: 'REQUESTED' }, ...(user.role === 'SUPER_ADMIN' || user.role === 'FACTORY_ADMIN' ? {} : { role: user.role as never }) },
+        where: { decision: 'PENDING', permit: { factoryId, status: 'REQUESTED' }, ...(isAdmin(user.role) ? {} : { role: user.role as never }) },
         orderBy: [{ permitId: 'asc' }, { step: 'asc' }], take: TAKE * 2,
         select: { permitId: true, step: true, role: true, createdAt: true, permit: { select: { id: true, permitNo: true, type: true, requestedById: true, validFrom: true, createdAt: true, permitApprovals: { where: { decision: 'PENDING' }, orderBy: { step: 'asc' }, take: 1, select: { step: true } } } } },
       });

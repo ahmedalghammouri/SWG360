@@ -5,6 +5,7 @@ import { Workbook, stream as xlsxStream, type CellValue, type DataValidation } f
 import { Readable } from 'stream';
 
 import { PrismaService } from '../../database/prisma.service';
+import { holds } from '../../common/rbac/admin';
 import { DataService, displayField, type Actor, type Delegate } from './data.service';
 import {
   HIDDEN_FIELDS, REGISTRY, RESTRICTED_FIELDS, WORKFLOW_ONLY, permissionResource, slugOf,
@@ -300,7 +301,7 @@ export class ExcelService {
   ) {}
 
   private can(user: Actor, key: string) {
-    return user.role === 'SUPER_ADMIN' || !!user.permissions?.includes(key);
+    return holds(user, key);
   }
 
   /** The table's columns for a template, an export or an import, in sheet order. */

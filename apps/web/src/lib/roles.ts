@@ -34,3 +34,7 @@ export const byRoleOrder = (a: string, b: string) => {
   const ia = ROLE_ORDER.indexOf(a); const ib = ROLE_ORDER.indexOf(b);
   return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
 };
+
+/** The two administrator roles hold every permission, including ones a later release adds (as the API does). */
+export const ADMIN_ROLES = ['SUPER_ADMIN', 'FACTORY_ADMIN'];
+export const isAdminRole = (role?: string | null) => !!role && ADMIN_ROLES.includes(role);

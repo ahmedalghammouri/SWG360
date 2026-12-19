@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service';
+import { holds } from '../../common/rbac/admin';
 
 export interface Actor {
   id: string;
@@ -17,7 +18,7 @@ export function factoryOf(user: Actor): string {
 }
 
 export function can(user: Actor, permission: string): boolean {
-  return user.role === 'SUPER_ADMIN' || !!user.permissions?.includes(permission);
+  return holds(user, permission);
 }
 
 export function requirePermission(user: Actor, permission: string) {
