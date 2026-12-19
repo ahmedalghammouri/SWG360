@@ -3,14 +3,16 @@
 /**
  * The work of one step: pause with a reason, scan-to-verify, torque per joint,
  * the point-to-point wiring check and the checkpoints. Used by the e-traveler on
- * the desktop and by the step screen of the operator tablet.
+ * the desktop and by the step screen of the operator tablet. On the tablet, what
+ * is recorded without network is kept and sent later (useSend); it shows with a
+ * "waiting to send" mark until the server has it.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { Cable, CheckCircle2, Pause, ScanLine, ShieldCheck, Wrench, XCircle } from 'lucide-react';
+import { Cable, CheckCircle2, Clock3, Pause, ScanLine, ShieldCheck, Wrench, XCircle } from 'lucide-react';
 
-import { api } from '@/services/api.client';
 import { apiProblem, humanize, useTx } from '@/lib/swg';
+import { useSend } from '@/lib/offline/use-send';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,6 +20,12 @@ import { Empty, Mono, Problems, ScanBox, Section, StatusPill } from '@/component
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = Record<string, any>;
+
+/** Kept on the tablet, not on the server yet. */
+export function WaitingMark({ className }: { className?: string }) {
+  const { tx } = useTx();
+  return <span className={cn('inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-300', className)} data-testid="waiting-mark"><Clock3 className="w-3.5 h-3.5" />{tx('waiting to send')}</span>;
+}
 
 // ─────────────────────────────────────────────────────────── pause
 
@@ -44,14 +52,21 @@ export function PauseMenu({ reasons, onPause }: { reasons: Any[]; onPause: (reas
 
 export function ScanPanel({ op, enabled, onDone }: { op: Any; enabled: boolean; onDone: () => void }) {
   const { tx } = useTx();
+  const send = useSend();
   const lines: Any[] = op.bomLines;
-  const open = lines.filter((l) => l.mustScan && !l.done);
+  const queuedScans: Any[] = op.queuedScans ?? [];
+  const kept = (l: Any) => queuedScans.some((q) => q.designBomLineId === l.id);
+  const open = lines.filter((l) => l.mustScan && !l.done && !kept(l));
   const [lineId, setLineId] = useState<string | null>(null);
   const picked = lines.find((l) => l.id === lineId) ?? open[0];
   const [last, setLast] = useState<Any | null>(null);
   const scan = useMutation({
-    mutationFn: (code: string) => api.post<Any>(`/production/operations/${op.id}/scan`, { code, designBomLineId: picked?.id }),
-    onSuccess: (r) => { setLast(r); onDone(); if (r.result === 'ACCEPTED') setLineId(null); },
+    mutationFn: (code: string) => send<Any>({ kind: 'scan', path: `/production/operations/${op.id}/scan`, body: { code, designBomLineId: picked?.id }, panelId: op.panelId, operationId: op.id, where: `${op.opNo} · ${picked?.position ?? code}` }),
+    onSuccess: (s) => {
+      onDone();
+      if (s.queued) { setLast({ result: 'KEPT', message: tx('No network: the scan is kept on the tablet and checked when the network returns.') }); setLineId(null); return; }
+      setLast(s.data); if (s.data.result === 'ACCEPTED') setLineId(null);
+    },
     onError: (e) => setLast({ result: 'REJECTED', message: apiProblem(e).message }),
   });
   const mustScan = lines.filter((l) => l.mustScan);
@@ -66,10 +81,10 @@ export function ScanPanel({ op, enabled, onDone }: { op: Any; enabled: boolean; 
         </div>
       )}
       {last && (
-        <div className={cn('mb-3 rounded-lg border-2 px-4 py-3', last.result === 'ACCEPTED' ? 'border-emerald-500 bg-emerald-500/10' : 'border-rose-500 bg-rose-500/10')}>
-          <div className={cn('flex items-center gap-2 text-lg font-bold', last.result === 'ACCEPTED' ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300')}>
-            {last.result === 'ACCEPTED' ? <CheckCircle2 className="w-6 h-6" /> : <XCircle className="w-6 h-6" />}
-            {last.result === 'ACCEPTED' ? tx('Accepted') : `${tx('Blocked')}${last.reason ? ` · ${tx(last.reason.replace(/_/g, ' ').toLowerCase())}` : ''}`}
+        <div className={cn('mb-3 rounded-lg border-2 px-4 py-3', last.result === 'ACCEPTED' ? 'border-emerald-500 bg-emerald-500/10' : last.result === 'KEPT' ? 'border-amber-500 bg-amber-500/10' : 'border-rose-500 bg-rose-500/10')}>
+          <div className={cn('flex items-center gap-2 text-lg font-bold', last.result === 'ACCEPTED' ? 'text-emerald-700 dark:text-emerald-300' : last.result === 'KEPT' ? 'text-amber-800 dark:text-amber-300' : 'text-rose-700 dark:text-rose-300')}>
+            {last.result === 'ACCEPTED' ? <CheckCircle2 className="w-6 h-6" /> : last.result === 'KEPT' ? <Clock3 className="w-6 h-6" /> : <XCircle className="w-6 h-6" />}
+            {last.result === 'ACCEPTED' ? tx('Accepted') : last.result === 'KEPT' ? tx('Kept on the tablet') : `${tx('Blocked')}${last.reason ? ` · ${tx(last.reason.replace(/_/g, ' ').toLowerCase())}` : ''}`}
           </div>
           <div className="text-sm mt-1">{last.message}</div>
         </div>
@@ -83,8 +98,8 @@ export function ScanPanel({ op, enabled, onDone }: { op: Any; enabled: boolean; 
                 <td className="px-4 py-1.5 font-mono"><bdi>{l.position ?? '—'}</bdi></td>
                 <td className="px-2 py-1.5"><Mono>{l.item.itemNo}</Mono> <span className="text-muted-foreground text-xs">{l.item.description}</span></td>
                 <td className="px-2 py-1.5 text-end font-mono">{Number(l.quantity)}</td>
-                <td className="px-2 py-1.5 font-mono text-xs">{l.installed.map((i: Any) => i.inventoryUnit?.serialNo ?? i.inventoryUnit?.lotNo).join(', ') || '—'}</td>
-                <td className="px-4 py-1.5 text-end">{l.mustScan ? (l.done ? <CheckCircle2 className="w-4 h-4 text-emerald-600 inline" /> : <span className="text-[11px] text-amber-700">{tx('scan')}</span>) : <span className="text-[11px] text-muted-foreground">{tx('bulk')}</span>}</td>
+                <td className="px-2 py-1.5 font-mono text-xs">{[...l.installed.map((i: Any) => i.inventoryUnit?.serialNo ?? i.inventoryUnit?.lotNo), ...queuedScans.filter((q) => q.designBomLineId === l.id).map((q) => q.code)].join(', ') || '—'}</td>
+                <td className="px-4 py-1.5 text-end">{l.mustScan ? (l.done ? <CheckCircle2 className="w-4 h-4 text-emerald-600 inline" /> : kept(l) ? <WaitingMark /> : <span className="text-[11px] text-amber-700">{tx('scan')}</span>) : <span className="text-[11px] text-muted-foreground">{tx('bulk')}</span>}</td>
               </tr>
             ))}
           </tbody>
@@ -98,12 +113,13 @@ export function ScanPanel({ op, enabled, onDone }: { op: Any; enabled: boolean; 
 
 export function TorquePanel({ op, tools, enabled, onDone }: { op: Any; tools: Any[]; enabled: boolean; onDone: () => void }) {
   const { tx } = useTx();
+  const send = useSend();
   const torqueTools = tools.filter((x) => ['TORQUE_WRENCH', 'SMART_TORQUE_TOOL'].includes(x.type));
   const [f, setF] = useState({ jointRef: '', targetNm: '70', actualNm: '', toolId: '' });
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { if (!f.toolId && torqueTools.length) setF((x) => ({ ...x, toolId: torqueTools.find((t) => t.calibrationStatus === 'VALID')?.id ?? torqueTools[0].id })); }, [torqueTools, f.toolId]);
   const m = useMutation({
-    mutationFn: () => api.post<Any>(`/production/operations/${op.id}/torque`, { jointRef: f.jointRef, targetNm: Number(f.targetNm), actualNm: Number(f.actualNm), toolId: f.toolId || undefined }),
+    mutationFn: () => send<Any>({ kind: 'torque', path: `/production/operations/${op.id}/torque`, body: { jointRef: f.jointRef, targetNm: Number(f.targetNm), actualNm: Number(f.actualNm), toolId: f.toolId || undefined }, panelId: op.panelId, operationId: op.id, where: `${op.opNo} · ${f.jointRef}` }),
     onSuccess: () => { setErr(null); setF((x) => ({ ...x, actualNm: '' })); onDone(); },
     onError: (e) => setErr(apiProblem(e).message),
   });
@@ -129,7 +145,7 @@ export function TorquePanel({ op, tools, enabled, onDone }: { op: Any; tools: An
             <div key={r.id} className={cn('rounded-lg border px-3 py-2', r.result === 'PASS' ? 'border-emerald-500/30' : 'border-rose-500/50 bg-rose-500/5')}>
               <div className="flex justify-between"><Mono className="font-semibold">{r.jointRef}</Mono><StatusPill status={r.result} /></div>
               <div className="font-mono text-lg">{Number(r.actualNm).toFixed(1)} <span className="text-xs text-muted-foreground">/ {r.targetNm} Nm</span></div>
-              <div className="text-[11px] text-muted-foreground">{tx('attempt')} {r.attempt} · {r.tool?.assetNo ?? r.source}</div>
+              {r.queued ? <WaitingMark /> : <div className="text-[11px] text-muted-foreground">{tx('attempt')} {r.attempt} · {r.tool?.assetNo ?? r.source}</div>}
             </div>
           ))}
         </div>
@@ -143,9 +159,10 @@ export function TorquePanel({ op, tools, enabled, onDone }: { op: Any; tools: An
 export function WiringPanel({ op, enabled }: { op: Any; enabled: boolean }) {
   const { tx } = useTx();
   const [wire, setWire] = useState('');
+  const send = useSend();
   const [log, setLog] = useState<Any[]>([]);
   const m = useMutation({
-    mutationFn: (body: Any) => api.post<Any>(`/production/operations/${op.id}/wiring`, body),
+    mutationFn: (body: Any) => send<Any>({ kind: 'wiring', path: `/production/operations/${op.id}/wiring`, body, panelId: op.panelId, operationId: op.id, where: `${op.opNo} · ${body.wireNo}` }).then((s) => (s.queued ? { ...body, id: s.item.id, queued: true } : s.data)),
     onSuccess: (r) => { setLog((l) => [r, ...l].slice(0, 12)); setWire(''); },
   });
   if (!enabled) return null;
@@ -157,27 +174,28 @@ export function WiringPanel({ op, enabled }: { op: Any; enabled: boolean }) {
         <Button variant="outline" disabled={!wire || m.isPending} onClick={() => m.mutate({ wireNo: wire, result: 'PASS', markerOk: false })}>{tx('Pass, marker missing')}</Button>
         <Button variant="outline" disabled={!wire || m.isPending} onClick={() => m.mutate({ wireNo: wire, result: 'FAIL', markerOk: true })}><XCircle className="w-4 h-4 text-rose-600" />{tx('Fail')}</Button>
       </div>
-      {log.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{log.map((r) => <StatusPill key={r.id} status={r.result} label={`${r.wireNo}${r.markerOk ? '' : ' ⚑'}`} />)}</div>}
+      {log.length > 0 && <div className="mt-3 flex flex-wrap gap-1.5">{log.map((r) => <StatusPill key={r.id} status={r.queued ? 'PENDING' : r.result} label={`${r.wireNo}${r.markerOk ? '' : ' ⚑'}${r.queued ? ` · ${tx('waiting to send')}` : ''}`} />)}</div>}
     </Section>
   );
 }
 
 // ─────────────────────────────────────────────────────────── checkpoints
 
-export function CheckpointRow({ cp, opId, enabled, tools, onDone, onVerify }: { cp: Any; opId: string; enabled: boolean; tools: Any[]; onDone: () => void; onVerify: (resultId: string) => void }) {
+export function CheckpointRow({ cp, opId, panelId, enabled, tools, onDone, onVerify }: { cp: Any; opId: string; panelId?: string; enabled: boolean; tools: Any[]; onDone: () => void; onVerify: (resultId: string) => void }) {
   const { tx, pick } = useTx();
+  const send = useSend();
   const r = cp.result;
   const measured = cp.type === 'MEASUREMENT' || cp.type === 'TORQUE';
   const [val, setVal] = useState('');
   const [toolId, setToolId] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const m = useMutation({
-    mutationFn: (body: Any) => api.post(`/production/operations/${opId}/checkpoint`, { checkpointId: cp.id, toolId: toolId || undefined, ...body }),
+    mutationFn: (body: Any) => send({ kind: 'checkpoint', path: `/production/operations/${opId}/checkpoint`, body: { checkpointId: cp.id, toolId: toolId || undefined, ...body }, panelId: panelId, operationId: opId, where: cp.code }),
     onSuccess: () => { setErr(null); setVal(''); onDone(); },
     onError: (e) => setErr(apiProblem(e).message),
   });
   const limits = [cp.lowerLimit != null ? `≥ ${cp.lowerLimit}` : null, cp.upperLimit != null ? `≤ ${cp.upperLimit}` : null].filter(Boolean).join(' ');
-  const needsVerify = cp.requiresSecondPerson && r && r.result === 'PASS' && !r.verifiedById;
+  const needsVerify = cp.requiresSecondPerson && r && r.result === 'PASS' && !r.verifiedById && !r.queued;
   const instruments = useMemo(() => tools.filter((x) => x.calibrationStatus !== 'OVERDUE'), [tools]);
   return (
     <div className={cn('rounded-lg border px-3 py-2.5', r?.result === 'PASS' && 'border-emerald-500/30', r?.result === 'FAIL' && 'border-rose-500/40 bg-rose-500/5')}>
@@ -189,7 +207,7 @@ export function CheckpointRow({ cp, opId, enabled, tools, onDone, onVerify }: { 
         {r && (
           <div className="text-end">
             <StatusPill status={r.result} label={`${tx(r.result === 'PASS' ? 'Pass' : r.result === 'FAIL' ? 'Fail' : r.result)}${r.valueNum != null ? ` · ${r.valueNum} ${cp.unit ?? ''}` : ''}`} />
-            <div className="text-[11px] text-muted-foreground mt-0.5">{r.performedBy?.name}{r.verifiedById ? ` · ✓ ${tx('verified')}` : ''}</div>
+            {r.queued ? <div className="mt-0.5"><WaitingMark /></div> : <div className="text-[11px] text-muted-foreground mt-0.5">{r.performedBy?.name}{r.verifiedById ? ` · ✓ ${tx('verified')}` : ''}</div>}
           </div>
         )}
         {enabled && (

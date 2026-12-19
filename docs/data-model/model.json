@@ -253,6 +253,7 @@
     "LegalHoldItem",
     "IntegrationEndpoint",
     "IntegrationMessage",
+    "ClientAction",
     "TwinScene",
     "TwinObject",
     "TwinScenario",
@@ -15178,6 +15179,79 @@
      "optional": true,
      "unique": false,
      "doc": null
+    }
+   ],
+   "uniques": []
+  },
+  {
+   "name": "ClientAction",
+   "table": "client_actions",
+   "domain": "governance",
+   "doc": "A shop-floor action sent with an action id by the operator tablet, which keeps actions while the network is down and sends them again in order; a resend with the same id answers the first result instead of doing the work twice.",
+   "fields": [
+    {
+     "name": "factoryId",
+     "type": "String",
+     "ref": "Factory",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "key",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": true,
+     "doc": "action id made by the tablet, one per tap"
+    },
+    {
+     "name": "userId",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "method",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "path",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "status",
+     "type": "Int",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "HTTP status of the first answer; empty while it is being done"
+    },
+    {
+     "name": "response",
+     "type": "Json",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "the first answer, given again to a resend"
+    },
+    {
+     "name": "occurredAt",
+     "type": "DateTime",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "when the operator did it on the tablet, if it was sent later"
     }
    ],
    "uniques": []

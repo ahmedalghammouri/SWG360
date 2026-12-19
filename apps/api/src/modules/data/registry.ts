@@ -113,7 +113,7 @@ export const WORKFLOW_ONLY = new Set([
   'ScanEvent', 'InstalledComponent', 'TorqueRecord', 'CheckpointResult', 'OperationToolUse', 'GenealogyEdge',
   'MaterialTransaction', 'IntegrationMessage', 'StockLevel', 'PanelLocationEvent', 'DocumentViewLog', 'DispatchScan',
   'TestResult', 'PanelOperation', 'PanelOperationDependency', 'Passport', 'Dossier', 'DossierSection',
-  'OperatorPrecheck', 'SafetyAcknowledgement', 'KpiSnapshot', 'CopperOperation', 'CopperMaterialIssue', 'CtRecord',
+  'OperatorPrecheck', 'SafetyAcknowledgement', 'KpiSnapshot', 'CopperOperation', 'CopperMaterialIssue', 'CtRecord', 'ClientAction',
 ]);
 
 /** Fields never sent to a client, whoever asks. */

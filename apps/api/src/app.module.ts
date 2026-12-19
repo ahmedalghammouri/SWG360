@@ -17,6 +17,7 @@ import { AttachmentsModule } from './modules/attachments/attachments.module';
 import { DataModule } from './modules/data/data.module';
 import { MesModule } from './modules/mes/mes.module';
 import { SetupModule } from './modules/setup/setup.module';
+import { IdempotencyInterceptor } from './common/interceptors/idempotency.interceptor';
 import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RbacGuard } from './common/guards/rbac.guard';
@@ -56,6 +57,8 @@ import { configuration } from './config/configuration';
     { provide: APP_GUARD, useClass: TenantGuard },
     { provide: APP_GUARD, useClass: RbacGuard },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // A resent tablet action is answered before the audit trail sees it, so it is recorded once.
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
     { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
   ],
 })
