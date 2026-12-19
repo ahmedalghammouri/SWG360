@@ -20,7 +20,7 @@ import { areaHeat, type Frame } from './frame';
 import { Columns, Ground, Positions, Roof, Underlay, Walls } from './scene/building';
 import { Fittings, Zone, ZoneMark, type ZoneHeat } from './scene/areas';
 import { Cam, Crane, Machine, Terminal } from './scene/machines';
-import { MovePads, Person, Unit } from './scene/units';
+import { MovePads, Person, TabletDock, Unit } from './scene/units';
 import { bay, keepLabelsBelow } from './scene/kit';
 import { Batch } from './scene/batch';
 import { Measure, type Hover, type Measurement, type Pt, type SnapTargets } from './scene/measure';
@@ -177,6 +177,9 @@ export default function PlantScene(props: SceneProps) {
   const [antialias] = useState(() => !models.some((m) => m.kind === 'scan' && isOn(m)));
   const bg = dark ? '#0b1220' : '#e8edf2';
   const is = (kind: TwinPick['kind'], id: string) => picked?.kind === kind && (picked.kind === 'area' ? picked.code === id : (picked as { id: string }).id === id);
+  // team tablets are live only: with the person who carries one, else on its dock
+  const teams = frame.live ? data.teams ?? [] : [];
+  const carried = new Map(teams.filter((t) => t.carrier).map((t) => [t.carrier!, t]));
   const areaLabels = layers.labels && !props.walk;
   return (
     <Canvas shadows={shadows} gl={{ antialias }} dpr={detail === 'high' ? [1, 1.75] : detail === 'medium' ? [1, 1.25] : 1} camera={{ fov: 42, near: 0.5, far: 1600, position: [0, 120, 130] }} onPointerMissed={() => onPick(null)}
@@ -219,7 +222,11 @@ export default function PlantScene(props: SceneProps) {
         ))}
         {data.cameras.map((c) => <Cam key={c.id} cam={c} h={B.h} selected={is('camera', c.id)} cone={layers.cameras} onPick={onPick} />)}
         {frame.units.map((u) => <Unit key={u.id} u={u} selected={is('unit', u.id)} onPick={onPick} labels={layers.labels} dim={props.walk} />)}
-        {layers.people && frame.people.map((p) => <Person key={p.id} p={p} selected={is('person', p.id)} onPick={onPick} labels={layers.labels} lang={lang} />)}
+        {layers.people && frame.people.map((p) => {
+          const t = carried.get(p.id);
+          return <Person key={p.id} p={p} selected={is('person', p.id)} onPick={onPick} labels={layers.labels} lang={lang} tablet={t ? { id: t.id, code: t.code, selected: is('team', t.id) } : null} />;
+        })}
+        {teams.filter((t) => (!t.carrier || !layers.people) && t.dock).map((t) => <TabletDock key={t.id} id={t.id} code={t.code} x={t.dock!.x} z={t.dock!.z} selected={is('team', t.id)} onPick={onPick} labels={layers.labels} />)}
         {props.moving && <MovePads slots={free} onPick={props.onMove} />}
         {props.measure && props.onMeasurePoint && props.onMeasureClose && (
           <Measure m={props.measure} targets={snaps} building={B} onPoint={props.onMeasurePoint} onClose={props.onMeasureClose} onHover={props.onMeasureHover} />
