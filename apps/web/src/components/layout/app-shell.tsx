@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
+import { QuickDock } from './quick-dock';
 import { useSidebarStore } from '@/store/ui-store';
 import { NavigationProgress } from '@/components/ui/navigation-progress';
 import { useNotificationFeed } from '@/hooks/use-websocket';
@@ -29,6 +30,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="print:hidden"><Topbar /></div>
         <main className="relative flex-1 overflow-auto print:overflow-visible">{mounted ? <ModuleGate>{children}</ModuleGate> : <div className="py-24 flex justify-center"><Loader2 className="w-6 h-6 animate-spin text-brand-600" /></div>}</main>
       </div>
+      {/* The Quick Action dock, on every page */}
+      {mounted && <QuickDock />}
     </div>
   );
 }

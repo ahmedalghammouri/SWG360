@@ -1,0 +1,19 @@
+{
+  "nav": {
+    "Live operations": "العمليات المباشرة",
+    "Performance & analytics": "الأداء والتحليلات",
+    "Planning & engineering": "التخطيط والهندسة",
+    "Production execution": "تنفيذ الإنتاج",
+    "Materials & equipment": "المواد والمعدات",
+    "Quality assurance": "ضمان الجودة",
+    "Traceability & records": "التتبع والسجلات",
+    "Shipping & delivery": "الشحن والتسليم",
+    "Safety & AI": "السلامة والذكاء الاصطناعي",
+    "Administration": "الإدارة",
+    "Quick actions": "إجراءات سريعة",
+    "Close": "إغلاق",
+    "New job": "جوب جديد",
+    "Show earlier actions": "الإجراءات السابقة",
+    "Show more actions": "المزيد من الإجراءات"
+  }
+}

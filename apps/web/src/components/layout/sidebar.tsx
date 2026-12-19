@@ -3,13 +3,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Grip, Gauge, ClipboardList, GitPullRequest, LayoutGrid, Clock, TabletSmartphone, Boxes, FlaskConical, BadgeCheck, ShieldAlert,
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  Factory, Activity, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box, Inbox, Route } from 'lucide-react';
+  Factory, Activity, ChartGantt, Tablet, Workflow, Database, Box, Inbox, Route } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -22,6 +22,7 @@ import { filterNavByModule, useModules } from '@/lib/plant';
 import { roleKey } from '@/components/swg/form-bits';
 import { ADMIN_GROUPS, ADMIN_MODULES, ADMIN_OVERVIEW, pageNeed } from '@/components/swg/admin';
 import { api } from '@/services/api.client';
+import { NAV_CATEGORIES } from '@/lib/quick-actions';
 import { useInbox } from '@/lib/inbox';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -45,85 +46,61 @@ interface NavItem {
 }
 
 /**
- * The navigation follows the life of a switchgear panel: watch the floor now,
- * plan and release the work, build it at the stations, prove it (inspection,
- * test, FAT, NCR, genealogy, data book), ship it. How the plant performs
- * (dashboards, OEE, KPIs, reports) sits right under Monitor.
- * Pages sit in small collapsible groups under each section, as in MES360, so
- * the menu stays short and every label fits.
+ * The menu is grouped by how a switchgear panel moves through the plant (the
+ * categories live in lib/quick-actions.ts, shared with the Apps page and the
+ * Quick Action dock): watch the floor, measure it, plan and engineer the work,
+ * build it, feed it, prove it, trace it, ship it, keep people safe, run the plant.
+ * Each category folds on a click of its title, and the one holding the open page
+ * stays open.
  */
+const S = NAV_CATEGORIES;
 const navItems: NavItem[] = [
   { label: 'Apps', href: '/apps', icon: Grip },
   { label: 'Waiting for me', href: '/inbox', icon: Inbox, dynamicKey: 'inbox', badgeVariant: 'default' },
-  { section: 'Monitor', label: 'Monitor' },
+  { section: S.operations.key, label: S.operations.key, icon: S.operations.icon },
   { label: 'Main dashboard', href: '/cockpit', icon: Gauge, badge: 'Live', badgeVariant: 'default' },
   { label: 'Shop floor', href: '/shop-floor', icon: Factory, badge: 'Live', badgeVariant: 'default' },
   { label: 'Digital twin', href: '/twin', icon: Box, badge: '3D', badgeVariant: 'outline' },
   { label: 'WIP board', href: '/wip', icon: LayoutGrid, dynamicKey: 'wipPanels', badgeVariant: 'secondary' },
-  // How the plant performs, right under what it is doing now: measure (dashboards,
-  // OEE, KPIs), then report, then look ahead (insights).
-  { section: 'Performance', label: 'Performance' },
+  { section: S.performance.key, label: S.performance.key, icon: S.performance.icon },
   { label: 'Department dashboards', href: '/dashboards', icon: BarChart3 },
   { label: 'OEE', href: '/oee', icon: Activity, badge: 'Live', badgeVariant: 'default' },
   { label: 'KPIs', href: '/kpis', icon: Target },
   { label: 'Reports', href: '/reports', icon: FileBarChart },
   { label: 'Insights', href: '/insights', icon: Brain },
-  { section: 'Plan', label: 'Plan' },
-  {
-    label: 'Planning and scheduling', icon: CalendarRange, appHref: '/schedule',
-    children: [
-      { label: 'Orders and planning', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
-      { label: 'Production preparation', href: '/preparation', icon: PackageSearch },
-      { label: 'Engineering changes', href: '/engineering/ecn', icon: GitPullRequest },
-      { label: 'Job journey', href: '/jobs', icon: Route },
-      { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },
-      { label: 'Labour tracking', href: '/labour', icon: Clock },
-    ],
-  },
-  { section: 'Build', label: 'Build' },
-  {
-    label: 'Execution', icon: Hammer, appHref: '/hub',
-    children: [
-      { label: 'Operator tablet', href: '/hub', icon: Tablet, badge: 'Tablet', badgeVariant: 'outline' },
-      { label: 'Station terminal', href: '/station', icon: TabletSmartphone, dynamicKey: 'openAndon', badgeVariant: 'destructive' },
-      { label: 'Copper and busbar shop', href: '/copper', icon: Flame },
-      { label: 'Approvals and handover', href: '/approvals', icon: ClipboardSignature },
-    ],
-  },
-  {
-    label: 'Materials and tools', icon: Boxes,
-    children: [
-      { label: 'Materials & IQC', href: '/materials', icon: Boxes },
-      { label: 'Equipment and calibration', href: '/equipment', icon: Cog },
-    ],
-  },
-  { section: 'Quality & trace', label: 'Quality & trace' },
-  {
-    label: 'Quality', icon: BadgeCheck,
-    children: [
-      { label: 'Integrated quality inspection', href: '/iqi', icon: ScanSearch },
-      { label: 'Test bay', href: '/test', icon: FlaskConical },
-      { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck },
-      { label: 'Quality control centre', href: '/quality', icon: ShieldAlert, dynamicKey: 'openNcrs', badgeVariant: 'destructive' },
-    ],
-  },
-  {
-    label: 'Traceability', icon: GitBranch, appHref: '/genealogy',
-    children: [
-      { label: 'Genealogy', href: '/genealogy', icon: Workflow, badge: 'New', badgeVariant: 'default' },
-      { label: 'Trace search', href: '/trace', icon: GitBranch },
-      { label: 'Data books', href: '/databook', icon: BookOpen },
-    ],
-  },
-  { section: 'Ship', label: 'Ship' },
+  { section: S.planning.key, label: S.planning.key, icon: S.planning.icon },
+  { label: 'Orders and planning', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
+  { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },
+  { label: 'Production preparation', href: '/preparation', icon: PackageSearch },
+  { label: 'Job journey', href: '/jobs', icon: Route },
+  { label: 'Engineering changes', href: '/engineering/ecn', icon: GitPullRequest },
+  { section: S.execution.key, label: S.execution.key, icon: S.execution.icon },
+  { label: 'Operator tablet', href: '/hub', icon: Tablet, badge: 'Tablet', badgeVariant: 'outline' },
+  { label: 'Station terminal', href: '/station', icon: TabletSmartphone, dynamicKey: 'openAndon', badgeVariant: 'destructive' },
+  { label: 'Copper and busbar shop', href: '/copper', icon: Flame },
+  { label: 'Approvals and handover', href: '/approvals', icon: ClipboardSignature },
+  { label: 'Labour tracking', href: '/labour', icon: Clock },
+  { section: S.materials.key, label: S.materials.key, icon: S.materials.icon },
+  { label: 'Materials & IQC', href: '/materials', icon: Boxes },
+  { label: 'Equipment and calibration', href: '/equipment', icon: Cog },
+  { section: S.quality.key, label: S.quality.key, icon: S.quality.icon },
+  { label: 'Integrated quality inspection', href: '/iqi', icon: ScanSearch },
+  { label: 'Test bay', href: '/test', icon: FlaskConical },
+  { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck },
+  { label: 'Quality control centre', href: '/quality', icon: ShieldAlert, dynamicKey: 'openNcrs', badgeVariant: 'destructive' },
+  { section: S.trace.key, label: S.trace.key, icon: S.trace.icon },
+  { label: 'Genealogy', href: '/genealogy', icon: Workflow },
+  { label: 'Trace search', href: '/trace', icon: GitBranch },
+  { label: 'Data books', href: '/databook', icon: BookOpen },
+  { section: S.shipping.key, label: S.shipping.key, icon: S.shipping.icon },
   { label: 'Shipping preparation', href: '/shipping', icon: PackageCheck },
   { label: 'Dispatch', href: '/dispatch', icon: Truck },
-  { section: 'Safety & AI', label: 'Safety & AI' },
+  { section: S.safety.key, label: S.safety.key, icon: S.safety.icon },
   { label: 'Permits, LOTO & alerts', href: '/safety', icon: HardHat, dynamicKey: 'safetyAlerts', badgeVariant: 'destructive' },
   { label: 'AI vision', href: '/vision', icon: ScanEye },
   // Administration is part of the menu, not a page apart: a group for each
   // part of the plant, a page for each list (the map is components/swg/admin).
-  { section: 'Administration', label: 'Administration' },
+  { section: S.admin.key, label: S.admin.key, icon: S.admin.icon },
   { label: ADMIN_OVERVIEW.title, href: ADMIN_OVERVIEW.href, icon: ADMIN_OVERVIEW.icon, permission: ADMIN_OVERVIEW.need, dynamicKey: 'setupMissing', badgeVariant: 'destructive' },
   ...ADMIN_GROUPS.map((g): NavItem => ({
     label: g.title, icon: g.icon,
@@ -146,13 +123,15 @@ const lockedNavItems: NavItem[] = [
   { label: 'Station terminal', href: '/station', icon: TabletSmartphone, dynamicKey: 'openAndon', badgeVariant: 'destructive' },
 ];
 
+const FOLDED_KEY = 'swg360-nav-folded';
+
 const bottomNavItems: NavItem[] = [
   { label: 'Notifications', href: '/notifications', icon: Bell, badgeDynamic: true, badgeVariant: 'destructive' },
 ];
 
 // ── Live counts — one cockpit query feeds every badge ────────────────────────
 
-function useSidebarCounts(): Record<string, number> {
+export function useSidebarCounts(): Record<string, number> {
   const { data } = useQuery({
     queryKey: ['sidebar-counts'],
     queryFn: () => api.get<{ kpis: Record<string, number>; orders?: { blocked?: number } }>('/cockpit').catch(() => null),
@@ -519,6 +498,42 @@ export function Sidebar() {
     [mounted, locked, hasPermission, user?.permissions],
   );
 
+  // The menu in its categories: the items before the first category, then one block per category.
+  const blocks = useMemo(() => {
+    const out: Array<{ section?: NavItem; items: NavItem[] }> = [{ items: [] }];
+    for (const it of visibleNav) {
+      if (it.section) out.push({ section: it, items: [] });
+      else out[out.length - 1].items.push(it);
+    }
+    return out.filter((b) => b.items.length > 0);
+  }, [visibleNav]);
+
+  // Folded categories are remembered on this browser; the one holding the open page unfolds.
+  const pathname = usePathname();
+  const [folded, setFolded] = useState<Set<string>>(() => new Set());
+  useEffect(() => {
+    try { setFolded(new Set(JSON.parse(localStorage.getItem(FOLDED_KEY) ?? '[]'))); } catch { /* first visit */ }
+  }, []);
+  const saveFolded = (next: Set<string>) => {
+    setFolded(next);
+    try { localStorage.setItem(FOLDED_KEY, JSON.stringify([...next])); } catch { /* private mode */ }
+  };
+  const toggleSection = (key: string) => {
+    const next = new Set(folded);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    saveFolded(next);
+  };
+  useEffect(() => {
+    const active = resolveActiveHref(pathname);
+    const holder = blocks.find((b) => b.section && b.items.some((it) => subtreeContainsHref(it, active)));
+    if (holder?.section?.section && folded.has(holder.section.section)) {
+      const next = new Set(folded);
+      next.delete(holder.section.section);
+      saveFolded(next);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, blocks]);
+
   return (
     <motion.aside
       animate={{ width: isCollapsed ? 64 : 260 }}
@@ -561,20 +576,10 @@ export function Sidebar() {
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 px-2 space-y-0.5 no-scrollbar">
-        {visibleNav.map((item) =>
-          item.section ? (
-            isCollapsed ? (
-              <div key={`sec:${item.section}`} className="my-2 mx-2 border-t border-sidebar-border/60" />
-            ) : (
-              <div
-                key={`sec:${item.section}`}
-                className="px-3 pt-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-sidebar-foreground/35 select-none"
-              >
-                {tn(item.section!)}
-              </div>
-            )
-          ) : (
+      <nav className="flex-1 overflow-y-auto overflow-x-hidden py-3 px-2 no-scrollbar">
+        {blocks.map((block, bi) => {
+          const sec = block.section;
+          const items = block.items.map((item) => (
             <SidebarItem
               key={item.href || item.label}
               item={item}
@@ -582,8 +587,53 @@ export function Sidebar() {
               dynamicBadge={item.badgeDynamic ? unreadCount : undefined}
               countsMap={countsMap}
             />
-          ),
-        )}
+          ));
+          if (!sec) return <div key="top" className="space-y-0.5">{items}</div>;
+          if (isCollapsed) {
+            return (
+              <div key={`sec:${sec.section}`} className="space-y-0.5">
+                <div className="my-2 mx-2 border-t border-sidebar-border/60" />
+                {items}
+              </div>
+            );
+          }
+          const isFolded = folded.has(sec.section!);
+          const alerts = isFolded ? block.items.reduce((n, it) => n + subtreeAlertCount(it, countsMap), 0) : 0;
+          const SecIcon = sec.icon;
+          return (
+            <div key={`sec:${sec.section}`} className={cn(bi > 0 && 'pt-2')}>
+              <button
+                type="button"
+                onClick={() => toggleSection(sec.section!)}
+                aria-expanded={!isFolded}
+                className="group/sec w-full flex items-center gap-2 px-3 py-1.5 rounded-md text-[10.5px] font-semibold uppercase tracking-wider text-sidebar-foreground/45 hover:text-sidebar-foreground/80 hover:bg-sidebar-accent/30 transition-colors select-none"
+              >
+                {SecIcon && <SecIcon size={12} className="shrink-0 opacity-70 group-hover/sec:opacity-100" />}
+                <span className="flex-1 text-start truncate">{tn(sec.section!)}</span>
+                {alerts > 0 && (
+                  <span className="shrink-0 min-w-[16px] h-4 px-1 rounded-full bg-destructive/90 text-destructive-foreground text-[9px] font-semibold inline-flex items-center justify-center tabular-nums normal-case tracking-normal">
+                    {alerts > 99 ? '99+' : alerts}
+                  </span>
+                )}
+                <ChevronDown size={12} className={cn('shrink-0 opacity-50 transition-transform duration-200', isFolded && (isRtl ? 'rotate-90' : '-rotate-90'))} />
+              </button>
+              <AnimatePresence initial={false}>
+                {!isFolded && (
+                  <motion.div
+                    key="items"
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                    className="overflow-hidden space-y-0.5 pt-0.5"
+                  >
+                    {items}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          );
+        })}
       </nav>
 
       {/* Back to Map */}

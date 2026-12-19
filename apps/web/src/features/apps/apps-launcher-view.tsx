@@ -2,7 +2,7 @@
 
 /**
  * AppsLauncherView — an Odoo-style "Apps" home: every workspace as a large, colourful
- * tile, grouped by domain, with a hero banner, category filter chips, staggered
+ * tile, grouped in the sidebar's categories, with a hero banner, category filter chips, staggered
  * entrance + hover animations and a live search. Data comes from the shared
  * lib/quick-actions.ts (filtered by the user's permissions).
  */
@@ -30,10 +30,11 @@ const tile = {
 
 export function AppsLauncherView() {
   const { t } = useTranslation('apps');
-  const catLabel = (c: string) => t(`categories.${c}`, { defaultValue: c });
+  // Categories are the sidebar's (lib/quick-actions.ts), so they read from the menu's words.
+  const catLabel = (c: string) => t(c, { ns: 'nav', keySeparator: false, nsSeparator: false, defaultValue: c });
   // App labels live in the catalog as English keys; resolve them through the
   // apps namespace (keySeparator off because labels contain dots, e.g. "Maint. Orders").
-  const appLabel = (label: string) => t(label, { keySeparator: false, nsSeparator: false, defaultValue: label });
+  const appLabel = (label: string) => t(label, { ns: ['apps', 'nav'], keySeparator: false, nsSeparator: false, defaultValue: label });
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<string>('all');
   const hasPermission = useAuthStore((s) => s.hasPermission);
@@ -154,7 +155,7 @@ export function AppsLauncherView() {
                       </span>
                       <h2 className="text-sm font-semibold text-foreground">{catLabel(group.category)}</h2>
                       <span className="text-[10px] font-semibold text-muted-foreground tabular-nums px-1.5 py-0.5 rounded-full bg-muted/50">{group.actions.length}</span>
-                      <span className="ml-2 h-px flex-1 bg-gradient-to-r from-border/60 to-transparent" />
+                      <span className="ms-2 h-px flex-1 bg-gradient-to-r rtl:bg-gradient-to-l from-border/60 to-transparent" />
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-3">
                       {group.actions.map((a) => {
@@ -171,7 +172,7 @@ export function AppsLauncherView() {
                               <span className="pointer-events-none absolute -inset-1 rounded-3xl bg-current opacity-0 blur-2xl transition-opacity duration-300 group-hover:opacity-20" />
                               <div className="relative flex flex-col items-center gap-3 rounded-2xl border border-border/50 bg-card/60 p-4 backdrop-blur-sm transition-colors group-hover:border-current group-hover:bg-card">
                                 {a.newTab && (
-                                  <ArrowUpRight size={13} className="absolute right-2 top-2 text-muted-foreground/40 transition-colors group-hover:text-current" />
+                                  <ArrowUpRight size={13} className="absolute end-2 top-2 text-muted-foreground/40 transition-colors group-hover:text-current" />
                                 )}
                                 <span className="relative flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border border-border/40 bg-gradient-to-b from-muted/50 to-muted/10 transition-colors group-hover:border-current">
                                   {/* tone tint at rest, deepens on hover */}

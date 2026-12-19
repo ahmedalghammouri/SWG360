@@ -6,7 +6,7 @@
  * enters a job, changes priority and dates, stops, resumes, cancels and
  * releases an order; Engineering keeps the package the order is built from.
  */
-import { Suspense, useCallback, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -149,6 +149,16 @@ function Orders() {
     { key: 'reason', header: tx('Reason'), cell: (o) => <span className="text-sm text-muted-foreground line-clamp-2 max-w-[360px]"><bdi>{o.cancelled?.reason || '—'}</bdi></span> },
   ];
 
+  // ?new=1 (the Quick Action dock's "New job") opens the new-job form once the page knows the user may create.
+  const canCreate = !!board.data?.may?.create;
+  const wantsNew = sp.get('new') === '1';
+  useEffect(() => {
+    if (!wantsNew || !canCreate) return;
+    setCreating(true);
+    const u = new URL(window.location.href);
+    u.searchParams.delete('new');
+    window.history.replaceState(window.history.state, '', u);
+  }, [wantsNew, canCreate]);
   const canProjects = useAuthStore((st) => st.hasPermission('master:read'));
   if (board.isLoading) return <Page><Loading /></Page>;
   const may = board.data?.may;
