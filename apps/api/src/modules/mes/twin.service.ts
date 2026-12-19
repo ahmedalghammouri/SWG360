@@ -447,7 +447,7 @@ export class TwinService {
     const personById = new Map(people.map((x) => [x.id, x]));
     const docks = new Map<string, number>();
     const teams = teamRows.map((t) => {
-      const here = t.teamMembers.map((m) => personById.get(m.employeeId)).filter((x): x is (typeof people)[number] => !!x && x.onShift && !!x.pos);
+      const here = t.teamMembers.map((m) => personById.get(m.employeeId)).filter((x): x is (typeof people)[number] => !!x && !!x.pos);
       const lead = t.leaderId ? here.find((x) => x.id === t.leaderId) : undefined;
       const carrier = lead ?? here.find((x) => x.state === 'working' || x.state === 'rework') ?? here[0] ?? null;
       const area = t.area?.code && layout.areas[t.area.code] ? t.area.code : null;

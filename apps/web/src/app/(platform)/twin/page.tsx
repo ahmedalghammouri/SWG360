@@ -283,13 +283,17 @@ function Twin() {
     if (!ready || !data || !frame || opened.current) return;
     opened.current = true;
     if (sp.get('tv') === '1') return;
-    const unit = sp.get('unit'), machine = sp.get('machine'), areaCode = sp.get('area');
+    const unit = sp.get('unit'), machine = sp.get('machine'), areaCode = sp.get('area'), stationCode = sp.get('station'), teamCode = sp.get('team');
+    const st = stationCode ? data.stations.find((x) => x.code === stationCode || x.id === stationCode) : undefined;
+    const tm = teamCode ? data.teams?.find((x) => x.code === teamCode || x.id === teamCode) : undefined;
     const u = unit ? data.units.find((x) => x.serial === unit || x.id === unit) : undefined;
     const m = machine ? data.machines.find((x) => x.code === machine || x.id === machine) : undefined;
     const a = areaCode ? data.areas.find((x) => x.code === areaCode) : undefined;
     // the picture needs a moment to stand before the camera can fly
     const id = window.setTimeout(() => {
       if (u) locate({ kind: 'unit', id: u.id });
+      else if (st) locate({ kind: 'station', id: st.id });
+      else if (tm) locate({ kind: 'team', id: tm.id });
       else if (m) locate({ kind: 'machine', id: m.id });
       else if (a) locate({ kind: 'area', code: a.code });
       else if (home && startAt === 'home' && data.areas.some((x) => x.code === home.area)) locate({ kind: 'area', code: home.area });

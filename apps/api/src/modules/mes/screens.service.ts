@@ -156,6 +156,9 @@ export class ScreensService {
     const sumH = (type: string) => round1(labourToday.filter((l) => l.type === type).reduce((a, l) => a + (l.minutes ?? (l.endAt ? 0 : (now - l.startAt.getTime()) / MIN)), 0) / 60);
     const earnedH = round1(doneToday.reduce((a, o) => a + (o.stdMinutes ?? 0), 0) / 60);
     const directH = sumH('DIRECT');
+    const timed = doneToday.filter((o) => (o.actualMinutes ?? 0) > 0 && (o.stdMinutes ?? 0) > 0);
+    const stdOfDone = timed.reduce((a, o) => a + o.stdMinutes!, 0) / 60;
+    const actualH = round1(timed.reduce((a, o) => a + o.actualMinutes!, 0) / 60);
     const busy = positions.filter((p) => p.unit && p.unit.steps.some((s) => s.status === 'IN_PROGRESS')).length;
 
     return {
@@ -172,7 +175,8 @@ export class ScreensService {
       tools: tools.map((t) => ({ ...t, dueDays: t.calibrationDue ? Math.floor((t.calibrationDue.getTime() - now) / 86_400_000) : null })),
       today: {
         stepsDone: doneToday.length, earnedH, directH, reworkH: sumH('REWORK'), waitingH: sumH('WAITING'),
-        efficiency: directH ? Math.round((earnedH / directH) * 100) : null,
+        // performance of the steps finished today: their standard time against the time they took
+        efficiency: actualH ? Math.round((stdOfDone / actualH) * 100) : null, stdH: round1(stdOfDone), actualH,
         people: new Set(labourToday.map((l) => l.employeeId)).size, ncrs: ncrsToday,
         occupancy: Math.round((units.slice(0, capacity).length / capacity) * 100), busy,
       },
