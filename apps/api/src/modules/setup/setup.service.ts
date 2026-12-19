@@ -7,6 +7,7 @@ import { createHash, timingSafeEqual } from 'crypto';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { holds } from '../../common/rbac/admin';
 import { syncRbacCatalog } from '../../common/rbac/catalog';
 import { invalidatePermissionCache } from '../../common/rbac/permission-cache';
 import { assertPassword, assertPin } from '../users/users.service';
@@ -41,7 +42,7 @@ const CODE = /^[A-Z0-9][A-Z0-9-]{1,11}$/;
 /** Logins of the sample plant end with this; a real plant has none. */
 const DEMO_DOMAIN = '@swg360.demo';
 
-const can = (u: Actor, p: string) => u.role === 'SUPER_ADMIN' || !!u.permissions?.includes(p);
+const can = (u: Actor, p: string) => holds(u, p);
 
 function num(v: unknown, lo: number, hi: number): number | null {
   if (v == null || v === '') return null;

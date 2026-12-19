@@ -81,6 +81,20 @@ export interface TwinPerson {
   task: { serial: string; opNo: number | null; name: string; nameAr: string | null; minutes: number | null; type: string; reason: string | null; reasonAr: string | null } | null;
 }
 
+/**
+ * A team's tablet: it goes with the team leader, else with a member at work,
+ * else it rests on its charging dock in the team's area.
+ */
+export interface TwinTeam {
+  id: string; code: string; name: string; area: string | null; device: string;
+  members: number; onShift: number; working: number;
+  /** the person who carries the tablet now; null when it is on its dock */
+  carrier: string | null; carrierName: string | null; carrierNameAr: string | null;
+  dock: { x: number; z: number } | null;
+  /** serials of the units the team is on now */
+  units: string[];
+}
+
 export interface TwinCamera { id: string; code: string; name: string; purpose: string; area: string | null; pos: { x: number; z: number } | null; privacyOk: boolean; look: { x: number; z: number } | null }
 export interface TwinZone { id: string; code: string; name: string; area: string | null; requiresPermit: boolean; active: boolean }
 export interface TwinAlert {
@@ -110,6 +124,8 @@ export interface TwinState {
   machines: TwinMachine[];
   units: TwinUnit[];
   people: TwinPerson[];
+  /** the team tablets: who carries each one, or where it is docked */
+  teams?: TwinTeam[];
   cameras: TwinCamera[];
   zones: TwinZone[];
   alerts: TwinAlert[];
@@ -340,6 +356,7 @@ export type TwinPick =
   | { kind: 'station'; id: string }
   | { kind: 'machine'; id: string }
   | { kind: 'person'; id: string }
+  | { kind: 'team'; id: string }
   | { kind: 'camera'; id: string };
 
 /** What the colour of a unit shows. */

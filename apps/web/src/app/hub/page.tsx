@@ -11,7 +11,7 @@ import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import {
   BadgeCheck, CalendarRange, ClipboardSignature, Cog, Factory, Flame, Gauge, Loader2, Megaphone, PlayCircle, ScanLine, ScanSearch,
-  TabletSmartphone, Timer, Workflow, ListChecks, Clock, Award, LogIn, LogOut,
+  TabletSmartphone, Timer, Workflow, ListChecks, Clock, Award, LogIn, LogOut, Users,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
@@ -36,6 +36,7 @@ interface Me {
 
 const TILES = [
   { href: '/hub/station', label: 'My station', sub: 'The work waiting at your station; start, pause and finish steps', icon: TabletSmartphone, color: '#1f8a5c', perm: '/station' },
+  { href: '/hub/team', label: 'Team tablet', sub: 'Your crew, who is on what, the work given to the team and its units', icon: Users, color: '#0284c7', perm: '/station' },
   { href: '/hub/station?andon=1', label: 'Call for help (andon)', sub: 'Material, quality, tool or power problem at your station', icon: Megaphone, color: '#e11d48', perm: '/station' },
   { href: '/copper', label: 'Copper and busbar shop', sub: 'Copper work orders, heat numbers, CNC steps', icon: Flame, color: '#b45309' },
   { href: '/iqi', label: 'Quality inspection', sub: 'In-process and integrated inspection', icon: ScanSearch, color: '#0891b2' },

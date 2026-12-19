@@ -22,6 +22,7 @@ import { ShieldOff } from 'lucide-react';
 
 import { useAuthStore } from '@/store/auth-store';
 import { routePermission } from '@/lib/nav-permissions';
+import { isAdminRole } from '@/lib/roles';
 
 export function PermissionGate({
   permission,
@@ -41,7 +42,7 @@ export function PermissionGate({
   // Decide only once the permission set is actually known. A session still
   // loading its profile has no permissions array yet, and refusing it there
   // would flash "access denied" at a user who is perfectly entitled.
-  const known = user?.role === 'SUPER_ADMIN' || Array.isArray(user?.permissions);
+  const known = isAdminRole(user?.role) || Array.isArray(user?.permissions);
   if (!known) return null;
 
   if (hasPermission(required)) return <>{children}</>;
