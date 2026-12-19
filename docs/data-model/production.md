@@ -43,6 +43,7 @@ erDiagram
     Item |o--o{ Hold : "item"
     PanelOperation |o--o{ Hold : "operation"
     Ncr |o--o{ Hold : "ncr"
+    Ecn |o--o{ Hold : "ecn"
     PanelUnit ||--o{ StageHandover : "panel"
     Area ||--o{ StageHandover : "fromArea"
     Area ||--o{ StageHandover : "toArea"
@@ -173,9 +174,9 @@ erDiagram
         String operationId FK
         String ncrId FK
         String reason
+        String ecnId FK
         HoldStatus status
         String placedById FK
-        String releasedById FK
     }
     StageHandover {
         String id PK
@@ -458,6 +459,7 @@ Table `holds`. Quality, material, engineering or safety hold on a panel, order, 
 | operationId | String | FK → PanelOperation |  |
 | ncrId | String | FK → Ncr |  |
 | reason | String | required |  |
+| ecnId | String | FK → Ecn | placed by an engineering change; lifted when the change is implemented |
 | status | HoldStatus | default ACTIVE, required |  |
 | placedById | String | FK → User |  |
 | releasedById | String | FK → User |  |

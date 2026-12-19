@@ -438,6 +438,7 @@ model User {
   designBoms                            DesignBom[]              @relation("DesignBom_releasedBy")
   ecnsAsRequestedBy                     Ecn[]                    @relation("Ecn_requestedBy")
   ecnsAsApprovedBy                      Ecn[]                    @relation("Ecn_approvedBy")
+  ecnsAsImplementedBy                   Ecn[]                    @relation("Ecn_implementedBy")
   technicalQueriesAsRaisedBy            TechnicalQuery[]         @relation("TechnicalQuery_raisedBy")
   technicalQueriesAsAnsweredBy          TechnicalQuery[]         @relation("TechnicalQuery_answeredBy")
   routingTemplates                      RoutingTemplate[]        @relation("RoutingTemplate_approvedBy")
@@ -1804,6 +1805,12 @@ model Ecn {
   approvedById     String?
   approvedAt       DateTime?
   effectiveFrom    DateTime?
+  instruction      String? // what to change on units already built (rework instruction)
+  sourceType       String? // ORDER, UNIT or DOCUMENT it was raised from
+  sourceId         String?
+  implementedById  String?
+  implementedAt    DateTime?
+  cancelledReason  String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -1812,15 +1819,19 @@ model Ecn {
   salesOrderLine    SalesOrderLine?    @relation("Ecn_salesOrderLine", fields: [salesOrderLineId], references: [id], onDelete: SetNull)
   requestedBy       User?              @relation("Ecn_requestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
   approvedBy        User?              @relation("Ecn_approvedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  implementedBy     User?              @relation("Ecn_implementedBy", fields: [implementedById], references: [id], onDelete: SetNull)
   documentRevisions DocumentRevision[] @relation("DocumentRevision_ecn")
   ecnImpacts        EcnImpact[]        @relation("EcnImpact_ecn")
   technicalQueries  TechnicalQuery[]   @relation("TechnicalQuery_resultingEcn")
+  holds             Hold[]             @relation("Hold_ecn")
 
   @@unique([factoryId, ecnNo])
+  @@index([status])
   @@index([projectId])
   @@index([salesOrderLineId])
   @@index([requestedById])
   @@index([approvedById])
+  @@index([implementedById])
   @@map("ecns")
 }
 
@@ -2859,6 +2870,7 @@ model Hold {
   operationId       String?
   ncrId             String?
   reason            String
+  ecnId             String? // placed by an engineering change; lifted when the change is implemented
   status            HoldStatus @default(ACTIVE)
   placedById        String?
   releasedById      String?
@@ -2874,6 +2886,7 @@ model Hold {
   item            Item?            @relation("Hold_item", fields: [itemId], references: [id], onDelete: SetNull)
   operation       PanelOperation?  @relation("Hold_operation", fields: [operationId], references: [id], onDelete: SetNull)
   ncr             Ncr?             @relation("Hold_ncr", fields: [ncrId], references: [id], onDelete: SetNull)
+  ecn             Ecn?             @relation("Hold_ecn", fields: [ecnId], references: [id], onDelete: SetNull)
   placedBy        User?            @relation("Hold_placedBy", fields: [placedById], references: [id], onDelete: SetNull)
   releasedBy      User?            @relation("Hold_releasedBy", fields: [releasedById], references: [id], onDelete: SetNull)
 
@@ -2885,6 +2898,7 @@ model Hold {
   @@index([itemId])
   @@index([operationId])
   @@index([ncrId])
+  @@index([ecnId])
   @@index([placedById])
   @@index([releasedById])
   @@map("holds")

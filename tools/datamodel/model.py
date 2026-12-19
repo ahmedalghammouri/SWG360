@@ -412,7 +412,9 @@ MODELS = [
     MD('Ecn', 'ecns', 'engineering', 'Engineering change notice with effectivity on panels.', [
         'factoryId ref Factory', 'ecnNo String', 'title String', 'reason String?', 'projectId ref? Project', 'salesOrderLineId ref? SalesOrderLine',
         'status EcnStatus =DRAFT', 'requestedById ref? User', 'approvedById ref? User', 'approvedAt DateTime?', 'effectiveFrom DateTime?',
-    ], uniques=[['factoryId', 'ecnNo']]),
+        'instruction String? // what to change on units already built (rework instruction)', 'sourceType String? // ORDER, UNIT or DOCUMENT it was raised from',
+        'sourceId String?', 'implementedById ref? User', 'implementedAt DateTime?', 'cancelledReason String?',
+    ], uniques=[['factoryId', 'ecnNo']], indexes=[['status']]),
     MD('EcnImpact', 'ecn_impacts', 'engineering', 'What an ECN does to one panel: disposition and the rework it triggers.', [
         'ecnId ref Ecn cascade', 'panelId ref PanelUnit', 'disposition EcnDisposition', 'reworkOrderId ref? ReworkOrder', 'note String?',
     ], uniques=[['ecnId', 'panelId']]),
@@ -533,6 +535,7 @@ MODELS = [
     MD('Hold', 'holds', 'production', 'Quality, material, engineering or safety hold on a panel, order, serial, lot or item; blocks work until released.', [
         'factoryId ref Factory', 'holdNo String', 'type HoldType', 'target HoldTarget', 'panelId ref? PanelUnit', 'productionOrderId ref? ProductionOrder',
         'inventoryUnitId ref? InventoryUnit', 'itemId ref? Item', 'operationId ref? PanelOperation', 'ncrId ref? Ncr', 'reason String',
+        'ecnId ref? Ecn // placed by an engineering change; lifted when the change is implemented',
         'status HoldStatus =ACTIVE', 'placedById ref? User', 'releasedById ref? User', 'releasedAt DateTime?', 'releaseNote String?',
     ], uniques=[['factoryId', 'holdNo']], indexes=[['status']]),
     MD('StageHandover', 'stage_handovers', 'production', 'Hand-over of a panel between bays with open points.', [

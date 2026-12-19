@@ -15,6 +15,8 @@ export interface HoldInput {
   itemId?: string;
   operationId?: string;
   ncrId?: string;
+  /** Placed by an engineering change: only implementing or cancelling the change lifts it. */
+  ecnId?: string;
 }
 
 const NCR_SOURCES: NcrSource[] = ['IQC', 'IN_PROCESS', 'TEST', 'FAT', 'CUSTOMER', 'SUPPLIER', 'VISION', 'AUDIT'];
@@ -40,9 +42,9 @@ export interface OpenNcrInput {
 /** Holds planning and preparation place on a whole order, and lift themselves. */
 export const PLANNING_HOLDS: HoldType[] = ['CUSTOMER', 'MATERIAL', 'ENGINEERING'];
 
-/** Planning may lift its own kind of hold on an order; one tied to an NCR waits for the NCR. */
-export const planningMayLift = (h: { type: HoldType; target: HoldTarget; panelId: string | null; ncrId: string | null }) =>
-  h.target === 'PRODUCTION_ORDER' && !h.panelId && !h.ncrId && PLANNING_HOLDS.includes(h.type);
+/** Planning may lift its own kind of hold on an order; one tied to an NCR or an engineering change waits for it. */
+export const planningMayLift = (h: { type: HoldType; target: HoldTarget; panelId: string | null; ncrId: string | null; ecnId: string | null }) =>
+  h.target === 'PRODUCTION_ORDER' && !h.panelId && !h.ncrId && !h.ecnId && PLANNING_HOLDS.includes(h.type);
 
 @Injectable()
 export class QualityService {
@@ -92,7 +94,9 @@ export class QualityService {
     });
   }
 
-  /** The hold itself, for workflows that have already checked the actor (NCR, forward trace). */
+  /** The hold itself, for workflows that have already checked the actor (NCR, forward trace, engineering change). */
+  async holdFor(user: Actor, input: HoldInput) { return this.hold(user, input); }
+
   private async hold(user: Actor, input: HoldInput) {
     const factoryId = factoryOf(user);
     const holdNo = await nextNo(this.prisma, 'hold', 'holdNo', factoryId, 'HLD');
@@ -109,6 +113,12 @@ export class QualityService {
     const h = await this.prisma.hold.findFirst({ where: { id, factoryId } });
     if (!h) throw new NotFoundException(word('Hold not found'));
     if (h.status !== 'ACTIVE') throw new ConflictException(say`${h.holdNo} is already released`);
+    if (h.ecnId) {
+      const ecn = await this.prisma.ecn.findUnique({ where: { id: h.ecnId }, select: { ecnNo: true, status: true } });
+      if (ecn && !['IMPLEMENTED', 'CANCELLED'].includes(ecn.status)) {
+        throw new ConflictException(say`${h.holdNo} waits for the engineering change ${ecn.ecnNo}: it is released when Engineering implements the change`);
+      }
+    }
     if (h.ncrId) {
       const ncr = await this.prisma.ncr.findUnique({ where: { id: h.ncrId } });
       if (ncr && !['CLOSED', 'VERIFICATION', 'DISPOSITIONED', 'CANCELLED'].includes(ncr.status)) {
@@ -120,6 +130,9 @@ export class QualityService {
     this.core.emit('swg.hold.released', { factoryId, title: `${h.holdNo} released`, message: note ?? h.reason, link: '/quality' });
     return { ok: true };
   }
+
+  /** Release holds for a workflow that has already checked the actor (an engineering change implemented or cancelled). */
+  async liftFor(user: Actor, holds: Hold[], note?: string) { for (const h of holds) await this.lift(user, h, note); }
 
   /** The release itself: the record, and the status of what was held follows. */
   private async lift(user: Actor, h: Hold, note?: string) {
@@ -193,6 +206,7 @@ export class QualityService {
     if (!mine.length && !legacy) {
       const others = left.filter(planningMayLift);
       if (others.length) throw new ForbiddenException(say`${o.orderNo} was put on hold by someone else (${others.map((h) => h.holdNo).join(', ')}): it is resumed by whoever placed the hold, or by a role that may release work`);
+      if (left.length && left.every((h) => h.ecnId)) throw new ConflictException(say`${o.orderNo} waits for an engineering change (${left.map((h) => h.holdNo).join(', ')}): the hold is lifted when Engineering implements the change`);
       if (left.length) throw new ConflictException(refusal(say`${o.orderNo} is held by quality or safety: the hold is released from the quality screen`, left.map((h) => say`${h.holdNo} ${word(h.type.toLowerCase())}: ${h.reason}`)));
       throw new ConflictException(say`${o.orderNo} is not on hold`);
     }
@@ -286,21 +300,9 @@ export class QualityService {
     let status: 'IN_REWORK' | 'VERIFICATION' | 'DISPOSITIONED' = 'DISPOSITIONED';
     let rework = null;
     if ((body.disposition === 'REWORK' || body.disposition === 'REPAIR') && ncr.panelId) {
-      const reworkNo = await nextNo(this.prisma, 'reworkOrder', 'reworkNo', factoryId, 'RW');
-      // Client rule (Q8): rework runs on its own work order, charged to the parent work order.
-      const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: ncr.panelId }, include: { productionOrder: true } });
-      const parent = panel.productionOrder;
-      const seq = (await this.prisma.productionOrder.count({ where: { parentOrderId: parent.id } })) + 1;
-      const now = new Date();
-      const rwo = await this.prisma.productionOrder.create({
-        data: {
-          factoryId, orderNo: `${parent.orderNo}-RW${seq}`, salesOrderLineId: parent.salesOrderLineId, familyId: parent.familyId, routingId: parent.routingId,
-          designBomId: parent.designBomId, itpId: parent.itpId, testPlanId: parent.testPlanId, quantity: 1, priority: 1, status: 'RELEASED', releasedAt: now, releasedById: user.id,
-          plannedStart: now, orderType: 'REWORK', department: parent.department, jobNo: parent.jobNo, itemNo: parent.itemNo, parentOrderId: parent.id,
-          prepStatus: 'READY_FOR_PRODUCTION', readinessNote: `Rework of ${panel.serialNo} for ${ncr.ncrNo}`,
-        },
-      });
-      rework = await this.prisma.reworkOrder.create({ data: { factoryId, reworkNo, panelId: ncr.panelId, ncrId: ncr.id, productionOrderId: rwo.id, instruction: body.instruction ?? body.note ?? ncr.title } });
+      const made = await this.reworkFor(user, { panelId: ncr.panelId, ncrId: ncr.id, instruction: body.instruction ?? body.note ?? ncr.title, why: ncr.ncrNo });
+      rework = made.rework;
+      const { panel, parent, rwo } = made;
       status = 'IN_REWORK';
       this.core.emit('swg.rework.required', {
         factoryId, title: `Rework required on ${panel.serialNo}: ${rwo.orderNo}`, message: `${ncr.ncrNo}: ${body.instruction ?? ncr.title}. Charged to ${parent.orderNo}.`,
@@ -327,6 +329,40 @@ export class QualityService {
     return { ncr: updated, rework };
   }
 
+  /**
+   * A rework order on a unit (client rule Q8): the rework runs on a work order
+   * of its own, released at once and charged to the parent work order. Used by
+   * an NCR disposition and by an approved engineering change.
+   */
+  async reworkFor(user: Actor, input: { panelId: string; instruction: string; why: string; ncrId?: string }) {
+    const factoryId = factoryOf(user);
+    const panel = await this.prisma.panelUnit.findFirstOrThrow({ where: { id: input.panelId, factoryId }, include: { productionOrder: true } });
+    const parent = panel.productionOrder;
+    const now = new Date();
+    for (let i = 0; ; i++) {
+      try {
+        const reworkNo = await nextNo(this.prisma, 'reworkOrder', 'reworkNo', factoryId, 'RW');
+        const seq = (await this.prisma.productionOrder.count({ where: { parentOrderId: parent.id } })) + 1;
+        return await this.prisma.$transaction(async (tx) => {
+          const rwo = await tx.productionOrder.create({
+            data: {
+              factoryId, orderNo: `${parent.orderNo}-RW${seq}`, salesOrderLineId: parent.salesOrderLineId, familyId: parent.familyId, routingId: parent.routingId,
+              designBomId: parent.designBomId, itpId: parent.itpId, testPlanId: parent.testPlanId, quantity: 1, priority: 1, status: 'RELEASED', releasedAt: now, releasedById: user.id,
+              plannedStart: now, orderType: 'REWORK', department: parent.department, jobNo: parent.jobNo, itemNo: parent.itemNo, parentOrderId: parent.id,
+              prepStatus: 'READY_FOR_PRODUCTION', readinessNote: `Rework of ${panel.serialNo} for ${input.why}`,
+            },
+          });
+          const rework = await tx.reworkOrder.create({ data: { factoryId, reworkNo, panelId: panel.id, ncrId: input.ncrId, productionOrderId: rwo.id, instruction: input.instruction } });
+          return { rework, rwo, panel, parent };
+        });
+      } catch (e) {
+        // two rework orders numbered in the same moment: number again
+        if (i < 2 && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') continue;
+        throw e;
+      }
+    }
+  }
+
   async completeRework(user: Actor, id: string, body: { note?: string; labourMinutes?: number; materialCostSar?: number }) {
     requirePermission(user, 'production:execute');
     const factoryId = factoryOf(user);
@@ -339,6 +375,12 @@ export class QualityService {
     // The rework work order closes with its hours; reports charge them to the parent order (Q8).
     if (rw.productionOrderId) await this.prisma.productionOrder.update({ where: { id: rw.productionOrderId }, data: { status: 'COMPLETED', completedAt: now } });
     if (rw.ncrId) await this.prisma.ncr.update({ where: { id: rw.ncrId }, data: { status: 'VERIFICATION', dispositionNote: body.note } });
+    // Rework for an engineering change that is already implemented: the unit goes back to work with it.
+    const impact = await this.prisma.ecnImpact.findFirst({ where: { reworkOrderId: id }, include: { ecn: { select: { id: true, ecnNo: true, status: true } } } });
+    if (impact?.ecn.status === 'IMPLEMENTED') {
+      const held = await this.prisma.hold.findMany({ where: { ecnId: impact.ecn.id, panelId: rw.panelId, status: 'ACTIVE' } });
+      for (const h of held) await this.lift(user, h, `${rw.reworkNo} done for ${impact.ecn.ecnNo}`);
+    }
     return { ok: true };
   }
 

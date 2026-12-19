@@ -5355,6 +5355,54 @@
      "optional": true,
      "unique": false,
      "doc": null
+    },
+    {
+     "name": "instruction",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "what to change on units already built (rework instruction)"
+    },
+    {
+     "name": "sourceType",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "ORDER, UNIT or DOCUMENT it was raised from"
+    },
+    {
+     "name": "sourceId",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "implementedById",
+     "type": "String",
+     "ref": "User",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "implementedAt",
+     "type": "DateTime",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "cancelledReason",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
     }
    ],
    "uniques": [
@@ -8043,6 +8091,14 @@
      "optional": false,
      "unique": false,
      "doc": null
+    },
+    {
+     "name": "ecnId",
+     "type": "String",
+     "ref": "Ecn",
+     "optional": true,
+     "unique": false,
+     "doc": "placed by an engineering change; lifted when the change is implemented"
     },
     {
      "name": "status",
