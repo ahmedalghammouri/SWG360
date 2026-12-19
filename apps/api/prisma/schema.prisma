@@ -231,6 +231,7 @@ model Factory {
   documentViewLogs       DocumentViewLog[]       @relation("DocumentViewLog_factory")
   panelLocationEvents    PanelLocationEvent[]    @relation("PanelLocationEvent_factory")
   inventoryLocations     InventoryLocation[]     @relation("InventoryLocation_factory")
+  stockLevels            StockLevel[]            @relation("StockLevel_factory")
   goodsReceipts          GoodsReceipt[]          @relation("GoodsReceipt_factory")
   inventoryUnits         InventoryUnit[]         @relation("InventoryUnit_factory")
   certificates           Certificate[]           @relation("Certificate_factory")
@@ -1186,6 +1187,7 @@ model Item {
   purchaseOrderLines        PurchaseOrderLine[]   @relation("PurchaseOrderLine_item")
   designBomLines            DesignBomLine[]       @relation("DesignBomLine_item")
   holds                     Hold[]                @relation("Hold_item")
+  stockLevels               StockLevel[]          @relation("StockLevel_item")
   goodsReceiptLines         GoodsReceiptLine[]    @relation("GoodsReceiptLine_item")
   inventoryUnits            InventoryUnit[]       @relation("InventoryUnit_item")
   kitLines                  KitLine[]             @relation("KitLine_item")
@@ -3178,6 +3180,7 @@ model InventoryLocation {
 
   factory                            Factory               @relation("InventoryLocation_factory", fields: [factoryId], references: [id], onDelete: Restrict)
   area                               Area?                 @relation("InventoryLocation_area", fields: [areaId], references: [id], onDelete: SetNull)
+  stockLevels                        StockLevel[]          @relation("StockLevel_location")
   goodsReceiptLines                  GoodsReceiptLine[]    @relation("GoodsReceiptLine_location")
   inventoryUnits                     InventoryUnit[]       @relation("InventoryUnit_location")
   kits                               Kit[]                 @relation("Kit_location")
@@ -3187,6 +3190,34 @@ model InventoryLocation {
   @@unique([factoryId, code])
   @@index([areaId])
   @@map("inventory_locations")
+}
+
+/// On-hand quantity of an item at an ERP stock location, from the last stock snapshot the ERP sent. A suggestion for the warehouse confirmation (PP-05), never a reservation.
+model StockLevel {
+  id                   String            @id @default(uuid())
+  factoryId            String
+  itemId               String
+  locationCode         String // ERP subinventory / locator / bin as the ERP names it
+  locationId           String?
+  warehouse            WarehouseType?
+  quantity             Decimal           @db.Decimal(14,3)
+  asOf                 DateTime // time of the ERP snapshot
+  source               IntegrationSystem
+  integrationMessageId String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  factory            Factory             @relation("StockLevel_factory", fields: [factoryId], references: [id], onDelete: Restrict)
+  item               Item                @relation("StockLevel_item", fields: [itemId], references: [id], onDelete: Restrict)
+  location           InventoryLocation?  @relation("StockLevel_location", fields: [locationId], references: [id], onDelete: SetNull)
+  integrationMessage IntegrationMessage? @relation("StockLevel_integrationMessage", fields: [integrationMessageId], references: [id], onDelete: SetNull)
+
+  @@unique([factoryId, itemId, locationCode])
+  @@index([factoryId, asOf])
+  @@index([itemId])
+  @@index([locationId])
+  @@index([integrationMessageId])
+  @@map("stock_levels")
 }
 
 /// Receipt against a PO (Oracle GRN mirrored, MES adds serials and certificates).
@@ -5352,6 +5383,7 @@ enum LegalBasis {
   LEGITIMATE_INTEREST
 }
 
+/// GENERIC_ERP is the neutral profile used until the client picks its ERP; HR is the source of employees and skills.
 enum IntegrationSystem {
   ORACLE_EBS
   ORACLE_FUSION
@@ -5360,6 +5392,8 @@ enum IntegrationSystem {
   TORQUE_TOOL
   ATTENDANCE
   EMAIL
+  GENERIC_ERP
+  HR
 }
 
 enum MessageDirection {
@@ -5508,6 +5542,7 @@ model IntegrationMessage {
 
   factory              Factory               @relation("IntegrationMessage_factory", fields: [factoryId], references: [id], onDelete: Restrict)
   endpoint             IntegrationEndpoint?  @relation("IntegrationMessage_endpoint", fields: [endpointId], references: [id], onDelete: SetNull)
+  stockLevels          StockLevel[]          @relation("StockLevel_integrationMessage")
   materialTransactions MaterialTransaction[] @relation("MaterialTransaction_integrationMessage")
 
   @@index([status, createdAt])

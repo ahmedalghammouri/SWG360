@@ -140,7 +140,7 @@ export interface ApiProblem { status: number; message: string; problems: string[
 
 /** A sentence of the API with numbered blanks and what goes in them (apps/api/src/common/say.ts). */
 interface SaidKey { key: string; vars?: Record<string, string | number | SaidKey> }
-const sayIn = (k: SaidKey): string => {
+export const sayIn = (k: SaidKey): string => {
   const vars: Record<string, unknown> = {};
   // A value from the records (a serial, a position like -K1) keeps its own direction inside an Arabic sentence.
   for (const [n, v] of Object.entries(k.vars ?? {})) vars[n] = v && typeof v === 'object' ? sayIn(v as SaidKey) : isAr() ? `\u2068${v}\u2069` : v;

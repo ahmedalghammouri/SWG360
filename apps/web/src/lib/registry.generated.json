@@ -715,7 +715,9 @@
    "TEST_SET",
    "TORQUE_TOOL",
    "ATTENDANCE",
-   "EMAIL"
+   "EMAIL",
+   "GENERIC_ERP",
+   "HR"
   ],
   "MessageDirection": [
    "INBOUND",
@@ -1706,6 +1708,11 @@
     {
      "name": "inventoryLocations",
      "model": "InventoryLocation",
+     "one": false
+    },
+    {
+     "name": "stockLevels",
+     "model": "StockLevel",
      "one": false
     },
     {
@@ -6436,6 +6443,11 @@
     {
      "name": "holds",
      "model": "Hold",
+     "one": false
+    },
+    {
+     "name": "stockLevels",
+     "model": "StockLevel",
      "one": false
     },
     {
@@ -14249,6 +14261,11 @@
    ],
    "back": [
     {
+     "name": "stockLevels",
+     "model": "StockLevel",
+     "one": false
+    },
+    {
      "name": "goodsReceiptLines",
      "model": "GoodsReceiptLine",
      "one": false
@@ -14274,6 +14291,136 @@
      "one": false
     }
    ]
+  },
+  "StockLevel": {
+   "name": "StockLevel",
+   "delegate": "stockLevel",
+   "table": "stock_levels",
+   "domain": "materials",
+   "doc": "On-hand quantity of an item at an ERP stock location, from the last stock snapshot the ERP sent. A suggestion for the warehouse confirmation (PP-05), never a reservation.",
+   "soft": false,
+   "ts": true,
+   "created": true,
+   "tenant": true,
+   "label": "id",
+   "fields": [
+    {
+     "name": "factoryId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "Factory",
+     "relField": "factory",
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "itemId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "Item",
+     "relField": "item",
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "locationCode",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "ERP subinventory / locator / bin as the ERP names it"
+    },
+    {
+     "name": "locationId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "InventoryLocation",
+     "relField": "location",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "warehouse",
+     "kind": "enum",
+     "type": "WarehouseType",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "quantity",
+     "kind": "scalar",
+     "type": "Decimal",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "asOf",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "time of the ERP snapshot"
+    },
+    {
+     "name": "source",
+     "kind": "enum",
+     "type": "IntegrationSystem",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "integrationMessageId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "IntegrationMessage",
+     "relField": "integrationMessage",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    }
+   ],
+   "uniques": [
+    [
+     "factoryId",
+     "itemId",
+     "locationCode"
+    ]
+   ],
+   "back": []
   },
   "GoodsReceipt": {
    "name": "GoodsReceipt",
@@ -22603,6 +22750,11 @@
    ],
    "uniques": [],
    "back": [
+    {
+     "name": "stockLevels",
+     "model": "StockLevel",
+     "one": false
+    },
     {
      "name": "materialTransactions",
      "model": "MaterialTransaction",

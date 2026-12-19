@@ -135,6 +135,7 @@
    "desc": "Locations, goods receipts, serial and lot inventory units, supplier certificates, kits and the material transaction ledger posted to Oracle.",
    "models": [
     "InventoryLocation",
+    "StockLevel",
     "GoodsReceipt",
     "GoodsReceiptLine",
     "InventoryUnit",
@@ -919,7 +920,9 @@
    "TEST_SET",
    "TORQUE_TOOL",
    "ATTENDANCE",
-   "EMAIL"
+   "EMAIL",
+   "GENERIC_ERP",
+   "HR"
   ],
   "MessageDirection": [
    "INBOUND",
@@ -8728,6 +8731,93 @@
     [
      "factoryId",
      "code"
+    ]
+   ]
+  },
+  {
+   "name": "StockLevel",
+   "table": "stock_levels",
+   "domain": "materials",
+   "doc": "On-hand quantity of an item at an ERP stock location, from the last stock snapshot the ERP sent. A suggestion for the warehouse confirmation (PP-05), never a reservation.",
+   "fields": [
+    {
+     "name": "factoryId",
+     "type": "String",
+     "ref": "Factory",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "itemId",
+     "type": "String",
+     "ref": "Item",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "locationCode",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "ERP subinventory / locator / bin as the ERP names it"
+    },
+    {
+     "name": "locationId",
+     "type": "String",
+     "ref": "InventoryLocation",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "warehouse",
+     "type": "WarehouseType",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "quantity",
+     "type": "Decimal",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "asOf",
+     "type": "DateTime",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "time of the ERP snapshot"
+    },
+    {
+     "name": "source",
+     "type": "IntegrationSystem",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "integrationMessageId",
+     "type": "String",
+     "ref": "IntegrationMessage",
+     "optional": true,
+     "unique": false,
+     "doc": null
+    }
+   ],
+   "uniques": [
+    [
+     "factoryId",
+     "itemId",
+     "locationCode"
     ]
    ]
   },

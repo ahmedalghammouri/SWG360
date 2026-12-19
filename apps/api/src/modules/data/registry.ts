@@ -111,7 +111,7 @@ export function permissionResource(m: ModelMeta): string {
 export const WORKFLOW_ONLY = new Set([
   'User', 'UserSession', 'RolePermission', 'Permission', 'AuditLog', 'ESignature', 'Notification',
   'ScanEvent', 'InstalledComponent', 'TorqueRecord', 'CheckpointResult', 'OperationToolUse', 'GenealogyEdge',
-  'MaterialTransaction', 'IntegrationMessage', 'PanelLocationEvent', 'DocumentViewLog', 'DispatchScan',
+  'MaterialTransaction', 'IntegrationMessage', 'StockLevel', 'PanelLocationEvent', 'DocumentViewLog', 'DispatchScan',
   'TestResult', 'PanelOperation', 'PanelOperationDependency', 'Passport', 'Dossier', 'DossierSection',
   'OperatorPrecheck', 'SafetyAcknowledgement', 'KpiSnapshot', 'CopperOperation', 'CopperMaterialIssue', 'CtRecord',
 ]);

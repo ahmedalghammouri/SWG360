@@ -29,6 +29,10 @@ import { OrdersService } from './orders.service';
 import { OrdersController } from './orders.controllers';
 import { QualityCentreService } from './quality-centre.service';
 import { QualityCentreController } from './quality-centre.controllers';
+import { ConnectionsService } from './integration/connections.service';
+import { MasterDataService } from './integration/master-data.service';
+import { MasterDataExcel } from './integration/master-data.excel';
+import { ErpMasterDataController, IntegrationSetupController } from './integration/integration.controllers';
 import { DashboardController, GenealogyController, ScheduleController, ShopFloorController, TwinController } from './plan.controllers';
 import {
   PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
@@ -45,11 +49,13 @@ import {
     DossierController, PassportController, DispatchController, SafetyController, IntegrationController,
     PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
     ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController, OrdersController, QualityCentreController,
+    ErpMasterDataController, IntegrationSetupController,
   ],
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, ErpService, WatchdogService, DemoFlowService,
     ScheduleService, ShopFloorService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService,
+    MasterDataService, MasterDataExcel, ConnectionsService,
   ],
   exports: [KpiService, MesCore, AnalyticsService, ScheduleService],
 })
