@@ -132,6 +132,7 @@ erDiagram
         String stationId FK
         Boolean pinned
         String note
+        DateTime frozenAt
     }
     OperationLabour {
         String id PK
@@ -389,7 +390,7 @@ Table `panel_operation_dependencies`. Instantiated precedence between traveler o
 
 ## TaskAssignment
 
-Table `task_assignments`. Dispatch and schedule: who works on which operation, where and when; a pinned row is a planner's manual move that the scheduler keeps.
+Table `task_assignments`. Dispatch and schedule: who (a person, or a team any member of which may take it) works on which operation, where and when; a pinned row is a planner's manual move, or a step of an approved day plan, that the scheduler keeps.
 
 | Field | Type | Rules | Meaning |
 |---|---|---|---|
@@ -405,6 +406,7 @@ Table `task_assignments`. Dispatch and schedule: who works on which operation, w
 | stationId | String | FK → Station |  |
 | pinned | Boolean | default false, required |  |
 | note | String |  |  |
+| frozenAt | DateTime |  | the supervisor approved the day's plan: station and start are held until released |
 
 ## OperationLabour
 

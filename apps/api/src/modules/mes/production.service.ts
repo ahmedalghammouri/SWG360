@@ -4,6 +4,7 @@ import type { Department, Prisma, ScanRejectReason, WiringCircuitType } from '@p
 import { MesCore } from './core.service';
 import { FloorService } from './floor.service';
 import { QualityService } from './quality.service';
+import { ScheduleService } from './schedule.service';
 import { type Actor, can, factoryOf, judge, minutesBetween, nextNo, requirePermission, round1 } from './common';
 import { refusal, say, word, type Said } from '../../common/say';
 
@@ -36,7 +37,7 @@ export function nthTag(tag: string, i: number) {
 
 @Injectable()
 export class ProductionService {
-  constructor(private readonly core: MesCore, private readonly floor: FloorService, private readonly quality: QualityService) {}
+  constructor(private readonly core: MesCore, private readonly floor: FloorService, private readonly quality: QualityService, private readonly schedule: ScheduleService) {}
 
   private get prisma() { return this.core.prisma; }
 
@@ -313,26 +314,70 @@ export class ProductionService {
     return { panel, operations, bomLines, installed, torque, documents: docs, scans };
   }
 
-  /** Work waiting at a station: ready and running operations of its type. */
+  /**
+   * Work waiting at a station, in the order of the plan.
+   *
+   * A step whose station is fixed (started here, moved here by the planner, or
+   * held here by the approved day plan) shows only at that station. A step the
+   * schedule has not fixed shows at every station of its area able to do it,
+   * the ones the schedule puts here first. Running and paused steps come first,
+   * then the plan's order (planned start), then order priority.
+   */
   async stationQueue(user: Actor, stationId: string) {
     const factoryId = factoryOf(user);
     const st = await this.prisma.station.findFirst({ where: { id: stationId, factoryId }, include: { area: true } });
     if (!st) throw new NotFoundException('Station not found');
+    const heldElsewhere = { isActive: true, AND: [{ stationId: { not: null } }, { stationId: { not: stationId } }] };
     const ops = await this.prisma.panelOperation.findMany({
       where: {
         factoryId,
         status: { in: ['READY', 'IN_PROGRESS', 'PAUSED', 'BLOCKED'] },
-        OR: [{ stationId }, { stationId: null, areaId: st.areaId, routingOperation: { OR: [{ stationType: st.type }, { stationType: null }] } }],
+        OR: [
+          { stationId },
+          { stationId: null, taskAssignments: { some: { isActive: true, stationId } } },
+          { stationId: null, areaId: st.areaId, routingOperation: { OR: [{ stationType: st.type }, { stationType: null }] }, taskAssignments: { none: heldElsewhere } },
+        ],
         panel: { status: { notIn: ['SCRAPPED', 'SHIPPED'] } },
       },
       include: {
         panel: { include: { productionOrder: { select: { orderNo: true, priority: true, plannedEnd: true } }, holds: { where: { status: 'ACTIVE' } } } },
         stage: true, performedBy: { select: { name: true, nameAr: true } },
+        taskAssignments: {
+          where: { isActive: true }, orderBy: { updatedAt: 'desc' }, take: 1,
+          select: { stationId: true, pinned: true, frozenAt: true, plannedStart: true, employee: { select: { id: true, name: true, nameAr: true } }, team: { select: { id: true, name: true } } },
+        },
       },
       orderBy: [{ status: 'asc' }, { opNo: 'asc' }],
       take: 100,
     });
-    return { station: st, queue: ops };
+    const plan = await this.schedule.compute(factoryId);
+    const planned = new Map(plan.tasks.filter((t) => t.operationId).map((t) => [t.operationId!, t]));
+    const live = (s: string) => (s === 'IN_PROGRESS' ? 0 : s === 'PAUSED' ? 1 : 2);
+    const queue = ops.map(({ taskAssignments, ...o }) => {
+      const ta = taskAssignments[0];
+      const t = planned.get(o.id);
+      const fixed = o.stationId ?? ta?.stationId ?? null;
+      return {
+        ...o,
+        plan: {
+          start: t?.start ?? ta?.plannedStart?.toISOString() ?? null,
+          end: t?.end ?? null,
+          station: t ? { id: t.resourceId, code: t.stationCode } : null,
+          /** the schedule (or a fixed station) puts the step here */
+          here: fixed ? fixed === stationId : t?.resourceId === stationId,
+          /** the station is fixed: started here, a planner's pin or the approved day plan */
+          fixed: !!fixed,
+          held: !!ta?.frozenAt,
+          late: !!t?.late,
+        },
+        assignee: ta?.employee ?? null,
+        team: ta?.team ?? null,
+      };
+    });
+    const at = (x: string | null) => (x ? +new Date(x) : Number.MAX_SAFE_INTEGER);
+    queue.sort((a, b) => live(a.status) - live(b.status) || Number(b.plan.here) - Number(a.plan.here) || at(a.plan.start) - at(b.plan.start)
+      || (a.panel.productionOrder.priority ?? 9) - (b.panel.productionOrder.priority ?? 9) || a.opNo - b.opNo);
+    return { station: st, queue };
   }
 
   private async loadOp(user: Actor, opId: string) {
@@ -392,7 +437,10 @@ export class ProductionService {
     // tools and acknowledges safety before the unit can start.
     if (op.department || op.routingOperation.department) await this.floor.assertReady(user, { panelId: op.panelId, operationId: op.id });
 
-    const stationId = body.stationId ?? op.stationId ?? null;
+    // Without a terminal choice, the step starts where it is fixed: its own station, or the
+    // station the planner moved it to or the approved day plan holds it at.
+    const held = body.stationId || op.stationId ? null : await this.prisma.taskAssignment.findFirst({ where: { operationId: op.id, isActive: true, stationId: { not: null } }, orderBy: { updatedAt: 'desc' }, select: { stationId: true } });
+    const stationId = body.stationId ?? op.stationId ?? held?.stationId ?? null;
     let station = stationId ? await this.prisma.station.findFirst({ where: { id: stationId, factoryId } }) : null;
     // ST-02: the workstation is always recorded. Without a terminal choice, the station of
     // the operation's area for this kind of work is used.
