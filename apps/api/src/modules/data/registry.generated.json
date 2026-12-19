@@ -2965,6 +2965,11 @@
      "one": false
     },
     {
+     "name": "ecnsAsImplementedBy",
+     "model": "Ecn",
+     "one": false
+    },
+    {
      "name": "technicalQueriesAsRaisedBy",
      "model": "TechnicalQuery",
      "one": false
@@ -9365,6 +9370,78 @@
      "unique": false,
      "default": null,
      "doc": null
+    },
+    {
+     "name": "instruction",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "what to change on units already built (rework instruction)"
+    },
+    {
+     "name": "sourceType",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "ORDER, UNIT or DOCUMENT it was raised from"
+    },
+    {
+     "name": "sourceId",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "implementedById",
+     "kind": "ref",
+     "type": "String",
+     "ref": "User",
+     "relField": "implementedBy",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "implementedAt",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "cancelledReason",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
     }
    ],
    "uniques": [
@@ -9387,6 +9464,11 @@
     {
      "name": "technicalQueries",
      "model": "TechnicalQuery",
+     "one": false
+    },
+    {
+     "name": "holds",
+     "model": "Hold",
      "one": false
     }
    ]
@@ -13997,6 +14079,18 @@
      "unique": false,
      "default": null,
      "doc": null
+    },
+    {
+     "name": "ecnId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "Ecn",
+     "relField": "ecn",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "placed by an engineering change; lifted when the change is implemented"
     },
     {
      "name": "status",

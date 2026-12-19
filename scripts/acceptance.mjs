@@ -1695,6 +1695,86 @@ async function planToFloor() {
     rel.ok ? `${rel.data.released} released; audit ${trail.map((a) => a.action).join(', ')}` : msg(rel));
 }
 
+// ═════════════════════════════════════════════════════════════ 16. Engineering change (ECN)
+/** A refusal the screen can say in Arabic: the API sent the sentence with its blanks (common/say.ts). */
+const bilingual = (r) => !!(r.raw?.i18n ?? r.raw?.error?.i18n);
+async function engineeringChange() {
+  // a released order of the demo plant with units already in work
+  const plan = must(await P.planner.get('/production/planning'), 'planning');
+  const order = plan.orders.find((o) => o.orderType !== 'REWORK' && o.status === 'IN_PROGRESS');
+  if (!t(['WS4'], 'A released order with units in work is on the floor', !!order, order?.orderNo ?? 'none')) return;
+  const tr = must(await P.sup.get(`/production/orders/${order.id}`), 'order');
+  const unitId = (tr.panelUnits ?? tr.units ?? [])[0]?.id;
+
+  const op = await P.op1.post('/engineering/ecn', { title: 'x', reason: 'y', orderId: order.id });
+  t(['WS4', 'SOR-17'], 'An operator cannot raise an engineering change', forbidden(op), msg(op));
+  const r = await P.design.post('/engineering/ecn', { title: `Acceptance: outgoing feeder of ${order.orderNo} to 250 A frame`, reason: 'Consultant load schedule revision C', instruction: 'Replace the outgoing breaker with the 250 A frame and re-torque its terminals', ...(unitId ? { panelId: unitId } : { orderId: order.id }) });
+  t(['WS4'], 'Engineering raises the change from a unit of the released order; it opens in impact review', r.ok && r.data.status === 'IMPACT_REVIEW', `${r.data?.ecnNo ?? ''} ${r.data?.status ?? msg(r)}`);
+  must(r, 'raise ECN');
+  const ecn = r.data;
+  const mine = ecn.orders.find((o) => o.id === order.id);
+  const units = mine?.units ?? [];
+  const started = units.filter((u) => u.state === 'started');
+  t(['WS4'], 'The impact lists the order and its units with the step each reached', !!mine && units.length > 0 && started.every((u) => u.reached.done > 0 || u.reached.current),
+    units.map((u) => `${u.serialNo} ${u.state} ${u.reached.done}/${u.reached.total}`).join(', '));
+  t(['WS4'], 'Units already in work are proposed for rework, units not started for the new revision', started.every((u) => u.disposition === 'REWORK') && units.filter((u) => u.state === 'not-started').every((u) => u.disposition === 'NOT_STARTED_ONLY'), units.map((u) => `${u.serialNo} ${u.disposition}`).join(', '));
+
+  const target = started[0] ?? units[0];
+  const wrong = await P.design.put(`/engineering/ecn/${ecn.id}/impact`, { units: [{ panelId: target.id, disposition: target.state === 'started' ? 'NOT_STARTED_ONLY' : 'REWORK' }] });
+  t(['WS4'], 'A disposition that does not fit where the unit stands is refused, in both languages', wrong.status === 400 && bilingual(wrong) && !!wrong.raw?.i18nProblems, msg(wrong));
+  const early = await P.design.post(`/engineering/ecn/${ecn.id}/implement`, { pin: PIN });
+  t(['WS4'], 'A change is not implemented before it is approved, in both languages', early.status === 409 && bilingual(early), msg(early));
+  const nopin = await P.design.post(`/engineering/ecn/${ecn.id}/approve`, {});
+  t(['WS4', 'SOR-17'], 'Approval needs the signature PIN', blocked(nopin), msg(nopin));
+
+  const gate0 = must(await P.sup.get(`/production/orders/${order.id}/gate`), 'gate');
+  const ecnCheck0 = (gate0.checks ?? []).find((c) => c.key === 'ecn');
+  t(['WS4', 'BR-01'], 'The release gate names the open engineering change', !!ecnCheck0 && !ecnCheck0.ok && String(ecnCheck0.detail).includes(ecn.ecnNo), ecnCheck0?.detail ?? 'no ECN check');
+
+  const ap = await P.design.post(`/engineering/ecn/${ecn.id}/approve`, { pin: PIN });
+  t(['WS4'], 'Engineering approves the change with the PIN', ap.ok, ap.ok ? `held ${ap.data.held.join(', ')}; rework ${ap.data.rework.join(', ')}` : msg(ap));
+  must(ap, 'approve ECN');
+  const after = ap.data.ecn;
+  const startedAfter = after.orders.flatMap((o) => o.units).filter((u) => u.disposition === 'REWORK');
+  t(['WS4'], 'Approval holds every unit in work and raises its rework order', startedAfter.length > 0 && startedAfter.every((u) => u.hold?.status === 'ACTIVE' && u.rework), startedAfter.map((u) => `${u.serialNo} ${u.hold?.holdNo} ${u.rework?.reworkNo}`).join(', '));
+  const held = await row('panel_units', { id: startedAfter[0]?.id });
+  t(['WS4', 'BR-12'], 'A held unit cannot go on: its status is on hold', held?.status === 'ON_HOLD', held?.status);
+  const rw = startedAfter[0]?.rework;
+  if (rw) {
+    const rwo = await row('rework_orders', { id: rw.id });
+    const wo = rwo?.productionOrderId ? await row('production_orders', { id: rwo.productionOrderId }) : null;
+    t(['WS4', 'Q-08'], 'The rework runs on its own work order, charged to the order that was changed', wo?.parentOrderId === order.id && wo?.orderType === 'REWORK', wo ? `${wo.orderNo} → ${order.orderNo}` : 'no rework order');
+  }
+  const inbox = await inboxOf('sup');
+  t(['WS4', 'SOR-14'], 'The supervisor hears of the approved change', inbox.includes(ecn.ecnNo), ecn.ecnNo);
+
+  const hold = startedAfter[0]?.hold;
+  if (hold) {
+    const qmRel = await P.qm.post(`/quality/holds/${hold.id}/release`, { pin: PIN, note: 'try' });
+    t(['WS4'], 'Quality cannot lift an engineering-change hold before the change is implemented, in both languages', qmRel.status === 409 && bilingual(qmRel), msg(qmRel));
+  }
+
+  const notYet = await P.design.post(`/engineering/ecn/${ecn.id}/implement`, { pin: PIN });
+  t(['WS4'], 'Implementation waits for the new revision to be approved for construction', notYet.status === 409 && bilingual(notYet), msg(notYet));
+  const pkg = must(await P.design.get(`/production/orders/${order.id}/package`), 'package');
+  t(['WS4', 'UC-011'], 'The approved change opens the package of the released order for the new revision', pkg.ecn?.ecnNo === ecn.ecnNo && pkg.canEdit, `${pkg.ecn?.ecnNo ?? 'closed'} · edit ${pkg.canEdit}`);
+  const docs = pkg.documents.map((d) => ({ docNo: d.docNo, title: d.title, type: d.type, revision: d.revision, customerCode: d.customerCode }));
+  if (docs.length) docs[0].revision = `${docs[0].revision}1`;
+  const saved = await P.design.put(`/production/orders/${order.id}/package`, { documents: docs });
+  t(['WS4', 'UC-011', 'UC-012'], 'The changed drawing is saved as a new revision under the change', saved.ok, docs[0] ? `${docs[0].docNo} rev ${docs[0].revision}` : msg(saved));
+  const afc = await P.design.post(`/production/orders/${order.id}/package/approve`, { pin: PIN });
+  t(['WS4', 'BR-10'], 'The new revision is approved for construction with the PIN', afc.ok, msg(afc));
+  const imp = await P.design.post(`/engineering/ecn/${ecn.id}/implement`, { pin: PIN });
+  t(['WS4'], 'The change is implemented; units waiting for rework stay held until it is done', imp.ok && imp.data.ecn.status === 'IMPLEMENTED' && (!startedAfter.length || imp.data.kept.length > 0), imp.ok ? `released ${imp.data.released.join(', ') || 'none'} · kept ${imp.data.kept.join(', ') || 'none'}` : msg(imp));
+  const out = await rows('integration_messages', { entityId: ecn.id });
+  t(['WS4', 'INT-001'], 'The ERP is told the change is implemented (ECN_IMPLEMENTED, neutral payload)', out.some((m) => m.messageType === 'ECN_IMPLEMENTED' && m.direction === 'OUTBOUND'), out.map((m) => m.messageType).join(', ') || 'no message');
+  if (rw) {
+    must(await P.sup.post(`/quality/rework/${rw.id}/complete`, { note: 'Breaker replaced, terminals torqued' }), 'rework');
+    const h2 = await row('holds', { id: hold.id });
+    t(['WS4', 'UC-029'], 'When the rework is done the unit goes back to work', h2?.status === 'RELEASED', h2?.status);
+  }
+}
+
 // ═════════════════════════════════════════════════════════════ run
 const t0 = Date.now();
 console.log(c.b(`SWG360 requirement acceptance run — job ${S.job} — ${BASE}`));
@@ -1715,6 +1795,7 @@ await chapterRun('12. Reports, dashboards and KPIs (SOR §15)', reporting);
 await chapterRun('13. Security, data and integration (SOR §12, §13, §17)', security);
 await chapterRun('14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)', twin);
 await chapterRun('15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence', planToFloor);
+await chapterRun('16. Engineering change: impact, approval with holds and rework, new revision, implementation (ECN)', engineeringChange);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;

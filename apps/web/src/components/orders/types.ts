@@ -63,6 +63,8 @@ export interface Plate { position: string; designation: string; textEn: string; 
 export interface OrderPackage {
   order: { id: string; orderNo: string; jobNo: string | null; itemNo: string | null; tag: string | null; status: string; prepStatus: string; family: { code: string; name: string; nameAr?: string | null }; quantity: number; packageApprovedAt: string | null };
   locked: 'released' | 'approved' | 'cancelled' | null; canEdit: boolean; canApprove: boolean;
+  /** the approved engineering change the package is changed under, and whether the caller may raise one when it is locked */
+  ecn: { id: string; ecnNo: string; title: string } | null; canRaiseEcn: boolean;
   routing: { code: string; version: number; status: string } | null; itp: { code: string; version: number; status: string } | null; testPlan: { code: string; version: number; status: string } | null;
   bom: { revision: string; status: string; releasedAt: string | null; lines: BomLine[]; wires: WireLine[] } | null;
   documents: PackageDoc[]; missingTypes: string[]; nameplates: Plate[];
