@@ -44,8 +44,10 @@ import { roleKey } from '@/components/swg/form-bits';
 import { useWebSocketStatus } from '@/hooks/use-websocket';
 import { useBreadcrumbStore } from '@/store/breadcrumb-store';
 import { NotificationBell } from './notification-bell';
+import { InboxButton } from './inbox-button';
 
 const breadcrumbLabels: Record<string, string> = {
+  inbox: 'Waiting for me', jobs: 'Job journey',
   apps: 'Apps', cockpit: 'Main dashboard', 'shop-floor': 'Shop floor', twin: 'Digital twin', schedule: 'Production schedule', genealogy: 'Genealogy', hub: 'Operator tablet', orders: 'Orders and planning', wip: 'WIP board', labour: 'Labour tracking',
   station: 'Station terminal', traveler: 'E-traveler', materials: 'Materials & IQC', test: 'Test bay', runs: 'Test runs',
   fat: 'Factory acceptance', quality: 'Quality control centre', ncr: 'NCR', capa: 'CAPA', trace: 'Traceability', databook: 'Data books',
@@ -269,6 +271,9 @@ export function Topbar() {
 
         {/* Theme */}
         <ThemeSwitcher />
+
+        {/* What waits for me */}
+        <InboxButton />
 
         {/* Notifications */}
         <NotificationBell />

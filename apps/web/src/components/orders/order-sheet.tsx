@@ -240,7 +240,7 @@ export function OrderSheet({ order, loading, forecast, base, maxQuantity, onClos
                   <Facts cols={3} items={[
                     [tx('Project'), <span key="p"><Mono>{o.project.code}</Mono> {pick(o.project)}</span>],
                     [tx('Customer'), pick(o.customer) || '—'],
-                    [tx('Job / item'), o.jobNo ? <Mono key="j">{o.jobNo} / {o.itemNo}</Mono> : '—'],
+                    [tx('Job / item'), o.jobNo ? <Link key="j" href={`/jobs/${encodeURIComponent(o.jobNo)}`} className="underline underline-offset-2" title={tx('Job journey')}><Mono>{o.jobNo} / {o.itemNo}</Mono></Link> : '—'],
                     [tx('PRIF'), o.prifNo ? <Mono key="f">{o.prifNo}</Mono> : '—'],
                     [tx('Routing'), <span key="r" className="inline-flex items-center gap-1.5"><Mono>{o.routing.code}</Mono><StatusPill status={o.routing.status} /></span>],
                     [tx('Source'), o.fromErp ? tx('Received from the ERP') : tx('Entered by hand')],

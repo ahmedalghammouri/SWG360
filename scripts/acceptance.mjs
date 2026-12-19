@@ -1880,6 +1880,124 @@ async function masterData() {
   t(['INT-001', 'GAP-4', 'G-02'], 'Integration readiness checklist: ERP, mapping, endpoint, test, live, outbox and master data', ['erp-chosen', 'erp-mapped', 'endpoint', 'connection', 'live', 'outbox', 'items', 'customers', 'projects', 'employees', 'stock'].every((k) => k in by) && by['erp-mapped'].ok && by.items.ok && by.stock.ok && typeof rd.ready === 'boolean', rd.checks.map((c) => `${c.key}:${c.ok ? 'ok' : 'open'}`).join(' '));
 }
 
+// ═════════════════════════════════════════════════════════════ 18. Role inbox and Job journey
+/**
+ * Every role sees what waits for it now, read from the records each flow keeps,
+ * and anyone can follow one Job end to end. A job of its own goes through
+ * preparation; at each step the inbox of the role whose turn it is shows it,
+ * and the journey names the gate and who it waits on.
+ */
+async function inboxJourney() {
+  const inbox = async (who) => must(await P[who].get('/me/inbox'), `inbox ${who}`);
+  const journey = async (job) => must(await P.sup.get(`/jobs/${job}`), 'journey');
+  const has = (box, kind, ref) => box.items.find((i) => i.kind === kind && (!ref || i.ref === ref || i.title.includes(ref)));
+  const job = String(20000 + (Math.floor(Date.now() / 1000) % 5000));
+  const sample = must(await P.mp.get('/erp/sample'), 'ERP sample');
+  const payload = JSON.parse(JSON.stringify(sample));
+  payload.jobNo = job;
+  payload.title = `Inbox job ${job}`;
+  // the sample copies the newest order of the plant; an earlier chapter may leave one without a name plate schedule
+  payload.items = payload.items.slice(0, 1).map((it) => ({
+    ...it, tag: `INB-${job}-SG-401`,
+    nameplates: it.nameplates?.length ? it.nameplates : [{ position: 'PANEL', designation: 'NP-01', textEn: `INB-${job}-SG-401 incomer`, quantity: 1 }],
+    busbar: it.busbar ? { ...it.busbar, drawingControlNo: `DCN-${job}-${it.itemNo}-BB1` } : undefined,
+    documents: (it.documents ?? []).map((d) => ({ ...d, docNo: `${job}-${it.itemNo}-${d.type}` })),
+  }));
+  must(await P.mp.post('/erp/inbound/work-orders', payload), 'inbound');
+  const [order] = await rows('production_orders', { jobNo: job });
+  const wo = order.orderNo;
+
+  // the shape every item has
+  const sup0 = await inbox('sup');
+  t(['GAP-3', 'SOR-9'], 'GET /me/inbox answers each item with its link, age, due date and who it waits on, in both languages',
+    sup0.items.length > 0 && sup0.items.every((i) => i.link?.startsWith('/') && i.since && typeof i.ageHours === 'number' && 'due' in i && i.waitsOn && i.i18n?.key && i.title),
+    `${sup0.counts.total} item(s) for the supervisor: ${Object.entries(sup0.counts.byKind).map(([k, n]) => `${k} ${n}`).join(', ')}`);
+
+  // 1. the package waits for the supervisor, and for nobody on the floor
+  const pr = has(sup0, 'package-review', wo);
+  t(['GAP-3', 'PP-03', 'UC-007'], `The production supervisor's inbox shows the package review of ${wo}`, pr && pr.link === `/preparation?id=${order.id}` && pr.jobNo === job, pr ? `${pr.title} → ${pr.link}` : 'not in the inbox');
+  const op = await inbox('op1');
+  t(['GAP-3', 'SOR-17'], 'An operator does not see the package review; their inbox holds only their own tasks', !has(op, 'package-review', wo) && op.items.every((i) => i.kind === 'task' && i.mine), `${op.counts.total} task(s) of their own`);
+  const viewer = await inbox('viewer');
+  t(['GAP-3', 'SOR-17'], 'A read-only role has nothing waiting for it', viewer.counts.total === 0, `${viewer.counts.total} item(s)`);
+  const j0 = await journey(job);
+  t(['GAP-3', 'PP-01'], 'The journey shows the PRIF, the work order and its gate: package review, waiting on the production supervisor',
+    !!j0.prif?.prifNo && j0.orders.length === 1 && j0.orders[0].gate.key === 'package-review' && j0.orders[0].gate.waitsOn === 'Production supervisor',
+    `${j0.prif?.prifNo ?? 'no PRIF'} · ${j0.orders.map((o) => `${o.orderNo}: ${o.gate.label} (${o.gate.waitsOn})`).join('; ')}`);
+  const unknown = await P.sup.get('/jobs/NO-SUCH-JOB-1');
+  t(['GAP-3'], 'An unknown job is answered as not found, in words', unknown.status === 404, msg(unknown));
+
+  // 2. approved: the material requests wait for the warehouse
+  must(await P.sup.post(`/prep/orders/${order.id}/review`, { decision: 'APPROVE', pin: PIN }), 'review');
+  const reqs = await rows('material_requests', { productionOrderId: order.id });
+  const wh = await inbox('wh');
+  const sup1 = await inbox('sup');
+  t(['GAP-3', 'PP-04', 'PP-05'], 'The warehouse inbox shows every material request of the order; the review left the supervisor’s inbox',
+    reqs.length > 0 && reqs.every((r) => has(wh, 'material-confirm', r.mrNo)) && !has(sup1, 'package-review', wo), `${reqs.map((r) => r.mrNo).join(', ')} for the warehouse`);
+  const j1 = await journey(job);
+  t(['GAP-3', 'PP-05'], 'The journey moves on: the gate is the warehouse confirmation', j1.orders[0].gate.key === 'material-confirm' && j1.orders[0].gate.waitsOn === 'Warehouse' && j1.orders[0].phases.find((p) => p.key === 'package')?.state === 'done', j1.orders[0].gate.label);
+
+  // 3. a short line: the shortage waits for the material planner
+  let shortLine = null;
+  for (const r of reqs) {
+    for (const l of await rows('material_request_lines', { requestId: r.id })) {
+      const qty = Number(l.requiredQty ?? 2);
+      const short = !shortLine && qty >= 2;
+      if (short) shortLine = l;
+      must(await P.wh.post(`/prep/lines/${l.id}`, short ? { availability: 'PARTIAL', confirmedQty: Math.floor(qty / 2), storageLocation: 'WH-A01' } : { availability: 'AVAILABLE', confirmedQty: qty, storageLocation: 'WH-A01' }), 'line');
+    }
+    must(await P.wh.post(`/prep/requests/${r.id}/confirm`), 'confirm');
+  }
+  await P.mat.post(`/prep/orders/${order.id}/evaluate`);
+  const shortages = await rows('shortage_items', { productionOrderId: order.id });
+  const mat = await inbox('mat');
+  t(['GAP-3', 'PP-09', 'PP-10'], 'The material planner’s inbox shows the shortage to plan', shortages.length > 0 && shortages.every((s) => mat.items.some((i) => i.kind === 'shortage-plan' && i.id === s.id)), `${shortages.length} shortage(s); ${mat.counts.byKind['shortage-plan'] ?? 0} to plan`);
+  const j2 = await journey(job);
+  t(['GAP-3', 'PP-09'], 'The journey names the shortage and the material planner', j2.orders[0].gate.key === 'shortage' && j2.orders[0].gate.waitsOn === 'Material planner', j2.orders[0].gate.label);
+
+  // 4. resolved: readiness waits for the supervisor
+  for (const s of shortages) {
+    must(await P.mat.post(`/prep/shortages/${s.id}/plan`, { replenishment: 'PURCHASE_REQUEST', ref: `PR-${job}`, eta: new Date(Date.now() + DAY).toISOString() }), 'plan');
+    must(await P.mat.post(`/prep/shortages/${s.id}/resolve`), 'resolve');
+  }
+  const sup2 = await inbox('sup');
+  const mat2 = await inbox('mat');
+  t(['GAP-3', 'PP-11'], 'Readiness approval then waits in the supervisor’s inbox; the shortage left the planner’s', !!has(sup2, 'readiness-approval', wo) && !shortages.some((s) => mat2.items.some((i) => i.id === s.id)), has(sup2, 'readiness-approval', wo)?.title ?? 'not in the inbox');
+
+  // 5. released: the journey reaches manufacturing
+  must(await P.sup.post(`/prep/orders/${order.id}/approve`, { pin: PIN, note: 'Inbox chapter' }), 'approve');
+  const j3 = await journey(job);
+  const o3 = j3.orders[0];
+  const u3 = o3.units[0];
+  t(['GAP-3', 'UC-002', 'UC-074'], 'After release the journey lists the unit with its stages in routing order and where it stands',
+    ['package', 'material', 'release'].every((k) => o3.phases.find((p) => p.key === k)?.state === 'done') && !!u3 && u3.stages.length > 3 && u3.stages.every((s, i, a) => !i || s.code !== a[i - 1].code),
+    u3 ? `${u3.serialNo}: ${u3.stages.map((s) => s.code).join(' → ')}; now ${u3.gate.label} (${u3.gate.waitsOn})` : 'no unit');
+  if (u3?.gate.key === 'customer-tag') {
+    const qc = await inbox('qc');
+    t(['GAP-3', 'Q-33'], 'The unit waits for the customer tag, and the QC inspector’s inbox shows it', !!has(qc, 'customer-tag', u3.serialNo), has(qc, 'customer-tag', u3.serialNo)?.title ?? 'not in the inbox');
+  }
+  t(['GAP-3', 'TWIN-10'], 'Planned finish stands beside the forecast finish of the plant forecast', !!o3.plannedEnd && (!j3.forecast.available || !!o3.forecast?.finish), `planned ${o3.plannedEnd?.slice(0, 10)}, forecast ${o3.forecast?.finish?.slice(0, 10) ?? 'n/a'} (safe ${o3.forecast?.safe?.slice(0, 10) ?? 'n/a'})`);
+  const list = must(await P.sup.get(`/jobs${qs({ q: job })}`), 'jobs');
+  t(['GAP-3'], 'The job is found by its number in the job list', list.jobs.some((x) => x.jobNo === job), `${list.jobs.length} match(es)`);
+
+  // the inbox agrees with each flow's own screen
+  const pending = must(await P.mech.get('/floor/approvals'), 'approvals');
+  const mech = await inbox('mech');
+  const mine = pending.filter((o) => o.department === 'MECHANICAL');
+  t(['GAP-3', 'UC-016'], 'A department leader sees the stage approvals of their own department, the same as the approvals screen',
+    mech.items.filter((i) => i.kind === 'stage-approval').length === mine.length && mech.items.filter((i) => i.kind === 'stage-approval').every((i) => i.waitsOn === 'Mechanical leader'),
+    `${mine.length} mechanical of ${pending.length} pending`);
+  const centre = must(await P.qm.get('/quality/centre'), 'centre');
+  const qm = await inbox('qm');
+  t(['GAP-3', 'UC-063'], 'The quality manager sees the same NCRs waiting for a disposition as the quality centre', (qm.counts.byKind['ncr-disposition'] ?? 0) === centre.counts.awaitingDisposition, `${centre.counts.awaitingDisposition} waiting`);
+  const op1 = await inbox('op1');
+  t(['GAP-3', 'UC-010'], 'An operator sees the tasks assigned to them, each opening the unit on the tablet', op1.items.every((i) => i.kind === 'task' && i.mine && i.link.startsWith('/hub/unit/')), `${op1.counts.byKind.task ?? 0} task(s) for operator1: ${op1.items.slice(0, 2).map((i) => i.title).join('; ')}`);
+  const t0 = Date.now();
+  await inbox('admin');
+  const ms = Date.now() - t0;
+  t(['GAP-3', 'SOR-16'], 'The whole inbox of an administrator answers in under two seconds', ms < 2000, `${ms} ms`);
+}
+
 // ═════════════════════════════════════════════════════════════ run
 const t0 = Date.now();
 console.log(c.b(`SWG360 requirement acceptance run — job ${S.job} — ${BASE}`));
@@ -1902,6 +2020,7 @@ await chapterRun('14. Digital twin of the plant (live floor, layout drawing, rep
 await chapterRun('15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence', planToFloor);
 await chapterRun('16. Engineering change: impact, approval with holds and rework, new revision, implementation (ECN)', engineeringChange);
 await chapterRun('17. ERP-neutral integration and master data (gap 4)', masterData);
+await chapterRun('18. Role inbox and Job journey (what waits for whom, one Job end to end)', inboxJourney);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;

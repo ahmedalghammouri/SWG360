@@ -9,7 +9,7 @@ import {
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box } from 'lucide-react';
+  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box, Inbox, Route } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -22,6 +22,7 @@ import { filterNavByModule, useModules } from '@/lib/plant';
 import { roleKey } from '@/components/swg/form-bits';
 import { ADMIN_GROUPS, ADMIN_MODULES, ADMIN_OVERVIEW, pageNeed } from '@/components/swg/admin';
 import { api } from '@/services/api.client';
+import { useInbox } from '@/lib/inbox';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -52,6 +53,7 @@ interface NavItem {
  */
 const navItems: NavItem[] = [
   { label: 'Apps', href: '/apps', icon: Grip },
+  { label: 'Waiting for me', href: '/inbox', icon: Inbox, dynamicKey: 'inbox', badgeVariant: 'default' },
   { section: 'Monitor', label: 'Monitor' },
   { label: 'Main dashboard', href: '/cockpit', icon: Gauge, badge: 'Live', badgeVariant: 'default' },
   { label: 'Shop floor', href: '/shop-floor', icon: Factory, badge: 'Live', badgeVariant: 'default' },
@@ -64,6 +66,7 @@ const navItems: NavItem[] = [
       { label: 'Orders and planning', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
       { label: 'Production preparation', href: '/preparation', icon: PackageSearch },
       { label: 'Engineering changes', href: '/engineering/ecn', icon: GitPullRequest },
+      { label: 'Job journey', href: '/jobs', icon: Route },
       { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },
       { label: 'Labour tracking', href: '/labour', icon: Clock },
     ],
@@ -168,8 +171,11 @@ function useSidebarCounts(): Record<string, number> {
     queryFn: () => api.get<{ checks: Array<{ ok: boolean; level: string }> }>('/plant/readiness'),
     enabled: canSetUp, retry: false, staleTime: 60_000,
   });
+  // what waits for the user now, the same list as the header and the /inbox page
+  const inbox = useInbox();
   const k = data?.kpis ?? {};
   return {
+    inbox: inbox.data?.counts.total ?? 0,
     blockedOrders: data?.orders?.blocked ?? 0,
     wipPanels: k.wipPanels ?? 0,
     openAndon: k.openAndon ?? 0,
