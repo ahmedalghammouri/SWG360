@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils';
 import { api } from '@/services/api.client';
 import { useLocale } from '@/lib/use-locale';
 import { routePermission } from '@/lib/nav-permissions';
+import { adminCrumb } from '@/components/swg/admin';
 import { roleKey } from '@/components/swg/form-bits';
 import { useWebSocketStatus } from '@/hooks/use-websocket';
 import { useBreadcrumbStore } from '@/store/breadcrumb-store';
@@ -54,12 +55,6 @@ const breadcrumbLabels: Record<string, string> = {
   preparation: 'Production preparation', copper: 'Copper and busbar shop', approvals: 'Approvals and shift handover',
   equipment: 'Equipment and calibration', iqi: 'Integrated quality inspection', shipping: 'Shipping preparation',
   dashboards: 'Department dashboards', kpis: 'KPIs', reports: 'Reports', insights: 'Insights',
-};
-
-/** Inside Administration the same words name other screens (Quality is the quality setup there). */
-const adminLabels: Record<string, string> = {
-  admin: 'Administration', plant: 'Plant', people: 'People', users: 'Users', roles: 'Roles', process: 'Process',
-  quality: 'Quality setup', business: 'Customers and items', modules: 'Modules',
 };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,7 +75,8 @@ function Breadcrumb() {
     <nav className="flex items-center gap-1.5 text-sm min-w-0">
       {segments.map((seg, i) => {
         // Resolve label: dynamic store (e.g. JO title) → static map → titlecase → "Details" for bare UUIDs
-        const fixed = (segments[0] === 'admin' && adminLabels[seg]) || breadcrumbLabels[seg];
+        // Inside Administration the same words name other screens (Quality is the quality setup there).
+        const fixed = (segments[0] === 'admin' && adminCrumb('/' + segments.slice(0, i + 1).join('/'))) || breadcrumbLabels[seg];
         const label =
           dynamicLabels[seg] ||
           (fixed ? tswg(fixed, { keySeparator: false, nsSeparator: false, defaultValue: fixed }) : undefined) ||

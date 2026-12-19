@@ -48,6 +48,11 @@ const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/users': 'users:read',
   // Administration opens for anyone who manages a part of the plant; each section checks its own permission.
   '/admin': ['admin:read', 'plant:write', 'workforce:write', 'config:write', 'master:write', 'users:read', 'rbac:manage'],
+  '/admin/plant': 'plant:read',
+  '/admin/people': 'workforce:read',
+  '/admin/process': 'config:read',
+  '/admin/quality': 'config:read',
+  '/admin/business': 'master:read',
   '/admin/users': 'users:read',
   '/admin/roles': 'rbac:manage',
   '/admin/modules': 'admin:read',

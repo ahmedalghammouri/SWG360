@@ -390,13 +390,13 @@ export class SetupService implements OnModuleInit {
     });
 
     const checks = [
-      item('areas', 'plant', 'required', 'Bays and zones', areas > 0, areas ? say('{{n}} bays', { n: areas }) : say('No bay yet. Add the bays of the plant'), '/admin/plant?tab=bays', areas),
-      item('stations', 'plant', 'required', 'Workstations', stations.length > 0, stations.length ? say('{{n}} workstations', { n: stations.length }) : say('No workstation yet. Operators work at workstations'), '/admin/plant?tab=stations', stations.length),
+      item('areas', 'plant', 'required', 'Bays and zones', areas > 0, areas ? say('{{n}} bays', { n: areas }) : say('No bay yet. Add the bays of the plant'), '/admin/plant/bays', areas),
+      item('stations', 'plant', 'required', 'Workstations', stations.length > 0, stations.length ? say('{{n}} workstations', { n: stations.length }) : say('No workstation yet. Operators work at workstations'), '/admin/plant/stations', stations.length),
       item('hours', 'plant', 'required', 'Working hours', !!dayShift, dayShift ? say('{{start}} to {{end}}', { start: dayShift.startTime, end: dayShift.endTime }) : say('No day shift. The schedule plans against it'), '/admin/plant'),
-      item('locations', 'plant', 'recommended', 'Stock locations', locations > 0, locations ? say('{{n}} locations', { n: locations }) : say('No stock location yet'), '/admin/plant?tab=locations', locations),
+      item('locations', 'plant', 'recommended', 'Stock locations', locations > 0, locations ? say('{{n}} locations', { n: locations }) : say('No stock location yet'), '/admin/plant/locations', locations),
 
       item('employees', 'people', 'required', 'Employees', employees > 0, employees ? say('{{n}} employees', { n: employees }) : say('No employee yet. Work is booked to employees'), '/admin/people', employees),
-      item('teams', 'people', 'recommended', 'Teams', teams > 0, teams ? say('{{n}} teams', { n: teams }) : say('No team yet'), '/admin/people?tab=teams', teams),
+      item('teams', 'people', 'recommended', 'Teams', teams > 0, teams ? say('{{n}} teams', { n: teams }) : say('No team yet'), '/admin/people/teams', teams),
       item('planner', 'people', 'required', 'A planner can sign in', planners > 0, planners ? say('{{n}} planning sign-ins', { n: planners }) : say('No planner, master planner or production manager sign-in'), '/admin/users', planners),
       item('quality', 'people', 'required', 'Quality can sign in', quality > 0, quality ? say('{{n}} quality sign-ins', { n: quality }) : say('No quality sign-in. Inspections and NCRs need one'), '/admin/users', quality),
       item('supervisor', 'people', 'required', 'A supervisor can sign in', supervisors > 0, supervisors ? say('{{n}} supervising sign-ins', { n: supervisors }) : say('No supervisor or department leader sign-in'), '/admin/users', supervisors),
@@ -407,23 +407,23 @@ export class SetupService implements OnModuleInit {
       item('familyRouting', 'process', 'required', 'Every family has a routing', families > 0 && familiesNoRouting.length === 0,
         familiesNoRouting.length ? say('No default routing: {{list}}', { list: familiesNoRouting.map((x) => x.code).join(', ') }) : families ? say('Each family has its default routing') : say('No product family yet'), '/admin/process', familiesNoRouting.length),
       item('routings', 'process', 'required', 'Approved routings with steps', routings.length > 0 && emptyRoutings.length === 0,
-        !routings.length ? say('No approved routing') : emptyRoutings.length ? say('No steps: {{list}}', { list: emptyRoutings.join(', ') }) : say('{{n}} approved routings', { n: routings.length }), '/admin/process?tab=routings', routings.length),
+        !routings.length ? say('No approved routing') : emptyRoutings.length ? say('No steps: {{list}}', { list: emptyRoutings.join(', ') }) : say('{{n}} approved routings', { n: routings.length }), '/admin/process/routings', routings.length),
       item('routingStations', 'process', 'required', 'Every routing step has a workstation', routingOps.length > 0 && orphan.length === 0,
-        orphan.length ? say('{{n}} steps have no matching workstation ({{list}})', { n: orphan.length, list: orphanRoutings.join(', ') }) : routingOps.length ? say('Each step can be worked at a station') : say('No routing steps yet'), '/admin/plant?tab=stations', orphan.length),
-      item('skills', 'process', 'recommended', 'Skills', skills > 0, skills ? say('{{n}} skills', { n: skills }) : say('No skill defined'), '/admin/people?tab=skills', skills),
+        orphan.length ? say('{{n}} steps have no matching workstation ({{list}})', { n: orphan.length, list: orphanRoutings.join(', ') }) : routingOps.length ? say('Each step can be worked at a station') : say('No routing steps yet'), '/admin/plant/stations', orphan.length),
+      item('skills', 'process', 'recommended', 'Skills', skills > 0, skills ? say('{{n}} skills', { n: skills }) : say('No skill defined'), '/admin/people/skills', skills),
       item('tools', 'process', 'recommended', 'Calibrated tools', tools > 0 && toolsOverdue === 0,
-        !tools ? say('No tool registered') : toolsOverdue ? say('{{n}} tools are overdue for calibration', { n: toolsOverdue }) : say('{{n}} tools, none overdue', { n: tools }), '/admin/process?tab=tools', tools),
+        !tools ? say('No tool registered') : toolsOverdue ? say('{{n}} tools are overdue for calibration', { n: toolsOverdue }) : say('{{n}} tools, none overdue', { n: tools }), '/admin/process/tools', tools),
 
       item('checkpoints', 'quality', 'required', 'Checkpoints', checkpoints > 0, checkpoints ? say('{{n}} checkpoints', { n: checkpoints }) : say('No checkpoint. Quality checks are built from them'), '/admin/quality', checkpoints),
-      item('itp', 'quality', 'recommended', 'Approved inspection and test plan', itps > 0, itps ? say('{{n}} approved plans', { n: itps }) : say('No approved inspection and test plan'), '/admin/quality?tab=itps', itps),
-      item('testPlan', 'quality', 'required', 'Approved test plan', testPlans > 0, testPlans ? say('{{n}} approved test plans', { n: testPlans }) : say('No approved test plan. The test bay needs one'), '/admin/quality?tab=tests', testPlans),
-      item('defects', 'quality', 'recommended', 'Defect codes', defectCodes > 0, defectCodes ? say('{{n}} defect codes', { n: defectCodes }) : say('No defect code for NCRs'), '/admin/quality?tab=defects', defectCodes),
+      item('itp', 'quality', 'recommended', 'Approved inspection and test plan', itps > 0, itps ? say('{{n}} approved plans', { n: itps }) : say('No approved inspection and test plan'), '/admin/quality/itps', itps),
+      item('testPlan', 'quality', 'required', 'Approved test plan', testPlans > 0, testPlans ? say('{{n}} approved test plans', { n: testPlans }) : say('No approved test plan. The test bay needs one'), '/admin/quality/tests', testPlans),
+      item('defects', 'quality', 'recommended', 'Defect codes', defectCodes > 0, defectCodes ? say('{{n}} defect codes', { n: defectCodes }) : say('No defect code for NCRs'), '/admin/quality/defects', defectCodes),
       item('reasons', 'quality', 'required', 'Waiting and andon reasons', waitCodes > 0 && andonCodes > 0,
-        waitCodes && andonCodes ? say('{{waiting}} waiting reasons, {{andon}} andon reasons', { waiting: waitCodes, andon: andonCodes }) : say('Operators need reasons to pause and to call for help'), '/admin/process?tab=reasons', waitCodes + andonCodes),
+        waitCodes && andonCodes ? say('{{waiting}} waiting reasons, {{andon}} andon reasons', { waiting: waitCodes, andon: andonCodes }) : say('Operators need reasons to pause and to call for help'), '/admin/process/reasons', waitCodes + andonCodes),
 
       item('customers', 'business', 'required', 'Customers', customers > 0, customers ? say('{{n}} customers', { n: customers }) : say('No customer yet. An order belongs to a customer project'), '/admin/business', customers),
-      item('projects', 'business', 'required', 'Open projects', projects > 0, projects ? say('{{n}} open projects', { n: projects }) : say('No open project yet'), '/admin/business?tab=projects', projects),
-      item('items', 'business', 'recommended', 'Items and materials', items > 0, items ? say('{{n}} items', { n: items }) : say('No item yet. Bills of material and stock need items'), '/admin/business?tab=items', items),
+      item('projects', 'business', 'required', 'Open projects', projects > 0, projects ? say('{{n}} open projects', { n: projects }) : say('No open project yet'), '/admin/business/projects', projects),
+      item('items', 'business', 'recommended', 'Items and materials', items > 0, items ? say('{{n}} items', { n: items }) : say('No item yet. Bills of material and stock need items'), '/admin/business/items', items),
       item('kpis', 'business', 'recommended', 'KPI catalogue', kpis > 0, kpis ? say('{{n}} KPIs', { n: kpis }) : say('No KPI defined'), '/kpis', kpis),
     ];
 

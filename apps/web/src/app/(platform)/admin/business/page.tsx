@@ -4,7 +4,7 @@
 import { Building2, FolderKanban, Package, Ruler, Shapes, Stamp, Truck } from 'lucide-react';
 
 import { Manage } from '@/components/swg/manage';
-import { AdminGuard, TabBar, useUrlTab } from '@/components/swg/admin';
+import { AdminGuard, useAdminTab } from '@/components/swg/admin';
 
 const TABS = ['customers', 'projects', 'suppliers', 'items', 'classes', 'units', 'makers'] as const;
 
@@ -12,19 +12,10 @@ const PROJECT_FIELDS = ['code', 'name', 'nameAr', 'endUser', 'consultant', 'site
 const PROJECT_LABELS = { customerId: 'Customer', endUser: 'End user', siteLocation: 'Site', fatRequired: 'Factory acceptance test', witnessRequired: 'Customer witnesses tests', penaltyClause: 'Late-delivery penalty', dossierTemplate: 'Data book template' };
 
 export default function AdminBusinessPage() {
-  const [tab, setTab] = useUrlTab(TABS, 'customers');
+  const tab = useAdminTab('/admin/business', TABS, 'customers');
   return (
     <AdminGuard need={['master:read']}>
       <div className="space-y-4">
-        <TabBar value={tab} onChange={setTab} tabs={[
-          { key: 'customers', label: 'Customers', icon: Building2 },
-          { key: 'projects', label: 'Projects', icon: FolderKanban },
-          { key: 'suppliers', label: 'Suppliers', icon: Truck },
-          { key: 'items', label: 'Items', icon: Package },
-          { key: 'classes', label: 'Item classes', icon: Shapes },
-          { key: 'units', label: 'Units', icon: Ruler },
-          { key: 'makers', label: 'Manufacturers', icon: Stamp },
-        ]} />
         {tab === 'customers' && (
           <Manage
             resource="customers" title="Customers" icon={Building2} noun="customer"
