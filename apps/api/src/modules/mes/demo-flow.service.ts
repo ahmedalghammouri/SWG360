@@ -17,6 +17,8 @@ import { SafetyService } from './safety.service';
 import { ScheduleService } from './schedule.service';
 import { ErpService, type ErpWorkOrderFeed } from './erp.service';
 import { CopperService } from './copper.service';
+import { guideMediaDir } from '../setup/library/load-guides';
+import { type Iv, merge, intersect, subtract, minutesOf } from './oee.calc';
 import { GuideService } from './guide.service';
 import { samplePhoto } from '../setup/library/load-guides';
 
@@ -104,7 +106,8 @@ export class DemoFlowService implements OnApplicationBootstrap {
 
   onApplicationBootstrap() {
     if ((process.env.DEMO_FLOW ?? 'on').toLowerCase() === 'off') return;
-    setTimeout(() => void this.runIfPending().catch((e) => this.log.error(`Demo flow stopped: ${e?.message ?? e}`)), 1500);
+    // After the flow, one pulse at once: a restart in the middle of the shift brings the floor up without waiting for the next tick.
+    setTimeout(() => void this.runIfPending().then(() => this.shiftPulse()).catch((e) => this.log.error(`Demo flow stopped: ${e?.message ?? e}`)), 1500);
   }
 
   async runIfPending() {
@@ -129,6 +132,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
     }
     await this.spreadTimes(panels);
     await this.retimeCopper();
+    await this.planCopperDays(factoryId, Date.now() - 45 * DAY, Date.now());
     await this.giveNextTasks(factoryId);
     this.log.log(`Demo flow done in ${Math.round((Date.now() - t0) / 1000)} s${this.failures.length ? `; ${this.failures.length} step(s) failed: ${this.failures.join(' | ')}` : ''}`);
     return { ran: true, failures: this.failures };
@@ -149,14 +153,14 @@ export class DemoFlowService implements OnApplicationBootstrap {
     for (const p of [p1, p2]) await this.build(p, 270);
     for (const p of [p1, p2]) await this.iqi(p);
     const project = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: p1 }, include: { productionOrder: { include: { salesOrderLine: { include: { salesOrder: true } } } } } });
-    const fat = await this.step('FAT-1 schedule', () => this.test.scheduleFat(this.as('quality.engineer'), { projectId: project.productionOrder.salesOrderLine.salesOrder.projectId, panelIds: [p1, p2], scheduledAt: new Date().toISOString(), customerWitness: 'Utility inspector (sample)', leadId: this.as('quality.engineer').id }));
+    const fat = await this.step('FAT-1 schedule', () => this.test.scheduleFat(this.as('quality.engineer'), { projectId: project.productionOrder.salesOrderLine.salesOrder.projectId, panelIds: [p1, p2], scheduledAt: new Date().toISOString(), customerWitness: 'Eng. Saad Al-Harbi (utility inspector)', leadId: this.as('quality.engineer').id }));
     if (fat) {
       await this.step('FAT-1 start', () => this.test.startFat(this.as('quality.engineer'), fat.id));
       await this.fatTests([p1, p2]);
       await this.step('FAT-1 result 001', () => this.test.fatResult(this.as('quality.engineer'), fat.id, { panelId: p1, result: 'PASS' }));
       await this.step('FAT-1 result 002', () => this.test.fatResult(this.as('quality.engineer'), fat.id, { panelId: p2, result: 'PASS' }));
       await this.step('FAT-1 finding', () => this.test.punch(this.as('quality.engineer'), fat.id, { panelId: p2, description: 'Relay -K1 setting group 2 differs from the approved settings sheet', category: 'B', department: 'ELECTRICAL', ownerId: this.as('elec.leader').id }));
-      await this.step('FAT-1 close', () => this.test.closeFat(this.as('quality.engineer'), fat.id, { witness: 'Utility inspector (sample)', minutes: 'Unit 001 accepted. Unit 002: one finding for corrective action before FAT-2.', pin: PIN, customerAccepted: false }));
+      await this.step('FAT-1 close', () => this.test.closeFat(this.as('quality.engineer'), fat.id, { witness: 'Eng. Saad Al-Harbi (utility inspector)', minutes: 'Unit 001 accepted. Unit 002: one finding for corrective action before FAT-2.', pin: PIN, customerAccepted: false }));
     }
     // SH-01..SH-03 started on the accepted unit.
     const ship = await this.step('shipping open 12566M001', () => this.shipping.open(this.as('logistics'), p1, {}));
@@ -389,7 +393,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
     if (!panelIds.length) return;
     const qe = this.as('quality.engineer');
     const projectId = await this.projectOf(panelIds[0]);
-    const fat = await this.step(`FAT-1 schedule ${job}`, () => this.test.scheduleFat(qe, { projectId, panelIds, scheduledAt: new Date().toISOString(), customerWitness: 'Customer engineer (sample)', leadId: qe.id }));
+    const fat = await this.step(`FAT-1 schedule ${job}`, () => this.test.scheduleFat(qe, { projectId, panelIds, scheduledAt: new Date().toISOString(), customerWitness: 'Eng. Turki Al-Shehri (customer engineer)', leadId: qe.id }));
     if (!fat) return;
     await this.step(`FAT-1 start ${job}`, () => this.test.startFat(qe, fat.id));
     await this.fatTests([panelIds[0]], job);
@@ -401,12 +405,12 @@ export class DemoFlowService implements OnApplicationBootstrap {
     if (!panelIds.length) return;
     const qe = this.as('quality.engineer');
     const projectId = await this.projectOf(panelIds[0]);
-    const fat = await this.step(`FAT-1 schedule ${job}`, () => this.test.scheduleFat(qe, { projectId, panelIds, scheduledAt: new Date().toISOString(), customerWitness: 'Utility inspector (sample)', leadId: qe.id }));
+    const fat = await this.step(`FAT-1 schedule ${job}`, () => this.test.scheduleFat(qe, { projectId, panelIds, scheduledAt: new Date().toISOString(), customerWitness: 'Eng. Saad Al-Harbi (utility inspector)', leadId: qe.id }));
     if (!fat) return;
     await this.step(`FAT-1 start ${job}`, () => this.test.startFat(qe, fat.id));
     await this.fatTests(panelIds, job);
     for (const p of panelIds) await this.step(`FAT-1 result ${job}`, () => this.test.fatResult(qe, fat.id, { panelId: p, result: 'PASS' }));
-    await this.step(`FAT-1 close ${job}`, () => this.test.closeFat(qe, fat.id, { witness: 'Utility inspector (sample)', minutes: 'All units accepted without findings.', pin: PIN, customerAccepted: true }));
+    await this.step(`FAT-1 close ${job}`, () => this.test.closeFat(qe, fat.id, { witness: 'Eng. Saad Al-Harbi (utility inspector)', minutes: 'All units accepted without findings.', pin: PIN, customerAccepted: true }));
     for (const [i, p] of panelIds.entries()) {
       const opened = await this.step(`shipping open ${job}`, () => this.shipping.open(this.as('logistics'), p, {}));
       if (!opened) continue;
@@ -584,13 +588,19 @@ export class DemoFlowService implements OnApplicationBootstrap {
 
   private async photo(factoryId: string, inspectionId: string, panelId: string) {
     const panel = await this.prisma.panelUnit.findUniqueOrThrow({ where: { id: panelId } });
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><rect width="640" height="420" fill="#1f2937"/><rect x="170" y="40" width="300" height="340" rx="6" fill="#9ca3af" stroke="#e5e7eb" stroke-width="4"/><rect x="200" y="70" width="240" height="90" fill="#6b7280"/><rect x="200" y="180" width="240" height="170" fill="#4b5563"/><text x="320" y="405" font-family="Arial" font-size="18" fill="#f9fafb" text-anchor="middle">IQI photo (sample) ${panel.serialNo} ${panel.tag}</text></svg>`;
+    // A photograph of a panel at inspection from the plant picture library; a drawn placeholder only if the library is missing.
+    const dir = guideMediaDir();
+    const pic = dir ? path.join(dir, 'photo-panel-inspection.jpg') : null;
+    const bytes = pic ? await fs.readFile(pic).catch(() => null) : null;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="420"><rect width="640" height="420" fill="#1f2937"/><rect x="170" y="40" width="300" height="340" rx="6" fill="#9ca3af" stroke="#e5e7eb" stroke-width="4"/><rect x="200" y="70" width="240" height="90" fill="#6b7280"/><rect x="200" y="180" width="240" height="170" fill="#4b5563"/><text x="320" y="405" font-family="Arial" font-size="18" fill="#f9fafb" text-anchor="middle">${panel.serialNo} ${panel.tag}</text></svg>`;
+    const ext = bytes ? 'jpg' : 'svg';
+    const body = bytes ?? Buffer.from(svg);
     const root = path.resolve(process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads'));
-    const rel = path.join(factoryId, `${randomUUID()}.svg`);
+    const rel = path.join(factoryId, `${randomUUID()}.${ext}`);
     try {
       await fs.mkdir(path.join(root, factoryId), { recursive: true });
-      await fs.writeFile(path.join(root, rel), svg);
-      await this.prisma.attachment.create({ data: { factoryId, entityType: 'Inspection', entityId: inspectionId, category: 'EVIDENCE', storageKey: rel.split(path.sep).join('/'), originalName: `IQI-${panel.serialNo}.svg`, mimeType: 'image/svg+xml', size: svg.length, description: 'Integrated inspection photograph (sample)', uploadedById: this.as('qc.inspector').id, uploadedByName: this.as('qc.inspector').name } });
+      await fs.writeFile(path.join(root, rel), body);
+      await this.prisma.attachment.create({ data: { factoryId, entityType: 'Inspection', entityId: inspectionId, category: 'EVIDENCE', storageKey: rel.split(path.sep).join('/'), originalName: `IQI-${panel.serialNo}.${ext}`, mimeType: bytes ? 'image/jpeg' : 'image/svg+xml', size: body.length, description: `Integrated inspection photograph ${panel.serialNo}`, uploadedById: this.as('qc.inspector').id, uploadedByName: this.as('qc.inspector').name } });
     } catch (e) {
       this.failures.push(`IQI photo: ${(e as Error).message}`);
     }
@@ -801,7 +811,10 @@ export class DemoFlowService implements OnApplicationBootstrap {
         return clockIn <= now ? [{ factoryId, employeeId: e.id, clockIn: new Date(clockIn) }] : [];
       });
       if (rows.length) await this.prisma.attendance.createMany({ data: rows });
+      await this.wakeTheFloor(factoryId, start, now);
+      await this.advanceTheFloor(factoryId, now, end);
       await this.giveNextTasks(factoryId);
+      await this.planCopperToday(factoryId, start, end);
     } else {
       for (const a of today.filter((x) => !x.clockOut)) {
         await this.prisma.attendance.update({ where: { id: a.id }, data: { clockOut: new Date(end + (2 + (hashOf(a.id) % 9)) * 60000) } });
@@ -855,6 +868,135 @@ export class DemoFlowService implements OnApplicationBootstrap {
       include: { stage: { select: { code: true } }, operationLabours: { where: { type: 'DIRECT' }, select: { employeeId: true } } },
       orderBy: { opNo: 'asc' },
     });
+  }
+
+  /**
+   * Work left running overnight (the demo plant loaded after hours, or the API started
+   * outside the shift) resumes with the shift: a step or copper operation in work that
+   * started before today's shift, or later than now, is taken up again in the first
+   * minutes of the shift, by the same person.
+   */
+  private async wakeTheFloor(factoryId: string, start: number, now: number) {
+    const out = (d: Date | null) => !d || +d < start || +d > now;
+    const at = (key: string, spread: number) => new Date(Math.min(now - 60000, start + (4 + (hashOf(key) % spread)) * 60000));
+    const labour = await this.prisma.operationLabour.findMany({ where: { factoryId, endAt: null, type: 'DIRECT' }, select: { id: true, operationId: true, startAt: true } });
+    for (const l of labour.filter((x) => out(x.startAt))) {
+      const when = at(l.operationId, 45);
+      await this.prisma.operationLabour.update({ where: { id: l.id }, data: { startAt: when } });
+      await this.prisma.panelOperation.updateMany({ where: { id: l.operationId, status: 'IN_PROGRESS' }, data: { startedAt: when } });
+    }
+    const cu = await this.prisma.copperOperation.findMany({ where: { factoryId, status: 'IN_PROGRESS' }, select: { id: true, startedAt: true } });
+    for (const o of cu.filter((x) => out(x.startedAt))) await this.prisma.copperOperation.update({ where: { id: o.id }, data: { startedAt: at(o.id, 50) } });
+  }
+
+  /**
+   * The crews of the plant-load jobs keep working through the shift: a step in work
+   * whose person has spent about its standard time on it is completed with everything
+   * it needs recorded, and the same person (or a qualified crew member) starts the
+   * unit's next step. The two story jobs are left for the presenter. Inspection, FAT
+   * and shipping steps wait for their own people.
+   */
+  private async advanceTheFloor(factoryId: string, now: number, end: number) {
+    if (!this.actors.size) await this.loadActors();
+    if (now > end - 20 * 60000) return;
+    const jobs = PLANT_LOAD.map((j) => j.job);
+    const running = await this.prisma.panelOperation.findMany({
+      where: { factoryId, status: 'IN_PROGRESS', department: { in: ['MECHANICAL', 'ELECTRICAL'] }, panel: { jobNo: { in: jobs }, archivedAt: null, holds: { none: { status: 'ACTIVE' } } } },
+      select: { id: true, panelId: true, opNo: true, stdMinutes: true, clientStep: true, department: true, operationLabours: { where: { endAt: null, type: 'DIRECT' }, select: { employeeId: true, startAt: true } } },
+      take: 40,
+    });
+    const crewNo = new Map((await this.prisma.employee.findMany({ where: { factoryId }, select: { id: true, employeeNo: true } })).map((e) => [e.employeeNo, e.id]));
+    let done = 0;
+    for (const op of running) {
+      const l = op.operationLabours[0];
+      if (!l || done >= 6) continue;
+      const due = (op.stdMinutes ?? 30) * (0.92 + (hashOf(op.id) % 26) / 100);
+      if ((now - +l.startAt) / 60000 < due) continue;
+      const who = this.performer(op.department, op.clientStep ?? '');
+      await this.precheck(who, op.panelId, op.department);
+      await this.evidence(who, op.panelId, op.id, op.clientStep ?? '');
+      const ok = await this.step(`pulse complete ${op.clientStep}`, () => this.production.complete(this.as(who), op.id));
+      if (!ok) continue;
+      done++;
+      const after = await this.prisma.panelOperation.findUnique({ where: { id: op.id }, select: { approvalStatus: true } });
+      if (after?.approvalStatus === 'PENDING') {
+        await this.step(`pulse approve ${op.clientStep}`, () => this.floor.approve(this.as(op.department === 'MECHANICAL' ? 'mech.leader' : 'supervisor'), op.id, { approve: true, pin: PIN, note: 'CTQs verified, stage released' }));
+      }
+      const next = await this.prisma.panelOperation.findFirst({ where: { panelId: op.panelId, status: 'READY', department: { in: ['MECHANICAL', 'ELECTRICAL'] } }, orderBy: { opNo: 'asc' }, include: { routingOperation: { select: { skill: { select: { code: true } } } } } });
+      if (!next) continue;
+      const skill = next.routingOperation.skill?.code ?? null;
+      const crew = (LOAD_CREW[skill ?? ''] ?? []).map((no) => crewNo.get(no)).filter((x): x is string => !!x);
+      const employeeId = next.department === op.department ? l.employeeId : crew[hashOf(next.id) % Math.max(1, crew.length)];
+      const nextWho = this.performer(next.department, next.clientStep ?? '');
+      if (nextWho !== who) await this.precheck(nextWho, op.panelId, next.department);
+      await this.step(`pulse start ${next.clientStep}`, () => this.production.start(this.as(nextWho), next.id, employeeId ? { employeeId } : {}));
+    }
+  }
+
+  // ═════════════════════════════════════════════════════════ copper machine plan
+
+  /** The reason the copper supervisor books when a machine has no work planned. */
+  private async noLoadReason(factoryId: string) {
+    const code = 'M-NOLOAD';
+    const r = await this.prisma.reasonCode.findFirst({ where: { factoryId, code }, select: { id: true } });
+    return r?.id ?? (await this.prisma.reasonCode.create({ data: { factoryId, kind: 'WAITING', code, name: 'No load planned', nameAr: 'لا يوجد تحميل مخطط' }, select: { id: true } })).id;
+  }
+
+  private copperMachines(factoryId: string) {
+    return this.prisma.machine.findMany({ where: { factoryId, department: 'COPPER', isActive: true, status: { not: 'RETIRED' }, type: { not: 'CRANE' } }, select: { id: true, code: true } });
+  }
+
+  /**
+   * The copper shop plans its machines by the busbar work in hand: a machine is not
+   * scheduled for the hours it has nothing to make. On each past working day, the time a
+   * machine had no load is booked as a planned stop ("No load planned"), keeping a
+   * realistic margin of free time on the hours it was planned to run.
+   */
+  private async planCopperDays(factoryId: string, from: number, to: number) {
+    const reasonCodeId = await this.noLoadReason(factoryId);
+    const { cal } = await this.schedule.calendar(factoryId);
+    const machines = await this.copperMachines(factoryId);
+    const reporter = this.actors.get('copper.supervisor')?.id ?? null;
+    const today = cal.dayIndex(to);
+    await this.prisma.machineDowntime.deleteMany({ where: { factoryId, reasonCodeId, startAt: { gte: new Date(from), lt: new Date(to) } } });
+    const ops = await this.prisma.copperOperation.findMany({ where: { factoryId, machineId: { in: machines.map((m) => m.id) }, startedAt: { not: null, lt: new Date(to) }, OR: [{ completedAt: null }, { completedAt: { gt: new Date(from) } }] }, select: { machineId: true, startedAt: true, completedAt: true } });
+    const downs = await this.prisma.machineDowntime.findMany({ where: { factoryId, machineId: { in: machines.map((m) => m.id) }, startAt: { lt: new Date(to) }, OR: [{ endAt: null }, { endAt: { gt: new Date(from) } }] }, select: { machineId: true, startAt: true, endAt: true } });
+    const rows: Prisma.MachineDowntimeCreateManyInput[] = [];
+    for (let day = cal.dayIndex(from); day < today; day++) {
+      const win = cal.windows(day) as Iv[];
+      if (!win.length) continue;
+      for (const m of machines) {
+        const busy = intersect(merge(ops.filter((o) => o.machineId === m.id).map((o) => [+o.startedAt!, +(o.completedAt ?? to)] as Iv)), win);
+        const down = intersect(merge(downs.filter((d) => d.machineId === m.id).map((d) => [+d.startAt, +(d.endAt ?? to)] as Iv)), win);
+        const run = minutesOf(busy);
+        const gaps = run > 0 ? subtract(subtract(win, busy), down).filter(([a, b]) => b - a >= 15 * 60000) : win;
+        // On the hours it was planned, a machine runs 70-88 % of the time; the rest of its idle time was not planned.
+        const keepIdle = run > 0 ? run * (0.14 + (hashOf(`${m.id}:${day}`) % 26) / 100) : 0;
+        let cut = minutesOf(gaps) - keepIdle;
+        for (const [a, b] of [...gaps].sort((x, y) => (y[1] - y[0]) - (x[1] - x[0]))) {
+          if (cut < 15) break;
+          const take = Math.min(b - a, cut * 60000);
+          const seg: Iv = a === win[0][0] || b - a === take ? [a, a + take] : [b - take, b];
+          rows.push({ factoryId, machineId: m.id, kind: 'PLANNED', reasonCodeId, startAt: new Date(seg[0]), endAt: new Date(seg[1]), minutes: Math.round((seg[1] - seg[0]) / 60000), reportedById: reporter, note: 'No busbar work planned on this machine' });
+          cut -= take / 60000;
+        }
+      }
+    }
+    if (rows.length) await this.prisma.machineDowntime.createMany({ data: rows });
+  }
+
+  /** Today: a copper machine with no busbar work started or in work on it is not scheduled for the shift. */
+  private async planCopperToday(factoryId: string, start: number, end: number) {
+    const reasonCodeId = await this.noLoadReason(factoryId);
+    for (const m of await this.copperMachines(factoryId)) {
+      const [ran, queued, booked] = await Promise.all([
+        this.prisma.copperOperation.findFirst({ where: { machineId: m.id, startedAt: { gte: new Date(start - 2 * 3600000) } }, select: { id: true } }),
+        this.prisma.copperOperation.findFirst({ where: { machineId: m.id, status: { in: ['IN_PROGRESS', 'PAUSED'] } }, select: { id: true } }),
+        this.prisma.machineDowntime.findFirst({ where: { machineId: m.id, startAt: { lt: new Date(end) }, OR: [{ endAt: null }, { endAt: { gt: new Date(start) } }] }, select: { id: true } }),
+      ]);
+      if (ran || queued || booked) continue;
+      await this.prisma.machineDowntime.create({ data: { factoryId, machineId: m.id, kind: 'PLANNED', reasonCodeId, startAt: new Date(start), endAt: new Date(end), minutes: Math.round((end - start) / 60000), note: 'No busbar work planned on this machine today' } });
+    }
   }
 
   // ═════════════════════════════════════════════════════════ helpers

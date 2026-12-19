@@ -14,6 +14,8 @@ const DAY = 86_400_000;
 export const OEE_DEPTS = ['MECHANICAL', 'ELECTRICAL', 'COPPER'] as const;
 export type OeeDept = (typeof OEE_DEPTS)[number];
 const CREW: OeeDept[] = ['MECHANICAL', 'ELECTRICAL'];
+/** Roles of people who lead or manage the floor rather than work on the units. */
+const INDIRECT_ROLES = new Set<string>(['PRODUCTION_SUPERVISOR', 'DEPARTMENT_LEADER', 'PRODUCTION_MANAGER', 'PLANT_MANAGER', 'QUALITY_SUPERVISOR', 'QUALITY_MANAGER', 'MANAGEMENT']);
 const KPI_OF: Record<OeeDept, string> = { MECHANICAL: 'MECH-OEE', ELECTRICAL: 'ELEC-OEE', COPPER: 'CU-OEE' };
 /** The bays whose floor shows each department's OEE in the digital twin. */
 export const OEE_AREA_DEPT: Record<string, OeeDept> = { MECHANICAL: 'MECHANICAL', FINAL_ASSEMBLY: 'MECHANICAL', ELECTRICAL: 'ELECTRICAL', BUSBAR: 'COPPER', COPPER: 'COPPER' };
@@ -99,7 +101,7 @@ export class OeeService {
       this.prisma.factory.findUnique({ where: { id: factoryId }, select: { timezone: true, workWeek: true } }),
       this.prisma.shiftPattern.findMany({ where: { factoryId } }),
       this.prisma.overtimeWindow.findMany({ where: { factoryId, isActive: true, fromDate: { lte: new Date(to + DAY) }, toDate: { gte: new Date(from - DAY) } } }),
-      this.prisma.employee.findMany({ where: { factoryId, isActive: true }, select: { id: true, department: true, shiftPatternId: true, _count: { select: { employeeSkills: true } } } }),
+      this.prisma.employee.findMany({ where: { factoryId, isActive: true }, select: { id: true, department: true, shiftPatternId: true, user: { select: { role: true } }, _count: { select: { employeeSkills: true } } } }),
       this.prisma.operationLabour.groupBy({ by: ['employeeId'], where: { factoryId, startAt: { gte: new Date(now - 90 * DAY) } } }),
       this.prisma.kpiDefinition.findMany({ where: { factoryId, code: { in: Object.values(KPI_OF) } }, select: { code: true, target: true, targetText: true, frequency: true, name: true, nameAr: true } }),
     ]);
@@ -107,12 +109,13 @@ export class OeeService {
     const cals = calendarsOf(timeZone, factory?.workWeek ?? null, patterns, overtime);
     const cal: Record<OeeDept, WorkCalendar> = { MECHANICAL: cals.calFor('MECHANICAL'), ELECTRICAL: cals.calFor('ELECTRICAL'), COPPER: cals.calFor('COPPER') };
 
-    // ── crews: the people of each department who work on the floor (they hold a skill or have booked work lately)
+    // ── crews: the people of each department who work on the floor (they hold a skill or have booked work lately).
+    // Supervisors, department leaders and managers are indirect staff: they count only when they booked work themselves.
     const booked = new Set(recentBookers.map((b) => b.employeeId));
     const crewIds = new Map<string, OeeDept>();
     for (const d of CREW) {
       const all = employees.filter((e) => deptOf(e.department) === d);
-      const floor = all.filter((e) => e._count.employeeSkills > 0 || booked.has(e.id));
+      const floor = all.filter((e) => booked.has(e.id) || (e._count.employeeSkills > 0 && !INDIRECT_ROLES.has(e.user?.role ?? '')));
       for (const e of floor.length ? floor : all) crewIds.set(e.id, d);
     }
 

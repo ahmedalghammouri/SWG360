@@ -672,7 +672,9 @@ export function FactoryGantt({
         </div>
 
         {/* Timeline */}
-        <div ref={scrollRef} className="flex-1 overflow-x-auto" onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}>
+        {/* Time runs left to right in both languages: in an RTL page the scroll origin and
+            the absolute bar positions would otherwise disagree and no bar would show. */}
+        <div ref={scrollRef} dir="ltr" className="flex-1 overflow-x-auto" onScroll={(e) => setScrollX(e.currentTarget.scrollLeft)}>
           <div className="relative" style={{ width: timelineW }}>
             {/* Scale header */}
             <div className="sticky top-0 z-20 bg-card border-b border-border/60" style={{ height: HEADER_H }}>

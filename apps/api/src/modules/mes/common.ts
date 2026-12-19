@@ -25,7 +25,7 @@ export function requirePermission(user: Actor, permission: string) {
   if (!can(user, permission)) throw new ForbiddenException(`Missing permission ${permission}`);
 }
 
-type CountDelegate = { count: (a: unknown) => Promise<number> };
+type CountDelegate = { count: (a: unknown) => Promise<number>; findFirst: (a: unknown) => Promise<Record<string, unknown> | null> };
 
 /**
  * Next human-readable number in a factory, e.g. NCR-0417. Numbers are
@@ -41,8 +41,12 @@ export async function nextNo(
   width = 4,
 ): Promise<string> {
   const d = (prisma as unknown as Record<string, CountDelegate>)[delegate];
-  const n = await d.count({ where: { factoryId, [field]: { startsWith: `${prefix}-` } } });
-  return `${prefix}-${String(n + 1).padStart(width, '0')}`;
+  const where = { factoryId, [field]: { startsWith: `${prefix}-` } };
+  // The highest number in use, not only the count: imported or loaded records may have left gaps.
+  const [n, last] = await Promise.all([d.count({ where }), d.findFirst({ where, orderBy: { [field]: 'desc' }, select: { [field]: true } })]);
+  const m = typeof last?.[field] === 'string' ? /^(\d+)/.exec(String(last[field]).slice(prefix.length + 1)) : null;
+  const top = Math.max(n, m ? Number(m[1]) : 0);
+  return `${prefix}-${String(top + 1).padStart(width, '0')}`;
 }
 
 export const minutesBetween = (a: Date, b: Date) => Math.max(0, (b.getTime() - a.getTime()) / 60000);

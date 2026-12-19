@@ -37,7 +37,7 @@ async function main() {
   console.log(`• rbac: ${rbac.permissions} permissions, ${rbac.grants} grants`);
 
   // ════════════════════════════════════════════════════════════ plant
-  const ent = await prisma.enterprise.create({ data: { code: 'SWG', name: 'Smart Switchgear Assembly Co. (sample)', nameAr: 'شركة تجميع لوحات التوزيع الذكية (بيانات تجريبية)', industry: 'Electrical switchgear and controlgear assembly', crNumber: '2050000000', vatNumber: '300000000000003' } });
+  const ent = await prisma.enterprise.create({ data: { code: 'SWG', name: 'Smart Switchgear Assembly Co.', nameAr: 'شركة تجميع لوحات التوزيع الذكية', industry: 'Electrical switchgear and controlgear assembly', crNumber: '2050000000', vatNumber: '300000000000003' } });
   const f = await prisma.factory.create({
     data: {
       enterpriseId: ent.id, code: 'DMM', name: 'Dammam Switchgear Assembly Plant', nameAr: 'مصنع تجميع لوحات التوزيع - الدمام',
@@ -224,14 +224,14 @@ async function main() {
   }
   await prisma.itemAlternate.create({ data: { itemId: items['MC-77110'], alternateId: items['MC-77111'], approvedById: users['design.engineer'], note: 'Equivalent rating and footprint; approved for SMDB families' } });
 
-  const supDefs: Array<[string, string, string]> = [['S-GED', 'Gulf Electrical Distribution (sample)', 'SA'], ['S-ECP', 'Eastern Copper Products (sample)', 'SA'], ['S-NEN', 'National Enclosures (sample)', 'SA'], ['S-ITR', 'Industrial Terminals Trading (sample)', 'AE'], ['S-CBL', 'Arabian Cables Supply (sample)', 'SA']];
+  const supDefs: Array<[string, string, string]> = [['S-GED', 'Gulf Electrical Distribution Co.', 'SA'], ['S-ECP', 'Eastern Copper Products Factory', 'SA'], ['S-NEN', 'National Enclosures Industries', 'SA'], ['S-ITR', 'Industrial Terminals Trading LLC', 'AE'], ['S-CBL', 'Arabian Cables Supply Co.', 'SA']];
   const sup: Record<string, string> = {};
   for (const [code, name, c] of supDefs) sup[code] = (await prisma.supplier.create({ data: { factoryId: F, code, name, country: c, rating: 3.5 + rand() * 1.4, oracleId: `SUP-${code}` } })).id;
   for (const [s, c] of [['S-GED', 'ACB'], ['S-GED', 'MCCB'], ['S-GED', 'CT'], ['S-GED', 'METER'], ['S-GED', 'RELAY'], ['S-GED', 'SPD'], ['S-ECP', 'BUSBAR'], ['S-NEN', 'ENCL'], ['S-ITR', 'TERMINAL'], ['S-CBL', 'WIRE']]) {
     await prisma.approvedVendor.create({ data: { factoryId: F, supplierId: sup[s], itemClassId: cls[c] } });
   }
 
-  const custDefs: Array<[string, string, string]> = [['C-EUD', 'Eastern Utilities Development Co. (sample)', 'شركة تطوير المرافق الشرقية'], ['C-KMD', 'Khobar Mixed-Use Developer (sample)', 'مطور الخبر متعدد الاستخدامات'], ['C-JPC', 'Jubail Process Contractor (sample)', 'مقاول الجبيل للعمليات'], ['C-RHC', 'Riyadh Health Cluster EPC (sample)', 'مقاول التجمع الصحي بالرياض']];
+  const custDefs: Array<[string, string, string]> = [['C-EUD', 'Eastern Utilities Development Co.', 'شركة تطوير المرافق الشرقية'], ['C-KMD', 'Khobar Towers Real Estate Development', 'شركة أبراج الخبر للتطوير العقاري'], ['C-JPC', 'Jubail Industrial Process Contracting', 'شركة الجبيل لمقاولات العمليات الصناعية'], ['C-RHC', 'Riyadh Health Cluster EPC Contractor', 'مقاول تنفيذ التجمع الصحي بالرياض']];
   const cust: Record<string, string> = {};
   for (const [code, name, nameAr] of custDefs) cust[code] = (await prisma.customer.create({ data: { factoryId: F, code, name, nameAr, country: 'SA', specRef: `${code}-SPEC-01` } })).id;
 
@@ -367,7 +367,7 @@ async function main() {
   for (const [asset, name, type, make, lo, hi, unit, dueDays, status, st] of toolDefs) {
     const t = await prisma.tool.create({ data: { factoryId: F, assetNo: asset, name, type, make, rangeMin: lo, rangeMax: hi, unit, calibrationDue: ahead(dueDays), calibrationStatus: status, stationId: st ? stations[st] : null, serialNo: `${make.slice(0, 3).toUpperCase()}-${asset}`, dataInterface: type === 'SMART_TORQUE_TOOL' || type === 'HV_TESTER' ? 'LAN' : 'NONE' } });
     tools[asset] = t.id;
-    await prisma.calibrationRecord.create({ data: { toolId: t.id, calibratedAt: ago(365 - dueDays), dueAt: ahead(dueDays), result: 'PASS', lab: 'Accredited lab (sample)', certificateNo: `CAL-${asset}-25`, recordedById: users['quality.manager'] } });
+    await prisma.calibrationRecord.create({ data: { toolId: t.id, calibratedAt: ago(365 - dueDays), dueAt: ahead(dueDays), result: 'PASS', lab: 'Gulf Metrology Laboratory (ISO/IEC 17025)', certificateNo: `CAL-${asset}-25`, recordedById: users['quality.manager'] } });
   }
 
   // ════════════════════════════════════════════════════════════ orders, documents and BOMs
@@ -520,7 +520,7 @@ async function main() {
     const rOps = await prisma.routingOperation.findMany({ where: { routingId: routings[famCode] }, orderBy: { opNo: 'asc' } });
     const bom = await prisma.designBomLine.findMany({ where: { designBomId: line.designBomId }, include: { item: true } });
     shipSeq++;
-    const shipment = await prisma.shipment.create({ data: { factoryId: F, shipmentNo: `SHP-26-0${shipSeq}`, projectId: proj[projectCode], destination: projDefs.find((p) => p[0] === projectCode)![3] + ' site', carrier: 'Eastern Heavy Transport (sample)', vehicleNo: `${4000 + shipSeq} DMM`, status: 'DELIVERED', plannedAt: ago(shipDaysAgo), dispatchedAt: ago(shipDaysAgo, 7), dispatchedById: users['logistics'] } });
+    const shipment = await prisma.shipment.create({ data: { factoryId: F, shipmentNo: `SHP-26-0${shipSeq}`, projectId: proj[projectCode], destination: projDefs.find((p) => p[0] === projectCode)![3] + ' site', carrier: 'Eastern Heavy Transport Co.', vehicleNo: `${4000 + shipSeq} DMM`, status: 'DELIVERED', plannedAt: ago(shipDaysAgo), dispatchedAt: ago(shipDaysAgo, 7), dispatchedById: users['logistics'] } });
     for (let i = 0; i < qty; i++) {
       serialSeq++;
       const serialNo = `26-0${serialSeq}`;
@@ -594,11 +594,11 @@ async function main() {
   await historicOrder('WO-26-0183', histLines[3], 'LV-MDB', 1, 27, 26, 24, 'P-2607', []);
   await historicOrder('WO-26-0186', histLines[4], 'LV-SMDB', 3, 11, 12, 9, 'P-2607', []);
   const wo188 = await historicOrder('WO-26-0188', L.mcc01, 'LV-MCC', 2, 21, 22, 19, 'P-2630', [1]);
-  const fat17 = await prisma.fatEvent.create({ data: { factoryId: F, fatNo: 'FAT-0017', projectId: proj['P-2630'], productionOrderId: wo188.id, scheduledAt: ago(21, 10), status: 'PASSED_WITH_PUNCH', customerWitness: 'Client inspector (sample)', witnessSignedAt: ago(21, 15), leadId: users['test.engineer'], minutes: 'Functional checks witnessed. One B-category punch (label font) closed before dispatch.' } });
+  const fat17 = await prisma.fatEvent.create({ data: { factoryId: F, fatNo: 'FAT-0017', projectId: proj['P-2630'], productionOrderId: wo188.id, scheduledAt: ago(21, 10), status: 'PASSED_WITH_PUNCH', customerWitness: 'Eng. Bandar Al-Mutlaq (client QA/QC)', witnessSignedAt: ago(21, 15), leadId: users['test.engineer'], minutes: 'Functional checks witnessed. One B-category punch (label font) closed before dispatch.' } });
   for (const p of await prisma.panelUnit.findMany({ where: { productionOrderId: wo188.id } })) await prisma.fatPanel.create({ data: { fatId: fat17.id, panelId: p.id, result: 'PASS' } });
   await prisma.punchItem.create({ data: { fatId: fat17.id, itemNo: 1, description: 'Feeder label font smaller than specification', category: 'B', status: 'CLOSED', closedAt: ago(20), closedById: users['qc.inspector'] } });
-  await prisma.fatEvent.create({ data: { factoryId: F, fatNo: 'FAT-0021', projectId: proj['P-2618'], productionOrderId: wo193.id, scheduledAt: ahead(12, 10), status: 'SCHEDULED', customerWitness: 'Consultant QA/QC engineer (sample)', leadId: users['test.engineer'] } });
-  await prisma.shipment.create({ data: { factoryId: F, shipmentNo: 'SHP-26-0311', projectId: proj['P-2618'], destination: 'Dammam 2nd Industrial City substation', carrier: 'Eastern Heavy Transport (sample)', plannedAt: ahead(15), status: 'PLANNED' } });
+  await prisma.fatEvent.create({ data: { factoryId: F, fatNo: 'FAT-0021', projectId: proj['P-2618'], productionOrderId: wo193.id, scheduledAt: ahead(12, 10), status: 'SCHEDULED', customerWitness: 'Eng. Nasser Al-Qahtani (consultant QA/QC)', leadId: users['test.engineer'] } });
+  await prisma.shipment.create({ data: { factoryId: F, shipmentNo: 'SHP-26-0311', projectId: proj['P-2618'], destination: 'Dammam 2nd Industrial City substation', carrier: 'Eastern Heavy Transport Co.', plannedAt: ahead(15), status: 'PLANNED' } });
 
   // NCR history for the Pareto (closed) and a supplier NCR still open.
   const paretoDefs: Array<[string, number]> = [['D-MARKER', 6], ['D-TORQUE', 4], ['D-WIRING', 3], ['D-PAINT', 2], ['D-DOC', 2], ['D-SUPP', 1]];
@@ -646,7 +646,7 @@ async function main() {
     await prisma.safetyAlert.create({ data: { factoryId: F, alertNo: `SA-${String(saSeq).padStart(4, '0')}`, type, cameraId: camIds[cam], areaId: areas['HVT'], confidence: 0.82 + rand() * 0.15, severity: type === 'ZONE_INTRUSION' ? 'CRITICAL' : 'HIGH', status: st, acknowledgedById: users['hse.officer'], acknowledgedAt: ago(d, 10, 5), closedAt: ago(d, 10, 30), createdAt: ago(d, 10), note: type === 'ZONE_INTRUSION' ? 'Contractor entered to fetch a ladder; test not energised; briefed' : null } });
   }
 
-  await prisma.integrationEndpoint.create({ data: { factoryId: F, system: 'ORACLE_FUSION', name: 'Oracle Fusion SCM (client tenant — not yet connected)', baseUrl: 'https://client-tenant.fa.ocs.oraclecloud.example', config: { mode: 'simulate', note: 'Switch to live once the client Oracle team grants an integration user (decision G-02)' } } });
+  await prisma.integrationEndpoint.create({ data: { factoryId: F, system: 'ORACLE_FUSION', name: 'Oracle Fusion SCM', baseUrl: 'https://client-tenant.fa.ocs.oraclecloud.example', config: { mode: 'simulate', note: 'Switch to live once the client Oracle team grants an integration user (decision G-02)' } } });
   await prisma.integrationEndpoint.create({ data: { factoryId: F, system: 'CAD', name: 'EPLAN P8 export folder', config: { mode: 'folder', path: '\\\\eng-fs\\eplan\\exports', profile: 'EPLAN P8 parts list + wire list (XML)' } } });
 
   await prisma.notificationRule.create({ data: { factoryId: F, name: 'Critical safety alert — escalate to plant manager after 5 min', module: 'swg', event: 'safety.alert', channels: ['in_app', 'email'], recipients: { roles: ['HSE_OFFICER', 'PRODUCTION_SUPERVISOR'] }, escalateAfterMin: 5, escalateTo: { roles: ['PLANT_MANAGER'] }, isActive: false } });

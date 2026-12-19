@@ -115,8 +115,8 @@ export async function seedMvPlant(c: MvContext) {
   const course: Record<string, [string, string, number]> = {
     BUSBAR_TORQUE: ['Busbar joint preparation and torque procedure', 'In-house (Quality)', 24],
     IPQC: ['In-process inspection methods and ITP hold points', 'In-house (Quality)', 24],
-    HV_TEST_AUTH: ['HV testing: authorised person and permit to work', 'Third-party training provider (sample)', 12],
-    CRANE_OP: ['Overhead crane operation and rigging', 'Third-party training provider (sample)', 12],
+    HV_TEST_AUTH: ['HV testing: authorised person and permit to work', 'Saudi Electrical Safety Training Institute', 12],
+    CRANE_OP: ['Overhead crane operation and rigging', 'Industrial Lifting Training Centre', 12],
   };
   const allEmps = await prisma.employee.findMany({ where: { factoryId: F }, include: { employeeSkills: { include: { skill: true } } } });
   for (const [n, e] of allEmps.entries()) {
@@ -192,7 +192,7 @@ export async function seedMvPlant(c: MvContext) {
     return out;
   };
   await stock('VCB-1250', 'VD4-', 6); await stock('ES-12', 'EK6-', 6); await stock('RLY-615', 'REF615-M', 6, 'WH-A02'); await stock('PM-5560', 'PM55-M', 6, 'WH-A02');
-  await stock('CT-MV600', 'CTW-', 60, 'WH-A02');
+  await stock('CT-MV600', 'CTW-', 240, 'WH-A02');
   for (const [no, q, l] of [['ST-PC-800', 6, 'LS-C'], ['ST-LV-800', 6, 'LS-C'], ['ST-FL-800', 6, 'LS-C'], ['ST-DR-800', 6, 'LS-C'], ['INS-12', 60, 'WH-C01'], ['SA-12', 9, 'WH-A01'], ['CBL-FO', 20, 'WH-C01'], ['CBL-CAT6', 300, 'WH-C01'], ['CBL-RG58', 200, 'WH-C01'], ['PP-24', 6, 'WH-C01'], ['NP-SET', 6, 'WH-C01']] as Array<[string, number, string]>) {
     await prisma.inventoryUnit.create({ data: { factoryId: F, itemId: items[no], lotNo: `LOT-${no}-01`, quantity: String(q), remainingQty: String(q), status: 'AVAILABLE', iqcStatus: 'PASSED', locationId: loc[l] } });
   }
@@ -276,7 +276,7 @@ export async function seedMvPlant(c: MvContext) {
   for (const [asset, name, type, make, lo, hi, unit, due, status, dept, alert] of mvTools) {
     const t = await prisma.tool.create({ data: { factoryId: F, assetNo: asset, name, type, make, rangeMin: lo, rangeMax: hi, unit, calibrationDue: ahead(due), calibrationStatus: status, department: dept, alertDaysBefore: alert, serialNo: `${make.slice(0, 3).toUpperCase()}-${asset}`, dataInterface: 'NONE', location: dept === 'COPPER' ? 'Copper shop' : dept === 'QUALITY' ? 'QA lab' : 'Bay D tool crib' } });
     tools[asset] = t.id;
-    await prisma.calibrationRecord.create({ data: { toolId: t.id, calibratedAt: ago(365 - due), dueAt: ahead(due), result: 'PASS', lab: 'Accredited lab (sample)', certificateNo: `CAL-${asset}-26`, recordedById: users['quality.manager'] } });
+    await prisma.calibrationRecord.create({ data: { toolId: t.id, calibratedAt: ago(365 - due), dueAt: ahead(due), result: 'PASS', lab: 'Gulf Metrology Laboratory (ISO/IEC 17025)', certificateNo: `CAL-${asset}-26`, recordedById: users['quality.manager'] } });
   }
   for (const k of ['TW-0141', 'TW-0142', 'TW-0099']) await prisma.tool.update({ where: { id: tools[k] }, data: { department: 'MECHANICAL' } });
   for (const k of ['CR-0021', 'MM-0010']) await prisma.tool.update({ where: { id: tools[k] }, data: { department: 'ELECTRICAL' } });
@@ -336,7 +336,15 @@ export async function seedMvPlant(c: MvContext) {
   // Live: the CNC bending machine is down now (shows on the equipment board and the watchdog).
   await prisma.machine.update({ where: { id: machines['CU-BND-01'] }, data: { status: 'DOWN' } });
   await prisma.machine.update({ where: { id: machines['CU-CNC-01'] }, data: { status: 'RUNNING' } });
-  await prisma.machineDowntime.create({ data: { factoryId: F, machineId: machines['CU-BND-01'], kind: 'BREAKDOWN', reasonCodeId: await reason('M-BRK'), startAt: new Date(Date.now() - 50 * 60000), reportedById: users['copper.supervisor'], note: 'Back gauge not homing; maintenance called' } });
+  // In the shift it broke 50 minutes ago; loaded after hours or on a day off, it breaks at 08:35 on the next working day.
+  const brokeAt = (() => {
+    const d = new Date();
+    if (d.getDay() <= 4 && d.getHours() >= 7 && d.getHours() < 17) return new Date(+d - 50 * 60000);
+    if (d.getDay() > 4 || d.getHours() >= 8) do { d.setDate(d.getDate() + 1); } while (d.getDay() === 5 || d.getDay() === 6);
+    d.setHours(8, 35, 0, 0);
+    return d;
+  })();
+  await prisma.machineDowntime.create({ data: { factoryId: F, machineId: machines['CU-BND-01'], kind: 'BREAKDOWN', reasonCodeId: await reason('M-BRK'), startAt: brokeAt, reportedById: users['copper.supervisor'], note: 'Back gauge not homing; maintenance called' } });
 
   // ═════════════════════════════════════════════════════════ KPI catalogue
   for (const [i, k] of KPI_CATALOG.entries()) {
@@ -344,13 +352,13 @@ export async function seedMvPlant(c: MvContext) {
   }
 
   // ═════════════════════════════════════════════════════════ projects, documents, BOM, nameplates
-  const custId = (await prisma.customer.create({ data: { factoryId: F, code: 'C-NGU', name: 'National Grid Utility Contractor (sample)', nameAr: 'مقاول الشبكة الوطنية (بيانات تجريبية)', country: 'SA', specRef: 'NGU-MV-SPEC-03' } })).id;
+  const custId = (await prisma.customer.create({ data: { factoryId: F, code: 'C-NGU', name: 'National Grid Utility Contracting Co.', nameAr: 'الشركة الوطنية لمقاولات الشبكات الكهربائية', country: 'SA', specRef: 'NGU-MV-SPEC-03' } })).id;
   cust['C-NGU'] = custId;
   const mvProjects: Array<[string, string, string, string]> = [
     ['G26-009', '33/11 kV substation — 11 kV switchgear line-up', 'Ras Tanura', 'ACTIVE'], ['G26-007', '11 kV ring main substation package', 'Jubail', 'ACTIVE'],
-    ['G26-002', '11 kV switchgear for industrial substation', 'Dammam', 'CLOSED'], ['G26-004', '11 kV feeder panels for water plant', 'Al Khobar', 'CLOSED'],
+    ['G26-002', '11 kV switchgear for industrial substation', 'Dammam', 'ACTIVE'], ['G26-004', '11 kV feeder panels for water plant', 'Al Khobar', 'ACTIVE'],
   ];
-  for (const [code, name, site, status] of mvProjects) proj[code] = (await prisma.project.create({ data: { factoryId: F, customerId: custId, code, name, siteLocation: site, fatRequired: true, witnessRequired: true, dossierTemplate: 'STD-MV', status: status as 'ACTIVE' | 'CLOSED', consultant: 'Utility consultant (sample)' } })).id;
+  for (const [code, name, site, status] of mvProjects) proj[code] = (await prisma.project.create({ data: { factoryId: F, customerId: custId, code, name, siteLocation: site, fatRequired: true, witnessRequired: true, dossierTemplate: 'STD-MV', status: status as 'ACTIVE' | 'CLOSED', consultant: 'Al-Bunyan Engineering Consultants' } })).id;
 
   type BomLine = [string | null, string | null, string, number, number | null, boolean];
   const bomMV: BomLine[] = [
@@ -471,8 +479,22 @@ export async function seedMvPlant(c: MvContext) {
     { job: '12488', proj: 'G26-002', items: 3, startAgo: 58, fatFindings: [1], iqiFail: [], tagBase: 101 },
     { job: '12497', proj: 'G26-002', items: 2, startAgo: 49, fatFindings: [], iqiFail: [0], tagBase: 104 },
     { job: '12509', proj: 'G26-004', items: 3, startAgo: 40, fatFindings: [2], iqiFail: [], tagBase: 201 },
-    { job: '12521', proj: 'G26-004', items: 2, startAgo: 31, fatFindings: [], iqiFail: [1], tagBase: 204 },
-    { job: '12540', proj: 'G26-007', items: 2, startAgo: 22, fatFindings: [], iqiFail: [], tagBase: 101 },
+    // From here on the plant runs at its real pace: a job enters the bays every few days, so the crews and machines are busy.
+    { job: '12521', proj: 'G26-004', items: 2, startAgo: 37, fatFindings: [], iqiFail: [1], tagBase: 204 },
+    { job: '12528', proj: 'G26-009', items: 3, startAgo: 35, fatFindings: [], iqiFail: [], tagBase: 401 },
+    { job: '12530', proj: 'G26-004', items: 3, startAgo: 33, fatFindings: [], iqiFail: [], tagBase: 261 },
+    { job: '12533', proj: 'G26-007', items: 3, startAgo: 31, fatFindings: [2], iqiFail: [], tagBase: 151 },
+    { job: '12536', proj: 'G26-002', items: 3, startAgo: 29, fatFindings: [], iqiFail: [1], tagBase: 161 },
+    { job: '12538', proj: 'G26-004', items: 3, startAgo: 27, fatFindings: [], iqiFail: [], tagBase: 251 },
+    { job: '12542', proj: 'G26-002', items: 3, startAgo: 26, fatFindings: [], iqiFail: [], tagBase: 171 },
+    { job: '12540', proj: 'G26-007', items: 2, startAgo: 24, fatFindings: [], iqiFail: [], tagBase: 101 },
+    { job: '12545', proj: 'G26-009', items: 3, startAgo: 23, fatFindings: [1], iqiFail: [], tagBase: 404 },
+    { job: '12547', proj: 'G26-009', items: 3, startAgo: 22, fatFindings: [], iqiFail: [], tagBase: 407 },
+    { job: '12548', proj: 'G26-007', items: 3, startAgo: 20, fatFindings: [], iqiFail: [0], tagBase: 156 },
+    { job: '12550', proj: 'G26-004', items: 3, startAgo: 18, fatFindings: [], iqiFail: [], tagBase: 266 },
+    { job: '12553', proj: 'G26-009', items: 3, startAgo: 17, fatFindings: [], iqiFail: [], tagBase: 411 },
+    { job: '12555', proj: 'G26-002', items: 3, startAgo: 16, fatFindings: [0], iqiFail: [], tagBase: 181 },
+    { job: '12557', proj: 'G26-007', items: 3, startAgo: 14, fatFindings: [], iqiFail: [], tagBase: 161 },
   ];
   let ncrSeq = 600;
   let fatSeq = 40;
@@ -485,12 +507,35 @@ export async function seedMvPlant(c: MvContext) {
   };
   const userOfDept: Record<string, string> = { MECHANICAL: 'operator3', ELECTRICAL: 'operator1', QUALITY: 'qc.inspector', SHIPPING: 'logistics' };
 
-  // A person works on one step at a time: a step waits for its person's previous step.
-  const busy = new Map<string, number>();
+  // A person works on one step at a time. Each person's booked time is kept as intervals, so a
+  // step takes the first free slot of a person from the moment the unit is ready for it.
+  const booked = new Map<string, Array<[number, number]>>();
+  const workStart = (x: number) => {
+    let d = new Date(x);
+    if (d.getHours() >= 16 && d.getMinutes() >= 30 || d.getHours() >= 17) { d = new Date(+d + 14 * 3600000); d.setHours(7, 0, 0, 0); }
+    if (d.getHours() < 7) d.setHours(7, 0, 0, 0);
+    if (d.getDay() === 5) d = new Date(+d + 2 * day); else if (d.getDay() === 6) d = new Date(+d + day);
+    return +d;
+  };
+  const slotOf = (who: string, from: number, minutes: number) => {
+    let c = workStart(from);
+    for (const [bs, be] of booked.get(who) ?? []) {
+      if (be <= c) continue;
+      if (c + minutes * 60000 <= bs) break;
+      c = workStart(be + 10 * 60000);
+    }
+    return c;
+  };
+  const book = (who: string, a: number, b: number) => {
+    const list = booked.get(who) ?? [];
+    list.push([a, b]); list.sort((x, y) => x[0] - y[0]);
+    booked.set(who, list);
+  };
   for (const h of histJobs) {
     jobNo++;
     const prif = await prisma.prif.create({ data: { factoryId: F, prifNo: `PRIF-${h.job}`, projectId: proj[h.proj], jobNo: h.job, title: `Job ${h.job} — ${h.items} unit(s) 11 kV`, masterPlannerId: users['master.planner'], scheduledAt: ago(h.startAgo + 6), edcSteelParts: ago(h.startAgo + 1), etaPurchased: ago(h.startAgo + 2), requiredDate: ago(h.startAgo - 16), status: 'CLOSED', oracleRef: h.job } });
     const panels: Array<{ id: string; serial: string; poId: string; tag: string; fat1At: Date }> = [];
+    let jobShipAt = 0;
     for (let i = 0; i < h.items; i++) {
       const itemNo = String(i + 1).padStart(3, '0');
       const tag = `${h.proj}-SG-${h.tagBase + i}`;
@@ -502,22 +547,23 @@ export async function seedMvPlant(c: MvContext) {
       const subs: Record<string, string> = {};
       for (const [prefix, kind, suffix, label] of SUBS) subs[prefix] = (await prisma.subAssembly.create({ data: { factoryId: F, panelId: panel.id, kind, serialNo: `${serial}-${suffix}`, description: label, approvalStatus: 'APPROVED', approvedById: users['supervisor'], approvedAt: ago(start - 3), completedAt: ago(start - 3) } })).id;
       await prisma.subAssembly.create({ data: { factoryId: F, panelId: panel.id, kind: 'BUSBAR_SET', serialNo: `${serial}-BB`, description: `Busbar set DCN-${h.job}-${itemNo}-BB1`, approvalStatus: 'APPROVED', completedAt: ago(start - 2) } });
-      await cwo({ jobNo: h.job, itemNo, projectCode: h.proj, poId: o.po.id, bbRevId: o.bbRevId, pieces: 10, status: 'CLOSED', t0: ago(start + 1, 7), due: ago(start - 3), history: true });
+      await cwo({ jobNo: h.job, itemNo, projectCode: h.proj, poId: o.po.id, bbRevId: o.bbRevId, pieces: 30, status: 'CLOSED', t0: ago(start + 1, 7), due: ago(start - 3), history: true });
 
       // Operations: run through the routing day by day, 07:00–17:00.
       let t = ago(start, 7).getTime();
+      let lastEnd = 0;
       const opIds: Record<number, string> = {};
       let fat1At = new Date();
       for (const [opNo, step, name, nameAr, st, dept, , , , std, , fl] of MV_OPS) {
         const actual = Math.round(std * (0.82 + rand() * 0.45));
-        // The crew member free first takes the step (the usual one on a tie).
+        // The job's usual pair takes the step; when both are busy, whoever of the department is free first.
         const pair = crewOf(dept, step);
-        const usual = pick(pair, opNo / 10);
-        const crewWho = dept === 'SHIPPING' ? null : pair.reduce((a, b) => ((busy.get(b) ?? 0) < (busy.get(a) ?? 0) ? b : a), usual);
-        let s = new Date(Math.max(t, crewWho ? busy.get(crewWho) ?? 0 : 0));
-        if (s.getHours() >= 17) { s = new Date(+s + 14 * 3600000); s.setHours(7, 0, 0, 0); }
-        if (s.getHours() < 7) s.setHours(7, 0, 0, 0);
-        if (s.getDay() === 5) s = new Date(+s + 2 * day); else if (s.getDay() === 6) s = new Date(+s + day);
+        const pool = step.startsWith('PX-01') || step.startsWith('PX-02') || step.startsWith('PX-11') ? crew.BUSBAR : crew[dept] ?? crew.MECHANICAL;
+        const firstFree = (xs: string[]) => xs.map((w) => [w, slotOf(w, t, actual + 35)] as const).reduce((a, b) => (b[1] < a[1] ? b : a));
+        const bestPair = firstFree(pair);
+        const best = bestPair[1] <= workStart(t) + 2 * 3600000 ? bestPair : firstFree(pool);
+        const crewWho = dept === 'SHIPPING' ? null : best[0];
+        let s = new Date(crewWho ? best[1] : workStart(t));
         const e = new Date(+s + actual * 60000);
         if (step === 'FAT-01') fat1At = s;
         const hasFinding = h.fatFindings.includes(i);
@@ -532,14 +578,15 @@ export async function seedMvPlant(c: MvContext) {
           },
         });
         opIds[opNo] = op.id;
+        if (!skippedFat2) lastEnd = Math.max(lastEnd, +e);
         if (!skippedFat2 && dept !== 'SHIPPING') {
           const who = crewWho ?? pick(crewOf(dept, step), opNo / 10);
           await prisma.operationLabour.create({ data: { factoryId: F, operationId: op.id, employeeId: emps[who], type: 'DIRECT', startAt: s, endAt: e, minutes: actual } });
-          busy.set(who, +e + 10 * 60000);
+          book(who, +s, +e);
           if (rand() < 0.18) {
             const [code, note] = pick([['W-MAT', 'Waiting for material'], ['W-CRANE', 'Waiting for crane'], ['W-QC', 'Waiting for QC'], ['W-TOOL', 'Waiting for a calibrated tool'], ['W-DRW', 'Waiting for a drawing answer']] as const, opNo / 10 + Math.floor(rand() * 5));
             await prisma.operationLabour.create({ data: { factoryId: F, operationId: op.id, employeeId: emps[who], type: 'WAITING', reasonCodeId: waitCode[code] ?? null, startAt: e, endAt: new Date(+e + 25 * 60000), minutes: 15 + Math.round(rand() * 30), note } });
-            busy.set(who, +e + 35 * 60000);
+            book(who, +e, +e + 35 * 60000);
           }
         }
         t = +e + (10 + rand() * 50) * 60000;
@@ -595,13 +642,17 @@ export async function seedMvPlant(c: MvContext) {
       }
       panels.push({ id: panel.id, serial, poId: o.po.id, tag, fat1At });
 
-      // Shipping preparation, archive and dossier (SH-01..SH-04).
-      const shipAt = ago(start - 13);
+      // Shipping preparation, archive and dossier (SH-01..SH-04), after the unit's last step and never later than now.
+      const shipAt = new Date(Math.min(Math.max(+ago(start - 13), lastEnd + 3600000), Date.now() - 3 * 3600000));
+      const closeAt = new Date(Math.min(+shipAt + day, Date.now() - 3600000));
+      jobShipAt = Math.max(jobShipAt, +shipAt);
+      await prisma.productionOrder.update({ where: { id: o.po.id }, data: { completedAt: new Date(lastEnd) } });
+      await prisma.panelUnit.update({ where: { id: panel.id }, data: { releasedAt: shipAt, archivedAt: closeAt, closedAt: closeAt } });
       const prep = await prisma.shippingPrep.create({ data: { factoryId: F, panelId: panel.id, status: 'RELEASED', tempRemoved: true, tempRemovedById: users['operator1'], tempRemovedAt: shipAt, packingStartedAt: new Date(+shipAt + 2 * 3600000), packingCompletedAt: new Date(+shipAt + 4.5 * 3600000), packedCorrectly: rand() > 0.08, damageFound: false, coordinatorId: users['logistics'], readyAt: new Date(+shipAt + 5 * 3600000), releasedAt: new Date(+shipAt + 26 * 3600000) } });
       for (const [type, desc, req] of [['FASTENING_FORMS', 'Fastening forms', true], ['PACKING_LIST', 'Packing list', true], ['QUALITY_DOCUMENTS', 'Quality documents (IQI, FAT)', true], ['SHIPPING_DOCUMENTS', 'Shipping documents', true], ['CERTIFICATES', 'Certificates', true], ['ACCESSORIES', 'Accessories (handles, racking tool)', false]] as Array<['FASTENING_FORMS' | 'PACKING_LIST' | 'QUALITY_DOCUMENTS' | 'SHIPPING_DOCUMENTS' | 'CERTIFICATES' | 'ACCESSORIES', string, boolean]>) {
         await prisma.shippingKitItem.create({ data: { prepId: prep.id, type, description: desc, isRequired: req, isPresent: true, verifiedById: users['logistics'], verifiedAt: shipAt } });
       }
-      const dossier = await prisma.dossier.create({ data: { factoryId: F, panelId: panel.id, templateCode: 'STD-MV', status: 'ARCHIVED', completeness: 100, compiledAt: shipAt, releasedById: users['quality.manager'], releasedAt: shipAt, archivedById: users['quality.manager'], archivedAt: ago(start - 14), recordHash: createHash('sha256').update(serial).digest('hex') } });
+      const dossier = await prisma.dossier.create({ data: { factoryId: F, panelId: panel.id, templateCode: 'STD-MV', status: 'ARCHIVED', completeness: 100, compiledAt: shipAt, releasedById: users['quality.manager'], releasedAt: shipAt, archivedById: users['quality.manager'], archivedAt: closeAt, recordHash: createHash('sha256').update(serial).digest('hex') } });
       for (const [k, s] of DOSSIER_SECTIONS.entries()) await prisma.dossierSection.create({ data: { dossierId: dossier.id, seq: k + 1, code: s.code, title: s.title, titleAr: s.titleAr, status: s.code === 'ROUTINE' ? 'NOT_APPLICABLE' : 'COMPLETE', itemCount: 1 + Math.floor(rand() * 20) } });
       void opIds;
     }
@@ -610,7 +661,7 @@ export async function seedMvPlant(c: MvContext) {
     fatSeq++;
     const fat1At = panels[0].fat1At;
     const withFindings = panels.filter((_, k) => h.fatFindings.includes(k));
-    const fat1 = await prisma.fatEvent.create({ data: { factoryId: F, fatNo: `FAT-00${fatSeq}`, projectId: proj[h.proj], scheduledAt: fat1At, startedAt: fat1At, completedAt: new Date(+fat1At + 6 * 3600000), status: withFindings.length ? 'PASSED_WITH_PUNCH' : 'PASSED', round: 1, customerWitness: 'Utility inspector (sample)', witnessSignedAt: new Date(+fat1At + 6 * 3600000), leadId: users['quality.engineer'], customerAccepted: !withFindings.length, minutes: withFindings.length ? 'Findings recorded; FAT-2 required for the affected units' : 'All tests witnessed and accepted' } });
+    const fat1 = await prisma.fatEvent.create({ data: { factoryId: F, fatNo: `FAT-00${fatSeq}`, projectId: proj[h.proj], scheduledAt: fat1At, startedAt: fat1At, completedAt: new Date(+fat1At + 6 * 3600000), status: withFindings.length ? 'PASSED_WITH_PUNCH' : 'PASSED', round: 1, customerWitness: 'Eng. Saad Al-Harbi (utility inspector)', witnessSignedAt: new Date(+fat1At + 6 * 3600000), leadId: users['quality.engineer'], customerAccepted: !withFindings.length, minutes: withFindings.length ? 'Findings recorded; FAT-2 required for the affected units' : 'All tests witnessed and accepted' } });
     let itemNo = 0;
     for (const p of panels) {
       const finding = withFindings.includes(p);
@@ -623,14 +674,16 @@ export async function seedMvPlant(c: MvContext) {
     if (withFindings.length) {
       fatSeq++;
       const at2 = new Date(+fat1At + 2 * day);
-      const fat2 = await prisma.fatEvent.create({ data: { factoryId: F, fatNo: `FAT-00${fatSeq}`, projectId: proj[h.proj], scheduledAt: at2, startedAt: at2, completedAt: new Date(+at2 + 3 * 3600000), status: 'PASSED', round: 2, previousFatId: fat1.id, customerWitness: 'Utility inspector (sample)', witnessSignedAt: new Date(+at2 + 3 * 3600000), leadId: users['quality.engineer'], customerAccepted: true, minutes: 'All FAT-1 findings closed and verified' } });
+      const fat2 = await prisma.fatEvent.create({ data: { factoryId: F, fatNo: `FAT-00${fatSeq}`, projectId: proj[h.proj], scheduledAt: at2, startedAt: at2, completedAt: new Date(+at2 + 3 * 3600000), status: 'PASSED', round: 2, previousFatId: fat1.id, customerWitness: 'Eng. Saad Al-Harbi (utility inspector)', witnessSignedAt: new Date(+at2 + 3 * 3600000), leadId: users['quality.engineer'], customerAccepted: true, minutes: 'All FAT-1 findings closed and verified' } });
       for (const p of withFindings) await prisma.fatPanel.create({ data: { fatId: fat2.id, panelId: p.id, result: 'PASS' } });
     }
     shpSeq++;
-    const shipment = await prisma.shipment.create({ data: { factoryId: F, shipmentNo: `SHP-26-0${shpSeq}`, projectId: proj[h.proj], destination: `${mvProjects.find((x) => x[0] === h.proj)![2]} substation`, carrier: 'Eastern Heavy Transport (sample)', vehicleNo: `${5000 + shpSeq} DMM`, status: 'DELIVERED', plannedAt: ago(h.startAgo - 14), dispatchedAt: ago(h.startAgo - 15), dispatchedById: users['logistics'] } });
+    const dispatched = new Date(Math.min(Math.max(+ago(h.startAgo - 15), jobShipAt + 4 * 3600000), Date.now() - 3600000));
+    const shipment = await prisma.shipment.create({ data: { factoryId: F, shipmentNo: `SHP-26-0${shpSeq}`, projectId: proj[h.proj], destination: `${mvProjects.find((x) => x[0] === h.proj)![2]} substation`, carrier: 'Eastern Heavy Transport Co.', vehicleNo: `${5000 + shpSeq} DMM`, status: 'DELIVERED', plannedAt: new Date(+dispatched - day), dispatchedAt: dispatched, dispatchedById: users['logistics'] } });
     for (const [k, p] of panels.entries()) {
-      const su = await prisma.shippingUnit.create({ data: { shipmentId: shipment.id, unitNo: `${shipment.shipmentNo}-${String(k + 1).padStart(2, '0')}`, description: p.serial, weightKg: 1350 + rand() * 300, scannedAt: ago(h.startAgo - 15) } });
+      const su = await prisma.shippingUnit.create({ data: { shipmentId: shipment.id, unitNo: `${shipment.shipmentNo}-${String(k + 1).padStart(2, '0')}`, description: p.serial, weightKg: 1350 + rand() * 300, scannedAt: dispatched } });
       await prisma.shippingUnitContent.create({ data: { shippingUnitId: su.id, panelId: p.id } });
+      await prisma.panelUnit.update({ where: { id: p.id }, data: { shippedAt: dispatched } });
       await prisma.genealogyEdge.create({ data: { factoryId: F, parentType: 'PANEL', parentId: p.id, childType: 'SHIPMENT', childId: shipment.id, relation: 'SHIPPED_IN' } });
     }
   }
