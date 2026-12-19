@@ -42,6 +42,7 @@ erDiagram
         String reportedById FK
         String andonCallId FK
         String note
+        DateTime expectedEndAt
     }
     MaintenanceRecord {
         String id PK
@@ -97,6 +98,7 @@ Table `machine_downtimes`. Downtime event of a machine or station with reason (U
 | reportedById | String | FK → User |  |
 | andonCallId | String | FK → AndonCall |  |
 | note | String |  |  |
+| expectedEndAt | DateTime |  | when it is expected back; the schedule keeps the machine or station closed until then |
 
 ## MaintenanceRecord
 

@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, CalendarCheck, CalendarClock, Loader2, TrendingDown, TrendingUp } from 'lucide-react';
+import { ArrowRight, CalendarCheck, CalendarClock, Handshake, Hourglass, Loader2, TrendingDown, TrendingUp } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useToast } from '@/components/ui/use-toast';
@@ -81,6 +81,34 @@ export function FinishLine({ o, due, className }: { o: Pick<ForecastOrder, 'fini
 }
 
 /**
+ * The date to promise a customer and what holds the order back: the safe date
+ * is the one the plan reaches in 8 of 10 runs, and the bottleneck is where the
+ * order's units wait longest, for a station or for a qualified person.
+ */
+export function PromiseLine({ o, className }: { o: Pick<ForecastOrder, 'safe' | 'waitsAt'>; className?: string }) {
+  const { tx } = useTx();
+  const w = o.waitsAt;
+  return (
+    <div className={cn('space-y-0.5 text-xs', className)}>
+      <div className="flex flex-wrap items-center gap-x-2">
+        <Handshake className="w-3.5 h-3.5 text-brand-600" />
+        <span className="text-muted-foreground">{tx('Date to promise')}</span>
+        <span className="font-semibold">{fmtDay(o.safe)}</span>
+        <span className="text-[11px] text-muted-foreground">{tx('reached in 8 of 10 runs of the plan')}</span>
+      </div>
+      {w && (
+        <div className="flex flex-wrap items-center gap-x-2 text-muted-foreground">
+          <Hourglass className="w-3.5 h-3.5" />
+          <span>{w.people
+            ? tx('Waits longest for a qualified person at {{stations}} ({{area}}): {{h}} h in all', { stations: w.stations.join(', '), area: w.area, h: fmtNum(w.hours, 1) })
+            : tx('Waits longest for {{stations}} ({{area}}): {{h}} h in all', { stations: w.stations.join(', '), area: w.area, h: fmtNum(w.hours, 1) })}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * What a change would do to the plan: the orders in question first, then every
  * other order whose finish moves, and the count of late orders before and after.
  */
@@ -117,6 +145,7 @@ export function ForecastEffect({ result, base, focus, due, label, note }: {
           </div>
           <div className="mt-1 text-[11px] uppercase tracking-wider text-muted-foreground">{tx('Expected finish')}</div>
           <FinishLine o={o} due={due?.[o.id]} />
+          <PromiseLine o={o} className="mt-1.5 border-t pt-1.5" />
         </div>
       ))}
       <div>
@@ -145,6 +174,9 @@ export function ForecastEffect({ result, base, focus, due, label, note }: {
           : <span>{tx('Late orders stay at {{n}}', { n: result.kpis.late })}</span>}
         {!!newlyLate.length && <span className="text-rose-600 font-medium">{tx('{{n}} order(s) would become late', { n: newlyLate.length })}</span>}
       </div>
+      {result.bottleneck && (
+        <p className="text-[11px] text-muted-foreground">{tx('The plant bottleneck after the change: {{stations}} ({{area}}), {{h}} h of waiting in front of it.', { stations: result.bottleneck.stations.join(', '), area: result.bottleneck.area, h: fmtNum(result.bottleneck.queueHours, 1) })}</p>
+      )}
       {note && <p className="text-[11px] text-muted-foreground">{note}</p>}
     </div>
   );

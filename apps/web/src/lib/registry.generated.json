@@ -1524,6 +1524,11 @@
      "one": false
     },
     {
+     "name": "overtimeWindows",
+     "model": "OvertimeWindow",
+     "one": false
+    },
+    {
      "name": "shifts",
      "model": "Shift",
      "one": false
@@ -5080,6 +5085,18 @@
      "unique": false,
      "default": "true",
      "doc": null
+    },
+    {
+     "name": "shiftPatternId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "ShiftPattern",
+     "relField": "shiftPattern",
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "the shift the person works; empty = the day shift. The schedule counts qualified people per shift."
     }
    ],
    "uniques": [
@@ -5436,6 +5453,30 @@
      "unique": false,
      "default": "true",
      "doc": null
+    },
+    {
+     "name": "inSchedule",
+     "kind": "scalar",
+     "type": "Boolean",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": "false",
+     "doc": "the schedule plans with this shift besides the day shift (DAY) and the copper shift (CU-1)"
+    },
+    {
+     "name": "department",
+     "kind": "enum",
+     "type": "Department",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "the one department the shift works for; empty = every department but the copper shop"
     }
    ],
    "uniques": [
@@ -5446,11 +5487,152 @@
    ],
    "back": [
     {
+     "name": "employees",
+     "model": "Employee",
+     "one": false
+    },
+    {
      "name": "shifts",
      "model": "Shift",
      "one": false
     }
    ]
+  },
+  "OvertimeWindow": {
+   "name": "OvertimeWindow",
+   "delegate": "overtimeWindow",
+   "table": "overtime_windows",
+   "domain": "workforce",
+   "doc": "Planned overtime: extra working hours on each date of a range, for one department or the whole plant. The schedule and the forecast plan with it.",
+   "soft": false,
+   "ts": true,
+   "created": true,
+   "tenant": true,
+   "label": "id",
+   "fields": [
+    {
+     "name": "factoryId",
+     "kind": "ref",
+     "type": "String",
+     "ref": "Factory",
+     "relField": "factory",
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "department",
+     "kind": "enum",
+     "type": "Department",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "empty = every department"
+    },
+    {
+     "name": "fromDate",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "toDate",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "startTime",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "HH:mm plant time"
+    },
+    {
+     "name": "endTime",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "HH:mm; at or before the start = the next morning"
+    },
+    {
+     "name": "reason",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "createdById",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "createdByName",
+     "kind": "scalar",
+     "type": "String",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": null
+    },
+    {
+     "name": "isActive",
+     "kind": "scalar",
+     "type": "Boolean",
+     "ref": null,
+     "relField": null,
+     "optional": false,
+     "list": false,
+     "unique": false,
+     "default": "true",
+     "doc": null
+    }
+   ],
+   "uniques": [],
+   "back": []
   },
   "Shift": {
    "name": "Shift",
@@ -28337,6 +28519,18 @@
      "unique": false,
      "default": null,
      "doc": null
+    },
+    {
+     "name": "expectedEndAt",
+     "kind": "scalar",
+     "type": "DateTime",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "when it is expected back; the schedule keeps the machine or station closed until then"
     }
    ],
    "uniques": [],
