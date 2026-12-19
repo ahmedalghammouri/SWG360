@@ -400,7 +400,7 @@ export function PackageDialog({ orderId, onClose }: { orderId: string; onClose: 
             {!!save.error && (
               <div className="space-y-1.5">
                 <ApiRefusal error={save.error} />
-                {/item master/i.test(apiProblem(save.error).message) && <p className="text-xs text-muted-foreground">{tx('Add the missing items first, by hand or from Excel:')} <Link href="/admin/business?tab=items" className="font-medium text-brand-700 dark:text-brand-300 underline underline-offset-2">{tx('Administration, Customers and items')}</Link></p>}
+                {/item master/i.test(apiProblem(save.error).message) && <p className="text-xs text-muted-foreground">{tx('Add the missing items first, by hand or from Excel:')} <Link href="/admin/business/items" className="font-medium text-brand-700 dark:text-brand-300 underline underline-offset-2">{tx('Administration, Customers and items')}</Link></p>}
               </div>
             )}
 

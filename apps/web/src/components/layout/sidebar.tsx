@@ -9,7 +9,7 @@ import {
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box, SlidersHorizontal } from 'lucide-react';
+  Factory, CalendarRange, ChartGantt, Hammer, Tablet, Workflow, Database, Box } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -20,6 +20,7 @@ import { useNotificationStore } from '@/store/notification-store';
 import { filterNavByPermission } from '@/lib/nav-permissions';
 import { filterNavByModule, useModules } from '@/lib/plant';
 import { roleKey } from '@/components/swg/form-bits';
+import { ADMIN_GROUPS, ADMIN_MODULES, ADMIN_OVERVIEW, pageNeed } from '@/components/swg/admin';
 import { api } from '@/services/api.client';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -121,7 +122,14 @@ const navItems: NavItem[] = [
       { label: 'AI vision', href: '/vision', icon: ScanEye },
     ],
   },
-  { section: 'Data', label: 'Data' },
+  // Administration is part of the menu, not a page apart: a group for each
+  // part of the plant, a page for each list (the map is components/swg/admin).
+  { section: 'Administration', label: 'Administration' },
+  { label: ADMIN_OVERVIEW.title, href: ADMIN_OVERVIEW.href, icon: ADMIN_OVERVIEW.icon, permission: ADMIN_OVERVIEW.need, dynamicKey: 'setupMissing', badgeVariant: 'destructive' },
+  ...ADMIN_GROUPS.map((g): NavItem => ({
+    label: g.title, icon: g.icon,
+    children: g.pages.map((p) => ({ label: p.title, href: p.href, icon: p.icon, permission: pageNeed(p, g) })),
+  })),
   {
     label: 'Data and integration', icon: Database,
     children: [
@@ -130,6 +138,7 @@ const navItems: NavItem[] = [
       { label: 'Oracle integration', href: '/integration', icon: ArrowLeftRight },
     ],
   },
+  { label: ADMIN_MODULES.title, href: ADMIN_MODULES.href, icon: ADMIN_MODULES.icon, permission: ADMIN_MODULES.need },
 ];
 
 /** Operators are locked to the floor: the tablet home and the station terminal. */
@@ -140,7 +149,6 @@ const lockedNavItems: NavItem[] = [
 
 const bottomNavItems: NavItem[] = [
   { label: 'Notifications', href: '/notifications', icon: Bell, badgeDynamic: true, badgeVariant: 'destructive' },
-  { label: 'Administration', href: '/admin', icon: SlidersHorizontal },
 ];
 
 // ── Live counts — one cockpit query feeds every badge ────────────────────────
@@ -152,6 +160,13 @@ function useSidebarCounts(): Record<string, number> {
     refetchInterval: 60_000,
     staleTime: 30_000,
   });
+  // What the plant still needs before a real order: the same check as Plant readiness.
+  const canSetUp = useAuthStore((s) => s.hasPermission)('admin:read');
+  const readiness = useQuery({
+    queryKey: ['plant-readiness'],
+    queryFn: () => api.get<{ checks: Array<{ ok: boolean; level: string }> }>('/plant/readiness'),
+    enabled: canSetUp, retry: false, staleTime: 60_000,
+  });
   const k = data?.kpis ?? {};
   return {
     blockedOrders: data?.orders?.blocked ?? 0,
@@ -159,6 +174,7 @@ function useSidebarCounts(): Record<string, number> {
     openAndon: k.openAndon ?? 0,
     openNcrs: k.openNcrs ?? 0,
     safetyAlerts: k.safetyAlerts ?? 0,
+    setupMissing: readiness.data?.checks.filter((c) => !c.ok && c.level === 'required').length ?? 0,
   };
 }
 
@@ -240,6 +256,13 @@ function SidebarItem({ item, isCollapsed, depth = 0, dynamicBadge, countsMap }: 
   const expandSidebar = useSidebarStore((st) => st.expand);
 
   const Icon = item.icon;
+
+  // Keep the open page in sight: Administration sits low in a long menu.
+  const linkRef = React.useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (item.href && isActive && !isCollapsed) linkRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [isActive, isCollapsed]);
+
 
   // Resolve badge: static > dynamic-notification > dynamic-count
   const resolvedBadge = (() => {
@@ -326,6 +349,7 @@ function SidebarItem({ item, isCollapsed, depth = 0, dynamicBadge, countsMap }: 
 
   const content = (
     <Link
+      ref={linkRef}
       href={item.href!}
       target={item.openNewTab ? '_blank' : undefined}
       rel={item.openNewTab ? 'noopener noreferrer' : undefined}
