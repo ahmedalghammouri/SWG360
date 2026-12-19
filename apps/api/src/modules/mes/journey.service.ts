@@ -161,7 +161,10 @@ export class JourneyService {
     ]);
     if (!orders.length && !prifs.length) throw new NotFoundException(say`Job ${job} is not known in this plant`);
 
-    const fc = await this.forecastOf(factoryId);
+    let fc = await this.forecastOf(factoryId);
+    // the forecast is kept a minute: an order released (or changed) since then is not in it yet, so build it again once
+    const stale = fc && orders.some((o) => !fc!.orders.has(o.id) && !['COMPLETED', 'CLOSED', 'CANCELLED'].includes(o.status) && o.updatedAt.getTime() > Date.parse(fc!.generatedAt));
+    if (stale) fc = (await this.forecastOf(factoryId, true)) ?? fc;
     const now = Date.now();
     const out = orders.map((o) => this.order(o, fc, now));
 
@@ -397,10 +400,10 @@ export class JourneyService {
   // ═════════════════════════════════════════════════════════ forecast
 
   /** The plant forecast the twin shows (kept a minute); the journey works without it when it is slow or fails. */
-  private async forecastOf(factoryId: string) {
+  private async forecastOf(factoryId: string, fresh = false) {
     try {
       const built = await Promise.race([
-        this.forecast.baseline(factoryId),
+        this.forecast.baseline(factoryId, fresh),
         new Promise<null>((res) => setTimeout(() => res(null), Number(process.env.JOURNEY_FORECAST_MS) || 15_000)),
       ]);
       if (!built) return null;
