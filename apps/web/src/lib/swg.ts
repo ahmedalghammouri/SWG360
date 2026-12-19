@@ -148,6 +148,9 @@ export const sayIn = (k: SaidKey): string => {
   return i18n.t(k.key, { ns: 'swg', keySeparator: false, nsSeparator: false, defaultValue: k.key, ...vars }) as string;
 };
 
+/** A sentence the API sent with its blanks (a `say` value: { message, i18n }), in the screen's language. */
+export const saidText = (s: { message?: string; i18n?: SaidKey } | null | undefined): string => (s?.i18n?.key ? sayIn(s.i18n) : s?.message ?? '');
+
 /**
  * The API answers a refused workflow step with a message and, often, every
  * reason. Where it also sends the sentence with its blanks (`i18n`), the reason
