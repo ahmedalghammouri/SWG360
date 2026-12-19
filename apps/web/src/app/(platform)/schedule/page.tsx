@@ -17,6 +17,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Bar, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
 import { Chart } from '@/components/swg/chart';
 import { FactoryGantt, type FactoryTask, type FactoryZoom } from '@/components/swg/factory-gantt';
+import { CapacityPanel } from '@/components/schedule/capacity-panel';
 
 interface PlanTask extends FactoryTask {
   jobKey: string; status: 'done' | 'running' | 'paused' | 'blocked' | 'planned' | 'forecast'; pinned: boolean; late: boolean;
@@ -181,6 +182,8 @@ export default function SchedulePage() {
           }} />
         </Section>
       </div>
+
+      <CapacityPanel />
 
       <Sheet open={!!sel} onOpenChange={(o) => !o && setSelected(null)}>
         <SheetContent className="w-full sm:max-w-md overflow-y-auto">
