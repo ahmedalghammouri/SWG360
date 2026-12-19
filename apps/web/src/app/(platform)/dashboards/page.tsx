@@ -17,6 +17,7 @@ import { Chart, PALETTE } from '@/components/swg/chart';
 import { BAD, GOOD, INFO, Stagger, TrendCard, WARN } from '@/components/swg/dash';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Bar, DataTable, Empty, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
+import { OeeLink, OeeLiveStrip } from '@/components/swg/oee';
 
 type Any = Record<string, any>;
 const KINDS = [
@@ -47,7 +48,7 @@ function KpiStrip({ kpis }: { kpis?: Any[] }) {
         const pct = t && v != null ? (t.lower ? (v <= 0 ? 100 : Math.min(100, (t.n / v) * 100)) : Math.min(100, t.n ? (v / t.n) * 100 : 100)) : null;
         const color = k.status === 'ON_TARGET' ? GOOD : k.status === 'OFF_TARGET' ? (pct != null && pct >= 85 ? WARN : BAD) : '#94a3b8';
         return (
-          <Link key={k.code} href="/kpis" className="block">
+          <Link key={k.code} href={String(k.code).endsWith('-OEE') ? `/oee?department=${k.code === 'CU-OEE' ? 'COPPER' : k.code === 'ELEC-OEE' ? 'ELECTRICAL' : 'MECHANICAL'}` : '/kpis'} className="block">
             <div className="relative h-full overflow-hidden rounded-xl border bg-card px-4 py-3.5 shadow-sm hover:shadow-md hover:border-brand-500/40 transition">
               <div className="absolute inset-x-0 top-0 h-0.5" style={{ background: color }} />
               <div className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground truncate" title={pick(k)}>{pick(k)}</div>
@@ -131,6 +132,9 @@ function Dashboards() {
             ))}
           </Stagger>
           <KpiStrip kpis={d.kpis} />
+          <Section icon={Activity} title={tx('OEE by department, live')} subtitle={tx('Availability × Performance × Quality today so far, against the target; the KPI period below each gauge')} actions={<OeeLink />}>
+            <OeeLiveStrip />
+          </Section>
           <OutputCharts days={30} />
           <Section title={tx('Delayed orders')} icon={AlertTriangle}>
             <DataTable rows={d.lists?.delayed} empty={tx('No order is past its planned end')} columns={[
@@ -202,6 +206,9 @@ function Dashboards() {
       ) : kind === 'supervisor' ? (
         <>
           <KpiStrip kpis={d.kpis} />
+          <Section icon={Activity} title={tx('OEE by department, live')} subtitle={tx('Availability × Performance × Quality today so far, against the target; the KPI period below each gauge')} actions={<OeeLink />}>
+            <OeeLiveStrip />
+          </Section>
           <div className="grid gap-4 xl:grid-cols-2">
             <Section title={tx('Bottlenecks by stage')}>
               {!d.bottlenecks?.length ? <Empty>{tx('No queue')}</Empty> : (

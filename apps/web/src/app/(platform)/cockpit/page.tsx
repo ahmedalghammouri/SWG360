@@ -23,6 +23,7 @@ import { Chart } from '@/components/swg/chart';
 import { BAD, FloorMap, GOOD, GaugeTrio, INFO, Stagger, TrendCard, WARN, type FloorState } from '@/components/swg/dash';
 import { Bar, Empty, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
 import { SetupNotice } from '@/components/swg/setup-notice';
+import { OeeLink, OeeLiveStrip } from '@/components/swg/oee';
 
 interface Cockpit {
   kpis: Record<string, number | null>;
@@ -127,9 +128,14 @@ export default function MainDashboard() {
           hint={`${k.shippedPanels30d ?? 0} ${tx('panels shipped in 30 days')}`} />
       </Stagger>
 
+      {/* OEE of each department, live (the client's MECH-OEE, ELEC-OEE, CU-OEE) */}
+      <Section icon={Gauge} title={tx('OEE by department, live')} subtitle={tx('Availability × Performance × Quality today so far, against the target; the KPI period below each gauge')} actions={<OeeLink />}>
+        <OeeLiveStrip />
+      </Section>
+
       {/* Performance and output */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-        <Section icon={Gauge} title={tx('Plant performance')} subtitle={tx('Efficiency × quality × delivery, like OEE for an assembly plant')}>
+        <Section icon={Gauge} title={tx('Plant performance')} subtitle={tx('Efficiency × quality × delivery: a plant index beside OEE')}>
           <GaugeTrio items={[
             { label: tx('Efficiency'), value: effNow, max: 120, target: 95 },
             { label: tx('Quality (FPY)'), value: k.fpy ?? null, target: 95 },

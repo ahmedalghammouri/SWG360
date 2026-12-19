@@ -6,6 +6,7 @@
  * target, status, weekly trend, and the definition, formula and data source
  * exactly as the client wrote them.
  */
+import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Camera, Info, Target } from 'lucide-react';
@@ -80,6 +81,7 @@ export default function KpisPage() {
                 }} />
               )}
               {k.note && <div className="text-[11px] text-muted-foreground mt-1">{tx(k.note)}</div>}
+              {String(k.code).endsWith('-OEE') && <Link href={`/oee?department=${k.department}`} className="mt-2 text-xs text-brand-700 dark:text-brand-300 hover:underline self-start">{tx('OEE analysis')} →</Link>}
               <button className="mt-2 text-xs text-brand-700 dark:text-brand-300 flex items-center gap-1 self-start" onClick={() => setOpen(open === k.code ? null : k.code)}><Info className="w-3.5 h-3.5" />{open === k.code ? tx('Hide definition') : tx('Definition and data source')}</button>
               {open === k.code && (
                 <dl className="mt-2 text-xs space-y-1.5 border-t pt-2">

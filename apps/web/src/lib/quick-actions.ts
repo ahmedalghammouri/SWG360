@@ -83,6 +83,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     actions: [
       { label: 'Department dashboards', href: '/dashboards', icon: BarChart3, tone: 'text-indigo-600' },
       { label: 'KPIs', href: '/kpis', icon: Target, tone: 'text-emerald-600' },
+      { label: 'OEE', href: '/oee', icon: Gauge, tone: 'text-emerald-700' },
       { label: 'Reports', href: '/reports', icon: FileBarChart, tone: 'text-sky-600' },
       { label: 'Insights', href: '/insights', icon: Brain, tone: 'text-purple-600' },
     ],

@@ -96,6 +96,7 @@ export interface SceneProps {
 
 /** The figure of a heat map in words, in the reader's language. */
 export function heatLabel(tx: (k: string, o?: Record<string, unknown>) => string, kind: HeatKind, v: AreaShare | null | undefined): string {
+  if (kind === 'oee') return v ? tx('Live OEE {{v}}%', { v: Math.round(v.pct * 10) / 10 }) : tx('No live OEE');
   if (!v) return kind === 'load' ? tx('No unit positions') : tx('Nothing to count');
   const o = { n: v.n, of: v.of };
   if (kind === 'load') return v.basis === 'machines' ? tx('{{n}} of {{of}} machines running', o) : tx('{{n}} of {{of}} positions taken', o);
