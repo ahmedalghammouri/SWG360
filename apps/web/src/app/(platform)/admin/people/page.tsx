@@ -7,7 +7,7 @@ import { useAuthStore } from '@/store/auth-store';
 import { ENUMS } from '@/lib/registry';
 import { humanize } from '@/lib/swg';
 import { Manage } from '@/components/swg/manage';
-import { AdminGuard, TabBar, useUrlTab } from '@/components/swg/admin';
+import { AdminGuard, useAdminTab } from '@/components/swg/admin';
 
 const TABS = ['employees', 'teams', 'skills', 'shifts', 'costs'] as const;
 
@@ -15,18 +15,11 @@ const DEPARTMENTS = (ENUMS.Department ?? []).map((d) => ({ value: d, label: huma
 const LANGUAGES = [{ value: 'ar', label: 'Arabic' }, { value: 'en', label: 'English' }];
 
 export default function AdminPeoplePage() {
-  const [tab, setTab] = useUrlTab(TABS, 'employees');
+  const tab = useAdminTab('/admin/people', TABS, 'employees');
   const seeCost = useAuthStore((s) => s.hasPermission)('workforce:cost');
   return (
     <AdminGuard need={['workforce:read']}>
       <div className="space-y-4">
-        <TabBar value={tab} onChange={setTab} tabs={[
-          { key: 'employees', label: 'Employees', icon: UserCog },
-          { key: 'teams', label: 'Teams', icon: UsersRound },
-          { key: 'skills', label: 'Skills', icon: Award },
-          { key: 'shifts', label: 'Shifts', icon: CalendarClock },
-          { key: 'costs', label: 'Cost centres', icon: Landmark },
-        ]} />
         {tab === 'employees' && (
           <Manage
             resource="employees" title="Employees" icon={UserCog} noun="employee"

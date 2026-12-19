@@ -1,26 +1,18 @@
 'use client';
 
-import { SlidersHorizontal } from 'lucide-react';
+import { Page } from '@/components/swg/ui';
+import { AdminHeader } from '@/components/swg/admin';
+import { ManageTitledByPage } from '@/components/swg/manage';
 
-import { useTx } from '@/lib/swg';
-import { usePlantSettings } from '@/lib/plant';
-import { Page, PageHeader } from '@/components/swg/ui';
-import { AdminNav } from '@/components/swg/admin';
-
-/** Administration: one place to set up and control the plant, section by section. */
+/**
+ * Administration is part of the platform's menu: the sidebar lists its groups
+ * and pages, and each page carries its own header (group, title, purpose).
+ */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const { tx, pick } = useTx();
-  const { data } = usePlantSettings();
   return (
     <Page>
-      <PageHeader
-        icon={SlidersHorizontal}
-        title={tx('Administration')}
-        subtitle={tx('Set up and control the plant: people, sign-ins, process, quality and modules')}
-        eyebrow={data ? <span><bdi>{data.plant.code}</bdi> · {pick(data.plant)}</span> : undefined}
-      />
-      <AdminNav />
-      {children}
+      <AdminHeader />
+      <ManageTitledByPage.Provider value>{children}</ManageTitledByPage.Provider>
     </Page>
   );
 }

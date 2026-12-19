@@ -14,7 +14,7 @@ import { useAuthStore } from '@/store/auth-store';
 import { apiProblem, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { Bar, Loading, Problems, Section, StatusPill } from '@/components/swg/ui';
-import { useAdminSections } from '@/components/swg/admin';
+import { ADMIN_MODULES, useAdminGroups } from '@/components/swg/admin';
 
 interface Check {
   key: string; group: string; level: 'required' | 'recommended'; title: string; ok: boolean;
@@ -35,7 +35,7 @@ const GROUPS: Array<[string, string]> = [
 export default function AdminOverviewPage() {
   const { tx } = useTx();
   const has = useAuthStore((s) => s.hasPermission);
-  const sections = useAdminSections().filter((s) => s.key !== 'overview');
+  const groups = useAdminGroups();
   const canSee = has('admin:read');
   const ready = useQuery({ queryKey: ['plant-readiness'], queryFn: () => api.get<Readiness>('/plant/readiness'), enabled: canSee, retry: false });
   const r = ready.data;
@@ -119,18 +119,39 @@ export default function AdminOverviewPage() {
       ))}
 
       <div>
-        <h2 className="text-sm font-semibold mb-2.5">{tx('Sections')}</h2>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {sections.map((s) => (
-            <Link key={s.key} href={s.href} className="group rounded-xl border bg-card p-4 shadow-sm hover:border-brand-500/50 hover:shadow transition">
-              <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 flex items-center justify-center"><s.icon className="w-[18px] h-[18px]" /></span>
-                <span className="text-sm font-semibold">{tx(s.title)}</span>
-                <ArrowRight className="w-4 h-4 ms-auto text-muted-foreground rtl:rotate-180 opacity-0 group-hover:opacity-100 transition" />
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground leading-relaxed">{tx(s.hint)}</p>
-            </Link>
+        <h2 className="text-sm font-semibold mb-2.5">{tx('Set up the plant')}</h2>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {groups.map((g) => (
+            <section key={g.key} className="rounded-xl border bg-card shadow-sm overflow-hidden">
+              <Link href={g.pages[0].href} className="group flex items-start gap-3 p-4 hover:bg-muted/40 transition">
+                <span className="w-9 h-9 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 flex items-center justify-center shrink-0"><g.icon className="w-[18px] h-[18px]" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-semibold">{tx(g.title)}</span>
+                  <span className="block text-xs text-muted-foreground mt-0.5 leading-relaxed">{tx(g.hint)}</span>
+                </span>
+                <ArrowRight className="w-4 h-4 mt-1 text-muted-foreground rtl:rotate-180 opacity-0 group-hover:opacity-100 transition" />
+              </Link>
+              <ul className="border-t px-2 py-1.5 flex flex-wrap gap-1">
+                {g.pages.map((p) => (
+                  <li key={p.key}>
+                    <Link href={p.href} className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted transition">
+                      <p.icon className="w-3.5 h-3.5" />{tx(p.title)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
+          {has(ADMIN_MODULES.need ?? []) && (
+            <Link href={ADMIN_MODULES.href} className="group rounded-xl border bg-card shadow-sm p-4 flex items-start gap-3 hover:bg-muted/40 transition">
+              <span className="w-9 h-9 rounded-lg bg-brand-600/10 text-brand-700 dark:text-brand-300 flex items-center justify-center shrink-0"><ADMIN_MODULES.icon className="w-[18px] h-[18px]" /></span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{tx(ADMIN_MODULES.title)}</span>
+                <span className="block text-xs text-muted-foreground mt-0.5 leading-relaxed">{tx(ADMIN_MODULES.hint)}</span>
+              </span>
+              <ArrowRight className="w-4 h-4 mt-1 text-muted-foreground rtl:rotate-180 opacity-0 group-hover:opacity-100 transition" />
+            </Link>
+          )}
         </div>
       </div>
     </div>

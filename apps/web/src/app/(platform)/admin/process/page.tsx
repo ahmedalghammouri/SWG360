@@ -5,22 +5,15 @@ import { Boxes, ListOrdered, MessageSquareWarning, Route, Wrench } from 'lucide-
 
 import { Manage } from '@/components/swg/manage';
 import { StepAfter } from '@/components/swg/routing-steps';
-import { AdminGuard, TabBar, useUrlTab } from '@/components/swg/admin';
+import { AdminGuard, useAdminTab } from '@/components/swg/admin';
 
 const TABS = ['families', 'routings', 'stages', 'reasons', 'tools'] as const;
 
 export default function AdminProcessPage() {
-  const [tab, setTab] = useUrlTab(TABS, 'families');
+  const tab = useAdminTab('/admin/process', TABS, 'families');
   return (
     <AdminGuard need={['config:read']}>
       <div className="space-y-4">
-        <TabBar value={tab} onChange={setTab} tabs={[
-          { key: 'families', label: 'Product families', icon: Boxes },
-          { key: 'routings', label: 'Routings', icon: Route },
-          { key: 'stages', label: 'Stages', icon: ListOrdered },
-          { key: 'reasons', label: 'Reason codes', icon: MessageSquareWarning },
-          { key: 'tools', label: 'Tools', icon: Wrench },
-        ]} />
         {tab === 'families' && (
           <Manage
             resource="product-families" title="Product families" icon={Boxes} noun="product family"
