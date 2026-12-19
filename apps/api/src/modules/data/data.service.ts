@@ -3,6 +3,7 @@ import { EventEmitter2 } from '@nestjs/event-emitter';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { holds } from '../../common/rbac/admin';
 import { applyWriteRules } from './data.rules';
 import {
   REGISTRY, HIDDEN_FIELDS, RESTRICTED_FIELDS, SERVER_FIELDS, WORKFLOW_ONLY,
@@ -76,9 +77,8 @@ export class DataService {
   }
 
   assertCan(user: Actor, m: ModelMeta, action: 'read' | 'write') {
-    if (user.role === 'SUPER_ADMIN') return;
     const key = `${permissionResource(m)}:${action}`;
-    if (!user.permissions?.includes(key)) throw new ForbiddenException(`Missing permission ${key}`);
+    if (!holds(user, key)) throw new ForbiddenException(`Missing permission ${key}`);
   }
 
   delegate(m: ModelMeta): Delegate {
@@ -112,7 +112,7 @@ export class DataService {
     if (!row) return row;
     for (const h of HIDDEN_FIELDS[m.name] ?? []) delete row[h];
     for (const r of RESTRICTED_FIELDS[m.name] ?? []) {
-      if (user.role !== 'SUPER_ADMIN' && !user.permissions?.includes(r.permission)) delete row[r.field];
+      if (!holds(user, r.permission)) delete row[r.field];
     }
     return row;
   }

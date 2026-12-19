@@ -1,5 +1,7 @@
 import type { PrismaService } from '../../database/prisma.service';
 import type { UserRole } from '@prisma/client';
+import { isAdmin } from './admin';
+import { PERMISSION_CATALOG } from './catalog';
 
 /**
  * Resolves the live permission-key set for a role from the DB-backed RBAC tables,
@@ -23,6 +25,9 @@ export async function resolveRolePermissions(prisma: PrismaService, role: UserRo
     select: { permission: { select: { key: true } } },
   });
   const keys = grants.map((g) => g.permission.key);
+  // An administrator holds the whole catalogue, whatever the grants table says,
+  // so screens that read the list (not only the guards) show them everything.
+  if (isAdmin(role)) for (const p of PERMISSION_CATALOG) if (!keys.includes(p.key)) keys.push(p.key);
   cache.set(role, { keys, expires: now + TTL_MS });
   return keys;
 }

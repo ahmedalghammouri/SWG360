@@ -39,7 +39,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (stale) throw new UnauthorizedException('Signed out: the password was changed');
 
     // Resolve the role's live permission set (cached) so the global RbacGuard can
-    // enforce @RequirePermissions. SUPER_ADMIN bypasses in the guard regardless.
+    // enforce @RequirePermissions. Administrators hold every permission (common/rbac/admin.ts).
     const permissions = await resolveRolePermissions(this.prisma, user.role);
 
     // Attach the account so guards can read factoryId, role and permissions. Credentials never

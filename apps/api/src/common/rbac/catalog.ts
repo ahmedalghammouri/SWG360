@@ -15,6 +15,7 @@
  * the data model maps to one resource (see src/modules/data/registry.ts).
  */
 import type { PrismaClient, UserRole } from '@prisma/client';
+import { ADMIN_ROLES } from './admin';
 
 /** The seed passes a PrismaClient, the API its PrismaService: both fit. */
 type Db = Pick<PrismaClient, 'permission' | 'rolePermission'>;
@@ -155,7 +156,7 @@ export async function seedRbac(prisma: Db, opts: { force?: boolean } = {}) {
 export const ALL_ROLES = Object.keys(ROLE_MATRIX) as UserRole[];
 
 /** Roles whose grants are fixed: they always hold the whole catalogue. */
-export const FIXED_ROLES: UserRole[] = ['SUPER_ADMIN', 'FACTORY_ADMIN'];
+export const FIXED_ROLES: UserRole[] = [...ADMIN_ROLES];
 
 /**
  * Bring the database in line with the catalogue without undoing an

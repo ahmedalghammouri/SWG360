@@ -8,6 +8,7 @@ import { QualityService } from './quality.service';
 import { ScheduleService } from './schedule.service';
 import { type Actor, can, factoryOf, judge, minutesBetween, nextNo, requirePermission, round1 } from './common';
 import { refusal, say, word, type Said } from '../../common/say';
+import { isAdmin } from '../../common/rbac/admin';
 
 export interface GateCheck {
   key: string;
@@ -419,7 +420,8 @@ export class ProductionService {
       ? await this.prisma.employee.findFirst({ where: { id: body.employeeId, factoryId } })
       : await this.core.employeeOf(user);
 
-    const skillId = op.routingOperation.skillId;
+    // An administrator may start a skilled step without holding the skill.
+    const skillId = isAdmin(user.role) ? null : op.routingOperation.skillId;
     if (skillId) {
       if (!employee) throw new ConflictException(say`Needs skill ${op.routingOperation.skill?.code ?? ''}; no employee record for this user`);
       const es = await this.prisma.employeeSkill.findFirst({ where: { employeeId: employee.id, skillId } });
