@@ -88,7 +88,7 @@ export default function VisionPage() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={ScanEye} title={tx('AI vision')} subtitle={tx('Station cameras check device presence and wire markers; a person confirms each defect before it becomes an NCR')} />
+      <PageHeader icon={ScanEye} title={tx('AI vision')} info={tx('Station cameras check device presence and wire markers; a person confirms each defect before it becomes an NCR')} />
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         <Kpi label={tx('Inspections')} value={list.length} icon={Eye} />
         <Kpi label={tx('Needing review')} value={list.filter((i) => i.verdict !== 'PASS' && !i.reviewedAt).length} tone="warn" />
@@ -142,7 +142,7 @@ export default function VisionPage() {
         )}
       </div>
 
-      <Section title={tx('Models')} subtitle={tx('Each model version is approved before use; precision and recall from its validation set')}>
+      <Section title={tx('Models')} info={tx('Each model version is approved before use; precision and recall from its validation set')}>
         <DataTable rows={models.data} columns={[
           { key: 'code', header: tx('Model'), cell: (m) => <Mono className="font-semibold">{m.code}</Mono> },
           { key: 'version', header: tx('Version') },

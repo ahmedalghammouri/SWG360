@@ -32,6 +32,7 @@ import {
   ConfirmDialog, Field, PasswordInput, PasswordRules, PinInput, generatePassword, passwordOk, pinOk, roleKey,
 } from '@/components/swg/form-bits';
 import { AdminGuard } from '@/components/swg/admin';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface EmployeeRef { id: string; employeeNo: string; name: string; nameAr: string | null }
 interface EmployeeRow extends EmployeeRef { department: string | null; jobTitle: string | null; badgeNo: string | null; language: string | null }
@@ -117,8 +118,7 @@ function UsersScreen() {
         <div className="flex items-start gap-2.5 min-w-0">
           <Users className="w-4 h-4 mt-0.5 text-brand-600 dark:text-brand-300 shrink-0" />
           <div className="min-w-0">
-            <h2 className="text-sm font-semibold">{tx('Users and sign-in')}</h2>
-            <p className="text-xs text-muted-foreground mt-0.5 max-w-3xl">{tx('Everyone who can sign in to this plant. The role decides what a person sees and may do; the signature PIN signs inspections, tests and approvals.')}</p>
+            <h2 className="text-sm font-semibold flex items-center gap-1">{tx('Users and sign-in')}<InfoTip>{tx('Everyone who can sign in to this plant. The role decides what a person sees and may do; the signature PIN signs inspections, tests and approvals.')}</InfoTip></h2>
           </div>
         </div>
         {canManage && <Button size="sm" onClick={() => setOpen({ kind: 'create' })}><Plus className="w-4 h-4" />{tx('Add user')}</Button>}

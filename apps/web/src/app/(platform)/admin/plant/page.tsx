@@ -19,6 +19,7 @@ import { Loading, Problems, Section } from '@/components/swg/ui';
 import { Field } from '@/components/swg/form-bits';
 import { Manage } from '@/components/swg/manage';
 import { AdminGuard, useAdminTab } from '@/components/swg/admin';
+import { InfoTip } from '@/components/swg/info-tip';
 
 const TABS = ['profile', 'bays', 'stations', 'locations'] as const;
 
@@ -153,7 +154,7 @@ function HoursForm({ s }: { s: PlantSettings }) {
     return mins > 0 ? Math.round((mins / 60) * 10) / 10 : 0;
   })();
   return (
-    <Section title={tx('Working hours')} icon={CalendarClock} subtitle={tx('The day shift the schedule plans against')}>
+    <Section title={tx('Working hours')} icon={CalendarClock} info={tx('The day shift the schedule plans against')}>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (dirty && valid) save.mutate(); }}>
         <Field label={tx('Working days')} required>
           <div className="flex flex-wrap gap-1.5">
@@ -175,7 +176,7 @@ function HoursForm({ s }: { s: PlantSettings }) {
         </div>
         <p className="text-xs text-muted-foreground">
           {valid ? tx('{{hours}} working hours a day, {{days}} days a week', { hours: net, days: f.workDays.length }) : tx('The shift must end after it starts')}
-          {' · '}{tx('More shifts are added under People, Shifts.')}
+          <InfoTip className="ms-1">{tx('More shifts are added under People, Shifts.')}</InfoTip>
         </p>
         {!off && (
           <div className="flex justify-end">

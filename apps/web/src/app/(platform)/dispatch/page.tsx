@@ -48,7 +48,7 @@ function Dispatch() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={Truck} title={tx('Dispatch')} subtitle={tx('Only panels released by quality can be loaded; each loading scan is checked against the project and recorded')}
+      <PageHeader icon={Truck} title={tx('Dispatch')} info={tx('Only panels released by quality can be loaded; each loading scan is checked against the project and recorded')}
         actions={canRun && <Button onClick={() => setCreating(true)}><Plus className="w-4 h-4" />{tx('New shipment')}</Button>} />
       <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
         <Section title={tx('Shipments')} bodyClassName="p-2">
@@ -70,7 +70,7 @@ function Dispatch() {
             </Section>
 
             {open && canRun && (
-              <Section title={tx('Loading scan')} subtitle={tx('Scan the nameplate QR of each panel as it goes on the truck')}>
+              <Section title={tx('Loading scan')} info={tx('Scan the nameplate QR of each panel as it goes on the truck')}>
                 <ScanBox onScan={(c) => scan.mutate(c)} busy={scan.isPending} placeholder={tx('Panel QR or serial')} />
                 {last && (
                   <div className={cn('mt-3 flex items-center gap-3 rounded-xl border-2 p-4', last.result === 'ACCEPTED' ? 'border-emerald-500 bg-emerald-500/10' : 'border-rose-500 bg-rose-500/10')}>
@@ -96,7 +96,7 @@ function Dispatch() {
                   </div>
                 )}
               </Section>
-              <Section title={tx('Panels of this project')} subtitle={tx('What is ready to go and what is not')}>
+              <Section title={tx('Panels of this project')} info={tx('What is ready to go and what is not')}>
                 <ul className="divide-y">{(s.candidates ?? []).map((p: Any) => (
                   <li key={p.id} className="flex items-center justify-between py-2"><div><Mono>{p.serialNo}</Mono> <span className="text-sm text-muted-foreground">{p.tag}</span></div><StatusPill status={p.status} /></li>
                 ))}</ul>

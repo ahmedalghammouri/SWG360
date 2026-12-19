@@ -162,7 +162,7 @@ function Orders() {
         icon={ClipboardList}
         eyebrow={tx('Plan')}
         title={tx('Orders and planning')}
-        subtitle={tx('Enter a job, set its priority and its dates, stop it, cancel it and release it to the floor. The schedule and the forecast follow every change at once.')}
+        info={tx('Enter a job, set its priority and its dates, stop it, cancel it and release it to the floor. The schedule and the forecast follow every change at once.')}
         actions={
           <>
             <Button asChild variant="outline" size="sm"><Link href="/schedule"><CalendarRange className="w-4 h-4" />{tx('Production schedule')}</Link></Button>
@@ -195,7 +195,7 @@ function Orders() {
 
       <Section
         title={scope === 'open' ? tx('Orders in working sequence') : scope === 'done' ? tx('Completed orders') : tx('Cancelled orders')}
-        subtitle={scope === 'open' ? tx('By priority, then due date. Open an order to change its plan or to stop it.') : scope === 'cancelled' ? tx('A cancelled order keeps its number and history. Open it to reopen it.') : undefined}
+        info={scope === 'open' ? tx('By priority, then due date. Open an order to change its plan or to stop it.') : scope === 'cancelled' ? tx('A cancelled order keeps its number and history. Open it to reopen it.') : undefined}
         bodyClassName="p-0 px-4"
         actions={scope === 'open' && filter !== 'all' ? <Button variant="ghost" size="sm" onClick={() => setFilter('all')}>{tx('Show all')}</Button> : undefined}
       >

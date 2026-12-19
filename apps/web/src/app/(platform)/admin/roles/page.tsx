@@ -20,6 +20,7 @@ import { SelectMenu } from '@/components/ui/select-menu';
 import { Loading, Problems } from '@/components/swg/ui';
 import { ConfirmDialog, Toggle, roleKey } from '@/components/swg/form-bits';
 import { AdminGuard } from '@/components/swg/admin';
+import { InfoTip } from '@/components/swg/info-tip';
 
 interface Perm { id: string; key: string; label: string; labelAr: string | null; description: string | null; category: string }
 interface Catalog {
@@ -138,10 +139,10 @@ function RolesScreen() {
           <div className="min-w-0">
             <h2 className="text-sm font-semibold flex items-center gap-2">
               {roleName(role)}
+              {ROLE_NOTE[role] && <InfoTip>{tx(ROLE_NOTE[role])}</InfoTip>}
               {isFixed && <span className="inline-flex items-center gap-1 rounded-md border bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"><Lock className="w-3 h-3" />{tx('Fixed')}</span>}
               {offStandard && !dirty(role) && <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300">{tx('Changed from the standard set')}</span>}
             </h2>
-            <p className="text-xs text-muted-foreground mt-0.5">{tx(ROLE_NOTE[role] ?? '')}</p>
             <p className="text-xs text-muted-foreground mt-1">
               {tx('{{n}} of {{total}} permissions', { n: now.length, total: perms.length })}
               {' · '}

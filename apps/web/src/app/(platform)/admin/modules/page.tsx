@@ -62,12 +62,10 @@ function ModulesScreen() {
       <Section
         icon={Power} title={tx('Modules')}
         subtitle={tx('{{on}} of {{total}} switched on', { on, total: modules.length })}
+        info={tx('Switch off what this plant does not use, and its menus and tiles disappear for everyone. The records stay where they are and come back when the module is switched on again. Orders, work at the stations, quality, records, users and administration are always on. Who may do what is still decided by roles.')}
       >
-        <p className="text-sm text-muted-foreground max-w-4xl">
-          {tx('Switch off what this plant does not use, and its menus and tiles disappear for everyone. The records stay where they are and come back when the module is switched on again. Orders, work at the stations, quality, records, users and administration are always on. Who may do what is still decided by roles.')}
-        </p>
-        {!canEdit && <div className="mt-3"><Problems tone="warn" title="Your role can see the modules but not switch them" /></div>}
-        <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {!canEdit && <div className="mb-3"><Problems tone="warn" title="Your role can see the modules but not switch them" /></div>}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {GROUPS.map((g) => {
             const list = modules.filter((m) => m.group === g.key);
             if (!list.length) return null;
@@ -98,11 +96,8 @@ function ModulesScreen() {
         </div>
       </Section>
 
-      <Section icon={Boxes} title={tx('Starter library')} subtitle={tx('Ready-made records for a switchgear plant, to adapt instead of typing from nothing')}>
-        <p className="text-sm text-muted-foreground max-w-4xl">
-          {tx('Loading a pack only adds what is missing. A record whose code already exists is left exactly as it is, so a pack can be loaded again safely.')}
-        </p>
-        <div className="mt-4 grid grid-cols-1 lg:grid-cols-3 gap-3">
+      <Section icon={Boxes} title={tx('Starter library')} info={`${tx('Ready-made records for a switchgear plant, to adapt instead of typing from nothing')}\n\n${tx('Loading a pack only adds what is missing. A record whose code already exists is left exactly as it is, so a pack can be loaded again safely.')}`}>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
           {PACKS.map((p) => <PackCard key={p.key} pack={p} canEdit={canEdit} />)}
         </div>
       </Section>

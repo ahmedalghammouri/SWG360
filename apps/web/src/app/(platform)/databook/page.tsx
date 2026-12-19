@@ -23,7 +23,7 @@ export default function DataBooksPage() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={BookOpen} title={tx('Data books')} subtitle={tx('The manufacturing data book of each panel builds itself from the records of the floor; quality releases it and the passport goes live')} />
+      <PageHeader icon={BookOpen} title={tx('Data books')} info={tx('The manufacturing data book of each panel builds itself from the records of the floor; quality releases it and the passport goes live')} />
       <div className="grid gap-3 grid-cols-3">
         <Kpi label={tx('Released')} value={released} tone="good" />
         <Kpi label={tx('Complete, waiting for release')} value={complete} tone="info" />

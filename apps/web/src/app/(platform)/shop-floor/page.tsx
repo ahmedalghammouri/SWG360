@@ -122,7 +122,7 @@ function ShopFloor() {
         icon={HardHat}
         eyebrow={<span className="inline-flex items-center gap-1.5"><span className={cn('w-2 h-2 rounded-full', data.shift.working ? 'bg-emerald-500 animate-pulse' : 'bg-muted-foreground/50')} />{data.shift.working ? tx('Live · shift running') : tx('Live · outside shift hours')}</span>}
         title={tx('Shop floor')}
-        subtitle={tx('Every bay and station now: the unit and step in work, who is on it, the crew on shift and today\'s tasks')}
+        info={tx('Every bay and station now: the unit and step in work, who is on it, the crew on shift and today\'s tasks')}
         actions={
           <div className="w-72">
             <div className="flex items-center justify-between text-[11px] text-muted-foreground mb-1">
@@ -222,7 +222,7 @@ function ShopFloor() {
       )}
 
       {tab === 'crew' && (
-        <Section title={tx('Crew and what each person is doing')} subtitle={tx('Clock-in from time attendance; work from the operations people start at the stations')} icon={UserCheck} bodyClassName="p-0">
+        <Section title={tx('Crew and what each person is doing')} info={tx('Clock-in from time attendance; work from the operations people start at the stations')} icon={UserCheck} bodyClassName="p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -295,7 +295,7 @@ function ShopFloor() {
       {tab === 'tasks' && (
         <Section
           title={planToday ? tx('Today\'s dispatch list') : tx('Dispatch list for {{d}}', { d: fmtDate(data.dayPlan!.date) })}
-          subtitle={tx('From the production schedule: each step planned for the day, where and when, and the person or team it is given to. Only qualified people can be given a step.')}
+          info={tx('From the production schedule: each step planned for the day, where and when, and the person or team it is given to. Only qualified people can be given a step.')}
           icon={ListChecks} bodyClassName="p-0">
           {!data.tasks.length ? <Empty>{tx('No work planned today')}</Empty> : (
             <div className="overflow-x-auto">

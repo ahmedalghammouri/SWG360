@@ -31,7 +31,7 @@ function CopperTerminal() {
   return (
     <Page className="max-w-none">
       <PageHeader icon={Flame} title={tx('Copper shop terminal')}
-        subtitle={tx('Copper work orders per item number; measured values are checked against the drawing tolerance')}
+        info={tx('Copper work orders per item number; measured values are checked against the drawing tolerance')}
         actions={<Button asChild variant="outline" size="sm"><Link href="/station"><ArrowLeft className="w-4 h-4 rtl:rotate-180" />{tx('Station')}</Link></Button>} />
       {board.isLoading ? <Loading /> : !orders.length ? <Empty>{tx('No open copper work order')}</Empty> : (
         <div className="grid grid-cols-1 xl:grid-cols-[300px_1fr] gap-4 items-start">

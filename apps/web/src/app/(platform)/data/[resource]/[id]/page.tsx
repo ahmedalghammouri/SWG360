@@ -69,7 +69,8 @@ export default function RecordPage() {
         icon={Database}
         eyebrow={<span className="flex items-center gap-1.5"><Link href="/data" className="hover:underline">{tx('Records')}</Link>/<Link href={`/data/${resource}`} className="hover:underline">{tx(modelLabel(model.name))}</Link></span>}
         title={<bdi>{title}</bdi>}
-        subtitle={model.secondary && row[model.secondary] ? String(row[model.secondary]) : (model.doc ? tx(model.doc) : undefined)}
+        subtitle={model.secondary && row[model.secondary] ? String(row[model.secondary]) : undefined}
+        info={model.doc ? tx(model.doc) : undefined}
         actions={
           model.readOnly ? <span className="inline-flex items-center gap-1.5 rounded-md border px-2.5 h-9 text-xs text-muted-foreground"><Lock className="w-3.5 h-3.5" />{tx('Written by its workflow')}</span>
             : canWrite && (editing

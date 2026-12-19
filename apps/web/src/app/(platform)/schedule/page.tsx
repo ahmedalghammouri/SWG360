@@ -93,7 +93,7 @@ export default function SchedulePage() {
         icon={CalendarRange}
         eyebrow={tx('Planning')}
         title={tx('Production schedule')}
-        subtitle={tx('Finite-capacity plan of every unit on the stations and crews, recalculated from the floor every minute. Drag a bar to move it.')}
+        info={tx('Finite-capacity plan of every unit on the stations and crews, recalculated from the floor every minute. Drag a bar to move it.')}
         actions={
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">{tx('Updated')} {fmtDate(data.generatedAt, true)}</span>
@@ -131,7 +131,7 @@ export default function SchedulePage() {
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
-        <Section className="xl:col-span-3" title={tx('Orders: projected finish against due date')} subtitle={tx('Due date is the FAT date where there is one, else the planned end')} icon={Factory} bodyClassName="p-0">
+        <Section className="xl:col-span-3" title={tx('Orders: projected finish against due date')} info={tx('Due date is the FAT date where there is one, else the planned end')} icon={Factory} bodyClassName="p-0">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -165,7 +165,7 @@ export default function SchedulePage() {
           </div>
         </Section>
 
-        <Section className="xl:col-span-2" title={tx('Load, next {{n}} working days', { n: data.load.horizonDays })} subtitle={tx('Booked hours against the hours the stations and crews can work')} icon={Clock}>
+        <Section className="xl:col-span-2" title={tx('Load, next {{n}} working days', { n: data.load.horizonDays })} info={tx('Booked hours against the hours the stations and crews can work')} icon={Clock}>
           <Chart height={Math.max(220, data.load.areas.length * 34)} option={{
             grid: { left: 8, right: 40, top: 8, bottom: 8, containLabel: true },
             tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => `${v}%` },

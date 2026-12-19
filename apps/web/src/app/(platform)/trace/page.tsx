@@ -119,7 +119,7 @@ function PanelTrace({ id }: { id: string }) {
         <Kpi label={tx('NCRs')} value={t.ncrs.length} tone={t.ncrs.some((n: Any) => n.status !== 'CLOSED') ? 'warn' : 'neutral'} />
         <Kpi label={tx('People')} value={t.people.length} />
       </div>
-      <Section title={tx('Genealogy')} subtitle={tx('Suppliers and lots on the left, tests, NCRs and shipments on the right. Hover a box to follow its links.')}>
+      <Section title={tx('Genealogy')} info={tx('Suppliers and lots on the left, tests, NCRs and shipments on the right. Hover a box to follow its links.')}>
         <Genealogy nodes={t.graph.nodes} edges={t.graph.edges} />
       </Section>
       <Tabs defaultValue="parts">
@@ -232,12 +232,11 @@ function UnitTrace({ id }: { id: string }) {
         <Kpi label={tx('Already shipped')} value={shipped.length} tone={shipped.length ? 'bad' : 'neutral'} icon={Truck} />
       </div>
       {has('quality:write') && !activeHold && (
-        <Section title={tx('Suspect lot')} icon={PauseOctagon}>
+        <Section title={tx('Suspect lot')} icon={PauseOctagon} info={tx('Panels still in the factory go on hold; shipped panels are listed for the customer notice.')}>
           <div className="flex flex-wrap gap-2">
             <Input className="flex-1 min-w-[260px]" placeholder={tx('Reason, e.g. supplier notice of nonconforming batch')} value={reason} onChange={(e) => setReason(e.target.value)} />
             <Button variant="destructive" disabled={!reason.trim() || hold.isPending} onClick={() => hold.mutate()}><PauseOctagon className="w-4 h-4" />{tx('Hold it and every panel built from it')}</Button>
           </div>
-          <p className="text-xs text-muted-foreground mt-2">{tx('Panels still in the factory go on hold; shipped panels are listed for the customer notice.')}</p>
         </Section>
       )}
       <Section title={tx('Where it went')}>
@@ -285,7 +284,7 @@ function Trace() {
   };
   return (
     <Page className="max-w-none">
-      <PageHeader icon={GitBranch} title={tx('Traceability')} subtitle={tx('Scan a panel to see everything in it and everything done to it; scan a lot or serial to see every panel it went into')} />
+      <PageHeader icon={GitBranch} title={tx('Traceability')} info={tx('Scan a panel to see everything in it and everything done to it; scan a lot or serial to see every panel it went into')} />
       <div className="max-w-xl"><ScanBox onScan={resolve} placeholder={tx('Panel QR or serial, lot, component serial, NCR, shipment')} /></div>
       {err && <Problems title={err} />}
       {panel ? <PanelTrace id={panel} /> : unit ? <UnitTrace id={unit} /> : (

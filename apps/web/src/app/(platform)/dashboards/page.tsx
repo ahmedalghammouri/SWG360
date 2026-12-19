@@ -81,7 +81,7 @@ function OutputCharts({ days }: { days: number }) {
   const x = t.series.map((s: Any) => label(s.date));
   return (
     <div className="grid gap-4 xl:grid-cols-3">
-      <Section title={tx('Output and efficiency')} subtitle={tx('Standard hours earned, direct hours booked and efficiency per day')} className="xl:col-span-2" icon={Activity}>
+      <Section title={tx('Output and efficiency')} info={tx('Standard hours earned, direct hours booked and efficiency per day')} className="xl:col-span-2" icon={Activity}>
         <Chart height={280} option={{
           tooltip: { trigger: 'axis' }, legend: { top: 0 }, grid: { left: 8, right: 12, top: 32, bottom: 4, containLabel: true },
           xAxis: { type: 'category', data: x, axisTick: { show: false } },
@@ -118,7 +118,7 @@ function Dashboards() {
 
   return (
     <Page>
-      <PageHeader icon={BarChart3} eyebrow={tx('Performance')} title={tx('Department dashboards')} subtitle={tx('Executive, shop floor, supervisor and quality views, refreshed every minute')} />
+      <PageHeader icon={BarChart3} eyebrow={tx('Performance')} title={tx('Department dashboards')} info={tx('Executive, shop floor, supervisor and quality views, refreshed every minute')} />
       <Tabs value={kind} onValueChange={(v) => router.replace(`/dashboards?kind=${v}`)}>
         <TabsList>{KINDS.map((k) => <TabsTrigger key={k.key} value={k.key}><k.icon className="w-4 h-4 me-1.5" />{tx(k.label)}</TabsTrigger>)}</TabsList>
       </Tabs>
@@ -132,7 +132,7 @@ function Dashboards() {
             ))}
           </Stagger>
           <KpiStrip kpis={d.kpis} />
-          <Section icon={Activity} title={tx('OEE by department, live')} subtitle={tx('Availability × Performance × Quality today so far, against the target; the KPI period below each gauge')} actions={<OeeLink />}>
+          <Section icon={Activity} title={tx('OEE by department, live')} info={tx('Availability × Performance × Quality today so far, against the target; the KPI period below each gauge')} actions={<OeeLink />}>
             <OeeLiveStrip />
           </Section>
           <OutputCharts days={30} />
@@ -190,7 +190,7 @@ function Dashboards() {
               ]} />
             </Section>
           </div>
-          <Section title={tx('Operator status')} subtitle={tx('Who is working, on which unit, and who is present or absent today')}>
+          <Section title={tx('Operator status')} info={tx('Who is working, on which unit, and who is present or absent today')}>
             <DataTable dense rows={d.operators} empty={tx('No production crew defined')} pageSize={12} columns={[
               { key: 'name', header: tx('Operator'), cell: (r) => <span>{pick(r)} <span className="text-xs text-muted-foreground"><Mono>{r.employeeNo}</Mono></span></span> },
               { key: 'department', header: tx('Department'), cell: (r) => tx(human(r.department)) },
@@ -206,7 +206,7 @@ function Dashboards() {
       ) : kind === 'supervisor' ? (
         <>
           <KpiStrip kpis={d.kpis} />
-          <Section icon={Activity} title={tx('OEE by department, live')} subtitle={tx('Availability × Performance × Quality today so far, against the target; the KPI period below each gauge')} actions={<OeeLink />}>
+          <Section icon={Activity} title={tx('OEE by department, live')} info={tx('Availability × Performance × Quality today so far, against the target; the KPI period below each gauge')} actions={<OeeLink />}>
             <OeeLiveStrip />
           </Section>
           <div className="grid gap-4 xl:grid-cols-2">
@@ -223,7 +223,7 @@ function Dashboards() {
                 }} />
               )}
             </Section>
-            <Section title={tx('Work center utilization (7 days)')} subtitle={tx('Hours booked against hours open: stations x net shift x working days')}>
+            <Section title={tx('Work center utilization (7 days)')} info={tx('Hours booked against hours open: stations x net shift x working days')}>
               <DataTable dense rows={d.workCenters} empty={tx('No work centers')} pageSize={false} columns={[
                 { key: 'code', header: tx('Work center'), cell: (r) => <span><Mono>{r.code}</Mono> <span className="text-xs text-muted-foreground">{pick(r)}</span></span> },
                 { key: 'stations', header: tx('Stations'), align: 'end' },

@@ -41,7 +41,7 @@ export default function MaterialsPage() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={Boxes} title={tx('Materials & IQC')} subtitle={tx('Every serial and lot from receipt to the panel: incoming inspection, quarantine, kits for the line and shortages')} />
+      <PageHeader icon={Boxes} title={tx('Materials & IQC')} info={tx('Every serial and lot from receipt to the panel: incoming inspection, quarantine, kits for the line and shortages')} />
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-5">
         <Kpi label={tx('Available')} value={count('AVAILABLE')} tone="good" />
         <Kpi label={tx('Waiting for IQC')} value={iqc.data?.length ?? '—'} tone={iqc.data?.length ? 'warn' : 'good'} icon={PackageSearch} />
@@ -59,7 +59,7 @@ export default function MaterialsPage() {
           <TabsTrigger value="grn">{tx('Receipts')}</TabsTrigger>
         </TabsList>
         <TabsContent value="iqc">
-          <Section subtitle={tx('Critical items stay in quarantine until inspected; a reject opens an NCR against the supplier')}>
+          <Section info={tx('Critical items stay in quarantine until inspected; a reject opens an NCR against the supplier')}>
             {has('quality:write') && <Input className="max-w-md mb-3" placeholder={tx('Inspection note (optional)')} value={note} onChange={(e) => setNote(e.target.value)} />}
             <DataTable loading={iqc.isLoading} rows={iqc.data} empty={tx('Nothing waiting for inspection')} columns={[
               { key: 'code', header: tx('Serial / lot'), cell: (u) => <Link href={`/trace?unit=${u.id}`} className="hover:underline"><Mono className="font-semibold">{u.serialNo ?? u.lotNo}</Mono></Link> },
@@ -118,7 +118,7 @@ export default function MaterialsPage() {
           </Section>
         </TabsContent>
         <TabsContent value="short">
-          <Section subtitle={tx('Lines that hold a kit, and when the material is expected')}>
+          <Section info={tx('Lines that hold a kit, and when the material is expected')}>
             <DataTable loading={shorts.isLoading} rows={shorts.data} empty={tx('No shortages')} columns={[
               { key: 'kit', header: tx('Kit'), cell: (l) => <Mono>{l.kit?.kitNo}</Mono> },
               { key: 'item', header: tx('Item'), cell: (l) => <Mono>{l.item?.itemNo}</Mono> },

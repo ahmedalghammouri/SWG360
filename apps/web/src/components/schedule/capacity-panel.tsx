@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { Field } from '@/components/swg/form-bits';
 import { Loading, Mono, Section, StatusPill } from '@/components/swg/ui';
+import { InfoTip } from '@/components/swg/info-tip';
 
 export interface Capacity {
   timeZone: string;
@@ -57,7 +58,7 @@ export function CapacityPanel() {
   return (
     <Section
       title={tx('Capacity: shifts, overtime and people')}
-      subtitle={tx('What the plan is built on besides the stations. The schedule, the forecast and the delivery date all use it.')}
+      info={tx('What the plan is built on besides the stations. The schedule, the forecast and the delivery date all use it.')}
       icon={CalendarClock}
       actions={
         <label className={cn('flex items-center gap-2 text-xs', !c.canEdit && 'opacity-60')}>
@@ -69,7 +70,7 @@ export function CapacityPanel() {
       <div className="space-y-6">
         {/* ── working hours, next two weeks */}
         <div className="space-y-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx('Working hours, next two weeks')}</h4>
+          <h4 className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx('Working hours, next two weeks')}<InfoTip className="normal-case tracking-normal">{tx('Hours above the normal day come from planned overtime.')}</InfoTip></h4>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
@@ -98,13 +99,15 @@ export function CapacityPanel() {
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-muted-foreground">{tx('Hours above the normal day come from planned overtime.')}</p>
         </div>
 
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
           {/* ── shifts */}
           <div className="space-y-2">
-            <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx('Shifts')}</h4>
+            <h4 className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tx('Shifts')}<InfoTip className="normal-case tracking-normal">
+              {tx('A second or night shift is planned when it is marked "in the schedule". Shifts and the shift of each person are kept under')}{' '}
+              <Link href="/admin/people/shifts" className="underline underline-offset-2">{tx('Administration, People, Shifts')}</Link>.
+            </InfoTip></h4>
             <ul className="divide-y rounded-lg border">
               {c.shifts.filter((s) => s.isActive).map((s) => (
                 <li key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
@@ -122,10 +125,6 @@ export function CapacityPanel() {
                 </li>
               ))}
             </ul>
-            <p className="text-[11px] text-muted-foreground">
-              {tx('A second or night shift is planned when it is marked "in the schedule". Shifts and the shift of each person are kept under')}{' '}
-              <Link href="/admin/people/shifts" className="underline underline-offset-2">{tx('Administration, People, Shifts')}</Link>.
-            </p>
           </div>
 
           {/* ── overtime */}
@@ -152,7 +151,7 @@ export function CapacityPanel() {
 
         {/* ── people */}
         <div className="space-y-2">
-          <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><UsersRound className="w-3.5 h-3.5" />{tx('Qualified people for the open steps')}</h4>
+          <h4 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><UsersRound className="w-3.5 h-3.5" />{tx('Qualified people for the open steps')}<InfoTip className="normal-case tracking-normal">{tx('Each step that asks for a skill takes one person who has it at that level or higher, on shift, for as long as it runs. An expired certificate does not count.')}</InfoTip></h4>
           {!c.labourOn && <p className="text-xs text-amber-700 dark:text-amber-300">{tx('The plan does not count people now: each station works as many units as its crews, whoever is on shift.')}</p>}
           <div className="overflow-x-auto rounded-lg border">
             <table className="w-full text-sm">
@@ -185,7 +184,6 @@ export function CapacityPanel() {
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-muted-foreground">{tx('Each step that asks for a skill takes one person who has it at that level or higher, on shift, for as long as it runs. An expired certificate does not count.')}</p>
         </div>
 
         {/* ── stopped */}

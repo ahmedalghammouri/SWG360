@@ -130,11 +130,8 @@ export function AccountPanel({ touch = false }: { touch?: boolean }) {
         </form>
       </Section>
 
-      <Section title={tx('Signature PIN')} icon={PenLine} actions={<StatusPill tone={u.hasPin ? 'good' : 'warn'} label={tx(u.hasPin ? 'PIN is set' : 'No PIN yet')} />}>
+      <Section title={tx('Signature PIN')} icon={PenLine} info={tx('You sign inspections, approvals and releases with this PIN. It works like your handwritten signature: choose it yourself and keep it to yourself.')} actions={<StatusPill tone={u.hasPin ? 'good' : 'warn'} label={tx(u.hasPin ? 'PIN is set' : 'No PIN yet')} />}>
         <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); if (pinReady) savePin.mutate(); }}>
-          <p className="text-xs text-muted-foreground leading-relaxed">
-            {tx('You sign inspections, approvals and releases with this PIN. It works like your handwritten signature: choose it yourself and keep it to yourself.')}
-          </p>
           <div className="grid gap-3 sm:grid-cols-3">
             <Field label={tx('Your password')} required><PasswordInput className={h} value={pin.password} onChange={(v) => setPin((p) => ({ ...p, password: v }))} autoComplete="current-password" /></Field>
             <Field label={tx(u.hasPin ? 'New PIN' : 'PIN')} required hint={tx('4 to 8 digits')}><PinInput className={h} value={pin.pin} onChange={(v) => setPin((p) => ({ ...p, pin: v }))} /></Field>

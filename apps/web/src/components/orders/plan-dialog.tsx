@@ -20,6 +20,7 @@ import { Mono } from '@/components/swg/ui';
 import type { ForecastChange, TwinForecast } from '@/components/twin/types';
 import { ApiRefusal, FinishLine, ForecastEffect, useOrderAction, usePreview } from './forecast';
 import { DAY_MS, PRIORITIES, dayOf, endOfDay, startOfDay, type PlanOrder, fmtDay } from './types';
+import { InfoTip } from '@/components/swg/info-tip';
 
 /** Five buttons, 1 first to 5 last: the order of work the schedule follows before the due date. */
 export function PriorityPicker({ value, onChange, disabled }: { value: number; onChange: (p: number) => void; disabled?: boolean }) {
@@ -117,7 +118,7 @@ export function ChangePlanDialog({ order, base, maxQuantity = 12, onClose }: { o
               </Field>
             </div>
           ) : (
-            <p className="text-xs text-muted-foreground">{tx('The quantity and the tag are fixed once the order is released: its units carry them.')}</p>
+            <p className="flex items-center gap-1 text-xs text-muted-foreground">{tx('Quantity and tag are fixed')}<InfoTip>{tx('The quantity and the tag are fixed once the order is released: its units carry them.')}</InfoTip></p>
           )}
           <Field label={tx('Description')}>
             <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={200} dir="auto" />

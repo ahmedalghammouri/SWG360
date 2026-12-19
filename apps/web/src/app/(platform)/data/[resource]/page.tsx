@@ -107,7 +107,7 @@ export default function ResourceListPage() {
         icon={Database}
         eyebrow={<Link href="/data" className="hover:underline">{tx('Records')}</Link>}
         title={tx(modelLabel(model.name))}
-        subtitle={model.doc ? tx(model.doc) : undefined}
+        info={model.doc ? tx(model.doc) : undefined}
         actions={
           <div className="flex items-center gap-2">
             <Link href={`/data-model?model=${model.name}`} className="text-sm text-muted-foreground hover:text-foreground"><Mono>{model.table}</Mono></Link>

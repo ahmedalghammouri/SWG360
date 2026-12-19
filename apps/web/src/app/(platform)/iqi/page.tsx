@@ -48,7 +48,7 @@ function Iqi() {
   return (
     <Page className="max-w-none">
       <PageHeader icon={ScanSearch} eyebrow={tx('Prove')} title={tx('Integrated quality inspection')}
-        subtitle={tx('Customer tag before the unit starts; IQI checklist with photos at the end of assembly; supervisor approval for FAT')} />
+        info={tx('Customer tag before the unit starts; IQI checklist with photos at the end of assembly; supervisor approval for FAT')} />
       <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
         <Kpi label={tx('Units ready for IQI')} value={ready.length} tone={ready.length ? 'warn' : 'muted'} />
         <Kpi label={tx('Waiting for approval')} value={list.filter((i) => i.approvalStatus === 'PENDING' && i.result !== 'PENDING').length} tone="info" />
@@ -74,7 +74,7 @@ function Iqi() {
               </button>
             ))}<Pager paged={pList} /></>}
           </Section>
-          <Section title={tx('Customer tags')} icon={Tag} subtitle={tx('Quality adds the customer tag before the unit starts')}>
+          <Section title={tx('Customer tags')} icon={Tag} info={tx('Quality adds the customer tag before the unit starts')}>
             {!untagged.length ? <p className="text-sm text-muted-foreground">{tx('Every released unit has its customer tag')}</p> : (
               <ul className="space-y-2">
                 {<>{pUntagged.pageRows.map((u) => (
@@ -143,7 +143,7 @@ function Inspection({ id }: { id: string }) {
         {i.note && <p className="mt-2 text-sm text-muted-foreground">{i.note}</p>}
       </Section>
 
-      <Section title={tx('IQI checklist')} icon={ClipboardCheck} subtitle={tx('Any failed item blocks FAT until the NCR and rework are closed')}>
+      <Section title={tx('IQI checklist')} icon={ClipboardCheck} info={tx('Any failed item blocks FAT until the NCR and rework are closed')}>
         <ul className="divide-y">
           {checklist.map((c) => {
             const r = res.get(c.key);
@@ -168,7 +168,7 @@ function Inspection({ id }: { id: string }) {
         {(open || i.approvalStatus === 'PENDING') && <Input className="mt-3" placeholder={tx('Note for the record')} value={note} onChange={(e) => setNote(e.target.value)} />}
       </Section>
 
-      <Section title={tx('Inspection photographs')} icon={Camera} subtitle={tx('Photo evidence is required before the result can be signed (IQI-07)')}>
+      <Section title={tx('Inspection photographs')} icon={Camera} info={tx('Photo evidence is required before the result can be signed')}>
         <Attachments entityType="Inspection" entityId={id} category="EVIDENCE" accept="image/*" readOnly={!open || !has('quality:write')} />
       </Section>
 
