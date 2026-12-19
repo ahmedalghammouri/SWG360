@@ -215,7 +215,7 @@ export default function PlantScene(props: SceneProps) {
         })}
         {data.stations.map((s) => <Terminal key={s.id} st={s} state={frame.live ? frame.station[s.id] ?? s.state : 'idle'} selected={is('station', s.id)} onPick={onPick} labels={layers.labels} />)}
         {data.machines.filter((m) => m.type !== 'CRANE').map((m) => (
-          <Machine key={m.id} m={frame.live ? m : { ...m, job: null, queue: [], downtime: null }} status={frame.machine[m.id] ?? m.status} selected={is('machine', m.id)} onPick={onPick} labels={layers.labels} lang={lang}
+          <Machine key={m.id} m={frame.live ? m : { ...m, job: null, queue: [], downtime: null, oee: null }} status={frame.machine[m.id] ?? m.status} selected={is('machine', m.id)} onPick={onPick} labels={layers.labels} lang={lang}
             model={ofMachine.get(m.code) ?? null} modelOn={ofMachine.has(m.code) && isOn(ofMachine.get(m.code)!)} />
         ))}
         {data.cameras.map((c) => <Cam key={c.id} cam={c} h={B.h} selected={is('camera', c.id)} cone={layers.cameras} onPick={onPick} />)}
