@@ -34,6 +34,8 @@ import { QualityCentreController } from './quality-centre.controllers';
 import { InboxService } from './inbox.service';
 import { JourneyService } from './journey.service';
 import { InboxController, JourneyController } from './inbox.controllers';
+import { EcnService } from './ecn.service';
+import { EcnController } from './ecn.controllers';
 import { DashboardController, GenealogyController, ScheduleController, ShopFloorController, TwinController } from './plan.controllers';
 import {
   PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
@@ -49,13 +51,13 @@ import {
     CockpitController, ProductionController, QualityController, TestController, TraceController,
     DossierController, PassportController, DispatchController, SafetyController, IntegrationController,
     PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
-    ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController, OrdersController, QualityCentreController,
+    ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController, OrdersController, QualityCentreController, EcnController,
     InboxController, JourneyController,
   ],
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, ErpService, WatchdogService, DemoFlowService,
-    ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService,
+    ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService, EcnService,
     InboxService, JourneyService,
   ],
   exports: [KpiService, MesCore, AnalyticsService, ScheduleService],

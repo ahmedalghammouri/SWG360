@@ -32,7 +32,7 @@ const ORDER_SELECT = {
   prif: { select: { prifNo: true, title: true } },
   salesOrderLine: { select: { tag: true, description: true, salesOrder: { select: { orderNo: true, project: { select: { code: true, name: true, nameAr: true, customer: { select: { name: true, nameAr: true } } } } } } } },
   panelUnits: { select: { id: true, serialNo: true, tag: true, status: true, panelOperations: { select: { status: true, stdMinutes: true } } }, orderBy: { serialNo: 'asc' } },
-  holds: { where: { ...ACTIVE_HOLD, panelId: null }, orderBy: { createdAt: 'asc' }, select: { id: true, holdNo: true, type: true, target: true, panelId: true, ncrId: true, reason: true, createdAt: true, placedById: true, placedBy: { select: { name: true, nameAr: true } } } },
+  holds: { where: { ...ACTIVE_HOLD, panelId: null }, orderBy: { createdAt: 'asc' }, select: { id: true, holdNo: true, type: true, target: true, panelId: true, ncrId: true, ecnId: true, reason: true, createdAt: true, placedById: true, placedBy: { select: { name: true, nameAr: true } } } },
   copperWorkOrders: { select: { cwoNo: true, status: true } },
   materialRequests: { where: { status: { not: 'CANCELLED' } }, select: { id: true } },
 } satisfies Prisma.ProductionOrderSelect;
@@ -652,14 +652,18 @@ export class OrdersService {
     });
     if (!o) throw new NotFoundException('Work order not found');
     const rules = orderRules({ status: o.status, orderType: o.orderType, units: o._count.panelUnits, packageApprovedAt: o.packageApprovedAt, requests: o.materialRequests.length });
-    return { o, rules };
+    // An approved engineering change opens the package of a released or approved order again, for the new revision only.
+    const ecn = !rules.pkg && o.orderType !== 'REWORK' && !['CANCELLED', 'CLOSED'].includes(o.status)
+      ? await this.prisma.ecn.findFirst({ where: { factoryId, salesOrderLineId: o.salesOrderLineId, status: 'APPROVED' }, orderBy: { approvedAt: 'desc' }, select: { id: true, ecnNo: true, title: true } })
+      : null;
+    return { o, rules, ecn };
   }
 
   /** The engineering package of an order as Engineering keeps it: BOM, wire marker table, documents with their revision, name plates. */
   async packageOf(user: Actor, id: string) {
     requirePermission(user, 'engineering:read');
     const factoryId = factoryOf(user);
-    const { o, rules } = await this.pkgOrder(factoryId, id);
+    const { o, rules, ecn } = await this.pkgOrder(factoryId, id);
     const may = this.may(user);
     const docs = await this.prisma.document.findMany({
       where: { factoryId, salesOrderLineId: o.salesOrderLineId }, orderBy: { docNo: 'asc' },
@@ -669,13 +673,17 @@ export class OrdersService {
       where: { factoryId, deletedAt: null, familyId: o.familyId, id: { not: o.id }, designBomId: { not: null }, status: { not: 'CANCELLED' }, orderType: { not: 'REWORK' } },
       select: { id: true, orderNo: true, salesOrderLine: { select: { tag: true } }, designBom: { select: { lineCount: true, status: true } } }, orderBy: { createdAt: 'desc' }, take: 20,
     });
-    const locked = !rules.pkg
+    const locked = !rules.pkg && !ecn
       ? (o.status === 'CANCELLED' ? 'cancelled' : !UNRELEASED.includes(o.status) || o._count.panelUnits ? 'released' : 'approved')
       : null;
     return {
       order: { id: o.id, orderNo: o.orderNo, jobNo: o.jobNo, itemNo: o.itemNo, tag: o.salesOrderLine.tag, status: o.status, prepStatus: o.prepStatus, family: o.family, quantity: o.quantity, packageApprovedAt: o.packageApprovedAt },
       /** why the package can no longer be changed here: released, approved by the supervisor, or cancelled */
       locked, canEdit: !locked && may.pkg, canApprove: !locked && may.approvePkg,
+      /** the approved engineering change the package is being changed under, when the order is past its own package stage */
+      ecn,
+      /** a locked package is changed through an engineering change: whether the caller may raise one */
+      canRaiseEcn: !!locked && locked !== 'cancelled' && may.pkg,
       routing: o.routing, itp: o.itp, testPlan: o.testPlan,
       bom: o.designBom
         ? {
@@ -718,11 +726,13 @@ export class OrdersService {
   async savePackage(user: Actor, id: string, body: PackageInput) {
     requirePermission(user, 'engineering:write');
     const factoryId = factoryOf(user);
-    const { o, rules } = await this.pkgOrder(factoryId, id);
-    if (!rules.pkg) {
-      throw new ConflictException(o.packageApprovedAt && UNRELEASED.includes(o.status)
-        ? say`The Production Supervisor has approved the production package of ${o.orderNo} and material is requested against it. A change now is an engineering change: cancel the order and enter it again with the new package`
-        : say`${o.orderNo} is ${word(o.status.toLowerCase().replace('_', ' '))}: its engineering package can no longer be changed here`);
+    const { o, rules, ecn } = await this.pkgOrder(factoryId, id);
+    if (!rules.pkg && !ecn) {
+      throw new ConflictException(o.status === 'CANCELLED' || o.orderType === 'REWORK'
+        ? say`${o.orderNo} is ${word(o.status.toLowerCase().replace('_', ' '))}: its engineering package can no longer be changed here`
+        : o.packageApprovedAt && UNRELEASED.includes(o.status) && !o._count.panelUnits
+          ? say`The Production Supervisor has approved the production package of ${o.orderNo} and material is requested against it. A change now is an engineering change: raise an ECN, and the package opens for the new revision once the ECN is approved`
+          : say`${o.orderNo} is released to the floor: its package is changed through an engineering change. Raise an ECN, and the package opens for the new revision once the ECN is approved`);
     }
     if (!body || (body.bom === undefined && body.documents === undefined && body.nameplates === undefined)) throw new BadRequestException('Nothing to save');
     const now = new Date();
@@ -764,7 +774,7 @@ export class OrdersService {
       if (o.designBom && ['AFC', 'APPROVED'].includes(o.designBom.status) && o.designBom.revision === revision) {
         throw new ConflictException(say`BOM revision ${revision} is approved for construction. Give the changed BOM a new revision`);
       }
-      if (o.designBom) {
+      if (o.designBom && !ecn) {
         const kitted = await this.prisma.kitLine.count({ where: { designBomLine: { designBomId: o.designBom.id } } });
         if (kitted) throw new ConflictException('Material is already kitted against this BOM');
       }
@@ -845,7 +855,7 @@ export class OrdersService {
               : await tx.document.create({ data: { factoryId, docNo: d.docNo, title: d.title, titleAr: d.titleAr, type: d.type, projectId: o.salesOrderLine.salesOrder.projectId, salesOrderLineId: o.salesOrderLineId, familyId: o.familyId, isControlled: true, ownerId: user.id } });
             const rev = had?.documentRevisions.find((r) => r.revision === d.revision);
             if (!rev) {
-              await tx.documentRevision.create({ data: { documentId: doc.id, revision: d.revision, status: 'IN_REVIEW', customerCode: d.customerCode, changeSummary: had ? 'New revision entered on the planning board' : 'Entered on the planning board', issuedAt: now } });
+              await tx.documentRevision.create({ data: { documentId: doc.id, revision: d.revision, status: 'IN_REVIEW', customerCode: d.customerCode, ecnId: ecn?.id, changeSummary: ecn ? `${ecn.ecnNo}: ${ecn.title}`.slice(0, 500) : had ? 'New revision entered on the planning board' : 'Entered on the planning board', issuedAt: now } });
             } else if (rev.status !== 'SUPERSEDED' && rev.customerCode !== d.customerCode) {
               // the customer's review code often arrives after the revision was issued
               await tx.documentRevision.update({ where: { id: rev.id }, data: { customerCode: d.customerCode } });
@@ -865,7 +875,7 @@ export class OrdersService {
       throw e;
     }
     const checked = ['PENDING_PREPARATION', 'PACKAGE_REVIEW'].includes(o.prepStatus) ? await this.prep.intake(user, id, { trusted: true }) : { problems: [] as string[] };
-    await this.audit(user, 'ORDER_PACKAGE_SAVE', id, null, summary);
+    await this.audit(user, 'ORDER_PACKAGE_SAVE', id, null, ecn ? { ...summary, ecn: ecn.ecnNo } : summary);
     return { ok: true, saved: summary, packageProblems: checked.problems, package: await this.packageOf(user, id) };
   }
 
@@ -878,14 +888,14 @@ export class OrdersService {
   async approvePackage(user: Actor, id: string, body: { pin?: string }) {
     requirePermission(user, 'engineering:approve');
     const factoryId = factoryOf(user);
-    const { o, rules } = await this.pkgOrder(factoryId, id);
-    if (!rules.pkg) throw new ConflictException(say`${o.orderNo}: the engineering package can no longer be changed here`);
+    const { o, rules, ecn } = await this.pkgOrder(factoryId, id);
+    if (!rules.pkg && !ecn) throw new ConflictException(say`${o.orderNo}: the engineering package can no longer be changed here`);
     const docs = await this.prisma.document.findMany({ where: { factoryId, salesOrderLineId: o.salesOrderLineId }, include: { documentRevisions: { orderBy: { createdAt: 'desc' } } } });
     const pending = docs.map((d) => ({ doc: d, rev: d.documentRevisions[0] })).filter((x) => x.rev && ['DRAFT', 'IN_REVIEW', 'APPROVED'].includes(x.rev.status));
     const bomPending = !!o.designBom && ['DRAFT', 'IN_REVIEW'].includes(o.designBom.status);
     if (!pending.length && !bomPending) throw new ConflictException(o.designBom || docs.length ? 'Everything in the package is already approved for construction' : 'There is no engineering package to approve yet');
     if (bomPending && !o.designBom!.designBomLines.length) throw new ConflictException('The BOM has no lines');
-    const record = { order: o.orderNo, bom: bomPending ? { revision: o.designBom!.revision, lines: o.designBom!.designBomLines.length } : null, documents: pending.map((x) => [x.doc.docNo, x.rev.revision]) };
+    const record = { order: o.orderNo, bom: bomPending ? { revision: o.designBom!.revision, lines: o.designBom!.designBomLines.length } : null, documents: pending.map((x) => [x.doc.docNo, x.rev.revision]), ecn: ecn?.ecnNo ?? null };
     await this.core.sign(user, body?.pin, 'APPROVED', 'EngineeringPackage', id, record);
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
