@@ -86,12 +86,12 @@ export const SCENES: GuideScene[] = [
     no: 0, minutes: 5, account: null,
     title: L('الافتتاح: الفكرة وحالة الاستخدام', 'Opening: the idea and the use case'),
     who: L('بدون حساب', 'No account'),
-    message: L('SWG360 يدير اللوحة من نظام واحد من وصول الجوب حتى الشحن، على منصة تخدم أكثر من مصنع، وحالة الاستخدام اليوم مصنع الدمام.', 'SWG360 runs the panel in one system from the arrival of the job to shipping, on a platform built for more than one plant. Today\'s use case is the Dammam plant.'),
+    message: L('Industry360 يدير اللوحة من نظام واحد من وصول الجوب حتى الشحن، على منصة تخدم أكثر من مصنع، وحالة الاستخدام اليوم مصنع الدمام.', 'Industry360 runs the panel in one system from the arrival of the job to shipping, on a platform built for more than one plant. Today\'s use case is the Dammam plant.'),
     steps: [
       {
         id: 'idea', where: 'talk', route: '/',
-        title: L('الفكرة: لماذا SWG360', 'The idea: why SWG360'),
-        say: L('لوحة التوزيع تُصنع حسب الطلب، ويعمل عليها أكثر من قسم على مدى أسابيع. SWG360 يدير رحلتها كاملة من نظام واحد، من وصول الجوب حتى الشحن، على أربعة أسس:', 'A switchgear panel is built to order, by several departments over weeks. SWG360 runs its whole journey in one system, from the arrival of the job to shipping, on four foundations:'),
+        title: L('الفكرة: لماذا Industry360', 'The idea: why Industry360'),
+        say: L('لوحة التوزيع تُصنع حسب الطلب، ويعمل عليها أكثر من قسم على مدى أسابيع. Industry360 يدير رحلتها كاملة من نظام واحد، من وصول الجوب حتى الشحن، على أربعة أسس:', 'A switchgear panel is built to order, by several departments over weeks. Industry360 runs its whole journey in one system, from the arrival of the job to shipping, on four foundations:'),
         points: [
           L('القطعة الصحيحة: المسح يرفض أي صنف غير مطابق لقائمة المواد.', 'The right part: the scan refuses any item that does not match the bill of materials.'),
           L('الشخص المؤهل: الإسناد للمؤهلين فقط حسب المهارة والمستوى.', 'The qualified person: work is given only to people with the skill and the level.'),
@@ -111,7 +111,7 @@ export const SCENES: GuideScene[] = [
       {
         id: 'map-sign-in', route: '/',
         title: L('خريطة المصانع ثم صفحة الدخول', 'The plant map, then the sign-in page'),
-        say: L('SWG360 مصمم لأكثر من مصنع: كل مصنع يظهر على الخريطة ببياناته ومستخدميه وصلاحياته. ومن أول شاشة تظهر أرقام حيّة: النجاح من أول مرة، والتسليم في الموعد، واللوحات قيد العمل.', 'SWG360 is built for more than one plant: each plant appears on the map with its own data, users and permissions. From the first screen you see live figures: first-pass yield, on-time delivery and panels in work.'),
+        say: L('Industry360 مصمم لأكثر من مصنع: كل مصنع يظهر على الخريطة ببياناته ومستخدميه وصلاحياته. ومن أول شاشة تظهر أرقام حيّة: النجاح من أول مرة، والتسليم في الموعد، واللوحات قيد العمل.', 'Industry360 is built for more than one plant: each plant appears on the map with its own data, users and permissions. From the first screen you see live figures: first-pass yield, on-time delivery and panels in work.'),
         do: [
           L('افتح عنوان المنصة: تظهر خريطة «المملكة العربية السعودية — تجميع اللوحات الكهربائية» وقائمة «المنشآت».', 'Open the platform address: the map "Kingdom of Saudi Arabia — Switchgear Assembly" and the "Facilities" list appear.'),
           L('قِف بالمؤشر على مصنع الدمام DMM في القائمة أو على دبوسه في الخريطة: تظهر بطاقة مؤشراته وزر «دخول DMM».', 'Hover over the Dammam plant DMM in the list or over its pin on the map: its figures card and the "ENTER DMM" button appear.'),
@@ -839,7 +839,7 @@ export const SCENES: GuideScene[] = [
       {
         id: 'closing', where: 'talk',
         title: L('لخّص في خمس جمل', 'Sum up in five sentences'),
-        say: L('SWG360 في خمس جمل:', 'SWG360 in five sentences:'),
+        say: L('Industry360 في خمس جمل:', 'Industry360 in five sentences:'),
         points: [
           L('منصة واحدة لأكثر من مصنع، والمصنع معرَّف فيها بمناطقه ومحطاته وفرقه.', 'One platform for more than one plant, with the plant defined in it by its areas, stations and teams.'),
           L('الإدارة ترى المصنع لحظياً بمؤشرات محسوبة من التنفيذ نفسه.', 'Management sees the plant live, with figures computed from the execution itself.'),

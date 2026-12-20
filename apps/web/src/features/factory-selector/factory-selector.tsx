@@ -207,6 +207,9 @@ export function FactorySelector() {
   [overview]);
 
   const active = selected ?? (hovered ? factories.find((f) => f.id === hovered) ?? null : null);
+  // The page title is the plant itself (its name comes from the plant record, so nothing about a client is written in the code).
+  // With several plants it is the chosen one, and the general title until one is chosen.
+  const titlePlant = selected ?? (factories.length === 1 ? factories[0] : null);
 
   function handleSelect(factory: Factory) {
     setSelected(factory);
@@ -237,10 +240,10 @@ export function FactorySelector() {
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[11px] tracking-tight text-brand-800">
-              SWG
+              I360
             </div>
             <div>
-              <div className="font-bold text-lg tracking-tight leading-none" dir="ltr"><span className="text-brand-700 dark:text-white">SWG</span><span className="text-accent-600 dark:text-accent-400">360°</span></div>
+              <div className="font-bold text-lg tracking-tight leading-none" dir="ltr"><span className="text-brand-700 dark:text-white">Industry</span><span className="text-accent-600 dark:text-accent-400">360°</span></div>
               <div className="text-brand-700/70 dark:text-brand-300/70 text-xs font-mono tracking-widest">{t('factorySel.mfgExecution')}</div>
             </div>
           </div>
@@ -295,7 +298,11 @@ export function FactorySelector() {
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-bold text-foreground dark:text-white tracking-tight">
-              {t('factorySel.mfgNetwork')} <span className="text-brand-700 dark:text-brand-300">{t('factorySel.ksa')}</span>
+              {titlePlant ? (
+                <span data-testid="map-plant-title">{pick(titlePlant)}</span>
+              ) : (
+                <>{t('factorySel.mfgNetwork')} <span className="text-brand-700 dark:text-brand-300">{t('factorySel.ksa')}</span></>
+              )}
             </h1>
             <p className="text-muted-foreground dark:text-white/40 text-sm mt-0.5">
               {t('factorySel.selectFacilityDesc')}

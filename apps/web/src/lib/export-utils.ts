@@ -41,7 +41,7 @@ function pdfHeader(doc: jsPDF, title: string, subtitle?: string) {
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(13);
   doc.setFont('helvetica', 'bold');
-  doc.text('SWG360 · Industry360', PAGE.margin, 10.5);
+  doc.text('Industry360', PAGE.margin, 10.5);
   doc.setFontSize(11);
   doc.text(title, PAGE.w / 2, 10.5, { align: 'center' });
   doc.setFontSize(8);
@@ -118,7 +118,7 @@ export function exportRecordToPDF(title: string, subtitle: string, sections: Pdf
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(14);
-  doc.text('SWG360 · Industry360', margin, 11);
+  doc.text('Industry360', margin, 11);
   doc.setFontSize(11);
   doc.text(title, W - margin, 8, { align: 'right' });
   doc.setFontSize(8);

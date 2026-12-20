@@ -35,7 +35,7 @@ export default function PassportPage() {
     <div dir={lang === 'ar' ? 'rtl' : 'ltr'} className="min-h-screen bg-[#06251a] text-white">
       <div className="max-w-2xl mx-auto px-5 py-8">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#f5b800] grid place-items-center font-black text-[#0b5134] text-xs">SWG</div>
+          <div className="w-10 h-10 rounded-xl bg-[#f5b800] grid place-items-center font-black text-[#0b5134] text-xs">I360</div>
           <div><div className="font-bold">{tx('Digital product passport')}</div><div className="text-xs text-emerald-100/70">{d.manufacturer}</div></div>
         </div>
 
@@ -73,7 +73,7 @@ export default function PassportPage() {
           ))}
         </div>
 
-        <div className="mt-8 flex items-center gap-2 text-xs text-emerald-100/50"><Factory className="w-3.5 h-3.5" />{tx('Published')} {fmtDate(q.data.publishedAt, true)} · SWG360 · Industry360</div>
+        <div className="mt-8 flex items-center gap-2 text-xs text-emerald-100/50"><Factory className="w-3.5 h-3.5" />{tx('Published')} {fmtDate(q.data.publishedAt, true)} · Industry360</div>
       </div>
     </div>
   );

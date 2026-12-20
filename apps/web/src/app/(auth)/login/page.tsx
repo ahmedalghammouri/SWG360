@@ -170,10 +170,10 @@ function LoginPageInner() {
         <div className="relative z-10 flex flex-col justify-between p-16">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[11px] tracking-tight text-brand-800">
-              SWG
+              I360
             </div>
             <div>
-              <div className="font-bold text-xl tracking-tight"><span className="text-brand-700 dark:text-white">SWG</span><span className="text-accent-600 dark:text-accent-400">360°</span></div>
+              <div className="font-bold text-xl tracking-tight"><span className="text-brand-700 dark:text-white">Industry</span><span className="text-accent-600 dark:text-accent-400">360°</span></div>
               <div className="text-brand-700/70 dark:text-brand-300/80 text-xs font-medium tracking-widest uppercase">Industry360 · Switchgear Execution</div>
             </div>
           </div>
@@ -214,7 +214,7 @@ function LoginPageInner() {
           </div>
 
           <div className="text-muted-foreground/70 dark:text-white/20 text-sm">
-            © 2026 Industry360 · {tx('SWG360 switchgear assembly execution')}
+            © 2026 Industry360 · {tx('Industry360 switchgear assembly execution')}
           </div>
         </div>
       </div>
@@ -231,9 +231,9 @@ function LoginPageInner() {
             {/* Mobile logo */}
             <div className="flex items-center gap-3 lg:invisible">
               <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[12px] tracking-tight text-brand-800">
-                SWG
+                I360
               </div>
-              <div className="font-bold text-lg" dir="ltr"><span>SWG</span><span className="text-accent-600">360°</span></div>
+              <div className="font-bold text-lg" dir="ltr"><span>Industry</span><span className="text-accent-600">360°</span></div>
             </div>
             <div className="flex items-center gap-2">
               <button type="button" onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')} aria-label={tx('Theme')} title={tx('Theme')} className="flex items-center justify-center h-9 w-9 rounded-lg border hover:bg-muted transition">
@@ -297,8 +297,8 @@ function LoginPageInner() {
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {factory
-                ? tx('Sign in to SWG360 for {{plant}}', { plant: pick(factory) })
-                : tx('Sign in to your SWG360 account to continue')}
+                ? tx('Sign in to Industry360 for {{plant}}', { plant: pick(factory) })
+                : tx('Sign in to your Industry360 account to continue')}
             </p>
           </div>
 

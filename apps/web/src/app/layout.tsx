@@ -15,8 +15,8 @@ const dirOf = (l?: string): 'rtl' | 'ltr' => (l === 'ar' ? 'rtl' : 'ltr');
 
 export const metadata: Metadata = {
   title: {
-    default: 'SWG360 — Switchgear Assembly Execution',
-    template: '%s | SWG360',
+    default: 'Industry360 — Switchgear Assembly Execution',
+    template: '%s | Industry360',
   },
   description:
     'Industry360 SWG360: execution system for switchgear panel assembly — release gate, e-traveler, scan-to-verify, torque, routine tests, FAT, data books, dispatch and safety.',

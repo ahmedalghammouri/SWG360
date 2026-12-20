@@ -34,7 +34,7 @@ export default function IntegrationPage() {
 
   return (
     <Page className="max-w-none">
-      <PageHeader icon={Cable} title={tx('ERP integration')} info={tx('The ERP stays the master of items, customers, projects and stock, and HR of people and skills; SWG360 takes them in one neutral format and sends what happened on the floor through an outbox that retries and never sends twice')}
+      <PageHeader icon={Cable} title={tx('ERP integration')} info={tx('The ERP stays the master of items, customers, projects and stock, and HR of people and skills; Industry360 takes them in one neutral format and sends what happened on the floor through an outbox that retries and never sends twice')}
         actions={has('governance:write') && <Button variant="outline" onClick={() => process.mutate()}><Play className="w-4 h-4" />{tx('Process outbox now')}</Button>} />
       <Tabs defaultValue="setup">
         <TabsList className="flex-wrap h-auto">
@@ -83,7 +83,7 @@ export default function IntegrationPage() {
         <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
           <DialogHeader><DialogTitle className="flex items-center gap-2"><Mono>{open?.messageType}</Mono><StatusPill status={open?.status} /></DialogTitle></DialogHeader>
           <div className="grid gap-3 md:grid-cols-2 text-xs">
-            <div><div className="font-semibold mb-1">{tx('Event in SWG360')}</div><pre className={cn('rounded-md bg-muted p-2 overflow-x-auto font-mono')}>{JSON.stringify(open?.payload, null, 2)}</pre></div>
+            <div><div className="font-semibold mb-1">{tx('Event in Industry360')}</div><pre className={cn('rounded-md bg-muted p-2 overflow-x-auto font-mono')}>{JSON.stringify(open?.payload, null, 2)}</pre></div>
             <div><div className="font-semibold mb-1">{tx('Sent to the ERP')} {open?.mapped?.resource && <Mono className="text-[10px] font-normal">{open.mapped.resource}</Mono>}</div><pre className="rounded-md bg-muted p-2 overflow-x-auto font-mono">{JSON.stringify(open?.mapped?.body ?? open?.mapped, null, 2)}</pre></div>
           </div>
           {open?.lastError && <div className="text-sm text-rose-600">{open.lastError}</div>}

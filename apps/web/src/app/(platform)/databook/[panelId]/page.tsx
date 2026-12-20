@@ -138,7 +138,7 @@ export default function DataBookPage() {
           <Table head={[tx('Signed by'), tx('Role'), tx('Meaning'), tx('Record'), tx('Time'), tx('Hash')]} rows={t.signatures.map((s: Any) => [s.user?.name, s.user?.jobTitle ?? '', tx(humanize(s.meaning)), s.entityType, fmtDate(s.signedAt, true), <Mono key="h" className="text-[10px]">{String(s.recordHash).slice(0, 16)}</Mono>])} />
           {d?.releasedAt && <div className="mt-4 rounded-lg border-2 border-emerald-600 p-3 text-sm"><b>{tx('Released for dispatch')}</b> {tx('by')} {d.releasedBy?.name} · {fmtDate(d.releasedAt, true)}</div>}
         </Block>
-        <footer className="text-[10px] text-slate-400 border-t pt-2 flex justify-between"><span>SWG360 · Industry360</span><span>{p.serialNo} · {fmtDate(new Date().toISOString(), true)}</span></footer>
+        <footer className="text-[10px] text-slate-400 border-t pt-2 flex justify-between"><span>Industry360</span><span>{p.serialNo} · {fmtDate(new Date().toISOString(), true)}</span></footer>
       </article>
 
       <SignDialog open={signing} onOpenChange={setSigning} title={`${tx('Release')} ${p.serialNo}`}
