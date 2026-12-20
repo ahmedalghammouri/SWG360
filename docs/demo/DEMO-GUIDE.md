@@ -1,13 +1,17 @@
-# Demo guide
+# Demo guide ("Your smart assistant")
 
-A small card that walks a presenter through the demo scenario, step by step, on top of the
-screens of the platform: scene and step number, what to open, what to say, what the step
-shows, with Back, Next, Skip scene, a list of scenes, fold and End. It draws a ring around
-the menu entry or the button the step is about.
+A small card, named "Your smart assistant" on the screen, that walks through the platform
+step by step on top of its screens, as a product tour does: what the screen is and does, how
+to try it, and the one thing to take from it, with Back, Next, Skip part, tour contents, fold
+and close. It draws a ring around the menu entry or the button the step is about.
+
+The client may read it, so every text explains the system, short and to the point; none of it
+is a script for a presenter. The card is dragged by its header (the place is kept; the side
+button or a double click on the header puts it back in its corner).
 
 It only points and explains. It never clicks, types, scans, signs or saves anything: the
-tablet and NCR scenes, which change data and run once per data load, stay in the presenter's
-hands.
+tablet and NCR steps, which change data and run once per data load, stay in the hands of
+whoever runs the demo.
 
 ## Switching it on and off
 

@@ -1,20 +1,23 @@
 'use client';
 
 /**
- * The demo guide: a small card that walks the presenter through the demo
- * scenario, step by step, on top of whatever screen is open.
+ * The smart assistant: a small card that walks through the platform step by
+ * step, on top of whatever screen is open, and explains each screen as a
+ * product tour would. The client may read it, so it explains the system and
+ * never reads as a script for the presenter.
  *
  * It points and explains, and that is all: it never clicks, types, scans, signs
- * or saves anything. "Open the screen" is an ordinary link the presenter presses.
- * Its place in the scenario is kept in this browser, so it survives signing out
- * and in again as the scenario moves from one account to the next.
+ * or saves anything. "Open the screen" is an ordinary link the reader presses.
+ * Its place in the tour is kept in this browser, so it survives signing out
+ * and in again as the tour moves from one account to the next. The card can be
+ * dragged by its header, and its place is kept too.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeftRight, Check, ChevronLeft, ChevronRight, ChevronsRight, Compass, ExternalLink, List, MessageSquareText, Minus, MonitorSmartphone,
-  RotateCcw, Smartphone, Tablet, TriangleAlert, UserRound, X,
+  ArrowLeftRight, Check, ChevronLeft, ChevronRight, ChevronsRight, ExternalLink, GripVertical, Lightbulb, List, Minus, MonitorSmartphone,
+  MousePointerClick, RotateCcw, Smartphone, Sparkles, Tablet, Telescope, UserRound, X,
 } from 'lucide-react';
 
 import i18n from '@/lib/i18n';
@@ -30,24 +33,24 @@ type Lang = 'ar' | 'en';
 
 const UI: Record<Lang, Record<string, string>> = {
   ar: {
-    guide: 'مرشد العرض', scene: 'المشهد', step: 'الخطوة', of: 'من', minutes: 'د',
-    do: 'افعل', say: 'اشرح', shows: 'ما يثبته', note: 'تنبيه',
-    next: 'التالي', back: 'السابق', skip: 'تخطي المشهد', open: 'افتح الشاشة', finish: 'إنهاء العرض',
-    scenes: 'قائمة المشاهد', fold: 'تصغير', unfold: 'فتح المرشد', end: 'إيقاف المرشد', side: 'انقل للجهة الأخرى',
-    showSay: 'إظهار الشرح', hideSay: 'إخفاء الشرح', restart: 'ابدأ من أول العرض', backToStep: 'رجوع للخطوة',
-    account: 'الحساب', signInAs: 'سجّل الدخول بحساب', youAre: 'أنت الآن بحساب', myScenes: 'اذهب إلى مشاهد هذا الحساب',
-    onTablet: 'على التابلت', onPhone: 'على الجوال', talk: 'كلام بدون ضغط', pointsOnly: 'المرشد يشرح ويشير فقط، ولا ينفذ أي خطوة.',
-    total: 'العرض كاملاً',
+    guide: 'مساعدك الذكي', scene: 'الجزء', step: 'الخطوة', of: 'من', minutes: 'د',
+    do: 'جرّب بنفسك', shows: 'الخلاصة', note: 'معلومة',
+    next: 'التالي', back: 'السابق', skip: 'تخطي الجزء', open: 'افتح الشاشة', finish: 'إنهاء الجولة',
+    scenes: 'محتوى الجولة', fold: 'تصغير', unfold: 'افتح المساعد', end: 'إغلاق المساعد', side: 'انقل للجهة الأخرى', drag: 'اسحب لتحريك المساعد',
+    restart: 'ابدأ من البداية', backToStep: 'رجوع للخطوة',
+    account: 'بحساب', youAre: 'أنت الآن بحساب', myScenes: 'اذهب إلى الجزء الخاص بهذا الحساب',
+    onTablet: 'على التابلت', onPhone: 'على الجوال', talk: 'نظرة عامة', pointsOnly: 'المساعد يشرح فقط، ولا ينفّذ أي إجراء.',
+    total: 'الجولة كاملة',
   },
   en: {
-    guide: 'Demo guide', scene: 'Scene', step: 'Step', of: 'of', minutes: 'min',
-    do: 'Do', say: 'Say', shows: 'What it shows', note: 'Note',
-    next: 'Next', back: 'Back', skip: 'Skip scene', open: 'Open the screen', finish: 'End the demo',
-    scenes: 'Scenes', fold: 'Fold', unfold: 'Open the guide', end: 'Switch the guide off', side: 'Move to the other side',
-    showSay: 'Show the talk', hideSay: 'Hide the talk', restart: 'Start from the beginning', backToStep: 'Back to the step',
-    account: 'Account', signInAs: 'Sign in as', youAre: 'You are signed in as', myScenes: 'Go to this account\'s scenes',
-    onTablet: 'On the tablet', onPhone: 'On a phone', talk: 'Talk, no click', pointsOnly: 'The guide explains and points only. It carries out no step.',
-    total: 'Whole demo',
+    guide: 'Your smart assistant', scene: 'Part', step: 'Step', of: 'of', minutes: 'min',
+    do: 'Try it', shows: 'Key point', note: 'Good to know',
+    next: 'Next', back: 'Back', skip: 'Skip part', open: 'Open the screen', finish: 'End the tour',
+    scenes: 'Tour contents', fold: 'Fold', unfold: 'Open the assistant', end: 'Close the assistant', side: 'Move to the other side', drag: 'Drag to move the assistant',
+    restart: 'Start from the beginning', backToStep: 'Back to the step',
+    account: 'Account', youAre: 'You are signed in as', myScenes: 'Go to this account\'s part',
+    onTablet: 'On the tablet', onPhone: 'On a phone', talk: 'Overview', pointsOnly: 'The assistant only explains. It carries out no action.',
+    total: 'Whole tour',
   },
 };
 
@@ -110,6 +113,102 @@ function Ring({ pointers }: { pointers: string[] | undefined }) {
       style={{ left: box.x - pad, top: box.y - pad, width: box.w + pad * 2, height: box.h + pad * 2 }}
     />
   );
+}
+
+/** The assistant's own motion, kept with it so it needs nothing from the rest of the app. */
+const MOTION = `
+@keyframes swgai-spin { to { transform: rotate(360deg); } }
+@keyframes swgai-breathe { 0% { transform: scale(1); opacity: .5; } 70%, 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes swgai-twinkle { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.2) rotate(14deg); } }
+@keyframes swgai-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes swgai-step { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes swgai-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
+@keyframes swgai-sheen { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.swgai-orb { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; border-radius: 9999px; isolation: isolate; color: #fff; }
+.swgai-orb::before { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: -2; background: conic-gradient(from 0deg, #F5B800, #34d399, #38bdf8, #a78bfa, #F5B800); animation: swgai-spin 3.6s linear infinite; }
+.swgai-orb::after { content: ''; position: absolute; inset: 2px; border-radius: inherit; z-index: -1; background: radial-gradient(circle at 30% 25%, #27a06c, #0B5134 62%, #06301f); }
+.swgai-halo { position: absolute; inset: 0; border-radius: inherit; z-index: -3; background: rgba(245, 184, 0, .55); animation: swgai-breathe 2.4s ease-out infinite; }
+.swgai-spark { animation: swgai-twinkle 2.4s ease-in-out infinite; color: #FFD75E; }
+.swgai-card { animation: swgai-in .3s cubic-bezier(.2, .8, .2, 1) both; }
+.swgai-step { animation: swgai-step .28s ease-out both; }
+.swgai-chip { animation: swgai-in .28s ease-out both, swgai-float 3.2s ease-in-out .4s infinite; }
+.swgai-head { background: linear-gradient(110deg, #0B5134 0%, #0f6a45 45%, #0B5134 100%); }
+.swgai-name { background: linear-gradient(90deg, #fff 0%, #fff 40%, #FFD75E 50%, #fff 60%, #fff 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: swgai-sheen 5s linear infinite; }
+.swgai-drag { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.swgai-dragging, .swgai-dragging .swgai-drag { cursor: grabbing; }
+.swgai-dragging { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .swgai-orb::before, .swgai-halo, .swgai-spark, .swgai-card, .swgai-step, .swgai-chip, .swgai-name { animation: none !important; }
+  .swgai-name { color: #fff; background: none; }
+}
+`;
+
+/** The assistant's face: a small glowing orb with a spark, alive but quiet. */
+function Orb({ size }: { size: number }) {
+  return (
+    <span className="swgai-orb" style={{ width: size, height: size }} aria-hidden>
+      <span className="swgai-halo" />
+      <Sparkles className="swgai-spark" style={{ width: size * 0.52, height: size * 0.52 }} strokeWidth={2.2} />
+    </span>
+  );
+}
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+/**
+ * Drag a floating box by its handle. Native listeners, because presses inside the
+ * assistant are stopped before the page (and React's root) hears them. A press that
+ * does not move stays an ordinary click; a drag never turns into one.
+ */
+function useDrag(box: React.RefObject<HTMLElement | null>, handle: string, anywhere: boolean, drop: (p: { x: number; y: number }) => void, reset: () => void, key: string) {
+  const dropRef = useRef(drop); dropRef.current = drop;
+  const resetRef = useRef(reset); resetRef.current = reset;
+  useEffect(() => {
+    const el = box.current;
+    const grip = el ? (el.querySelector<HTMLElement>(handle) ?? el) : null;
+    if (!el || !grip) return;
+    let s: { id: number; px: number; py: number; ox: number; oy: number; w: number; h: number; x: number; y: number; moved: boolean } | null = null;
+    const down = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (!anywhere && (e.target as Element | null)?.closest('button')) return;
+      const r = el.getBoundingClientRect();
+      s = { id: e.pointerId, px: e.clientX, py: e.clientY, ox: e.clientX - r.left, oy: e.clientY - r.top, w: r.width, h: r.height, x: r.left, y: r.top, moved: false };
+    };
+    const move = (e: PointerEvent) => {
+      if (!s || e.pointerId !== s.id) return;
+      if (!s.moved) {
+        if (Math.hypot(e.clientX - s.px, e.clientY - s.py) < 5) return;
+        s.moved = true;
+        try { grip.setPointerCapture(s.id); } catch { /* the pointer is gone */ }
+        el.classList.add('swgai-dragging');
+      }
+      s.x = clamp(e.clientX - s.ox, 8, window.innerWidth - s.w - 8);
+      s.y = clamp(e.clientY - s.oy, 8, window.innerHeight - Math.min(s.h, 300) - 8);
+      el.style.left = `${s.x}px`; el.style.top = `${s.y}px`; el.style.right = 'auto'; el.style.bottom = 'auto';
+      e.preventDefault();
+    };
+    const up = (e: PointerEvent) => {
+      if (!s || e.pointerId !== s.id) return;
+      const done = s; s = null;
+      if (!done.moved) return;
+      el.classList.remove('swgai-dragging');
+      // the click that follows a drag is not a press on a button
+      const swallow = (c: Event) => { c.stopPropagation(); c.preventDefault(); };
+      el.addEventListener('click', swallow, { capture: true, once: true });
+      window.setTimeout(() => el.removeEventListener('click', swallow, { capture: true }), 0);
+      dropRef.current({ x: Math.round(done.x), y: Math.round(done.y) });
+    };
+    const dbl = (e: MouseEvent) => { if (!(e.target as Element | null)?.closest('button')) resetRef.current(); };
+    grip.addEventListener('pointerdown', down);
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+    grip.addEventListener('pointercancel', up);
+    grip.addEventListener('dblclick', dbl);
+    return () => {
+      grip.removeEventListener('pointerdown', down); grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); grip.removeEventListener('dblclick', dbl);
+    };
+  }, [box, handle, anywhere, key]);
 }
 
 export function GuidePanel() {
@@ -178,6 +277,17 @@ export function GuidePanel() {
     return () => { el.removeEventListener('pointerdown', stop); el.removeEventListener('mousedown', stop); el.removeEventListener('touchstart', stop); };
   });
 
+  // The card and the folded chip can be dragged; the place is kept in this browser.
+  // The side button, or a double click on the header, puts it back in its corner.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const again = () => setTick((n) => n + 1);
+    window.addEventListener('resize', again);
+    return () => window.removeEventListener('resize', again);
+  }, []);
+  const shown = st.on && !(authed && plant.data && plant.data.demo === false);
+  useDrag(card, '[data-guide-act="drag"]', !!st.min, (pos) => update({ pos }), () => update({ pos: undefined }), `${shown}-${!!st.min}`);
+
   // The demo guide belongs to the demo plant: on a real plant it never shows.
   if (authed && plant.data && plant.data.demo === false) return null;
   if (!st.on) return null;
@@ -193,50 +303,62 @@ export function GuidePanel() {
   const mine = !!need && login === need;
   const canOpen = !!cur.step.route && !here && (cur.step.route === '/' || authed) && (where === 'screen' || where === 'talk' || mine);
   const myFirst = login && !mine ? firstStepOfAccount(login) : -1;
-  const sayOpen = st.say !== false;
   const Fwd = lang === 'ar' ? ChevronLeft : ChevronRight;
   const Bwd = lang === 'ar' ? ChevronRight : ChevronLeft;
   const sideCls = side === 'end' ? 'end-3 sm:end-4' : 'start-3 sm:start-4';
+  // A place chosen by dragging wins over the corner, and is kept inside the window.
+  const vw = typeof window === 'undefined' ? 1280 : window.innerWidth;
+  const vh = typeof window === 'undefined' ? 800 : window.innerHeight;
+  const cardW = Math.min(380, vw - 24);
+  const at = st.pos && Number.isFinite(st.pos.x) && Number.isFinite(st.pos.y) ? st.pos : null;
+  const cardAt = at ? { x: clamp(at.x, 8, vw - cardW - 8), y: clamp(at.y, 8, vh - 308) } : null;
+  const chipAt = at ? { x: clamp(at.x, 8, vw - 240), y: clamp(at.y, 8, vh - 64) } : null;
 
   if (st.min) {
     return (
-      <div data-demo-guide="chip" data-guide-step={cur.label} ref={card} dir={lang === 'ar' ? 'rtl' : 'ltr'} style={{ pointerEvents: 'auto' }}
-        className={cn('fixed bottom-20 z-[95] flex items-center gap-1 rounded-full border border-brand-700/30 bg-brand-700 text-white shadow-xl print:hidden', sideCls)}>
-        <button type="button" data-guide-act="unfold" onClick={() => update({ min: false })} title={t.unfold} aria-label={t.unfold}
-          className="flex items-center gap-2 rounded-full ps-3 pe-2 py-2 text-xs font-semibold hover:bg-white/10">
-          <Compass className="h-4 w-4 text-accent-400" />
-          <span>{t.guide}</span>
-          <span className="rounded-full bg-white/15 px-1.5 py-0.5 tabular-nums" dir="ltr">{cur.label}</span>
-        </button>
-        <button type="button" data-guide-act="next" onClick={() => go(index + 1)} disabled={last} title={`${t.next} (Alt+N)`} aria-label={t.next}
-          className="me-1 flex h-7 w-7 items-center justify-center rounded-full bg-accent-500 text-brand-900 hover:bg-accent-400 disabled:opacity-40">
-          <Fwd className="h-4 w-4" />
-        </button>
-      </div>
+      <>
+        <style>{MOTION}</style>
+        <div data-demo-guide="chip" data-guide-step={cur.label} data-guide-act="drag" ref={card} dir={lang === 'ar' ? 'rtl' : 'ltr'}
+          style={{ pointerEvents: 'auto', ...(chipAt ? { left: chipAt.x, top: chipAt.y, right: 'auto', bottom: 'auto' } : {}) }}
+          className={cn('swgai-chip swgai-drag fixed z-[95] flex items-center gap-1 rounded-full border border-white/15 bg-brand-800 p-1 text-white shadow-2xl print:hidden', !chipAt && 'bottom-20', !chipAt && sideCls)}>
+          <button type="button" data-guide-act="unfold" onClick={() => update({ min: false })} title={t.unfold} aria-label={t.unfold}
+            className="flex items-center gap-2 rounded-full pe-2 text-xs font-semibold hover:bg-white/10">
+            <Orb size={36} />
+            <span className="swgai-name">{t.guide}</span>
+            <span className="rounded-full bg-white/15 px-1.5 py-0.5 tabular-nums" dir="ltr">{cur.label}</span>
+          </button>
+          <button type="button" data-guide-act="next" onClick={() => go(index + 1)} disabled={last} title={`${t.next} (Alt+N)`} aria-label={t.next}
+            className="me-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-accent-500 text-brand-900 hover:bg-accent-400 disabled:opacity-40">
+            <Fwd className="h-4 w-4" />
+          </button>
+        </div>
+      </>
     );
   }
 
   return (
     <>
+      <style>{MOTION}</style>
       {here && <Ring pointers={cur.step.point} />}
       <div
-        data-demo-guide="card" data-guide-step={cur.label} ref={card} role="complementary" aria-label={t.guide} dir={lang === 'ar' ? 'rtl' : 'ltr'} style={{ pointerEvents: 'auto' }}
+        data-demo-guide="card" data-guide-step={cur.label} ref={card} role="complementary" aria-label={t.guide} dir={lang === 'ar' ? 'rtl' : 'ltr'}
+        style={{ pointerEvents: 'auto', ...(cardAt ? { left: cardAt.x, top: cardAt.y, right: 'auto', bottom: 'auto', maxHeight: Math.min(640, vh - cardAt.y - 12) } : {}) }}
         className={cn(
-          'fixed z-[95] flex max-h-[min(78vh,640px)] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-brand-700/25 bg-card text-card-foreground shadow-2xl sm:w-[380px] print:hidden',
-          'bottom-20', sideCls,
+          'swgai-card fixed z-[95] flex max-h-[min(78vh,640px)] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-brand-700/25 bg-card text-card-foreground shadow-2xl sm:w-[380px] print:hidden',
+          !cardAt && 'bottom-20', !cardAt && sideCls,
         )}
       >
-        {/* header */}
-        <div className="flex items-center gap-2 bg-brand-700 px-3 py-2 text-white">
-          <Compass className="h-4 w-4 shrink-0 text-accent-400" />
+        {/* header: also the handle the card is dragged by */}
+        <div data-guide-act="drag" title={t.drag} className="swgai-head swgai-drag flex items-center gap-2 px-2.5 py-2 text-white">
+          <Orb size={34} />
           <div className="min-w-0 flex-1 leading-tight">
-            <div className="text-[13px] font-bold">{t.guide}</div>
+            <div className="flex items-center gap-1 text-[13px] font-bold"><span className="swgai-name">{t.guide}</span><GripVertical className="h-3 w-3 text-white/35" aria-hidden /></div>
             <div className="truncate text-[11px] text-white/75">
               {t.scene} {cur.scene.no} {t.of} {SCENES[SCENES.length - 1].no} · {t.step} <span dir="ltr" className="tabular-nums">{cur.label}</span>
             </div>
           </div>
           <IconBtn act="scenes" title={t.scenes} onClick={() => setList((v) => !v)} active={list}><List className="h-4 w-4" /></IconBtn>
-          <IconBtn act="side" title={t.side} onClick={() => update({ side: flipped ? 'end' : 'start' })}><ArrowLeftRight className="h-4 w-4" /></IconBtn>
+          <IconBtn act="side" title={t.side} onClick={() => update(at ? { pos: undefined } : { side: flipped ? 'end' : 'start' })}><ArrowLeftRight className="h-4 w-4" /></IconBtn>
           <IconBtn act="fold" title={`${t.fold} (Alt+M)`} onClick={() => update({ min: true })}><Minus className="h-4 w-4" /></IconBtn>
           <IconBtn act="end" title={t.end} onClick={() => update({ on: false })}><X className="h-4 w-4" /></IconBtn>
         </div>
@@ -282,19 +404,19 @@ export function GuidePanel() {
             })}
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 text-[13px] leading-relaxed">
+          <div key={cur.step.id} className="swgai-step flex-1 overflow-y-auto overscroll-contain px-3.5 py-3 text-[13px] leading-relaxed">
             <div className="text-[11px] font-medium text-muted-foreground">{cur.scene.title[lang]}</div>
             <h2 className="mt-0.5 text-[15px] font-bold leading-snug text-foreground">{cur.step.title[lang]}</h2>
 
-            {/* account and device */}
+            {/* whose screen this is, and on which device */}
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-              {where === 'tablet' && <Chip tone="info" icon={<Tablet className="h-3.5 w-3.5" />}>{t.onTablet}{need ? <> · <span dir="ltr">{need}</span></> : null}</Chip>}
+              {where === 'tablet' && <Chip tone="info" icon={<Tablet className="h-3.5 w-3.5" />}>{t.onTablet}{need ? <> · {ACCOUNTS[need]?.role[lang]}</> : null}</Chip>}
               {where === 'phone' && <Chip tone="info" icon={<Smartphone className="h-3.5 w-3.5" />}>{t.onPhone}</Chip>}
-              {where === 'talk' && <Chip tone="muted" icon={<MessageSquareText className="h-3.5 w-3.5" />}>{t.talk}</Chip>}
+              {where === 'talk' && <Chip tone="muted" icon={<Telescope className="h-3.5 w-3.5" />}>{t.talk}</Chip>}
               {need && where !== 'tablet' && where !== 'phone' && (
                 mine
                   ? <Chip tone="good" icon={<Check className="h-3.5 w-3.5" />}>{ACCOUNTS[need]?.role[lang]} · <span dir="ltr">{need}</span></Chip>
-                  : <Chip tone="warn" icon={<UserRound className="h-3.5 w-3.5" />}>{authed ? t.account : t.signInAs}: {ACCOUNTS[need]?.role[lang]} · <span dir="ltr">{need}</span></Chip>
+                  : <Chip tone="warn" icon={<UserRound className="h-3.5 w-3.5" />}>{t.account}: {ACCOUNTS[need]?.role[lang]} · <span dir="ltr">{need}</span></Chip>
               )}
             </div>
             {need && !mine && authed && login && where !== 'tablet' && where !== 'phone' && (
@@ -306,45 +428,41 @@ export function GuidePanel() {
               </div>
             )}
 
-            {/* do */}
-            <Section title={t.do}>
-              <ol className="space-y-1.5">
-                {cur.step.do.map((d, i) => (
-                  <li key={i} className="flex gap-2">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-700 text-[10px] font-bold text-white tabular-nums">{i + 1}</span>
-                    <span className="min-w-0 flex-1 text-foreground/90"><Text value={d} lang={lang} /></span>
-                  </li>
+            {/* what this screen is and does */}
+            <p className="mt-2.5 text-foreground/90"><Text value={cur.step.say} lang={lang} /></p>
+            {cur.step.points && (
+              <ul className="mt-1.5 space-y-1">
+                {cur.step.points.map((p, i) => (
+                  <li key={i} className="flex gap-2 text-[12px] text-foreground/85"><span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" /><span><Text value={p} lang={lang} /></span></li>
                 ))}
-              </ol>
-            </Section>
-
-            {/* say */}
-            <Section title={t.say} action={
-              <button type="button" onClick={() => update({ say: !sayOpen })} className="text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300">{sayOpen ? t.hideSay : t.showSay}</button>
-            }>
-              {sayOpen && (
-                <>
-                  <p className="text-foreground/90"><Text value={cur.step.say} lang={lang} /></p>
-                  {cur.step.points && (
-                    <ul className="mt-1.5 space-y-1">
-                      {cur.step.points.map((p, i) => (
-                        <li key={i} className="flex gap-2 text-[12px] text-foreground/85"><span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" /><span><Text value={p} lang={lang} /></span></li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              )}
-            </Section>
+              </ul>
+            )}
 
             {cur.step.shows && (
               <div className="mt-2.5 flex gap-2 rounded-lg bg-brand-600/10 px-2.5 py-2 text-[12px] text-foreground/85 ring-1 ring-brand-600/15">
-                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600 dark:text-brand-300" />
+                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600 dark:text-brand-300" />
                 <span><span className="font-semibold">{t.shows}: </span><Text value={cur.step.shows} lang={lang} /></span>
               </div>
             )}
+
+            {/* how to see it for yourself */}
+            {cur.step.do.length > 0 && (
+              <section className="mt-3">
+                <h3 className="mb-1 flex items-center gap-1 text-[11px] font-bold text-brand-700 dark:text-brand-300"><MousePointerClick className="h-3.5 w-3.5" />{t.do}</h3>
+                <ol className="space-y-1.5">
+                  {cur.step.do.map((d, i) => (
+                    <li key={i} className="flex gap-2 text-[12px]">
+                      <span className="mt-0.5 flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-brand-700/90 text-[10px] font-bold text-white tabular-nums">{i + 1}</span>
+                      <span className="min-w-0 flex-1 text-foreground/85"><Text value={d} lang={lang} /></span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
+
             {cur.step.note && (
-              <div className="mt-2 flex gap-2 rounded-lg bg-accent-500/10 px-2.5 py-2 text-[12px] text-foreground/90 ring-1 ring-accent-500/30">
-                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-600 dark:text-accent-400" />
+              <div className="mt-2.5 flex gap-2 rounded-lg bg-accent-500/10 px-2.5 py-2 text-[12px] text-foreground/90 ring-1 ring-accent-500/30">
+                <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-600 dark:text-accent-400" />
                 <span><span className="font-semibold">{t.note}: </span><Text value={cur.step.note} lang={lang} /></span>
               </div>
             )}
@@ -396,18 +514,6 @@ function IconBtn({ act, title, onClick, active, children }: { act: string; title
       className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white/85 hover:bg-white/15 hover:text-white', active && 'bg-white/20 text-white')}>
       {children}
     </button>
-  );
-}
-
-function Section({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="mt-3">
-      <div className="mb-1 flex items-center justify-between">
-        <h3 className="text-[11px] font-bold uppercase tracking-wide text-brand-700 dark:text-brand-300">{title}</h3>
-        {action}
-      </div>
-      {children}
-    </section>
   );
 }
 

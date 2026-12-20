@@ -77,10 +77,21 @@ describe('demo guide scenario', () => {
     }
   });
 
-  it('gives every step a unique id, something to do and something to say', () => {
+  it('explains the system to whoever reads it, and never reads as a script for a presenter', () => {
+    const script = { ar: /(اشرح|نشرح|أشرح|المرشد|لا نضغط|سنعود|نتركها|بدون ضغط|قبل الشرح|بعد الشرح)/, en: /\b(presenter|the guide|no click|start talking|keep talking|explain the|we do not press|after the explanation)\b/i };
+    for (const s of STEPS) {
+      const texts = [s.step.say, ...s.step.do, ...(s.step.points ?? []), ...(s.step.shows ? [s.step.shows] : []), ...(s.step.note ? [s.step.note] : [])];
+      for (const t of texts) {
+        expect([s.step.id, t.ar, script.ar.test(t.ar)]).toEqual([s.step.id, t.ar, false]);
+        expect([s.step.id, t.en, script.en.test(t.en)]).toEqual([s.step.id, t.en, false]);
+      }
+    }
+  });
+
+  it('gives every step a unique id and, unless it is an overview, something to try on the screen', () => {
     const ids = STEPS.map((s) => s.step.id);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const s of STEPS) expect([s.step.id, s.step.do.length > 0]).toEqual([s.step.id, true]);
+    for (const s of STEPS) expect([s.step.id, s.step.where === 'talk' || s.step.do.length > 0]).toEqual([s.step.id, true]);
     expect(indexOfStep('cockpit')).toBeGreaterThan(0);
     expect(indexOfStep('no-such-step')).toBe(-1);
   });

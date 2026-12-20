@@ -162,6 +162,38 @@ async function main() {
   check('walking the steps does not move the page', page.url() === before, page.url().replace(WEB, ''));
   check('walking the steps sends no write to the API', writes.length === 0, writes.slice(0, 3).join(' ; '));
 
+  // ── the card can be dragged, and stays where it was put ───────────────────────────────
+  console.log(c.b('\nDragging the assistant'));
+  {
+    const grip = page.locator(`${CARD} [data-guide-act="drag"]`).first();
+    const b0 = await page.locator(CARD).boundingBox();
+    const g0 = await grip.boundingBox();
+    const from = { x: g0.x + g0.width / 2, y: g0.y + g0.height / 2 };
+    // towards the middle of the window, whichever corner it starts in
+    const dx = b0.x > 500 ? -260 : 260;
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x + dx / 2, from.y - 60, { steps: 6 });
+    await page.mouse.move(from.x + dx, from.y - 120, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const b1 = await page.locator(CARD).boundingBox();
+    check('dragging the header moves the card', Math.abs(b1.x - (b0.x + dx)) < 12 && Math.abs(b1.y - (b0.y - 120)) < 12, `${Math.round(b0.x)},${Math.round(b0.y)} -> ${Math.round(b1.x)},${Math.round(b1.y)}`);
+    check('the drag did not press anything: same step, card still open', (await stepLabel(page)) === '11-1' && (await page.locator(CARD).count()) === 1);
+    check('the card stays inside the window', b1.x >= 0 && b1.y >= 0 && b1.x + b1.width <= 1440 && b1.y + b1.height <= 900, JSON.stringify(b1));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector(CARD, { timeout: 20000 });
+    await page.waitForTimeout(500);
+    const b2 = await page.locator(CARD).boundingBox();
+    check('its place is kept after a reload', Math.abs(b2.x - b1.x) < 3 && Math.abs(b2.y - b1.y) < 3, `${Math.round(b2.x)},${Math.round(b2.y)}`);
+    await shot(page, '02b-dragged');
+    await press(page, 'side');
+    await page.waitForTimeout(300);
+    const b3 = await page.locator(CARD).boundingBox();
+    check('the side button puts it back in its corner', Math.abs(b3.x - b0.x) < 3 && Math.abs(b3.y - b0.y) < 3, `${Math.round(b3.x)},${Math.round(b3.y)}`);
+    check('the buttons of the header still work after a drag', (await stored(page))?.pos === undefined);
+  }
+
   // ── 6. fold, end, off ────────────────────────────────────────────────────────────────
   console.log(c.b('\nFold, end, and off again'));
   await press(page, 'fold');

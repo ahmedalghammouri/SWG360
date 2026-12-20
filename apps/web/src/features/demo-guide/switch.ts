@@ -18,8 +18,8 @@ export interface GuideState {
   min?: boolean;
   /** Corner of the screen: the end side (default) or the start side. */
   side?: 'start' | 'end';
-  /** The talk text is shown (default) or folded. */
-  say?: boolean;
+  /** Where the card was dragged to (left and top, in pixels); unset: its corner. */
+  pos?: { x: number; y: number };
 }
 
 export function readGuide(): GuideState {
