@@ -329,6 +329,9 @@ function fitBox(camera: THREE.PerspectiveCamera, dir: THREE.Vector3, c: [number,
   return { pos, target: pos.clone().addScaledVector(fwd, reach) };
 }
 
+/** Walking and running through the plant, in metres a second. */
+export const WALK_SPEED = 4.5, RUN_SPEED = 14;
+
 function Rig({ data, frame, view, walk, keys, probe, picked, onControl, insets = DEFAULT_INSETS }: SceneProps) {
   const ref = useRef<CameraControls>(null);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
@@ -422,9 +425,13 @@ function Rig({ data, frame, view, walk, keys, probe, picked, onControl, insets =
     if (!c) return;
     if (walk) {
       const k = keys.current;
-      const step = (k.has('shift') ? 9 : 3.4) * Math.min(dt, 0.1);
-      if (k.has('w') || k.has('arrowup')) void c.forward(step, false);
-      if (k.has('s') || k.has('arrowdown')) void c.forward(-step, false);
+      // the space bar (or Shift) runs; the space bar on its own runs straight ahead
+      const run = k.has(' ') || k.has('shift');
+      const step = (run ? RUN_SPEED : WALK_SPEED) * Math.min(dt, 0.1);
+      const back = k.has('s') || k.has('arrowdown');
+      const ahead = k.has('w') || k.has('arrowup') || (k.has(' ') && !back && !k.has('a') && !k.has('d'));
+      if (ahead) void c.forward(step, false);
+      if (back) void c.forward(-step, false);
       if (k.has('a')) void c.truck(-step, 0, false);
       if (k.has('d')) void c.truck(step, 0, false);
       if (k.has('q') || k.has('arrowleft')) void c.rotate(1.4 * Math.min(dt, 0.1), 0, false);

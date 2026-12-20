@@ -21,7 +21,7 @@ import { useSearchParams } from 'next/navigation';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTheme } from 'next-themes';
 import {
-  ArrowBigDown, ArrowBigLeft, ArrowBigRight, ArrowBigUp, Box, Building2, Camera, Cog, Footprints, HardHat, History, Info, Layers as LayersIcon, LayoutGrid, Map as MapIcon,
+  ArrowBigDown, ArrowBigLeft, ArrowBigRight, ArrowBigUp, Box, Building2, Camera, ChevronsUp, Cog, Footprints, HardHat, History, Info, Layers as LayersIcon, LayoutGrid, Map as MapIcon,
   Boxes, CalendarClock, Crosshair, Flame, Gauge, Home, Maximize, Minimize, MonitorSmartphone, Move, Palette, PencilRuler, Play, Radio, RotateCcw, RotateCw, Ruler, Search, Square, Tag as TagIcon, Undo2, X,
 } from 'lucide-react';
 
@@ -368,9 +368,14 @@ function Twin() {
         if (k === 'backspace' || k === 'delete') { e.preventDefault(); setMeasure((m) => (m ? { pts: m.closed ? m.pts : m.pts.slice(0, -1), closed: false } : m)); return; }
         if (k === 'enter') { setMeasure((m) => (m && m.pts.length > 2 ? { ...m, closed: true } : m)); return; }
       }
-      if (walk) { keys.current.add(k); if (k.startsWith('arrow') || k === ' ') e.preventDefault(); }
+      if (walk) {
+        keys.current.add(k);
+        if (k.startsWith('arrow') || k === ' ') e.preventDefault();
+        // the space bar runs: it must not press the button that still has the keyboard (the walk button itself)
+        if (k === ' ' && el && /^(BUTTON|A)$/.test(el.tagName)) el.blur();
+      }
     };
-    const up = (e: KeyboardEvent) => { keys.current.delete(e.key.toLowerCase()); };
+    const up = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); keys.current.delete(k); if (walk && k === ' ') e.preventDefault(); };
     const held = keys.current;
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -708,7 +713,7 @@ function Twin() {
                     <p>{tx('Click a unit, an area, a machine, a terminal, a person, a team tablet or a camera for its details and a link to its record.')}</p>
                     <ul className="space-y-1.5">
                       <li className="flex gap-2"><LayoutGrid className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Drag to turn, scroll to zoom, right-drag to pan.')}</li>
-                      <li className="flex gap-2"><Footprints className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Walk mode: W A S D or the arrows to walk, drag to look around, Shift to go faster.')}</li>
+                      <li className="flex gap-2"><Footprints className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Walk mode: W A S D or the arrows to walk, drag to look around, hold Space to run.')}</li>
                       <li className="flex gap-2"><Cog className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('A trolley before a machine is a busbar set waiting for it; a trolley after it is the set in work.')}</li>
                       <li className="flex gap-2"><MonitorSmartphone className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('The lamp on a terminal is the state of its station; a beating red lamp is a hold, an andon call or a machine down.')}</li>
                       <li className="flex gap-2"><Camera className="w-3.5 h-3.5 shrink-0 mt-0.5" />{tx('Turn on Camera views in Layers to see what each camera covers.')}</li>
@@ -847,7 +852,7 @@ function WalkPad({ keys }: { keys: React.MutableRefObject<Set<string>> }) {
   const btn = 'grid h-9 w-9 place-items-center rounded-lg border bg-background/90 shadow-sm backdrop-blur-sm active:bg-brand-700 active:text-white select-none touch-none';
   return (
     <div className="flex flex-col items-center gap-1.5" dir="ltr">
-      <div className="whitespace-nowrap rounded-md bg-background/85 px-2 py-1 text-[11px] text-muted-foreground shadow backdrop-blur-sm" dir="auto">{tx('Walking: W A S D or arrows, drag to look, Shift to go faster, Esc to leave')}</div>
+      <div className="whitespace-nowrap rounded-md bg-background/85 px-2 py-1 text-[11px] text-muted-foreground shadow backdrop-blur-sm" dir="auto">{tx('Walking: W A S D or arrows, drag to look, hold Space to run, Esc to leave')}</div>
       <div className="flex items-end gap-1">
         <button className={btn} {...hold('q')} aria-label={tx('Turn left')}><RotateCcw className="w-4 h-4" /></button>
         <div className="flex flex-col items-center gap-1">
@@ -859,6 +864,7 @@ function WalkPad({ keys }: { keys: React.MutableRefObject<Set<string>> }) {
           </div>
         </div>
         <button className={btn} {...hold('e')} aria-label={tx('Turn right')}><RotateCw className="w-4 h-4" /></button>
+        <button className={btn} {...hold(' ')} aria-label={tx('Hold to run')} title={tx('Hold to run')}><ChevronsUp className="w-4 h-4" /></button>
       </div>
     </div>
   );
