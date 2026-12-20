@@ -174,7 +174,7 @@ function LoginPageInner() {
             </div>
             <div>
               <div className="font-bold text-xl tracking-tight"><span className="text-brand-700 dark:text-white">Industry</span><span className="text-accent-600 dark:text-accent-400">360°</span></div>
-              <div className="text-brand-700/70 dark:text-brand-300/80 text-xs font-medium tracking-widest uppercase">Industry360 · Switchgear Execution</div>
+              <div className="text-brand-700/70 dark:text-brand-300/80 text-xs font-medium tracking-widest uppercase">Switchgear Execution</div>
             </div>
           </div>
 
@@ -214,7 +214,7 @@ function LoginPageInner() {
           </div>
 
           <div className="text-muted-foreground/70 dark:text-white/20 text-sm">
-            © 2026 Industry360 · {tx('Industry360 switchgear assembly execution')}
+            © 2026 {tx('Industry360 switchgear assembly execution')}
           </div>
         </div>
       </div>
