@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/toaster';
 import { AuthProvider } from '@/features/auth/auth-provider';
 import { LocaleProvider } from '@/components/locale-provider';
+import { DemoGuideMount } from '@/features/demo-guide/mount';
 
 function makeQueryClient() {
   return new QueryClient({
@@ -62,6 +63,8 @@ export function Providers({ children }: ProvidersProps) {
           <LocaleProvider>
             {children}
             <Toaster />
+            {/* The demo guide: draws nothing unless this browser switched it on (?guide=on). */}
+            <DemoGuideMount />
           </LocaleProvider>
         </AuthProvider>
       </ThemeProvider>

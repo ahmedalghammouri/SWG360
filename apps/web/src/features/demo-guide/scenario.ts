@@ -1,0 +1,1013 @@
+/**
+ * The demo guide's steps: the approved demo scenario (version 1.3, 20 Dec 2026), one
+ * entry per step, in Arabic and English.
+ *
+ * Rules of this file:
+ *  - The guide only points and explains. No step here is ever carried out by the guide:
+ *    the presenter opens, clicks, scans and signs.
+ *  - Everything written here may be read by the client on the presenter's screen, so it
+ *    holds no password, no signature PIN and nothing meant for the presenter's eyes only.
+ *  - A name between [[ ]] is a label of the interface, written as its English key. It is
+ *    drawn in the language of the screen from the same translation files as the screen
+ *    itself, so the guide always quotes what the screen shows. `[[nav:…]]` is a menu entry.
+ *    scenario.spec.ts fails when a label has no Arabic translation.
+ */
+
+export interface L { ar: string; en: string }
+
+/**
+ * What a step points at, first match wins:
+ *   nav:/path        the menu entry that opens this path
+ *   text:Key         a button, tab or link whose text is this label (English key)
+ *   lit:Text         a button, row or link whose text is exactly this (codes and numbers)
+ *   title:Key        a button whose tooltip is this label
+ *   aria:Key         a control whose accessible name is this label
+ *   css:selector     anything else
+ */
+export type Pointer = string;
+
+export type Where = 'screen' | 'tablet' | 'phone' | 'talk';
+
+export interface GuideStep {
+  id: string;
+  title: L;
+  /** What the presenter does, in order. */
+  do: L[];
+  /** What the presenter says. */
+  say: L;
+  /** What the step shows the client. */
+  shows?: L;
+  /** A short list drawn under the talk (levels, stages). */
+  points?: L[];
+  /** A caution, safe to be read by the client. */
+  note?: L;
+  /** The screen of this step: "Open the screen" goes here. */
+  route?: string;
+  /** The step is "on its screen" when the path starts with this (default: route without its query). */
+  at?: string;
+  /** Laptop screen (default), the operator tablet, a phone, or talk with no screen. */
+  where?: Where;
+  /** Sign-in name for this step when it differs from the scene's. */
+  account?: string;
+  point?: Pointer[];
+}
+
+export interface GuideScene {
+  no: number;
+  title: L;
+  minutes: number;
+  /** Sign-in name (before the @) of the account this scene is shown with; null before sign-in. */
+  account: string | null;
+  who: L;
+  /** The one sentence the scene leaves with the client. */
+  message: L;
+  steps: GuideStep[];
+}
+
+const L = (ar: string, en: string): L => ({ ar, en });
+
+/** The accounts of the demo plant used by the scenario: sign-in name, person, role. */
+export const ACCOUNTS: Record<string, { name: L; role: L }> = {
+  'plant.manager': { name: L('خالد المطيري', 'Khalid Al-Mutairi'), role: L('مدير المصنع', 'Plant manager') },
+  planner: { name: L('ريم الغامدي', 'Reem Al-Ghamdi'), role: L('المخطِّط', 'Planner') },
+  'elec.leader': { name: L('سامي الخالدي', 'Sami Al-Khalidi'), role: L('قائد القسم الكهربائي', 'Electrical department leader') },
+  operator1: { name: L('أحمد حسن', 'Ahmed Hassan'), role: L('المشغّل على التابلت', 'Operator, on the tablet') },
+  'copper.supervisor': { name: L('عادل الشمري', 'Adel Al-Shammari'), role: L('مشرف ورشة النحاس', 'Copper shop supervisor') },
+  'quality.manager': { name: L('نورة العتيبي', 'Noura Al-Otaibi'), role: L('مدير الجودة', 'Quality manager') },
+  'design.engineer': { name: L('طارق الزهراني', 'Tariq Al-Zahrani'), role: L('مهندس التصميم', 'Design engineer') },
+  logistics: { name: L('سالم العنزي', 'Salem Al-Anazi'), role: L('اللوجستيات', 'Logistics') },
+  admin: { name: L('مدير النظام', 'System administrator'), role: L('مدير المنصة', 'Platform administrator') },
+};
+
+export const SCENES: GuideScene[] = [
+  // ─────────────────────────────────────────────────────────────── 0 opening
+  {
+    no: 0, minutes: 5, account: null,
+    title: L('الافتتاح: الفكرة وحالة الاستخدام', 'Opening: the idea and the use case'),
+    who: L('بدون حساب', 'No account'),
+    message: L(
+      'SWG360 يدير اللوحة من نظام واحد من وصول الجوب حتى الشحن، على منصة تخدم أكثر من مصنع، وحالة الاستخدام اليوم مصنع الدمام.',
+      'SWG360 runs the panel in one system from the arrival of the job to shipping, on a platform built for more than one plant. Today\'s use case is the Dammam plant.',
+    ),
+    steps: [
+      {
+        id: 'idea', where: 'talk', route: '/',
+        title: L('الفكرة: لماذا SWG360', 'The idea: why SWG360'),
+        do: [L('بدون ضغط: ابدأ بالكلام وصفحة الخريطة مفتوحة على الشاشة.', 'No click: start talking with the plant map on the screen.')],
+        say: L(
+          'لوحة التوزيع منتج يُصنع حسب الطلب: كل لوحة لها جوبها ورسوماتها ومكوناتها واختباراتها، ويعمل عليها أكثر من قسم وأكثر من فريق لأسابيع. وفي أغلب المصانع تُدار هذه الرحلة بالورق وجداول Excel، فلا يعرف أحد لحظياً أين كل لوحة، ومن يعمل عليها، وهل رُكّبت القطعة الصحيحة، وما سبب التأخير. فكرة SWG360 أن تُدار اللوحة من نظام واحد من وصول الجوب حتى الشحن على أربعة أسس.',
+          'A switchgear panel is built to order: each panel has its own job, drawings, components and tests, and several departments and crews work on it for weeks. In most plants this journey runs on paper and Excel sheets, so nobody knows at any moment where each panel is, who is working on it, whether the right part was fitted, and why it is late. The idea of SWG360 is to run the panel in one system, from the arrival of the job to shipping, on four foundations.',
+        ),
+        points: [
+          L('القطعة الصحيحة: المسح يرفض أي صنف غير مطابق لقائمة المواد.', 'The right part: the scan refuses any item that does not match the bill of materials.'),
+          L('الشخص المؤهل: الإسناد للمؤهلين فقط حسب المهارة والمستوى.', 'The qualified person: work is given only to people with the skill and the level.'),
+          L('التسلسل الصحيح: لا تبدأ خطوة قبل اكتمال ما قبلها، وإيقاف الجودة يمنع البدء.', 'The right sequence: no step starts before the one before it is complete, and a quality hold stops the start.'),
+          L('الإثبات: ملف بيانات وجواز رقمي لكل لوحة.', 'The proof: a data book and a digital passport for every panel.'),
+        ],
+        shows: L('النظام مصمم لطبيعة تجميع اللوحات: منتج حسب الطلب يُبنى على مراحل وبأكثر من فريق.', 'The system is designed for panel assembly: a product built to order, in stages, by more than one crew.'),
+      },
+      {
+        id: 'use-case', where: 'talk', route: '/',
+        title: L('حالة الاستخدام: مصنع الدمام', 'The use case: the Dammam plant'),
+        do: [L('بدون ضغط: أكمل الكلام على صفحة الخريطة.', 'No click: keep talking on the plant map.')],
+        say: L(
+          'حالة الاستخدام التي بنينا عليها العرض مصنع لتجميع لوحات الجهد المتوسط 11 ك.ف في الدمام. يستقبل الجوب من نظام ERP، ويصنع قضبان النحاس داخله، ثم يجمع اللوحة ميكانيكياً وكهربائياً، ويفحصها ويختبرها بحضور العميل، ثم يغلفها ويشحنها. فيه خمسة أقسام: النحاس، الميكانيكا، الكهرباء، الجودة والاختبار، والتغليف والشحن. ويعمل بوردية من 07:00 إلى 17:00، ولورشة النحاس وقت إضافي حتى 19:00. والبيانات التي سترونها شهر عمل كامل لهذا المصنع: سبعة جوبات مفتوحة ولوحات في كل مرحلة، والأرضية تتحرك أمامكم كل خمس دقائق.',
+          'The use case behind this demo is a plant in Dammam that assembles 11 kV medium-voltage panels. It receives the job from the ERP system, makes its copper busbars in house, assembles the panel mechanically and electrically, inspects and tests it with the client present, then packs and ships it. It has five departments: copper, mechanical, electrical, quality and test, and packing and dispatch. It works one shift from 07:00 to 17:00, with overtime in the copper shop until 19:00. The data you will see is a full working month of this plant: seven open jobs, panels at every stage, and a floor that moves in front of you every five minutes.',
+        ),
+        shows: L('العرض على حالة استخدام واحدة كاملة من أولها لآخرها، وليس على شاشات منفصلة.', 'The demo follows one complete use case from start to finish, not a set of separate screens.'),
+      },
+      {
+        id: 'map-sign-in', route: '/',
+        title: L('خريطة المصانع ثم صفحة الدخول', 'The plant map, then the sign-in page'),
+        do: [
+          L('افتح عنوان المنصة: تظهر خريطة «المملكة العربية السعودية — تجميع اللوحات الكهربائية» وقائمة «المنشآت».', 'Open the platform address: the map "Kingdom of Saudi Arabia — Switchgear Assembly" and the "Facilities" list appear.'),
+          L('قِف بالمؤشر على مصنع الدمام DMM في القائمة أو على دبوسه في الخريطة: تظهر بطاقة مؤشراته وزر «دخول DMM».', 'Hover over the Dammam plant DMM in the list or over its pin on the map: its figures card and the "ENTER DMM" button appear.'),
+          L('اضغط على المصنع: تنتقل الصفحة بعد لحظة إلى «تسجيل الدخول إلى DMM».', 'Click the plant: after a moment the page moves to "Sign in to DMM".'),
+        ],
+        say: L(
+          'SWG360 منصة لتنفيذ تجميع لوحات التوزيع، ومصممة لأكثر من مصنع: كل مصنع يظهر على الخريطة وله بياناته ومستخدموه وصلاحياته، وزر «تبديل المصنع» أسفل القائمة يعود إلى خريطة المصانع. حالة الاستخدام اليوم مصنع واحد: مصنع الدمام. ومن أول شاشة ترون ثلاثة أرقام حيّة منه: النجاح من أول مرة، والتسليم في الموعد، واللوحات قيد العمل.',
+          'SWG360 is a platform for executing switchgear panel assembly, designed for more than one plant: each plant appears on the map with its own data, users and permissions, and "Switch Factory" at the bottom of the menu returns to the plant map. Today\'s use case is one plant: Dammam. From the first screen you see three live figures from it: first-pass yield, on-time delivery, and panels in work.',
+        ),
+        shows: L('المنصة مبنية لأكثر من مصنع من أول شاشة، وكل دخول وكل تغيير يُسجَّل في سجل التدقيق.', 'The platform is built for more than one plant from the first screen, and every sign-in and every change is written to the audit trail.'),
+        note: L('بيانات العرض فيها مصنع واحد هو الدمام. بعد الدخول يكمل المرشد معك من نفس الخطوة.', 'The demo data holds one plant, Dammam. After you sign in, the guide carries on from the same step.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 1 make-up of the plant
+  {
+    no: 1, minutes: 10, account: 'plant.manager',
+    title: L('تكوين المصنع: مناطق ومحطات عمل وفرق', 'How the plant is made up: areas, workstations and teams'),
+    who: L('خالد المطيري، مدير المصنع', 'Khalid Al-Mutairi, plant manager'),
+    message: L(
+      'المصنع معرَّف داخل النظام كما هو على الأرض: مناطق، وفي كل منطقة محطات عمل وماكينات وفرق، وكل ما يُنفَّذ يُسجَّل على مكانه.',
+      'The plant is defined in the system as it stands on the ground: areas, and in each area workstations, machines and teams. Everything done is recorded against its place.',
+    ),
+    steps: [
+      {
+        id: 'why-structure', where: 'talk',
+        title: L('لماذا بُني هيكل المصنع بهذا الشكل', 'Why the plant structure is built this way'),
+        do: [L('قبل فتح المجسم اشرح الهيكل: خمسة مستويات من المنصة إلى الفرد.', 'Before opening the 3D model, explain the structure: five levels, from the platform down to the person.')],
+        say: L(
+          'قبل أن نرى المصنع، لماذا عرّفناه في النظام بهذا الشكل؟ الهيكل خمسة مستويات: المنصة، ثم المصنع، ثم المنطقة، ثم محطة العمل أو الماكينة، ثم الفريق والفرد. لم نخترعه: هو صورة المصنع كما هو على الأرض وكما يُدار فعلاً. كل منطقة عنبر حقيقي له قسم مسؤول وقائد ومؤشرات. واللوحة ثقيلة فتبقى في مكانها والفرق تأتي إليها، فالمحطة عندنا مكان له أماكن للوحدات وليست نقطة على خط سير. والماكينات في ورشة النحاس، فنقيس الماكينة هناك ونقيس الفريق في أقسام التجميع. وبهذا يُسجَّل كل عمل على مكانه وصاحبه، وتصعد الأرقام من المحطة إلى المنطقة إلى المصنع.',
+          'Before we look at the plant: why is it defined in the system this way? The structure has five levels: the platform, the plant, the area, the workstation or machine, then the team and the person. We did not invent it: it is the plant as it stands on the ground and as it is really managed. Each area is a real bay with a responsible department, a leader and its own figures. A panel is heavy, so it stays in its place and the crews come to it: a station here is a place with unit positions, not a point on a conveyor. The machines are in the copper shop, so we measure the machine there and the crew in the assembly departments. This way every piece of work is recorded against its place and its owner, and the figures roll up from station to area to plant.',
+        ),
+        points: [
+          L('المنصة: شركة واحدة وأكثر من مصنع على نفس النظام.', 'The platform: one company and more than one plant on the same system.'),
+          L('المصنع: موقع له بياناته ومستخدموه وأيام عمله وورديته.', 'The plant: a site with its own data, users, working days and shift.'),
+          L('المنطقة: عنبر أو ورشة، بقسم مسؤول وقائد ورافعة ومؤشرات.', 'The area: a bay or a shop, with a responsible department, a leader, a crane and figures.'),
+          L('محطة العمل والماكينة: مكان التنفيذ، بنوع وطاقة وطرفية وشاشة HMI.', 'The workstation and the machine: where the work is done, with a type, a capacity, a terminal and an HMI screen.'),
+          L('الفريق والفرد: فريق بقائده في منطقته، وأفراد بمهارات ومستويات.', 'The team and the person: a team with its leader in its area, and people with skills and levels.'),
+        ],
+        shows: L('هيكل النظام يطابق المصنع الحقيقي وطريقة إدارته، فيفهمه أهل المصنع من أول نظرة.', 'The structure of the system matches the real plant and the way it is managed, so plant people understand it at first sight.'),
+      },
+      {
+        id: 'twin-plant', route: '/twin', point: ['nav:/twin', 'text:Whole plant'],
+        title: L('مصنع الدمام في التوأم الرقمي', 'The Dammam plant in the digital twin'),
+        do: [
+          L('من القائمة افتح [[nav:Digital twin]] وانتظر ثواني حتى يكتمل المجسم.', 'From the menu open [[nav:Digital twin]] and wait a few seconds for the model to finish loading.'),
+          L('زر [[Whole plant]] أعلى المجسم يعيدك للمنظر العام في أي وقت.', 'The [[Whole plant]] button above the model brings back the overall view at any time.'),
+        ],
+        say: L(
+          'هذا مصنع الدمام: 11,500 متر مربع، يعمل من الأحد إلى الخميس بوردية من 07:00 إلى 17:00. المصنع مقسّم إلى عشر مناطق: المستودع والتجهيز، ورشة النحاس والقضبان ومعها خط الطلاء بالقصدير، العنبر C للتجميع الميكانيكي، العنبر B للتجميع الكهربائي والتوصيل، العنبر D للتجميع النهائي والجودة، قفص اختبار الجهد العالي، منطقة اختبار القبول، التغليف والشحن، ثم المكاتب والهندسة. وفيها 24 محطة عمل و10 ماكينات و7 فرق.',
+          'This is the Dammam plant: 11,500 square metres, working Sunday to Thursday, one shift from 07:00 to 17:00. The plant is divided into ten areas: warehouse and kitting, the copper and busbar shop with its tin plating line, Bay C for mechanical assembly, Bay B for electrical assembly and wiring, Bay D for final assembly and QC, the HV test cage, the FAT area, packing and dispatch, then offices and engineering. They hold 24 workstations, 10 machines and 7 teams.',
+        ),
+        shows: L('المصنع كله معرَّف في النظام بمناطقه، والمجسم يُرسم من السجلات الحية وليس صورة ثابتة.', 'The whole plant is defined in the system with its areas, and the model is drawn from live records, not a fixed picture.'),
+      },
+      {
+        id: 'twin-bay-b', route: '/twin', point: ['aria:Go to an area'],
+        title: L('داخل منطقة: العنبر B', 'Inside an area: Bay B'),
+        do: [L('من قائمة [[Go to an area]] أعلى المجسم اختر «العنبر B - التجميع الكهربائي والتوصيل».', 'From the [[Go to an area]] list above the model choose "Bay B — Electrical assembly and wiring".')],
+        say: L(
+          'كل منطقة لها بطاقتها: مساحتها وحمولة رافعتها، الخطوات الجارية فيها الآن، OEE اللحظي لقسمها، الوحدات الموجودة ومواقعها، ثم ماكيناتها ومحطات العمل فيها وحالة كل محطة. العنبر B مثلاً 2,022 متراً مربعاً برافعة 5 طن، وفيه ست محطات عمل: محطتان لتركيب الأجهزة وأربع للتوصيل، وماكينتان لتجهيز الأسلاك والحزم.',
+          'Each area has its card: its floor area and crane capacity, the steps running in it now, the live OEE of its department, the units in it and where they stand, then its machines, its workstations and the state of each station. Bay B, for example, is 2,022 square metres with a 5-tonne crane and holds six workstations: two for fitting devices and four for wiring, plus two machines that prepare wires and harnesses.',
+        ),
+        shows: L('المنطقة هي وحدة المتابعة: مكان، ومحطات، وماكينات، وأداء.', 'The area is the unit of follow-up: a place, stations, machines and performance.'),
+      },
+      {
+        id: 'twin-walk', route: '/twin', point: ['title:Walk through the plant'],
+        title: L('المشي داخل المصنع', 'Walking through the plant'),
+        do: [
+          L('اضغط زر [[Walk through the plant]] في شريط الأدوات أعلى المجسم (أيقونة القدمين، واسمه يظهر عند الوقوف عليه).', 'Press the [[Walk through the plant]] button in the toolbar above the model (the footprints icon; its name shows on hover).'),
+          L('امشِ بمفاتيح W A S D أو الأسهم أو بأزرار الأسهم على الشاشة، واسحب بالفأرة للنظر حولك. Shift للإسراع و Esc للخروج.', 'Walk with the W A S D keys, the arrow keys or the arrow buttons on the screen, and drag with the mouse to look around. Shift to go faster, Esc to leave.'),
+        ],
+        say: L(
+          'الآن نمشي داخل العنبر بمستوى نظر الإنسان. فوق كل منطقة لافتتها، والوحدات واقفة في مواقعها والفرق عندها. في هذا المصنع الوحدة ثابتة في موقعها والفرق هي التي تتحرك إليها. وأنا أمشي أشرح لكم التكوين: منطقة، ثم محطات عمل، ثم فرق.',
+          'Now we walk inside the bay at eye level. Each area has its sign above it, the units stand in their positions and the crews are at them. In this plant the unit stays in its position and the crews move to it. As I walk I explain the make-up: an area, then workstations, then teams.',
+        ),
+        shows: L('أي زائر يفهم المصنع وحالته من جولة واحدة بدون النزول إلى الأرضية.', 'Any visitor understands the plant and its state from one tour, without going down to the floor.'),
+        note: L('دقيقة واحدة تكفي للجولة، ثم Esc للخروج.', 'One minute is enough for the tour, then Esc to leave.'),
+      },
+      {
+        id: 'stations', route: '/station', point: ['nav:/station'],
+        title: L('محطات العمل في كل منطقة', 'The workstations of each area'),
+        do: [L('من القائمة افتح [[nav:Station terminal]]: تظهر كل منطقة ومحطاتها.', 'From the menu open [[nav:Station terminal]]: every area appears with its stations.')],
+        say: L(
+          'هذه محطات العمل الأربع والعشرون في ثماني مناطق إنتاج. محطة العمل مكان ثابت له رمز ونوع: تجهيز، تجميع ميكانيكي، قضبان، تركيب أجهزة، توصيل، فحص، اختبار، تغليف. ولها طاقة بعدد الأماكن: مكان لوحدة واحدة، أو أربعة أماكن كما في محطات فرق التجميع النهائي بالعنبر D. وتُعرَّف عليها أجهزتها: قارئ الباركود والطابعة والكاميرا.',
+          'These are the twenty-four workstations in eight production areas. A workstation is a fixed place with a code and a type: kitting, mechanical assembly, busbars, device fitting, wiring, inspection, test, packing. Its capacity is a number of positions: one unit, or four as at the final assembly stations of Bay D. Its devices are defined on it: barcode reader, printer and camera.',
+        ),
+        shows: L('كل خطوة في مسار التصنيع لها نوع محطة محدد، فيعرف النظام أين يُنفَّذ كل عمل.', 'Every step of the routing names a station type, so the system knows where each piece of work is done.'),
+      },
+      {
+        id: 'station-terminal', route: '/station', point: ['lit:MEC-01', 'text:Change station'],
+        title: L('طرفية المحطة: قائمة العمل والأندون', 'The station terminal: work queue and Andon'),
+        do: [
+          L('اضغط على المحطة MEC-01.', 'Click station MEC-01.'),
+          L('بعد الشرح اضغط [[Change station]] للعودة إلى قائمة المحطات.', 'After the explanation press [[Change station]] to return to the list of stations.'),
+        ],
+        say: L(
+          'هذه طرفية المحطة، أي الجهاز الواقف عند محطة تجميع الهيكل 1. فيها [[Work queue]] للمحطة بترتيبها، ومسح رمز اللوحة لفتحها، وأزرار [[Andon]] لطلب المساعدة: ملاحظة سلامة، مطلوب رافعة، مطلوب الجودة، سؤال على المخطط، نقص مواد.',
+          'This is the station terminal, the device standing at frame assembly station 1. It shows the station\'s [[Work queue]] in order, a scan of the panel code to open it, and the [[Andon]] buttons to call for help: a safety remark, crane needed, quality needed, a drawing question, material shortage.',
+        ),
+        shows: L('المحطة تعرف عملها التالي، وطلب المساعدة يصل للمشرف فوراً.', 'The station knows its next work, and a call for help reaches the supervisor at once.'),
+        note: L('أزرار [[Andon]] ترسل نداء حقيقياً للمشرف، فنكتفي بشرحها دون ضغطها.', 'The [[Andon]] buttons send a real call to the supervisor, so we explain them without pressing them.'),
+      },
+      {
+        id: 'station-hmi', route: '/hmi/station/MEC-01',
+        title: L('شاشة HMI للمحطة', 'The station HMI screen'),
+        do: [L('أضف /hmi/station/MEC-01 بعد عنوان المنصة: تفتح شاشة العرض الخاصة بالمحطة.', 'Add /hmi/station/MEC-01 after the platform address: the display screen of the station opens.')],
+        say: L(
+          'ولكل محطة شاشة HMI تُعلَّق عندها وتتحدث تلقائياً كل 15 ثانية: الوحدة الحالية وأمر العمل، الخطوة الجارية والوقت مقابل الوقت القياسي، ومن يعمل عليها الآن. وفي الأعلى أرقام اليوم: الأماكن المشغولة، الخطوات المنجزة، الكفاءة، إعادة العمل، الانتظار، عدد الأفراد، وتقارير عدم المطابقة. وبجانبها [[Up next at this station]]. هذه الشاشة للعرض فقط، وبدء الخطوات وإنهاؤها من التابلت.',
+          'Each station also has an HMI screen that hangs beside it and refreshes by itself every 15 seconds: the current unit and work order, the running step with its time against the standard time, and who is working on it now. At the top, today\'s figures: positions in use, steps done, efficiency, rework, waiting, people, and NCRs. Beside it, [[Up next at this station]]. This screen only displays: steps are started and completed on the tablet.',
+        ),
+        shows: L('كل محطة لها شاشتها الحية بدون أي إدخال يدوي.', 'Every station has its live screen with no manual entry.'),
+      },
+      {
+        id: 'teams-skills', route: '/admin/people/teams', at: '/admin/people', point: ['nav:/admin/people/teams', 'nav:/admin/people/skills'],
+        title: L('الفرق والمهارات', 'Teams and skills'),
+        do: [
+          L('من القائمة افتح [[nav:People and shifts]] ثم [[nav:Teams]].', 'From the menu open [[nav:People and shifts]], then [[nav:Teams]].'),
+          L('من نفس القائمة افتح [[nav:Skills]].', 'From the same group open [[nav:Skills]].'),
+        ],
+        say: L(
+          'العمالة منظمة في فرق: سبعة فرق، كل فريق في منطقته وله قائد: فريق القضبان، الفريق الميكانيكي، فريقا التوصيل A و B، فريق الاختبار، فريق الجودة والتجميع النهائي، وفريق المستودع. ولكل موظف مهاراته بمستوى من 1 إلى 4، وبعض المهارات تحتاج شهادة سارية مثل تركيب القضبان والعزم واختبار الجهد العالي. والخطوة في مسار التصنيع تحدد المهارة والمستوى المطلوبين لها.',
+          'Labour is organised in teams: seven teams, each in its area with a leader: the busbar team, the mechanical team, wiring teams A and B, the test team, the quality and final assembly team, and the warehouse team. Each employee has skills at a level from 1 to 4, and some skills need a valid certificate, such as busbar fitting, torque and HV testing. A step of the routing names the skill and the level it needs.',
+        ),
+        shows: L('العمل يُسند لفريق ولشخص مؤهل، وليس لاسم على ورقة.', 'Work is given to a team and to a qualified person, not to a name on paper.'),
+      },
+      {
+        id: 'labour-today', route: '/labour', point: ['nav:/labour'],
+        title: L('العمالة اليوم', 'Labour today'),
+        do: [L('من القائمة افتح [[nav:Labour tracking]].', 'From the menu open [[nav:Labour tracking]].')],
+        say: L(
+          'وهذه العمالة على [[Day timeline]]: كل شخص وما يعمل عليه الآن، على أي وحدة وأي خطوة، وساعاته المباشرة ونسبة استغلاله. وفي الأعلى لآخر 30 يوماً: الساعات المباشرة، الساعات القياسية المحققة، كفاءة العمالة، ساعات الانتظار، وساعات إعادة العمل.',
+          'And this is the labour on the [[Day timeline]]: each person and what they are working on now, on which unit and which step, with their direct hours and utilisation. At the top, for the last 30 days: direct hours, standard hours earned, labour efficiency, waiting hours and rework hours.',
+        ),
+        shows: L('وقت العمالة يُحسب من التنفيذ نفسه: من بدأ الخطوة ومتى أنهاها.', 'Labour time comes from the execution itself: who started the step and when they completed it.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 2 the job cycle
+  {
+    no: 2, minutes: 6, account: 'plant.manager',
+    title: L('دورة العمل: من الجوب إلى الشحن', 'The job cycle: from the job to shipping'),
+    who: L('خالد المطيري، مدير المصنع', 'Khalid Al-Mutairi, plant manager'),
+    message: L(
+      'اللوحة تمر بدورة واحدة واضحة من وصول الجوب حتى الشحن، وكل مرحلة لها بوابتها وسجلها ومسؤولها.',
+      'A panel goes through one clear cycle from the arrival of the job to shipping, and every stage has its gate, its record and its owner.',
+    ),
+    steps: [
+      {
+        id: 'cycle', where: 'talk',
+        title: L('الدورة في صورة واحدة', 'The cycle in one picture'),
+        do: [L('اشرح الدورة قبل فتح الشاشات: 12 مرحلة من الجوب إلى الشحن.', 'Explain the cycle before opening the screens: 12 stages from the job to shipping.')],
+        say: L(
+          'قبل التفاصيل، هذه دورة لوحة الجهد المتوسط في 12 مرحلة، منها 31 خطوة تصنيع. يصل الجوب فتُنشأ أوامر العمل والوحدات بأرقامها التسلسلية. تُعتمد الحزمة الهندسية وتُجهَّز المواد، ولا يُحرَّر الأمر للأرضية إلا بعد اكتمال شروط الجاهزية. ثم التصنيع: النحاس بالتوازي، فالميكانيكا، فالقضبان والعزم، فالكهرباء والتوصيل. ثم الجودة: محطة التتبع، والفحص المتكامل، والاختبارات. وأخيراً التغليف والشحن مع ملف بيانات كامل لكل لوحة. في بقية العرض نمر على هذه المراحل بالترتيب.',
+          'Before the details, this is the cycle of a medium-voltage panel in 12 stages, 31 of them manufacturing steps. The job arrives, and work orders and units are created with their serial numbers. The engineering package is approved and the materials are prepared, and the order is released to the floor only when the readiness conditions are met. Then manufacturing: copper in parallel, then mechanical, then busbars and torque, then electrical and wiring. Then quality: the trace station, the integrated inspection and the tests. Finally packing and shipping, with a complete data book for every panel. In the rest of the demo we go through these stages in order.',
+        ),
+        points: [
+          L('1. الجوب: يصل من نظام ERP برقمه ومشروعه وتاريخ استحقاقه.', '1. The job: arrives from the ERP system with its number, project and due date.'),
+          L('2. أوامر العمل والوحدات: لكل لوحة رقم تسلسلي مثل 12579M001.', '2. Work orders and units: every panel has a serial number such as 12579M001.'),
+          L('3. الحزمة الهندسية: قائمة المواد والمخططات، بمراجعة واعتماد موقَّع.', '3. The engineering package: bill of materials and drawings, with revision and signed approval.'),
+          L('4. تحضير المواد: طلبها وتجهيزها لكل وحدة، مع فحص الوارد.', '4. Material preparation: requested and kitted per unit, with incoming inspection.'),
+          L('5. الجاهزية والتحرير: لا يُحرَّر الأمر إلا بعد اكتمال الشروط الإلزامية.', '5. Readiness and release: the order is released only when the blocking checks are closed.'),
+          L('6. النحاس والقضبان: قص وتخريم وثني وطلاء، مع رقم الصهر.', '6. Copper and busbars: cutting, punching, bending and plating, with the heat number.'),
+          L('7. التجميع الميكانيكي: الخطوات 10 إلى 90.', '7. Mechanical assembly: steps 10 to 90.'),
+          L('8. القضبان والعزم: الخطوات 100 إلى 120.', '8. Busbars and torque: steps 100 to 120.'),
+          L('9. الكهرباء والتوصيل: الخطوات 130 إلى 260.', '9. Electrical and wiring: steps 130 to 260.'),
+          L('10. محطة التتبع والفحص المتكامل: الخطوتان 270 و280.', '10. Trace station and integrated inspection: steps 270 and 280.'),
+          L('11. الاختبارات واختبار القبول FAT: الخطوتان 290 و300.', '11. Tests and factory acceptance (FAT): steps 290 and 300.'),
+          L('12. التغليف والشحن وملف البيانات: الخطوة 310.', '12. Packing, shipping and the data book: step 310.'),
+        ],
+        shows: L('النظام يغطي الدورة كاملة في منصة واحدة، من الجوب حتى الشحن.', 'The system covers the whole cycle on one platform, from the job to shipping.'),
+      },
+      {
+        id: 'jobs', route: '/jobs', point: ['nav:/jobs'],
+        title: L('مسار الجوب', 'Job journey'),
+        do: [L('من القائمة افتح [[nav:Job journey]]: سبعة جوبات مفتوحة باستحقاقها وحالتها.', 'From the menu open [[nav:Job journey]]: seven open jobs with their due dates and status.')],
+        say: L('كل جوب في سطر: المشروع، عدد الأوامر والوحدات، تاريخ الاستحقاق، والحالة.', 'One line per job: the project, the number of orders and units, the due date and the status.'),
+        shows: L('متابعة الجوب من مكان واحد.', 'A job is followed from one place.'),
+      },
+      {
+        id: 'job-12571', route: '/jobs/12571', at: '/jobs/', point: ['lit:12571'],
+        title: L('رحلة الجوب 12571 ومن ينتظره', 'The journey of job 12571 and who it waits on'),
+        do: [L('اضغط على الجوب 12571.', 'Click job 12571.')],
+        say: L(
+          'هذا هو نفس المخطط، لكن حيّاً على جوب حقيقي. كل أمر عمل له شريط مراحل: حزمة الإنتاج، المادة، التحرير، التصنيع، الفحص المتكامل، الاختبار الروتيني، اختبار القبول، ملف البيانات، ثم الشحن. وبطاقة [[Who the job waits on now]] تسمي الدور المطلوب منه التحرك، مع الخطوة الواقف عندها ومن ينتظرها.',
+          'This is the same cycle, live on a real job. Each work order has a stage bar: production package, material, release, manufacturing, integrated inspection, routine test, factory acceptance, data book, then shipping. The card [[Who the job waits on now]] names the role that has to move, with the step it stands at and who is waited on.',
+        ),
+        shows: L('لا يضيع جوب بين الأقسام: المسؤول عن الخطوة التالية معروف بالاسم.', 'No job gets lost between departments: the owner of the next step is known by name.'),
+      },
+      {
+        id: 'wip', route: '/wip', point: ['nav:/wip'],
+        title: L('لوحة العمل الجاري: كل وحدة في مرحلتها', 'The WIP board: every unit at its stage'),
+        do: [L('من القائمة افتح [[nav:WIP board]].', 'From the menu open [[nav:WIP board]].')],
+        say: L(
+          'وهنا الدورة من زاوية الأرضية: اللوحات قيد العمل الآن، كل واحدة في عمود مرحلتها: تجميع خلية القدرة، حجرة الجهد المنخفض، خط التجميع الأمامي، التجميع الكهربائي، التوصيلات والكابلات، استكمال اللوحة، ثم الفحص. وعلى كل بطاقة الخطوة الجارية ونسبة التقدم من 31 عملية.',
+          'And here is the cycle seen from the floor: the panels in work now, each in the column of its stage: power cell assembly, low-voltage compartment, front assembly line, electrical assembly, wiring and cables, panel completion, then inspection. Each card shows the running step and the progress out of 31 operations.',
+        ),
+        shows: L('مكان كل لوحة في الدورة معروف لحظياً.', 'The place of every panel in the cycle is known at any moment.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 3 management
+  {
+    no: 3, minutes: 9, account: 'plant.manager',
+    title: L('الإدارة: الصورة الكاملة في دقيقة', 'Management: the whole picture in a minute'),
+    who: L('خالد المطيري، مدير المصنع', 'Khalid Al-Mutairi, plant manager'),
+    message: L(
+      'الإدارة ترى أداء المصنع لحظياً ومن نفس بيانات الأرضية، بدون تقارير يدوية.',
+      'Management sees the plant\'s performance live, from the same data as the floor, with no manual reports.',
+    ),
+    steps: [
+      {
+        id: 'cockpit', route: '/cockpit', point: ['nav:/cockpit'],
+        title: L('اللوحة الرئيسية لآخر 30 يوماً', 'The main dashboard, last 30 days'),
+        do: [
+          L('من القائمة افتح [[nav:Main dashboard]].', 'From the menu open [[nav:Main dashboard]].'),
+          L('اختر «30 أيام» أعلى الشاشة.', 'Choose "30 days" at the top of the screen.'),
+        ],
+        say: L(
+          'هذا شهر عمل كامل: الوحدات قيد التنفيذ، الخطوات المكتملة، الساعات القياسية المحققة، كفاءة العمالة، النجاح من أول مرة، والتسليم في الموعد. كل رقم محسوب من تسجيلات الأرضية نفسها.',
+          'This is a full working month: units in work, steps completed, standard hours earned, labour efficiency, first-pass yield and on-time delivery. Every figure is computed from the floor\'s own records.',
+        ),
+        shows: L('مؤشرات الإدارة تخرج من التنفيذ الفعلي وليست مدخلة يدوياً.', 'Management figures come out of real execution; they are not typed in.'),
+      },
+      {
+        id: 'cockpit-oee', route: '/cockpit', point: ['text:OEE by department, live'],
+        title: L('OEE لكل قسم الآن، وأداء المصنع', 'OEE of each department now, and plant performance'),
+        do: [L('انزل في نفس الشاشة إلى [[OEE by department, live]] ثم [[Plant performance]] و[[Output trend]].', 'Scroll down the same screen to [[OEE by department, live]], then [[Plant performance]] and [[Output trend]].')],
+        say: L(
+          'هذه الفعالية الكلية لكل قسم اليوم حتى هذه اللحظة. النحاس منخفض اليوم لأن ماكينة الثني متوقفة منذ 08:35، والنظام يظهر ذلك فوراً ويسمي السبب: عطل ماكينة.',
+          'This is the overall effectiveness of each department today, up to this moment. Copper is low today because the bending machine has been down since 08:35; the system shows it at once and names the reason: machine breakdown.',
+        ),
+        shows: L('النظام يعرض المشكلة وقت حدوثها مع أكبر فاقد لكل قسم.', 'The system shows a problem as it happens, with the biggest loss of each department.'),
+        note: L('مستهدف OEE لقسم النحاس مكتوب [[Target to be confirmed]]: يُحدَّد مع العميل.', 'The OEE target of the copper department reads [[Target to be confirmed]]: it is set together with the client.'),
+      },
+      {
+        id: 'oee', route: '/oee', point: ['nav:/oee', 'text:30 days'],
+        title: L('الفعالية الكلية (OEE) لآخر 30 يوماً', 'OEE, last 30 days'),
+        do: [
+          L('من القائمة افتح [[nav:OEE]].', 'From the menu open [[nav:OEE]].'),
+          L('اختر [[30 days]].', 'Choose [[30 days]].'),
+        ],
+        say: L(
+          'لكل قسم نرى التوفر والأداء والجودة، ومعها بطاقة [[Where the planned time went]]: كم ساعة إنتاج فعلي وكم فاقد وما أكبر سبب.',
+          'For each department we see availability, performance and quality, with the card [[Where the planned time went]]: how many hours of real production, how much was lost, and the biggest cause.',
+        ),
+        shows: L('حساب OEE القياسي: التوفر × الأداء × الجودة، لكل قسم ولأي فترة.', 'Standard OEE: availability × performance × quality, for each department and any period.'),
+      },
+      {
+        id: 'oee-electrical', route: '/oee?department=ELECTRICAL&range=30', at: '/oee', point: ['text:Electrical'],
+        title: L('تفصيل قسم: نموذج الوقت والفاقد', 'A department in detail: time model and losses'),
+        do: [L('اضغط [[Electrical]] من أزرار الأقسام.', 'Press [[Electrical]] among the department buttons.')],
+        say: L(
+          'داخل القسم نرى [[Time model]] من الوقت المخطط حتى الوقت المنتج بالكامل، و[[Availability losses]] مرتباً حسب السبب. من هنا نعرف أين نركّز التحسين.',
+          'Inside the department we see the [[Time model]], from planned time down to fully productive time, and the [[Availability losses]] ranked by cause. This is where we learn where to focus improvement.',
+        ),
+        shows: L('الأرقام قابلة للتفسير: كل نسبة لها تفصيل يشرح مصدرها.', 'The figures can be explained: every percentage has a breakdown that shows where it comes from.'),
+      },
+      {
+        id: 'oee-copper', route: '/oee', point: ['text:Copper / busbar', 'lit:CU-CNC-01'],
+        title: L('من القسم إلى الماكينة', 'From the department to the machine'),
+        do: [
+          L('اضغط [[Copper / busbar]] ثم انزل إلى جدول [[Each machine]].', 'Press [[Copper / busbar]], then scroll down to the [[Each machine]] table.'),
+          L('اضغط على الماكينة CU-CNC-01.', 'Click machine CU-CNC-01.'),
+        ],
+        say: L(
+          'في قسم النحاس الحساب على مستوى الماكينة. بجانب الجدول [[Stops recorded]]: عطل ماكينة الثني CU-BND-01 اليوم [[Still down]].',
+          'In the copper department the calculation is per machine. Beside the table, [[Stops recorded]]: today\'s breakdown of bending machine CU-BND-01 is [[Still down]].',
+        ),
+        shows: L('التوقف المسجل على الأرضية يظهر مباشرة في حساب OEE.', 'A stop recorded on the floor appears directly in the OEE calculation.'),
+      },
+      {
+        id: 'oee-machine', at: '/oee/resource',
+        title: L('صفحة الماكينة CU-CNC-01', 'The page of machine CU-CNC-01'),
+        do: [L('تفتح صفحة الماكينة بنفس الفترة (30 يوماً).', 'The machine page opens on the same period (30 days).')],
+        say: L(
+          'هذه ماكينة التخريم والقص CNC: التوفر والأداء والجودة، وقت التشغيل، والقطع المنتجة والسليمة.',
+          'This is the CNC punching and cutting machine: availability, performance and quality, run time, and parts produced and good.',
+        ),
+        shows: L('النزول من المصنع إلى القسم إلى الماكينة بثلاث ضغطات.', 'From plant to department to machine in three clicks.'),
+      },
+      {
+        id: 'twin-heat', route: '/twin', point: ['title:Heat map: load of each area', 'title:Heat map: delays in each area', 'title:Heat map: OEE of each department today', 'nav:/twin'],
+        title: L('الخريطة الحرارية لـ OEE على المجسم', 'The OEE heat map on the 3D model'),
+        do: [
+          L('من القائمة افتح [[nav:Digital twin]] واضغط [[Whole plant]].', 'From the menu open [[nav:Digital twin]] and press [[Whole plant]].'),
+          L('في شريط الأدوات أعلى المجسم اضغط زر الخريطة الحرارية ثلاث مرات (اسمه يظهر عند الوقوف عليه): حِمل كل منطقة، ثم التأخير في كل منطقة، ثم OEE كل قسم اليوم.', 'In the toolbar above the model press the heat map button three times (its name shows on hover): load of each area, then delays in each area, then OEE of each department today.'),
+        ],
+        say: L(
+          'الآن الأرضية ملوّنة حسب OEE اللحظي. منطقة النحاس حمراء بسبب العطل، وباقي المناطق بلون أدائها اليوم: الأصفر قريب من المستهدف 70%، والبرتقالي أقل منه.',
+          'Now the floor is coloured by live OEE. The copper area is red because of the breakdown, and the other areas take the colour of today\'s performance: yellow is close to the 70% target, orange is below it.',
+        ),
+        shows: L('المؤشر والمكان في صورة واحدة.', 'The figure and the place in one picture.'),
+      },
+      {
+        id: 'kpis-dashboards', route: '/kpis', point: ['nav:/kpis', 'nav:/dashboards'],
+        title: L('مؤشرات الأداء ولوحات الأقسام', 'KPIs and department dashboards'),
+        do: [
+          L('افتح [[nav:KPIs]]: كل مؤشر بهدفه وحالته ومصدر بياناته.', 'Open [[nav:KPIs]]: each KPI with its target, its status and the source of its data.'),
+          L('افتح [[nav:Department dashboards]] وتنقّل بين تبويبات الإدارة العليا وأرضية المصنع والمشرف والجودة.', 'Open [[nav:Department dashboards]] and move between the tabs: top management, shop floor, supervisor and quality.'),
+        ],
+        say: L(
+          'هذه مكتبة المؤشرات المطلوبة: كل مؤشر له تعريف وهدف ولون حالة، ولكل مستوى إداري لوحته.',
+          'This is the library of required KPIs: each has a definition, a target and a status colour, and each management level has its dashboard.',
+        ),
+        shows: L('مؤشرات العميل معرّفة داخل النظام بأهدافها.', 'The client\'s KPIs are defined inside the system with their targets.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 4 planning
+  {
+    no: 4, minutes: 6, account: 'planner',
+    title: L('التخطيط: من الجوب إلى الجدول', 'Planning: from the job to the schedule'),
+    who: L('ريم الغامدي، المخطِّط', 'Reem Al-Ghamdi, planner'),
+    message: L(
+      'المخطِّط يعرف في أي لحظة أين كل جوب، ومن ينتظره، وهل هو جاهز للتحرير، ومتى ينتهي.',
+      'The planner knows at any moment where each job is, who it waits on, whether it is ready for release, and when it will finish.',
+    ),
+    steps: [
+      {
+        id: 'orders', route: '/orders', point: ['nav:/orders'],
+        title: L('الأوامر والتخطيط', 'Orders and planning'),
+        do: [L('من القائمة افتح [[nav:Orders and planning]].', 'From the menu open [[nav:Orders and planning]].')],
+        say: L(
+          'قائمة الأوامر بتسلسل التنفيذ: الأولوية، تاريخ الاستحقاق، الانتهاء المتوقع، والتقدم. الأمر المتوقع تأخره يظهر بالأحمر قبل أن يتأخر فعلاً.',
+          'The list of orders in execution sequence: priority, due date, expected finish and progress. An order expected to be late shows in red before it is actually late.',
+        ),
+        shows: L('الانتهاء المتوقع محسوب من الجدول ومن تقدم الأرضية.', 'The expected finish is computed from the schedule and from progress on the floor.'),
+      },
+      {
+        id: 'preparation', route: '/preparation', point: ['nav:/preparation', 'lit:WO-12579-002'],
+        title: L('تحضير الإنتاج وبوابة الجاهزية', 'Production preparation and the readiness gate'),
+        do: [
+          L('من القائمة افتح [[nav:Production preparation]].', 'From the menu open [[nav:Production preparation]].'),
+          L('اختر الأمر WO-12579-002 من القائمة: عليه علامة [[Material short]].', 'Choose order WO-12579-002 in the list: it carries the mark [[Material short]].'),
+        ],
+        say: L(
+          'قبل التحرير للإنتاج يراجع النظام شروط [[Readiness for production]]. هذا الأمر عليه شرط إلزامي مفتوح: يوجد نقص مواد مفتوح، ولذلك لا يتحرر للأرضية حتى يُغلق النقص.',
+          'Before release to production the system reviews the [[Readiness for production]] checks. This order has one blocking check open: a material shortage is open, so it is not released to the floor until the shortage is closed.',
+        ),
+        shows: L('بوابة التحرير: لا يبدأ إنتاج أمر ناقص المواد أو الحزمة أو المهارات.', 'The release gate: production does not start on an order that lacks material, package or skills.'),
+      },
+      {
+        id: 'schedule', route: '/schedule', point: ['nav:/schedule'],
+        title: L('جدول الإنتاج (جانت)', 'The production schedule (Gantt)'),
+        do: [L('من القائمة افتح [[nav:Production schedule]].', 'From the menu open [[nav:Production schedule]].')],
+        say: L(
+          'هذا الجدول بالطاقة المحدودة لكل وحدة على المحطات والفرق، ويُعاد حسابه من الأرضية كل دقيقة. الخط الأحمر هو الآن.',
+          'This schedule is finite-capacity, for every unit on the stations and the teams, and it is recomputed from the floor every minute. The red line is now.',
+        ),
+        shows: L('الجدول حيّ ومربوط بالتنفيذ الفعلي.', 'The schedule is live and tied to real execution.'),
+      },
+      {
+        id: 'capacity', route: '/schedule', point: ['text:Capacity: shifts, overtime and people'],
+        title: L('الطاقة: الورديات والوقت الإضافي والأفراد', 'Capacity: shifts, overtime and people'),
+        do: [L('انزل أسفل الجدول إلى بطاقة [[Capacity: shifts, overtime and people]].', 'Scroll below the schedule to the card [[Capacity: shifts, overtime and people]].')],
+        say: L(
+          'الخطة مبنية على ساعات العمل الفعلية لكل قسم، والورديات، والوقت الإضافي المخطط، وعدد الأفراد المؤهلين لكل مهارة.',
+          'The plan is built on the real working hours of each department, the shifts, the planned overtime, and the number of people qualified for each skill.',
+        ),
+        shows: L('تاريخ التسليم الموعود محسوب من طاقة حقيقية.', 'The promised delivery date is computed from real capacity.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 5 floor and tablet
+  {
+    no: 5, minutes: 12, account: 'elec.leader',
+    title: L('أرضية المصنع وتابلت المشغّل', 'The shop floor and the operator tablet'),
+    who: L('سامي الخالدي، قائد القسم، ثم أحمد حسن على التابلت', 'Sami Al-Khalidi, department leader, then Ahmed Hassan on the tablet'),
+    message: L(
+      'الأرضية بلا ورق: القائد يوزّع على المؤهلين فقط، والمشغّل لا يستطيع تركيب قطعة خاطئة، والعمل لا يتوقف لو انقطعت الشبكة.',
+      'A paperless floor: the leader gives work only to qualified people, the operator cannot fit a wrong part, and work does not stop when the network drops.',
+    ),
+    steps: [
+      {
+        id: 'shop-floor', route: '/shop-floor', point: ['nav:/shop-floor'],
+        title: L('أرضية المصنع مباشر', 'The shop floor, live'),
+        do: [L('من القائمة افتح [[nav:Shop floor]].', 'From the menu open [[nav:Shop floor]].')],
+        say: L(
+          'كل منطقة ومحطاتها الآن: ما الجاري، وما التالي، ومن يعمل. في الأعلى وحدات قيد التنفيذ، وما أُنجز اليوم، والطاقم في الوردية.',
+          'Every area and its stations now: what is running, what is next and who is working. At the top: units in work, what was done today, and the crew on shift.',
+        ),
+        shows: L('المشرف يرى الأرضية كلها بدون أن يدور عليها.', 'The supervisor sees the whole floor without walking it.'),
+      },
+      {
+        id: 'day-plan', route: '/shop-floor', point: ["text:Today's tasks"],
+        title: L('خطة اليوم والإسناد', 'The day plan and assignment'),
+        do: [L('اضغط تبويب [[Today\'s tasks]].', 'Press the [[Today\'s tasks]] tab.')],
+        say: L(
+          'هذه خطة اليوم من الجدول. القائد يعتمدها بزر [[Approve the plan]]، ويستطيع إسناد خطوات كثيرة مرة واحدة إلى أفضل شخص مؤهل لكل خطوة.',
+          'This is the day plan, taken from the schedule. The leader approves it with [[Approve the plan]], and can give many steps at once to the best qualified person for each.',
+        ),
+        shows: L('الخطة تنزل من الجدول إلى الأشخاص بضغطات قليلة.', 'The plan goes from the schedule to the people in a few clicks.'),
+        note: L('نعرض الشاشة فقط: لا نضغط [[Approve the plan]] ولا [[Give]] حتى تبقى خطة اليوم كما هي.', 'We only show the screen: we do not press [[Approve the plan]] or [[Give]], so today\'s plan stays as it is.'),
+      },
+      {
+        id: 'assign', route: '/shop-floor', point: ['text:Give to…'],
+        title: L('نافذة الإسناد: الأنسب من الموجودين في الوردية', 'The assignment window: the best fit among those on shift'),
+        do: [
+          L('اضغط [[Give to…]] بجانب أول خطوة في القائمة.', 'Press [[Give to…]] beside the first step in the list.'),
+          L('بعد العرض أغلق النافذة بعلامة × بدون إسناد.', 'After showing it, close the window with × without assigning.'),
+        ],
+        say: L(
+          'النافذة تبدأ بما تحتاجه الخطوة من مهارة ومستوى، ثم تعرض الموجودين في الوردية فقط، ومع كل شخص فريقه والدقائق المسندة إليه، وتقترح الأنسب. لو الخطوة تحتاج مهارة فلا يظهر إلا المؤهلون لها. وفي هذه الخطوة تقول النافذة إنها لا تحتاج مهارة، فيظهر كل الموجودين في الوردية.',
+          'The window starts with the skill and level the step needs, then lists only the people on shift, each with their team and the minutes already given to them, and suggests the best fit. When a step needs a skill, only those qualified for it appear. For this step the window says no skill is needed, so everyone on shift is listed.',
+        ),
+        shows: L('لا تُسند خطوة لشخص غير مؤهل لها.', 'A step is never given to someone who is not qualified for it.'),
+        note: L('لو ظهرت أعلى النافذة مهارة ومستوى فالقائمة للمؤهلين لها فقط: اقرأ ما تعرضه النافذة.', 'If the window shows a skill and a level at the top, the list holds only those qualified for it: read what the window shows.'),
+      },
+      {
+        id: 'tablet-home', where: 'tablet', account: 'operator1', route: '/hub', at: '/hub',
+        title: L('رئيسية تابلت المشغّل وتسجيل الحضور', 'The operator tablet home and clocking in'),
+        do: [
+          L('انتقل إلى التابلت بحساب المشغّل أحمد حسن.', 'Move to the tablet, signed in as the operator Ahmed Hassan.'),
+          L('لو ظهر زر [[Clock in]] اضغطه: تظهر رسالة [[Clocked in. Have a safe shift.]]', 'If the [[Clock in]] button shows, press it: the message [[Clocked in. Have a safe shift.]] appears.'),
+        ],
+        say: L(
+          'المشغّل يرى عمله الحالي، ومهامه بترتيب الخطة، وساعاته اليوم. تسجيل الحضور بضغطة، ومنه يُحسب وقت العمالة.',
+          'The operator sees their current work, their tasks in plan order, and their hours today. Clocking in takes one press, and labour time is counted from it.',
+        ),
+        shows: L('تتبع العمالة يبدأ من التابلت بدون نظام منفصل.', 'Labour tracking starts on the tablet, with no separate system.'),
+        note: L('في بطاقة [[My work now]] شريط أحمر على الخطوة 130: الخطوة مفتوحة منذ الصباح وتجاوزت وقتها القياسي، وهي التي سننهيها الآن.', 'In the [[My work now]] card, step 130 has a red bar: it has been open since the morning and is past its standard time. It is the step we complete now.'),
+      },
+      {
+        id: 'tablet-open-unit', where: 'tablet', account: 'operator1', at: '/hub',
+        title: L('فتح الوحدة 12579M001', 'Opening unit 12579M001'),
+        do: [L('امسح ملصق الوحدة أو اكتب 12579M001 في خانة المسح ثم اضغط [[Open_action]].', 'Scan the unit label or type 12579M001 in the scan box, then press [[Open_action]].')],
+        say: L(
+          'الخطوة 130 «التحقق من المكونات الكهربائية بالمسح» قيد التنفيذ. زر [[Complete]] مقفول، والنظام يقول ما [[Left to do before Complete]]: الموضعان K1 و P1 لم يُمسحا. وتحتها طريقة تنفيذ الخطوة والرسومات.',
+          'Step 130, "Verify electrical components by barcode scan", is in progress. The [[Complete]] button is locked, and the system says what is [[Left to do before Complete]]: positions K1 and P1 are not scanned yet. Below it are the step\'s instructions and drawings.',
+        ),
+        shows: L('بطاقة التشغيل الإلكترونية: المشغّل يعرف ماذا يفعل وماذا ينقصه.', 'The electronic traveler: the operator knows what to do and what is still missing.'),
+        note: L('خطوات التابلت من هنا تغيّر البيانات وتُنفَّذ مرة واحدة. المرشد يشرح فقط ولا ينفذ شيئاً.', 'The tablet steps from here change the data and run once. The guide only explains; it carries out nothing.'),
+      },
+      {
+        id: 'tablet-wrong-part', where: 'tablet', account: 'operator1', at: '/hub',
+        title: L('مسح قطعة خاطئة: مرفوض', 'Scanning a wrong part: refused'),
+        do: [
+          L('انزل إلى [[Scan-to-verify]].', 'Scroll down to [[Scan-to-verify]].'),
+          L('امسح الملصق VD4-02018 (قاطع، والمطلوب مرحّل حماية) أو اكتبه ثم اضغط [[Scan]].', 'Scan the label VD4-02018 (a breaker, where a protection relay is wanted) or type it, then press [[Scan]].'),
+        ],
+        say: L(
+          'حاولنا تركيب قاطع مكان مرحّل الحماية. النظام رفض فوراً: ممنوع، صنف غير مطابق، ويسمي المطلوب في الموضع والممسوح.',
+          'We tried to fit a breaker in place of the protection relay. The system refused at once: blocked, wrong item, and it names what the position wants and what was scanned.',
+        ),
+        shows: L('منع الخطأ عند المصدر: القطعة غير المطابقة لقائمة المواد لا تُقبل.', 'Error-proofing at the source: a part that does not match the bill of materials is not accepted.'),
+      },
+      {
+        id: 'tablet-right-part', where: 'tablet', account: 'operator1', at: '/hub',
+        title: L('مسح القطعة الصحيحة: مقبول', 'Scanning the right part: accepted'),
+        do: [L('امسح الملصق REF615-M02018 أو اكتبه ثم اضغط [[Scan]].', 'Scan the label REF615-M02018 or type it, then press [[Scan]].')],
+        say: L(
+          'القطعة الصحيحة تُقبل، ويُسجَّل رقمها التسلسلي على الموضع K1 في هذه الوحدة. هذا هو أصل شجرة المكونات.',
+          'The right part is accepted, and its serial number is recorded on position K1 of this unit. This is where the genealogy begins.',
+        ),
+        shows: L('كل رقم تسلسلي مربوط بالوحدة والموضع والمشغّل والوقت.', 'Every serial number is tied to the unit, the position, the operator and the time.'),
+      },
+      {
+        id: 'tablet-offline', where: 'tablet', account: 'operator1', at: '/hub',
+        title: L('العمل بدون شبكة', 'Working without network'),
+        do: [
+          L('شغّل وضع الطيران على التابلت: يظهر شريط [[No network]].', 'Switch the tablet to flight mode: the [[No network]] bar appears.'),
+          L('امسح الملصق PM55-M02018 أو اكتبه ثم اضغط [[Scan]].', 'Scan the label PM55-M02018 or type it, then press [[Scan]].'),
+        ],
+        say: L(
+          'انقطعت الشبكة والمشغّل يكمل عمله. المسح [[Kept on the tablet]] والشريط يقول إن بنداً واحداً بانتظار الإرسال. لا شيء يضيع.',
+          'The network dropped and the operator carries on. The scan is [[Kept on the tablet]] and the bar says one action is waiting to send. Nothing is lost.',
+        ),
+        shows: L('الأرضية لا تتوقف مع انقطاع الواي فاي.', 'The floor does not stop when the Wi-Fi drops.'),
+        note: L('خطوة اختيارية: يمكن مسح PM55-M02018 والشبكة تعمل، فيُقبل مباشرة.', 'An optional step: PM55-M02018 can be scanned with the network on, and it is accepted directly.'),
+      },
+      {
+        id: 'tablet-online', where: 'tablet', account: 'operator1', at: '/hub',
+        title: L('عودة الشبكة والإرسال التلقائي', 'The network returns and the scan is sent'),
+        do: [
+          L('أوقف وضع الطيران وانتظر ثواني: يختفي الشريط ويصبح العداد 2/2 [[positions fitted]].', 'Switch flight mode off and wait a few seconds: the bar goes away and the counter reads 2/2 [[positions fitted]].'),
+          L('اصعد لأعلى الصفحة: تظهر [[Nothing left: the step can be completed]].', 'Scroll to the top of the page: [[Nothing left: the step can be completed]] appears.'),
+        ],
+        say: L(
+          'عادت الشبكة فأُرسل المسح المحفوظ وتحقق منه الخادم بوقت الضغط الفعلي. الموضعان مركّبان والخطوة جاهزة للإنهاء.',
+          'The network is back, so the kept scan was sent and the server checked it with the real time of the press. Both positions are fitted and the step is ready to complete.',
+        ),
+        shows: L('ما تم بدون شبكة يُرسل بالترتيب وبوقته الحقيقي.', 'What was done without network is sent in order, with its real time.'),
+      },
+      {
+        id: 'tablet-complete', where: 'tablet', account: 'operator1', at: '/hub',
+        title: L('إنهاء الخطوة', 'Completing the step'),
+        do: [L('اضغط [[Complete]].', 'Press [[Complete]].')],
+        say: L(
+          'انتهت الخطوة 130 وتقدمت الوحدة إلى 10 من 31 خطوة. الخطوة التالية 140 [[Ready]] وزر [[Start]] ظاهر. نتركها كما هي: سنعود إليها في مشهد الجودة.',
+          'Step 130 is complete and the unit has moved to 10 of 31 steps. The next step, 140, is [[Ready]] and the [[Start]] button shows. We leave it as it is: we come back to it in the quality scene.',
+        ),
+        shows: L('الخطوة لا تُنهى إلا بعد اكتمال شروطها، والتالية تُفتح تلقائياً.', 'A step completes only when its conditions are met, and the next one opens by itself.'),
+        note: L('لا نضغط [[Start]] الآن: الخطوة 140 تبدأ في مشهد الجودة.', 'We do not press [[Start]] now: step 140 starts in the quality scene.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 6 copper
+  {
+    no: 6, minutes: 4, account: 'copper.supervisor',
+    title: L('ورشة النحاس والمعدات', 'The copper shop and the equipment'),
+    who: L('عادل الشمري، مشرف ورشة النحاس', 'Adel Al-Shammari, copper shop supervisor'),
+    message: L(
+      'النحاس مربوط بالوحدة ورقم الصهر، وعطل الماكينة يظهر أثره على الخطة فوراً.',
+      'Copper is tied to the unit and the heat number, and a machine breakdown shows its effect on the plan at once.',
+    ),
+    steps: [
+      {
+        id: 'copper', route: '/copper', point: ['nav:/copper'],
+        title: L('ورشة النحاس والقضبان', 'The copper and busbar shop'),
+        do: [L('من القائمة افتح [[nav:Copper and busbar shop]].', 'From the menu open [[nav:Copper and busbar shop]].')],
+        say: L(
+          'حالة الماكينات السبع في الأعلى، وماكينة الثني CU-BND-01 [[Down]]. تحتها [[Copper work orders]] لكل وحدة، وأمر الوحدة 12579 مفتوح بتفاصيله.',
+          'The state of the seven machines is at the top, and bending machine CU-BND-01 is [[Down]]. Below, the [[Copper work orders]] of each unit, with the order of unit 12579 open with its details.',
+        ),
+        shows: L('ورشة النحاس داخل نفس النظام ومربوطة بأوامر اللوحات.', 'The copper shop is inside the same system and tied to the panel orders.'),
+      },
+      {
+        id: 'copper-issued', route: '/copper', point: ['text:Copper issued'],
+        title: L('النحاس المصروف ورقم الصهر', 'Copper issued and the heat number'),
+        do: [L('انزل في أمر النحاس إلى [[Copper issued]] ثم [[Operations]].', 'Scroll down the copper order to [[Copper issued]], then [[Operations]].')],
+        say: L(
+          'القضيب المصروف مسجل برقم الدفعة ورقم الصهر والطول، وكل عملية قص وتخريم وثني مسجلة بمن نفذها وعدد القطع.',
+          'The bar issued is recorded with its lot number, heat number and length, and every cutting, punching and bending operation is recorded with who did it and how many pieces.',
+        ),
+        shows: L('تتبع النحاس من شهادة المصهر حتى اللوحة.', 'Copper is traced from the mill certificate to the panel.'),
+      },
+      {
+        id: 'equipment-downtime', route: '/equipment', point: ['nav:/equipment', 'text:Downtime log'],
+        title: L('المعدات: عطل ماكينة الثني', 'Equipment: the bending machine breakdown'),
+        do: [L('من القائمة افتح [[nav:Equipment and calibration]] وانزل إلى [[Downtime log]].', 'From the menu open [[nav:Equipment and calibration]] and scroll down to [[Downtime log]].')],
+        say: L(
+          'عطل ماكينة ثني القضبان مسجل اليوم 08:35 بسببه وملاحظة الصيانة، وحالته [[Still down]]. هذا التوقف هو سبب انخفاض OEE النحاس الذي رأيناه عند الإدارة.',
+          'The breakdown of the busbar bending machine is recorded today at 08:35 with its cause and the maintenance note, and its state is [[Still down]]. This stop is why copper OEE was low on the management screen.',
+        ),
+        shows: L('التوقف يُسجَّل مرة واحدة ويظهر في الصيانة والجدول و OEE.', 'A stop is recorded once and shows in maintenance, in the schedule and in OEE.'),
+      },
+      {
+        id: 'calibration', route: '/equipment', point: ['text:Calibration register'],
+        title: L('سجل المعايرة', 'The calibration register'),
+        do: [L('اضغط تبويب [[Calibration register]].', 'Press the [[Calibration register]] tab.')],
+        say: L(
+          'كل أداة قياس وعزم لها موعد معايرة وتنبيه قبل الانتهاء. المتأخرة بالأحمر والمستحقة قريباً بالأصفر.',
+          'Every measuring and torque tool has a calibration date and a warning before it expires. Overdue ones are red and those due soon are yellow.',
+        ),
+        shows: L('أدوات القياس والعزم تحت السيطرة بتنبيه مسبق.', 'Measuring and torque tools are under control, with advance warning.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 7 quality
+  {
+    no: 7, minutes: 10, account: 'quality.manager',
+    title: L('الجودة: عدم مطابقة يوقف الوحدة فوراً', 'Quality: a nonconformance stops the unit at once'),
+    who: L('نورة العتيبي، مدير الجودة، ومعها التابلت', 'Noura Al-Otaibi, quality manager, with the tablet at hand'),
+    message: L(
+      'الجودة تتحكم فعلياً: تقرير عدم مطابقة يوقف الوحدة على الأرضية، ولا تتحرك إلا بقرار موقَّع.',
+      'Quality is really in control: an NCR stops the unit on the floor, and it moves again only on a signed decision.',
+    ),
+    steps: [
+      {
+        id: 'quality', route: '/quality', point: ['nav:/quality'],
+        title: L('مركز مراقبة الجودة', 'The quality control centre'),
+        do: [L('من القائمة افتح [[nav:Quality control centre]].', 'From the menu open [[nav:Quality control centre]].')],
+        say: L(
+          'كل ما ينتظر الجودة في مكان واحد: التقارير المفتوحة، الإيقافات النشطة، فحص الوارد، والعيوب المتكررة في آخر 90 يوماً.',
+          'Everything waiting on quality in one place: open NCRs, active holds, incoming inspection, and repeated defects over the last 90 days.',
+        ),
+        shows: L('الجودة تدير عملها من شاشة واحدة.', 'Quality runs its work from one screen.'),
+      },
+      {
+        id: 'ncr-raise', route: '/quality', point: ['text:Raise an NCR'],
+        title: L('فتح تقرير عدم مطابقة على الوحدة', 'Raising an NCR on the unit'),
+        do: [
+          L('اضغط [[Raise an NCR]].', 'Press [[Raise an NCR]].'),
+          L('في خانة [[What is nonconforming]] اكتب 12579M001 واختر الوحدة من النتائج.', 'In [[What is nonconforming]] type 12579M001 and choose the unit from the results.'),
+          L('اختر الشدة [[Minor]]، واكتب العنوان: خدش في طلاء باب حجرة الجهد المنخفض.', 'Choose the severity [[Minor]] and type the title: scratch in the paint of the low-voltage compartment door.'),
+          L('اترك خيار [[Put it on hold]] مفعّلاً ثم اضغط [[Raise the NCR]].', 'Leave [[Put it on hold]] switched on, then press [[Raise the NCR]].'),
+        ],
+        say: L(
+          'المفتش وجد خدشاً في الباب. يفتح تقريراً على الوحدة نفسها، ومع فتحه تُوقف الوحدة.',
+          'The inspector found a scratch on the door. They raise an NCR on the unit itself, and raising it puts the unit on hold.',
+        ),
+        shows: L('تسجيل العيب على الوحدة الصحيحة في ثوانٍ.', 'The defect is recorded on the right unit in seconds.'),
+        note: L('خطوات التقرير من هنا تغيّر البيانات وتُنفَّذ مرة واحدة. الإيقاف في العرض على الوحدة نفسها.', 'The NCR steps from here change the data and run once. In the demo the hold is put on the unit itself.'),
+      },
+      {
+        id: 'tablet-held', where: 'tablet', account: 'operator1', at: '/hub',
+        title: L('الوحدة موقوفة على التابلت', 'The unit is on hold on the tablet'),
+        do: [L('ارجع إلى التابلت على الوحدة 12579M001 (حدّث الصفحة لو لزم).', 'Go back to the tablet, on unit 12579M001 (refresh the page if needed).')],
+        say: L(
+          'على التابلت الوحدة [[On hold]] ورقم الإيقاف والتقرير ظاهران، وزر [[Start]] مقفول: الوحدة موقوفة، ولا تبدأ أي خطوة حتى يُرفع الإيقاف.',
+          'On the tablet the unit is [[On hold]], the hold and NCR numbers show, and the [[Start]] button is locked: the unit is on hold, and no step can start until the hold is lifted.',
+        ),
+        shows: L('قرار الجودة يُنفَّذ على الأرضية فعلاً وليس على الورق.', 'A quality decision is enforced on the floor, not on paper.'),
+      },
+      {
+        id: 'ncr-disposition', at: '/quality/ncr', point: ['text:Use as is', 'text:Sign disposition'],
+        title: L('قرار المعالجة', 'The disposition'),
+        do: [
+          L('ارجع إلى صفحة التقرير NCR على اللابتوب.', 'Go back to the NCR page on the laptop.'),
+          L('في [[Disposition]] اختر [[Use as is]] واكتب سبب القرار.', 'In [[Disposition]] choose [[Use as is]] and type the reason for the decision.'),
+          L('اضغط [[Sign disposition]].', 'Press [[Sign disposition]].'),
+        ],
+        say: L(
+          'مدير الجودة يراجع ويقرر: إعادة العمل، إصلاح، استخدام كما هو، قبول بتنازل، إرجاع للمورد، أو إتلاف. والإيقاف على الوحدة ما زال نشطاً حتى الآن.',
+          'The quality manager reviews and decides: rework, repair, use as is, accept on concession, return to supplier, or scrap. The hold on the unit is still active at this point.',
+        ),
+        shows: L('كل تقرير له قرار معالجة بسبب مكتوب.', 'Every NCR has a disposition with a written reason.'),
+      },
+      {
+        id: 'ncr-sign', at: '/quality/ncr',
+        title: L('التوقيع الإلكتروني برمز التوقيع', 'The electronic signature with the signature PIN'),
+        do: [L('أدخل [[Signature PIN]] الخاص بالحساب ثم اضغط [[Sign]].', 'Enter the account\'s own [[Signature PIN]], then press [[Sign]].')],
+        say: L(
+          'القرار لا يُعتمد إلا بتوقيع إلكتروني برمز شخصي. التوقيع يُسجَّل باسم صاحبه ووقته ومعناه.',
+          'The decision counts only with an electronic signature by a personal PIN. The signature is recorded with the signer\'s name, its time and its meaning.',
+        ),
+        shows: L('توقيع إلكتروني شخصي على قرارات الجودة.', 'A personal electronic signature on quality decisions.'),
+      },
+      {
+        id: 'ncr-close', at: '/quality/ncr', point: ['text:Close NCR'],
+        title: L('التحقق والإغلاق وفك الإيقاف', 'Verifying, closing and lifting the hold'),
+        do: [
+          L('في بطاقة [[Verify and close]] اضغط [[Close NCR]].', 'In the [[Verify and close]] card press [[Close NCR]].'),
+          L('أدخل [[Signature PIN]] واضغط [[Sign]].', 'Enter the [[Signature PIN]] and press [[Sign]].'),
+        ],
+        say: L(
+          'الإغلاق توقيع ثانٍ بالتحقق، ومعه يُفك كل إيقاف وضعه هذا التقرير. الحالة الآن [[Closed]]، والإيقاف [[Released]]، والتوقيعان محفوظان.',
+          'Closing is a second signature, for verification, and it lifts every hold this NCR placed. The status is now [[Closed]], the hold is [[Released]], and both signatures are kept.',
+        ),
+        shows: L('الإيقاف لا يُرفع إلا بإغلاق موقَّع، وكل شيء موثَّق.', 'A hold is lifted only by a signed closure, and everything is on record.'),
+      },
+      {
+        id: 'tablet-resume', where: 'tablet', account: 'operator1', at: '/hub',
+        title: L('الوحدة تعود للعمل', 'The unit goes back to work'),
+        do: [L('ارجع إلى التابلت (حدّث الصفحة لو لزم) واضغط [[Start]].', 'Go back to the tablet (refresh the page if needed) and press [[Start]].')],
+        say: L(
+          'بعد إغلاق التقرير عاد زر [[Start]] للعمل وبدأت الخطوة 140. الدورة كاملة: عيب، إيقاف، قرار موقَّع، عودة للعمل.',
+          'With the NCR closed, the [[Start]] button works again and step 140 has started. The full loop: a defect, a hold, a signed decision, back to work.',
+        ),
+        shows: L('الجودة والإنتاج على نفس البيانات لحظياً.', 'Quality and production share the same data, live.'),
+      },
+      {
+        id: 'iqi', route: '/iqi', point: ['nav:/iqi'],
+        title: L('الفحص المتكامل للجودة', 'The integrated quality inspection'),
+        do: [L('من القائمة افتح [[nav:Integrated quality inspection]] واختر أي عملية فحص من القائمة.', 'From the menu open [[nav:Integrated quality inspection]] and choose any inspection in the list.')],
+        say: L(
+          'قبل الاختبار تمر الوحدة على قائمة فحص متكاملة: بصري ميكانيكي وكهربائي، المكونات مقابل قائمة المواد، القضبان والوصلات، وصور الفحص مرفقة.',
+          'Before testing, the unit goes through an integrated checklist: mechanical and electrical visual checks, components against the bill of materials, busbars and joints, with the inspection photos attached.',
+        ),
+        shows: L('فحص موثق بقائمة تحقق وصور لكل وحدة.', 'A recorded inspection, with a checklist and photos, for every unit.'),
+      },
+      {
+        id: 'test-bay', route: '/test', point: ['nav:/test'],
+        title: L('منطقة الاختبار: لا اختبار جهد عالٍ بدون تصريح', 'The test bay: no HV test without a permit'),
+        do: [L('من القائمة افتح [[nav:Test bay]].', 'From the menu open [[nav:Test bay]].')],
+        say: L(
+          'الشريط الأحمر يقول إنه لا يوجد تصريح نشط لاختبار الجهد العالي، فلا يمكن بدء اختبارات العزل. السلامة شرط داخل النظام وليست ورقة منفصلة.',
+          'The red bar says there is no active permit for HV testing, so dielectric tests cannot start. Safety is a condition inside the system, not a separate sheet of paper.',
+        ),
+        shows: L('ربط السلامة بالتنفيذ: الاختبار الخطر لا يبدأ بدون تصريح.', 'Safety tied to execution: a dangerous test does not start without a permit.'),
+      },
+      {
+        id: 'fat', route: '/fat', point: ['nav:/fat', 'lit:FAT-0066'],
+        title: L('اختبار القبول في المصنع FAT', 'Factory acceptance (FAT)'),
+        do: [L('من القائمة افتح [[nav:Factory acceptance]] واختر FAT-0066 من [[FAT events]].', 'From the menu open [[nav:Factory acceptance]] and choose FAT-0066 in [[FAT events]].')],
+        say: L(
+          'اختبار قبول جارٍ بحضور شاهد العميل: الوحدات المشهودة، نتيجة كل وحدة، الملاحظات، ثم [[Close with witness signature]].',
+          'A factory acceptance in progress with the client\'s witness present: the units witnessed, the result of each unit, the punch items, then [[Close with witness signature]].',
+        ),
+        shows: L('اختبار القبول وملاحظاته وتوقيع العميل داخل النظام.', 'The acceptance test, its punch items and the client\'s signature are inside the system.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 8 engineering
+  {
+    no: 8, minutes: 3, account: 'design.engineer',
+    title: L('الهندسة: التغيير الهندسي', 'Engineering: the engineering change'),
+    who: L('طارق الزهراني، مهندس التصميم', 'Tariq Al-Zahrani, design engineer'),
+    message: L(
+      'أي تغيير هندسي يمر بمراجعة أثر واعتماد قبل أن يصل للأرضية.',
+      'Every engineering change goes through an impact review and an approval before it reaches the floor.',
+    ),
+    steps: [
+      {
+        id: 'ecn', route: '/engineering/ecn', point: ['nav:/engineering/ecn', 'lit:ECN-0031'],
+        title: L('التغييرات الهندسية و ECN-0031', 'Engineering changes and ECN-0031'),
+        do: [
+          L('من القائمة افتح [[nav:Engineering changes]].', 'From the menu open [[nav:Engineering changes]].'),
+          L('اضغط على ECN-0031.', 'Click ECN-0031.'),
+        ],
+        say: L(
+          'تغيير هندسي معتمد على لوحة SMDB-07. النظام يعرض [[Impact]]: أي أمر عمل يتأثر، وهل توجد وحدات مصنَّعة أو قيد العمل تحتاج إيقافاً أو إعادة عمل، ثم المراجعة الجديدة للحزمة.',
+          'An approved engineering change on panel SMDB-07. The system shows the [[Impact]]: which work order is affected, whether units already built or in work need a hold or rework, then the new revision of the package.',
+        ),
+        shows: L('التغيير الهندسي مضبوط: أثر، اعتماد، ثم تنفيذ.', 'An engineering change is controlled: impact, approval, then implementation.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 9 traceability
+  {
+    no: 9, minutes: 6, account: 'quality.manager',
+    title: L('التتبع وملف البيانات والشحن', 'Traceability, the data book and shipping'),
+    who: L('نورة العتيبي، ثم سالم العنزي، اللوجستيات', 'Noura Al-Otaibi, then Salem Al-Anazi, logistics'),
+    message: L(
+      'لكل لوحة سجل كامل يُسلَّم للعميل، ويصل إليه بمسح رمز من الجوال.',
+      'Every panel has a complete record handed to the client, reached by scanning a code with a phone.',
+    ),
+    steps: [
+      {
+        id: 'genealogy', route: '/genealogy', point: ['nav:/genealogy'],
+        title: L('شجرة المكونات', 'Genealogy'),
+        do: [
+          L('من القائمة افتح [[nav:Genealogy]].', 'From the menu open [[nav:Genealogy]].'),
+          L('اكتب 26-04717 في خانة البحث ثم اضغط [[Scan]].', 'Type 26-04717 in the search box, then press [[Scan]].'),
+        ],
+        say: L(
+          'من رقم اللوحة نرى كل ما فيها: الأجهزة بأرقامها التسلسلية، خطوات التصنيع، الاختبارات، تقارير عدم المطابقة، والشحنة. والبحث يعمل بالعكس أيضاً: من رقم قطعة أو دفعة إلى كل اللوحات التي دخلت فيها.',
+          'From the panel number we see everything in it: the devices with their serial numbers, the manufacturing steps, the tests, the NCRs and the shipment. The search also works the other way: from a part or lot number to every panel it went into.',
+        ),
+        shows: L('تتبع كامل في الاتجاهين خلال ثوانٍ.', 'Full traceability in both directions, in seconds.'),
+      },
+      {
+        id: 'databook', route: '/databook', at: '/databook', point: ['text:Data book'],
+        title: L('ملف البيانات وجواز المنتج', 'The data book and the product passport'),
+        do: [L('من نفس الشاشة اضغط [[Data book]].', 'On the same screen press [[Data book]].')],
+        say: L(
+          'هذا ملف بيانات التصنيع للوحة: هويتها وقيمها المقننة، المخططات المعتمدة، قائمة المواد كما نُفذت، الشهادات، سجلات الفحص والعزم والاختبار. يُطبع PDF، وفي أعلاه رمز [[Digital passport]].',
+          'This is the manufacturing data book of the panel: its identity and ratings, the approved drawings, the as-built bill of materials, the certificates, and the inspection, torque and test records. It prints as PDF, and at its top is the [[Digital passport]] code.',
+        ),
+        shows: L('ملف التسليم يتكوّن تلقائياً من سجلات التنفيذ.', 'The handover file builds itself from the execution records.'),
+      },
+      {
+        id: 'passport', where: 'phone', at: '/passport',
+        title: L('جواز المنتج على الجوال', 'The product passport on a phone'),
+        do: [L('امسح رمز [[Digital passport]] بكاميرا الجوال.', 'Scan the [[Digital passport]] code with the phone camera.')],
+        say: L(
+          'العميل في الموقع يمسح الرمز على اللوحة فيرى جوازها: التصنيفات، شهادة الاختبار، والأجهزة الرئيسية، بدون حساب دخول.',
+          'The client on site scans the code on the panel and sees its passport: the ratings, the test certificate and the main devices, with no sign-in.',
+        ),
+        shows: L('معلومات اللوحة متاحة للعميل في الموقع من الرمز.', 'The panel\'s information is available to the client on site, from the code.'),
+      },
+      {
+        id: 'shipping', account: 'logistics', route: '/shipping', at: '/shipping', point: ['nav:/shipping', 'nav:/dispatch'],
+        title: L('تجهيز الشحن والشحن', 'Shipping preparation and dispatch'),
+        do: [
+          L('بحساب اللوجستيات افتح [[nav:Shipping preparation]]: خطوات التجهيز وطقم الشحن لكل وحدة.', 'Signed in as logistics, open [[nav:Shipping preparation]]: the preparation steps and the shipping kit of each unit.'),
+          L('ثم افتح [[nav:Dispatch]]: الشحنات ومسح التحميل برمز اللوحة.', 'Then open [[nav:Dispatch]]: the shipments and the loading scan by panel code.'),
+        ],
+        say: L(
+          'الوحدة لا تُشحن قبل اكتمال خطوات التجهيز وطقم الشحن، وكل لوحة تُمسح عند التحميل على شحنتها.',
+          'A unit does not ship before its preparation steps and its shipping kit are complete, and every panel is scanned onto its shipment at loading.',
+        ),
+        shows: L('الشحن آخر بوابة: لا تخرج لوحة ناقصة.', 'Shipping is the last gate: no incomplete panel leaves.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 10 platform
+  {
+    no: 10, minutes: 4, account: 'admin',
+    title: L('المنصة: الصلاحيات والتكامل واللغتان', 'The platform: permissions, integration and two languages'),
+    who: L('مدير النظام', 'System administrator'),
+    message: L(
+      'منصة جاهزة للتشغيل: أدوار وصلاحيات، تكامل مع ERP، عربي وإنجليزي، وتعمل على الجوال.',
+      'A platform ready to run: roles and permissions, ERP integration, Arabic and English, and it works on a phone.',
+    ),
+    steps: [
+      {
+        id: 'inbox', route: '/inbox', point: ['nav:/inbox'],
+        title: L('بانتظاري', 'Waiting for me'),
+        do: [L('من القائمة افتح [[nav:Waiting for me]].', 'From the menu open [[nav:Waiting for me]].')],
+        say: L(
+          'كل مستخدم يرى ما ينتظره هو فقط، مرتباً حسب المنطقة: تحضير، إنتاج، جودة، اختبار، شحن. ومن كل بند يفتح شاشته مباشرة.',
+          'Each user sees only what waits on them, grouped by area: preparation, production, quality, test, shipping. Each item opens its screen directly.',
+        ),
+        shows: L('كل دور يعرف ما المطلوب منه الآن.', 'Every role knows what is asked of it now.'),
+      },
+      {
+        id: 'roles', route: '/admin/roles', point: ['nav:/admin/roles'],
+        title: L('الأدوار والصلاحيات', 'Roles and permissions'),
+        do: [L('من القائمة افتح [[nav:Sign-in and access]] ثم [[nav:Roles and permissions]].', 'From the menu open [[nav:Sign-in and access]], then [[nav:Roles and permissions]].')],
+        say: L(
+          '22 دوراً جاهزاً، ولكل دور صلاحياته بمفاتيح تشغيل وإيقاف. مدير المنصة يعدّلها بدون مبرمج.',
+          '22 roles are ready, each with its permissions on on/off switches. The platform administrator changes them without a programmer.',
+        ),
+        shows: L('التحكم في الصلاحيات بيد العميل.', 'Control of permissions is in the client\'s hands.'),
+      },
+      {
+        id: 'integration', route: '/integration', point: ['nav:/integration'],
+        title: L('التكامل مع نظام ERP', 'ERP integration'),
+        do: [L('من القائمة افتح [[nav:ERP integration]].', 'From the menu open [[nav:ERP integration]].')],
+        say: L(
+          'التكامل مصمم محايداً لنوع النظام. الصفحة تعرض [[Integration readiness]] بنداً بنداً، وهو الآن في وضع المحاكاة: الرسائل تُبنى وتُراجع ولا تُرسل فعلياً.',
+          'The integration is designed to be neutral to the ERP product. The page shows [[Integration readiness]] item by item, and it runs in simulation mode for now: messages are built and reviewed, not actually sent.',
+        ),
+        shows: L('واجهات التكامل جاهزة ومحددة، والربط الفعلي خطوة تالية.', 'The integration interfaces are ready and specified; the live connection is a next step.'),
+        note: L('الربط الفعلي يتحدد بعد اختيار نظام ERP مع العميل.', 'The live connection is set once the ERP system is chosen with the client.'),
+      },
+      {
+        id: 'apps-languages', route: '/apps', point: ['nav:/apps', 'css:header button:has(svg.lucide-globe)'],
+        title: L('التطبيقات واللغتان والجوال', 'Apps, two languages and the phone'),
+        do: [
+          L('افتح [[nav:Apps]]: كل الشاشات في مجموعات.', 'Open [[nav:Apps]]: all the screens, in groups.'),
+          L('اضغط أيقونة الكرة الأرضية واختر English ثم ارجع إلى «العربية».', 'Press the globe icon and choose العربية, then come back to English.'),
+          L('افتح [[nav:Main dashboard]] على الجوال.', 'Open the [[nav:Main dashboard]] on a phone.'),
+        ],
+        say: L(
+          'الواجهة كلها عربية وإنجليزية بضغطة، ومن اليمين لليسار بالكامل. ونفس الشاشات تعمل على الجوال.',
+          'The whole interface is in Arabic and English at one press, fully right to left in Arabic. And the same screens work on a phone.',
+        ),
+        shows: L('واجهة عربية كاملة وليست ترجمة جزئية.', 'A complete Arabic interface, not a partial translation.'),
+      },
+    ],
+  },
+
+  // ─────────────────────────────────────────────────────────────── 11 closing
+  {
+    no: 11, minutes: 2, account: null,
+    title: L('الختام', 'Closing'),
+    who: L('أي حساب', 'Any account'),
+    message: L('خمس جمل تلخص ما رآه العميل.', 'Five sentences that sum up what the client has seen.'),
+    steps: [
+      {
+        id: 'closing', where: 'talk',
+        title: L('لخّص في خمس جمل', 'Sum up in five sentences'),
+        do: [L('بدون ضغط: لخّص العرض ثم افتح باب الأسئلة.', 'No click: sum up the demo, then open the floor for questions.')],
+        say: L('هذا ما رأيناه اليوم في خمس جمل.', 'This is what we saw today, in five sentences.'),
+        points: [
+          L('منصة واحدة لأكثر من مصنع، والمصنع معرَّف فيها بمناطقه ومحطاته وفرقه.', 'One platform for more than one plant, with the plant defined in it by its areas, stations and teams.'),
+          L('الإدارة ترى المصنع لحظياً بمؤشرات محسوبة من التنفيذ نفسه.', 'Management sees the plant live, with figures computed from the execution itself.'),
+          L('الأرضية بلا ورق: بطاقة تشغيل إلكترونية تمنع الخطأ وتعمل بدون شبكة.', 'A paperless floor: an electronic traveler that prevents errors and works without network.'),
+          L('الجودة تتحكم فعلياً: إيقاف فوري وقرار موقَّع.', 'Quality is really in control: an immediate hold and a signed decision.'),
+          L('لكل لوحة ملف بيانات كامل وجواز رقمي يُسلَّمان للعميل.', 'Every panel has a complete data book and a digital passport, handed to the client.'),
+        ],
+      },
+    ],
+  },
+];
+
+export interface FlatStep { scene: GuideScene; step: GuideStep; sceneIndex: number; stepIndex: number; index: number; label: string }
+
+/** Every step in order, with its place: label is "scene-step" as in the scenario document (5-4). */
+export const STEPS: FlatStep[] = SCENES.flatMap((scene, sceneIndex) =>
+  scene.steps.map((step, stepIndex) => ({ scene, step, sceneIndex, stepIndex, index: 0, label: `${scene.no}-${stepIndex + 1}` })),
+).map((s, index) => ({ ...s, index }));
+
+export const TOTAL_MINUTES = SCENES.reduce((n, s) => n + s.minutes, 0);
+
+/** The sign-in name a step is shown with: its own, else its scene's. */
+export const accountOf = (s: FlatStep): string | null => s.step.account ?? s.scene.account;
+
+export function indexOfStep(id: string | undefined): number {
+  if (!id) return -1;
+  return STEPS.findIndex((s) => s.step.id === id);
+}
+
+/** The first step shown with this account, for a browser signed in as someone other than the opening's presenter. */
+export function firstStepOfAccount(login: string | null | undefined): number {
+  if (!login) return -1;
+  return STEPS.findIndex((s) => accountOf(s) === login);
+}
+
+const TOKEN = /\[\[((?:nav|swg|apps):)?([^\]]+)\]\]/g;
+
+/** The interface labels a text quotes, as [namespace, key]. */
+export function labelsIn(text: string): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const m of text.matchAll(TOKEN)) out.push([(m[1] ?? 'swg:').slice(0, -1), m[2]]);
+  return out;
+}
+
+/** Split a text into plain parts and quoted labels, for drawing. */
+export function partsOf(text: string): Array<{ text: string } | { ns: string; key: string }> {
+  const out: Array<{ text: string } | { ns: string; key: string }> = [];
+  let last = 0;
+  for (const m of text.matchAll(TOKEN)) {
+    if (m.index! > last) out.push({ text: text.slice(last, m.index) });
+    out.push({ ns: (m[1] ?? 'swg:').slice(0, -1), key: m[2] });
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push({ text: text.slice(last) });
+  return out;
+}
