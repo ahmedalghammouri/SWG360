@@ -21,9 +21,11 @@ API_CONTAINER="${API_CONTAINER:-swg-api-prod}"
 WEB_CONTAINER="${WEB_CONTAINER:-swg-web-prod}"
 PLANT_TZ="${PLANT_TZ:-Asia/Riyadh}"
 
+# A value of the env file, without quotes, a trailing comment or a Windows line end.
+envval() { grep -E "^$1=" .env.hostinger 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r' | sed -e 's/[[:space:]]#.*$//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'\$/\1/"; }
 if [ -f .env.hostinger ]; then
-  : "${POSTGRES_USER:=$(grep -E '^POSTGRES_USER=' .env.hostinger | tail -1 | cut -d= -f2-)}"
-  : "${POSTGRES_DB:=$(grep -E '^POSTGRES_DB=' .env.hostinger | tail -1 | cut -d= -f2-)}"
+  : "${POSTGRES_USER:=$(envval POSTGRES_USER)}"
+  : "${POSTGRES_DB:=$(envval POSTGRES_DB)}"
 fi
 POSTGRES_USER="${POSTGRES_USER:-swg_user}"
 POSTGRES_DB="${POSTGRES_DB:-swg360}"
@@ -81,7 +83,11 @@ if [ "${n:-0}" -gt 0 ] 2>/dev/null; then ok "$n people clocked in today"; else
 fi
 age="$(sql "select coalesce(round(extract(epoch from (now() at time zone 'UTC') - max(\"updatedAt\")) / 60)::int, 99999) from panel_operations")"
 if [ "$now_hm" -ge 710 ] && [ "$now_hm" -lt 1640 ] && [ "$dow" != 5 ] && [ "$dow" != 6 ]; then
-  if [ "${age:-99999}" -le 20 ] 2>/dev/null; then ok "the floor moved ${age} minute(s) ago"; else bad "the floor has not moved for ${age} minutes (it should move every five)"; fi
+  # The floor is looked at every five minutes, but a step only moves when its work is done:
+  # half an hour without a move is normal, two hours is not.
+  if [ "${age:-99999}" -le 30 ] 2>/dev/null; then ok "the floor moved ${age} minute(s) ago"
+  elif [ "${age:-99999}" -le 120 ] 2>/dev/null; then note "no step moved on the floor for ${age} minutes: look at the shop floor page before the demo"
+  else bad "the floor has not moved for ${age} minutes: the live floor is not running (start the api with DEMO_FLOW=on; this is not fixed by a data reload)"; fi
 else note "last move of the floor: ${age} minute(s) ago"; fi
 
 # ── 3. the records of the scenario ──────────────────────────────────────────────────────
@@ -119,6 +125,9 @@ if [ "$fail" -eq 0 ]; then
   printf '\033[32mREADY\033[0m: %s passed, %s to note. No data reload is needed.\n' "$pass" "$warn"
 else
   printf '\033[31mNOT READY\033[0m: %s failed, %s passed, %s to note.\n' "$fail" "$pass" "$warn"
+  echo "Read the FAIL lines before reloading anything: a wrong time zone is fixed in the compose"
+  echo "file and a stopped container by starting it, not by a reload. Only records in the wrong"
+  echo "state (a scene already played, data never loaded) call for loading the demo data again."
 fi
 echo
 [ "$fail" -eq 0 ]
