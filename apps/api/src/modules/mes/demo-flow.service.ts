@@ -110,6 +110,13 @@ export class DemoFlowService implements OnApplicationBootstrap {
     setTimeout(() => void this.runIfPending().then(() => this.shiftPulse()).catch((e) => this.log.error(`Demo flow stopped: ${e?.message ?? e}`)), 1500);
   }
 
+  /**
+   * True while the first-boot flow is still writing the demo plant. The five-minute pulse
+   * waits for it: a tick that falls inside the flow would move a floor that is only half
+   * loaded (a machine whose breakdown is not recorded yet, an operator not prepared yet).
+   */
+  private loading = false;
+
   async runIfPending() {
     const demo = await this.prisma.productionOrder.findFirst({ where: { orderNo: 'WO-12566-001' }, select: { factoryId: true, prepStatus: true } });
     if (!demo) return { ran: false };
@@ -119,6 +126,15 @@ export class DemoFlowService implements OnApplicationBootstrap {
     const load = (process.env.DEMO_PLANT_LOAD ?? 'on').toLowerCase() !== 'off'
       && !(await this.prisma.productionOrder.findFirst({ where: { factoryId, jobNo: PLANT_LOAD[0].job }, select: { id: true } }));
     if (!story && !load) return { ran: false };
+    this.loading = true;
+    try {
+      return await this.load(factoryId, story, load);
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  private async load(factoryId: string, story: boolean, load: boolean) {
     const t0 = Date.now();
     await this.loadActors();
     const panels: string[] = [];
@@ -805,6 +821,7 @@ export class DemoFlowService implements OnApplicationBootstrap {
   @Cron('*/5 * * * *')
   async shiftPulse() {
     if ((process.env.DEMO_FLOW ?? 'on').toLowerCase() === 'off') return;
+    if (this.loading) return; // the first-boot flow ends with a pulse of its own
     const demo = await this.prisma.productionOrder.findFirst({ where: { orderNo: 'WO-12566-001' }, select: { factoryId: true, prepStatus: true } });
     if (!demo || demo.prepStatus === 'PENDING_PREPARATION') return;
     const factoryId = demo.factoryId;
