@@ -41,8 +41,7 @@ function markerHTML(factory: Factory): string {
  * next-themes puts on <html>). The dark values are the ones this map always had.
  */
 const CSS = `
-  /* OpenStreetMap's own colours on the light page; inverted and muted on the dark one */
-  .swg-osm-tiles { filter: saturate(0.8) contrast(0.96); }
+  /* OpenStreetMap tiles: as they are served on the light page; inverted and muted on the dark one */
   .dark .swg-osm-tiles { filter: invert(100%) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.4); }
 
   .fpin {
