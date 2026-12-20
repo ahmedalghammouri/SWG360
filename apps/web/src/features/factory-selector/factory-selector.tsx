@@ -3,15 +3,37 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useRouter } from 'next/navigation';
+import { useTheme } from 'next-themes';
 import {
   Activity, Users, AlertTriangle, Truck, ClipboardList,
-  Clock, Building2, MapPin, ChevronRight, Shield, Wifi, ShieldAlert, HardHat, LayoutGrid,
+  Clock, Building2, MapPin, ChevronRight, Shield, Wifi, ShieldAlert, HardHat, LayoutGrid, Moon, Sun,
 } from 'lucide-react';
 import { Factory } from './factories';
 import { SaudiMap } from './saudi-map';
+import { PLANT_FC, plantVars } from './plant-ink';
 import { DEFAULT_PLANT_POSITION } from '@/lib/plant';
+import { useTx } from '@/lib/swg';
+import { cn } from '@/lib/utils';
 import { authService, type FactoriesOverview } from '@/services/auth.service';
 import { useFactoryStore } from '@/store/factory-store';
+
+/**
+ * The page has two faces: the dark control room it always had, and a light one
+ * that follows the rest of the product. Colours are written "light dark:dark",
+ * and the dark half is what the page used before.
+ *
+ * Status colours, each in the shade that reads on its surface.
+ */
+const TONE = {
+  brand: 'text-brand-600 dark:text-brand-400',
+  good: 'text-success-700 dark:text-success-500',
+  amber: 'text-accent-800 dark:text-accent-500',
+  gold: 'text-accent-800 dark:text-accent-300',
+  warn: 'text-amber-700 dark:text-amber-500',
+  bad: 'text-red-600 dark:text-red-500',
+  /** The plant's own colour, in the tint for the theme on screen (plant-ink.ts). */
+  plant: 'text-[color:var(--fc)]',
+} as const;
 
 function AnimatedNumber({ value, decimals = 1 }: { value: number; decimals?: number }) {
   const [display, setDisplay] = useState(0);
@@ -35,43 +57,43 @@ function AnimatedNumber({ value, decimals = 1 }: { value: number; decimals?: num
  * centre says so -- a full-looking ring above an em-dash would be worse than
  * either honest answer.
  */
-function YieldGauge({ value, color, label }: { value: number | null; color: string; label: string }) {
+function YieldGauge({ value, label }: { value: number | null; label: string }) {
   const radius = 42;
   const circumference = 2 * Math.PI * radius;
   const arc = ((value ?? 0) / 100) * circumference;
   return (
-    <svg viewBox="0 0 100 100" className="w-24 h-24">
-      <circle cx="50" cy="50" r={radius} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
+    <svg viewBox="0 0 100 100" className="w-24 h-24 [direction:ltr]">
+      <circle cx="50" cy="50" r={radius} fill="none" strokeWidth="8" className="stroke-border dark:stroke-white/[0.06]" />
       <circle
         cx="50" cy="50" r={radius} fill="none"
-        stroke={color} strokeWidth="8"
+        strokeWidth="8"
         strokeLinecap="round"
         strokeDasharray={`${arc} ${circumference}`}
         transform="rotate(-90 50 50)"
-        style={{ filter: `drop-shadow(0 0 6px ${color})` }}
+        className="stroke-[color:var(--fc)] dark:[filter:drop-shadow(0_0_6px_var(--fc))]"
       />
-      <text x="50" y="46" textAnchor="middle" fill={value == null ? 'rgba(255,255,255,0.35)' : color}
-            fontSize="16" fontWeight="bold" fontFamily="monospace">
+      <text x="50" y="46" textAnchor="middle" fontSize="16" fontWeight="bold" fontFamily="monospace"
+            className={value == null ? 'fill-muted-foreground dark:fill-white/[0.35]' : 'fill-[color:var(--fc)]'}>
         {value == null ? '—' : value.toFixed(1)}
       </text>
-      <text x="50" y="60" textAnchor="middle" fill="rgba(255,255,255,0.4)" fontSize="9" fontFamily="monospace">
+      <text x="50" y="60" textAnchor="middle" fontSize="9" fontFamily="monospace" className="fill-muted-foreground dark:fill-white/40">
         {label}
       </text>
     </svg>
   );
 }
 
-function KPIBadge({ label, value, unit, icon: Icon, color }: {
-  label: string; value: number | string; unit?: string; icon: React.ElementType; color: string;
+function KPIBadge({ label, value, unit, icon: Icon, tone }: {
+  label: string; value: number | string; unit?: string; icon: React.ElementType; tone: string;
 }) {
   return (
-    <div className="flex items-center gap-2 py-2 px-3 rounded-lg border border-white/5 bg-white/[0.03] hover:bg-white/[0.06] transition-colors">
-      <Icon size={14} style={{ color }} />
+    <div className="flex items-center gap-2 py-2 px-3 rounded-lg border border-border bg-card hover:bg-muted transition-colors dark:border-white/5 dark:bg-white/[0.03] dark:hover:bg-white/[0.06]">
+      <Icon size={14} className={tone} />
       <div className="flex flex-col min-w-0">
-        <span className="text-[10px] text-white/40 uppercase tracking-wider truncate">{label}</span>
-        <span className="text-xs font-bold font-mono" style={{ color }}>
+        <span className="text-[10px] text-muted-foreground dark:text-white/40 uppercase tracking-wider truncate">{label}</span>
+        <span className={cn('text-xs font-bold font-mono', tone)}>
           {typeof value === 'number' ? value.toLocaleString() : value}
-          {unit && <span className="text-white/40 font-normal ml-1 text-[10px]">{unit}</span>}
+          {unit && <span className="text-muted-foreground dark:text-white/40 font-normal ms-1 text-[10px]">{unit}</span>}
         </span>
       </div>
     </div>
@@ -93,21 +115,21 @@ const barPct = (n: number | null | undefined) => (n == null ? 0 : n);
 function GlobalStats({ summary }: { summary: FactoriesOverview['summary'] | null }) {
   const { t } = useTranslation('modules');
   const stats = [
-    { label: t('factorySel.avgFpy', { defaultValue: 'First-pass yield · 30d' }), value: summary?.avgFpy != null ? summary.avgFpy.toFixed(1) : '—', unit: '%', color: '#3fa679', icon: Activity },
-    { label: t('factorySel.factories'), value: summary?.totalFactories ?? 0, unit: t('factorySel.sites'), color: '#22c55e', icon: Building2 },
-    { label: t('factorySel.wip', { defaultValue: 'Panels in work' }), value: summary?.wipPanels ?? 0, unit: '', color: '#F5B800', icon: LayoutGrid },
-    { label: t('factorySel.employees'), value: summary?.totalEmployees ?? 0, unit: t('factorySel.total'), color: '#ffd84d', icon: Users },
-    { label: t('factorySel.safetyAlerts', { defaultValue: 'Open safety alerts' }), value: summary?.safetyAlerts ?? 0, unit: '', color: (summary?.safetyAlerts ?? 0) > 0 ? '#ef4444' : '#22c55e', icon: HardHat },
+    { label: t('factorySel.avgFpy', { defaultValue: 'First-pass yield · 30d' }), value: summary?.avgFpy != null ? summary.avgFpy.toFixed(1) : '—', unit: '%', tone: TONE.brand, icon: Activity },
+    { label: t('factorySel.factories'), value: summary?.totalFactories ?? 0, unit: t('factorySel.sites'), tone: TONE.good, icon: Building2 },
+    { label: t('factorySel.wip', { defaultValue: 'Panels in work' }), value: summary?.wipPanels ?? 0, unit: '', tone: TONE.amber, icon: LayoutGrid },
+    { label: t('factorySel.employees'), value: summary?.totalEmployees ?? 0, unit: t('factorySel.total'), tone: TONE.gold, icon: Users },
+    { label: t('factorySel.safetyAlerts', { defaultValue: 'Open safety alerts' }), value: summary?.safetyAlerts ?? 0, unit: '', tone: (summary?.safetyAlerts ?? 0) > 0 ? TONE.bad : TONE.good, icon: HardHat },
   ];
   return (
     <div className="grid grid-cols-5 gap-3 mb-4">
       {stats.map((s) => (
-        <div key={s.label} className="flex items-center gap-3 px-4 py-3 rounded-xl border border-white/5 bg-white/[0.03]">
-          <s.icon size={20} style={{ color: s.color }} />
+        <div key={s.label} className="flex items-center gap-3 px-4 py-3 rounded-xl border border-border bg-card shadow-sm dark:border-white/5 dark:bg-white/[0.03] dark:shadow-none">
+          <s.icon size={20} className={s.tone} />
           <div>
-            <div className="text-[11px] text-white/40 uppercase tracking-wider">{s.label}</div>
-            <div className="text-lg font-bold font-mono" style={{ color: s.color }}>
-              {s.value}{s.unit && <span className="text-xs text-white/40 ml-1">{s.unit}</span>}
+            <div className="text-[11px] text-muted-foreground dark:text-white/40 uppercase tracking-wider">{s.label}</div>
+            <div className={cn('text-lg font-bold font-mono', s.tone)}>
+              {s.value}{s.unit && <span className="text-xs text-muted-foreground dark:text-white/40 ms-1">{s.unit}</span>}
             </div>
           </div>
         </div>
@@ -118,6 +140,8 @@ function GlobalStats({ summary }: { summary: FactoriesOverview['summary'] | null
 
 export function FactorySelector() {
   const { t } = useTranslation('modules');
+  const { tx, lang, pick } = useTx();
+  const { resolvedTheme, setTheme } = useTheme();
   const router = useRouter();
   const { setFactories } = useFactoryStore();
   const [selected, setSelected] = useState<Factory | null>(null);
@@ -192,51 +216,64 @@ export function FactorySelector() {
 
   return (
     <div
-      className="min-h-screen w-full flex flex-col overflow-hidden"
-      style={{
-        background: 'radial-gradient(ellipse at 60% 40%, #06180f 0%, #04120b 50%, #020a06 100%)',
-        fontFamily: 'var(--font-geist-sans), sans-serif',
-      }}
+      className={cn(
+        'min-h-screen w-full flex flex-col overflow-hidden',
+        'bg-[radial-gradient(ellipse_at_60%_40%,#ffffff_0%,#f6faf8_50%,#eaf2ee_100%)]',
+        'dark:bg-[radial-gradient(ellipse_at_60%_40%,#06180f_0%,#04120b_50%,#020a06_100%)]',
+        'ltr:[font-family:var(--font-geist-sans),sans-serif]',
+        // Arabic letters join: the monospace face and the wide letter spacing of the Latin labels break its words.
+        'rtl:[&_.font-mono]:[font-family:inherit] rtl:[&_*]:!tracking-normal',
+      )}
     >
-      {/* Scanline overlay */}
+      {/* Scanline overlay (dark only) */}
       <div
-        className="pointer-events-none fixed inset-0 z-0 opacity-[0.03]"
+        className="pointer-events-none fixed inset-0 z-0 opacity-[0.03] hidden dark:block"
         style={{ backgroundImage: 'repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(31,138,92,0.5) 2px, rgba(31,138,92,0.5) 3px)', backgroundSize: '100% 4px' }}
       />
 
       {/* Header */}
-      <header className="relative z-10 flex items-center justify-between px-8 py-4 border-b border-white/[0.06]">
+      <header className="relative z-10 flex items-center justify-between px-8 py-4 border-b border-border dark:border-white/[0.06]">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[11px] tracking-tight text-brand-800">
               SWG
             </div>
             <div>
-              <div className="font-bold text-lg tracking-tight leading-none"><span className="text-white">SWG</span><span className="text-accent-400">360°</span></div>
-              <div className="text-brand-300/70 text-xs font-mono tracking-widest">{t('factorySel.mfgExecution')}</div>
+              <div className="font-bold text-lg tracking-tight leading-none" dir="ltr"><span className="text-brand-700 dark:text-white">SWG</span><span className="text-accent-600 dark:text-accent-400">360°</span></div>
+              <div className="text-brand-700/70 dark:text-brand-300/70 text-xs font-mono tracking-widest">{t('factorySel.mfgExecution')}</div>
             </div>
           </div>
-          <div className="h-6 w-px bg-white/10 mx-2" />
+          <div className="h-6 w-px bg-border dark:bg-white/10 mx-2" />
           <div className="flex items-center gap-2">
-            <div className="w-2 h-2 rounded-full bg-green-400 animate-pulse" />
-            <span className="text-green-400/80 text-xs font-mono">{t('factorySel.allOperational')}</span>
+            <div className="w-2 h-2 rounded-full bg-green-600 dark:bg-green-400 animate-pulse" />
+            <span className="text-green-700 dark:text-green-400/80 text-xs font-mono">{t('factorySel.allOperational')}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2 text-white/40 text-xs font-mono">
+        {/* Closer together below 1280 px, so the theme button fits on one line at 1024 px too */}
+        <div className="flex items-center gap-4 xl:gap-6">
+          <div className="flex items-center gap-2 text-muted-foreground dark:text-white/40 text-xs font-mono">
             <Wifi size={12} />
             <span>{t('factorySel.ksaNetwork')}</span>
           </div>
-          <div className="flex items-center gap-2 text-brand-300 text-sm font-mono">
+          <div className="flex items-center gap-2 text-brand-700 dark:text-brand-300 text-sm font-mono">
             <Clock size={14} />
-            <span suppressHydrationWarning>
+            <span suppressHydrationWarning dir="ltr" className="tabular-nums">
               {mounted && time ? time.toLocaleTimeString('en-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'}
             </span>
           </div>
-          <div className="text-white/40 text-xs font-mono" suppressHydrationWarning>
+          <div className="text-muted-foreground dark:text-white/40 text-xs font-mono" suppressHydrationWarning>
             {mounted && time ? time.toLocaleDateString('en-SA', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) : '---'}
           </div>
+          <button
+            type="button"
+            onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+            aria-label={tx('Theme')}
+            title={tx('Theme')}
+            className="flex items-center justify-center w-8 h-8 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors dark:border-white/10 dark:text-white/50 dark:hover:text-white dark:hover:bg-white/[0.06]"
+          >
+            {resolvedTheme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
+          </button>
         </div>
       </header>
 
@@ -245,31 +282,36 @@ export function FactorySelector() {
         {/* Title row */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-white tracking-tight">
-              {t('factorySel.mfgNetwork')} <span className="text-brand-300">{t('factorySel.ksa')}</span>
+            <h1 className="text-2xl font-bold text-foreground dark:text-white tracking-tight">
+              {t('factorySel.mfgNetwork')} <span className="text-brand-700 dark:text-brand-300">{t('factorySel.ksa')}</span>
             </h1>
-            <p className="text-white/40 text-sm mt-0.5">
+            <p className="text-muted-foreground dark:text-white/40 text-sm mt-0.5">
               {t('factorySel.selectFacilityDesc')}
             </p>
           </div>
           <div className="flex items-center gap-3">
-            {factories.map((f) => (
-              <button
-                key={f.id}
-                onClick={() => handleSelect(f)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono transition-all duration-200"
-                style={{
-                  borderColor: hovered === f.id || selected?.id === f.id ? f.color : 'rgba(255,255,255,0.1)',
-                  color: hovered === f.id || selected?.id === f.id ? f.color : 'rgba(255,255,255,0.4)',
-                  background: hovered === f.id || selected?.id === f.id ? `${f.color}15` : 'transparent',
-                }}
-                onMouseEnter={() => setHovered(f.id)}
-                onMouseLeave={() => setHovered(null)}
-              >
-                <span className="w-1.5 h-1.5 rounded-full" style={{ background: f.color }} />
-                {f.code}
-              </button>
-            ))}
+            {factories.map((f) => {
+              const on = hovered === f.id || selected?.id === f.id;
+              return (
+                <button
+                  key={f.id}
+                  onClick={() => handleSelect(f)}
+                  className={cn(
+                    'flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono transition-all duration-200',
+                    PLANT_FC,
+                    on
+                      ? 'border-[color:var(--fc)] text-[color:var(--fc)] bg-[color:color-mix(in_srgb,var(--fc)_8%,transparent)]'
+                      : 'border-border text-muted-foreground bg-transparent dark:border-white/10 dark:text-white/40',
+                  )}
+                  style={plantVars(f.color)}
+                  onMouseEnter={() => setHovered(f.id)}
+                  onMouseLeave={() => setHovered(null)}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--fc)]" />
+                  {f.code}
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -280,7 +322,7 @@ export function FactorySelector() {
         <div className="flex-1 flex gap-4 min-h-0">
           {/* Left panel — factory list */}
           <div className="w-64 flex flex-col gap-2 overflow-y-auto">
-            <div className="text-[11px] text-white/30 font-mono uppercase tracking-widest px-1 mb-1">
+            <div className="text-[11px] text-muted-foreground dark:text-white/30 font-mono uppercase tracking-widest px-1 mb-1">
               {t('factorySel.facilities')} ({factories.length})
             </div>
             {factories.map((f) => {
@@ -291,36 +333,36 @@ export function FactorySelector() {
                   onClick={() => handleSelect(f)}
                   onMouseEnter={() => setHovered(f.id)}
                   onMouseLeave={() => setHovered(null)}
-                  className="text-left rounded-xl border p-3 transition-all duration-200 group"
-                  style={{
-                    borderColor: isActive ? f.color : 'rgba(255,255,255,0.06)',
-                    background: isActive ? `${f.color}10` : 'rgba(255,255,255,0.02)',
-                  }}
+                  className={cn(
+                    'text-start rounded-xl border p-3 transition-all duration-200 group shadow-sm dark:shadow-none',
+                    PLANT_FC,
+                    isActive
+                      ? 'border-[color:var(--fc)] bg-[color:color-mix(in_srgb,var(--fc)_6%,white)] dark:bg-[color:color-mix(in_srgb,var(--fc)_6%,transparent)]'
+                      : 'border-border bg-card dark:border-white/[0.06] dark:bg-white/[0.02]',
+                  )}
+                  style={plantVars(f.color)}
                 >
                   <div className="flex items-start justify-between">
                     <div className="flex items-center gap-2 mb-1.5">
-                      <span
-                        className="w-2 h-2 rounded-full flex-shrink-0 mt-0.5"
-                        style={{ background: f.color, boxShadow: isActive ? `0 0 8px ${f.color}` : 'none' }}
-                      />
-                      <span className="text-xs font-bold font-mono" style={{ color: f.color }}>{f.code}</span>
+                      <span className={cn('w-2 h-2 rounded-full flex-shrink-0 mt-0.5 bg-[color:var(--fc)]', isActive && 'dark:shadow-[0_0_8px_var(--fc)]')} />
+                      <span className={cn('text-xs font-bold font-mono', TONE.plant)}>{f.code}</span>
                     </div>
-                    <ChevronRight size={14} className="text-white/20 group-hover:text-white/50 transition-colors mt-0.5" />
+                    <ChevronRight size={14} className="text-muted-foreground/60 group-hover:text-foreground dark:text-white/20 dark:group-hover:text-white/50 transition-colors mt-0.5 rtl:rotate-180" />
                   </div>
-                  <div className="text-[11px] text-white/70 leading-tight pl-4">{f.name}</div>
-                  <div className="flex items-center gap-1 pl-4 mt-1.5">
-                    <MapPin size={9} className="text-white/30" />
-                    <span className="text-[10px] text-white/30">{f.city}</span>
+                  <div className="text-[11px] text-foreground/80 dark:text-white/70 leading-tight ps-4">{pick(f)}</div>
+                  <div className="flex items-center gap-1 ps-4 mt-1.5">
+                    <MapPin size={9} className="text-muted-foreground dark:text-white/30" />
+                    <span className="text-[10px] text-muted-foreground dark:text-white/30">{pick(f, 'city')}</span>
                   </div>
                   {isActive && (
-                    <div className="mt-2 pt-2 border-t border-white/5 pl-4 grid grid-cols-2 gap-1">
+                    <div className="mt-2 pt-2 border-t border-border dark:border-white/5 ps-4 grid grid-cols-2 gap-1">
                       <div>
-                        <div className="text-[10px] text-white/30">FPY</div>
-                        <div className="text-xs font-mono font-bold" style={{ color: f.color }}>{pct(f.kpis.fpy)}</div>
+                        <div className="text-[10px] text-muted-foreground dark:text-white/30">FPY</div>
+                        <div className={cn('text-xs font-mono font-bold', TONE.plant)}>{pct(f.kpis.fpy)}</div>
                       </div>
                       <div>
-                        <div className="text-[10px] text-white/30">OTD</div>
-                        <div className="text-xs font-mono font-bold text-white/70">{pct(f.kpis.otd)}</div>
+                        <div className="text-[10px] text-muted-foreground dark:text-white/30">OTD</div>
+                        <div className="text-xs font-mono font-bold text-foreground/80 dark:text-white/70">{pct(f.kpis.otd)}</div>
                       </div>
                     </div>
                   )}
@@ -330,16 +372,14 @@ export function FactorySelector() {
           </div>
 
           {/* Center — Map */}
-          <div className="flex-1 relative rounded-2xl border border-white/[0.06] overflow-hidden"
-            style={{ background: 'radial-gradient(ellipse at center, #0a1a16 0%, #05100c 100%)' }}
-          >
+          <div className="flex-1 relative rounded-2xl border border-border overflow-hidden shadow-sm bg-[#eaf0ed] dark:border-white/[0.06] dark:shadow-none dark:bg-[radial-gradient(ellipse_at_center,#0a1a16_0%,#05100c_100%)]">
             {/* Corner decorations */}
-            <div className="absolute top-0 left-0 w-8 h-8 border-t-2 border-l-2 border-brand-400/30 rounded-tl-2xl" />
-            <div className="absolute top-0 right-0 w-8 h-8 border-t-2 border-r-2 border-brand-400/30 rounded-tr-2xl" />
-            <div className="absolute bottom-0 left-0 w-8 h-8 border-b-2 border-l-2 border-brand-400/30 rounded-bl-2xl" />
-            <div className="absolute bottom-0 right-0 w-8 h-8 border-b-2 border-r-2 border-brand-400/30 rounded-br-2xl" />
+            <div className="absolute top-0 left-0 w-8 h-8 border-t-2 border-l-2 border-brand-600/30 dark:border-brand-400/30 rounded-tl-2xl" />
+            <div className="absolute top-0 right-0 w-8 h-8 border-t-2 border-r-2 border-brand-600/30 dark:border-brand-400/30 rounded-tr-2xl" />
+            <div className="absolute bottom-0 left-0 w-8 h-8 border-b-2 border-l-2 border-brand-600/30 dark:border-brand-400/30 rounded-bl-2xl" />
+            <div className="absolute bottom-0 right-0 w-8 h-8 border-b-2 border-r-2 border-brand-600/30 dark:border-brand-400/30 rounded-br-2xl" />
 
-            <div className="absolute top-3 left-1/2 -translate-x-1/2 text-[10px] font-mono text-white/20 tracking-widest uppercase">
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 text-[10px] font-mono text-muted-foreground dark:text-white/20 tracking-widest uppercase">
               {t('factorySel.mapTitle')}
             </div>
 
@@ -352,61 +392,61 @@ export function FactorySelector() {
             />
 
             {/* Bottom coordinate display */}
-            <div className="absolute bottom-3 right-4 text-[10px] font-mono text-white/20">
+            <div className="absolute bottom-3 right-4 text-[10px] font-mono text-foreground/60 dark:text-white/20" dir="ltr">
               23.8859° N, 45.0792° E
             </div>
           </div>
 
           {/* Right panel — selected factory detail */}
-          <div className="w-72 flex flex-col gap-3">
+          <div className={cn('w-72 flex flex-col gap-3', PLANT_FC)} style={active ? plantVars(active.color) : undefined}>
             {active ? (
               <>
                 {/* Factory identity */}
-                <div
-                  className="rounded-xl border p-4"
-                  style={{ borderColor: `${active.color}40`, background: `${active.color}08` }}
-                >
+                <div className="rounded-xl border p-4 border-[color:color-mix(in_srgb,var(--fc)_25%,transparent)] bg-[color:color-mix(in_srgb,var(--fc)_3%,white)] shadow-sm dark:bg-[color:color-mix(in_srgb,var(--fc)_3%,transparent)] dark:shadow-none">
                   <div className="flex items-center gap-2 mb-3">
-                    <span className="w-3 h-3 rounded-full" style={{ background: active.color, boxShadow: `0 0 12px ${active.color}` }} />
-                    <span className="text-xs font-bold font-mono" style={{ color: active.color }}>{active.code}</span>
-                    <span className="ml-auto text-[10px] text-white/30 font-mono">
+                    <span className="w-3 h-3 rounded-full bg-[color:var(--fc)] dark:shadow-[0_0_12px_var(--fc)]" />
+                    <span className={cn('text-xs font-bold font-mono', TONE.plant)}>{active.code}</span>
+                    <span className="ms-auto text-[10px] text-muted-foreground dark:text-white/30 font-mono">
                       {active.kpis.safetyAlerts + active.kpis.openAndon > 0 ? (
-                        <span className="text-amber-400">{active.kpis.safetyAlerts + active.kpis.openAndon} {t('factorySel.openCalls', { defaultValue: 'open alerts' })}</span>
+                        <span className="text-amber-700 dark:text-amber-400">{active.kpis.safetyAlerts + active.kpis.openAndon} {t('factorySel.openCalls', { defaultValue: 'open alerts' })}</span>
                       ) : (
-                        <span className="text-green-400">{t('factorySel.noAlarms')}</span>
+                        <span className="text-green-700 dark:text-green-400">{t('factorySel.noAlarms')}</span>
                       )}
                     </span>
                   </div>
-                  <div className="text-sm font-semibold text-white/90 leading-tight mb-1">{active.name}</div>
-                  <div className="text-xs text-white/40" dir="rtl">{active.nameAr}</div>
+                  <div className="text-sm font-semibold text-foreground dark:text-white/90 leading-tight mb-1">{pick(active)}</div>
+                  {/* The plant's name in the other language, when it has one */}
+                  {(lang === 'ar' ? active.name : active.nameAr) !== pick(active) && (
+                    <div className="text-xs text-muted-foreground dark:text-white/40" dir={lang === 'ar' ? 'ltr' : 'rtl'}>{lang === 'ar' ? active.name : active.nameAr}</div>
+                  )}
                   {(active.areaM2 || active.twinLevel) && (
-                    <div className="mt-1 text-[10px] font-mono text-white/30">
-                      {active.areaM2 ? `${active.areaM2.toLocaleString()} m²` : ''}{active.twinLevel ? ` · twin ${active.twinLevel}` : ''}
+                    <div className="mt-1 text-[10px] font-mono text-muted-foreground dark:text-white/30">
+                      <span dir="ltr">{active.areaM2 ? `${active.areaM2.toLocaleString()} m²` : ''}{active.twinLevel ? ` · twin ${active.twinLevel}` : ''}</span>
                     </div>
                   )}
                   <div className="flex items-center gap-1 mt-2">
-                    <MapPin size={11} style={{ color: active.color }} />
-                    <span className="text-xs text-white/50">{active.district ? `${active.district}, ` : ''}{active.city}</span>
+                    <MapPin size={11} className={TONE.plant} />
+                    <span className="text-xs text-muted-foreground dark:text-white/50">{active.district ? `${active.district}, ` : ''}{pick(active, 'city')}</span>
                   </div>
                 </div>
 
                 {/* Yield gauge */}
-                <div className="rounded-xl border border-white/[0.06] p-4 flex items-center justify-between bg-white/[0.02]">
-                  <YieldGauge value={active.kpis.fpy} color={active.color} label="FPY %" />
-                  <div className="flex flex-col gap-2 flex-1 ml-3">
+                <div className="rounded-xl border border-border bg-card shadow-sm p-4 flex items-center justify-between dark:border-white/[0.06] dark:bg-white/[0.02] dark:shadow-none">
+                  <YieldGauge value={active.kpis.fpy} label="FPY %" />
+                  <div className="flex flex-col gap-2 flex-1 ms-3">
                     {[
                       { label: t('factorySel.fpy', { defaultValue: 'First-pass yield 30d' }), value: active.kpis.fpy },
                       { label: t('factorySel.otd', { defaultValue: 'On-time delivery 90d' }), value: active.kpis.otd },
                     ].map((m) => (
                       <div key={m.label}>
                         <div className="flex justify-between text-[10px] mb-0.5">
-                          <span className="text-white/40 font-mono">{m.label}</span>
-                          <span className="font-mono" style={{ color: active.color }}>{pct(m.value)}</span>
+                          <span className="text-muted-foreground dark:text-white/40 font-mono">{m.label}</span>
+                          <span className={cn('font-mono', TONE.plant)}>{pct(m.value)}</span>
                         </div>
-                        <div className="h-1 rounded-full bg-white/[0.06] overflow-hidden">
+                        <div className="h-1 rounded-full bg-border dark:bg-white/[0.06] overflow-hidden">
                           <div
-                            className="h-full rounded-full transition-all duration-700"
-                            style={{ width: `${barPct(m.value)}%`, background: active.color, boxShadow: `0 0 6px ${active.color}` }}
+                            className="h-full rounded-full transition-all duration-700 bg-[color:var(--fc)] dark:shadow-[0_0_6px_var(--fc)]"
+                            style={{ width: `${barPct(m.value)}%` }}
                           />
                         </div>
                       </div>
@@ -416,50 +456,48 @@ export function FactorySelector() {
 
                 {/* KPI grid */}
                 <div className="grid grid-cols-2 gap-2">
-                  <KPIBadge label={t('factorySel.wip', { defaultValue: 'Panels in work' })} value={active.kpis.wipPanels} icon={LayoutGrid} color={active.color} />
-                  <KPIBadge label={t('factorySel.activeOrders', { defaultValue: 'Active orders' })} value={active.kpis.activeOrders} icon={ClipboardList} color="#ffd84d" />
-                  <KPIBadge label={t('factorySel.openNcrs', { defaultValue: 'Open NCRs' })} value={active.kpis.openNcrs} icon={ShieldAlert} color={active.kpis.openNcrs ? '#f59e0b' : '#22c55e'} />
-                  <KPIBadge label={t('factorySel.shipped30', { defaultValue: 'Shipped 30d' })} value={active.kpis.shippedPanels30d} unit={t('factorySel.panels', { defaultValue: 'panels' })} icon={Truck} color="#22c55e" />
-                  <KPIBadge label={t('factorySel.employees')} value={active.kpis.employees} icon={Users} color="#ffd84d" />
-                  <KPIBadge label={t('factorySel.safetyAlerts', { defaultValue: 'Safety alerts' })} value={active.kpis.safetyAlerts} icon={AlertTriangle} color={active.kpis.safetyAlerts ? '#ef4444' : '#22c55e'} />
+                  <KPIBadge label={t('factorySel.wip', { defaultValue: 'Panels in work' })} value={active.kpis.wipPanels} icon={LayoutGrid} tone={TONE.plant} />
+                  <KPIBadge label={t('factorySel.activeOrders', { defaultValue: 'Active orders' })} value={active.kpis.activeOrders} icon={ClipboardList} tone={TONE.gold} />
+                  <KPIBadge label={t('factorySel.openNcrs', { defaultValue: 'Open NCRs' })} value={active.kpis.openNcrs} icon={ShieldAlert} tone={active.kpis.openNcrs ? TONE.warn : TONE.good} />
+                  <KPIBadge label={t('factorySel.shipped30', { defaultValue: 'Shipped 30d' })} value={active.kpis.shippedPanels30d} unit={t('factorySel.panels', { defaultValue: 'panels' })} icon={Truck} tone={TONE.good} />
+                  <KPIBadge label={t('factorySel.employees')} value={active.kpis.employees} icon={Users} tone={TONE.gold} />
+                  <KPIBadge label={t('factorySel.safetyAlerts', { defaultValue: 'Safety alerts' })} value={active.kpis.safetyAlerts} icon={AlertTriangle} tone={active.kpis.safetyAlerts ? TONE.bad : TONE.good} />
                 </div>
 
-                {/* Enter button */}
+                {/* Enter button: solid in the plant's colour on the light page, a glowing outline on the dark one */}
                 <button
                   onClick={() => handleSelect(active)}
-                  className="mt-auto w-full py-3 rounded-xl font-bold text-sm tracking-wider font-mono transition-all duration-200 flex items-center justify-center gap-2"
-                  style={{
-                    background: `linear-gradient(135deg, ${active.color}30, ${active.color}15)`,
-                    border: `1px solid ${active.color}60`,
-                    color: active.color,
-                    boxShadow: `0 0 20px ${active.color}20`,
-                  }}
+                  className={cn(
+                    'mt-auto w-full py-3 rounded-xl font-bold text-sm tracking-wider font-mono transition-all duration-200 flex items-center justify-center gap-2 border',
+                    'border-transparent bg-[color:var(--fc)] text-white shadow-sm hover:brightness-110',
+                    'dark:border-[color:color-mix(in_srgb,var(--fc)_38%,transparent)] dark:bg-transparent dark:bg-[image:linear-gradient(135deg,color-mix(in_srgb,var(--fc)_19%,transparent),color-mix(in_srgb,var(--fc)_8%,transparent))] dark:text-[color:var(--fc)] dark:shadow-[0_0_20px_color-mix(in_srgb,var(--fc)_13%,transparent)] dark:hover:brightness-100',
+                  )}
                 >
                   <Shield size={15} />
                   {t('factorySel.enter')} {active.code}
-                  <ChevronRight size={15} />
+                  <ChevronRight size={15} className="rtl:rotate-180" />
                 </button>
               </>
             ) : (
-              <div className="flex-1 flex flex-col items-center justify-center text-center gap-4 rounded-xl border border-white/[0.06] p-6 bg-white/[0.01]">
-                <div className="w-16 h-16 rounded-2xl border border-white/10 flex items-center justify-center">
-                  <MapPin size={28} className="text-white/20" />
+              <div className="flex-1 flex flex-col items-center justify-center text-center gap-4 rounded-xl border border-border bg-card shadow-sm p-6 dark:border-white/[0.06] dark:bg-white/[0.01] dark:shadow-none">
+                <div className="w-16 h-16 rounded-2xl border border-border dark:border-white/10 flex items-center justify-center">
+                  <MapPin size={28} className="text-muted-foreground/60 dark:text-white/20" />
                 </div>
                 <div>
-                  <div className="text-white/50 text-sm font-semibold mb-1">{t('factorySel.selectFacility')}</div>
-                  <div className="text-white/25 text-xs leading-relaxed">
+                  <div className="text-foreground/80 dark:text-white/50 text-sm font-semibold mb-1">{t('factorySel.selectFacility')}</div>
+                  <div className="text-muted-foreground dark:text-white/25 text-xs leading-relaxed">
                     {t('factorySel.selectDesc')}
                   </div>
                 </div>
                 <div className="w-full space-y-2 mt-2">
                   {factories.map((f) => (
-                    <div key={f.id} className="flex items-center justify-between text-[11px]">
+                    <div key={f.id} className={cn('flex items-center justify-between text-[11px]', PLANT_FC)} style={plantVars(f.color)}>
                       <div className="flex items-center gap-2">
-                        <span className="w-1.5 h-1.5 rounded-full" style={{ background: f.color }} />
-                        <span className="text-white/40 font-mono">{f.code}</span>
+                        <span className="w-1.5 h-1.5 rounded-full bg-[color:var(--fc)]" />
+                        <span className="text-muted-foreground dark:text-white/40 font-mono">{f.code}</span>
                       </div>
-                      <span className="text-white/25">{f.city}</span>
-                      <span className="font-mono font-bold" style={{ color: f.color }}>
+                      <span className="text-muted-foreground dark:text-white/25">{pick(f, 'city')}</span>
+                      <span className={cn('font-mono font-bold', TONE.plant)}>
                         {pct(f.kpis.fpy)}
                       </span>
                     </div>
@@ -472,9 +510,9 @@ export function FactorySelector() {
       </main>
 
       {/* Footer */}
-      <footer className="relative z-10 px-8 py-2 border-t border-white/[0.04] flex items-center justify-between">
-        <span className="text-[11px] text-white/20 font-mono">{t('factorySel.confidential')}</span>
-        <div className="flex items-center gap-4 text-[11px] text-white/20 font-mono">
+      <footer className="relative z-10 px-8 py-2 border-t border-border dark:border-white/[0.04] flex items-center justify-between">
+        <span className="text-[11px] text-muted-foreground dark:text-white/20 font-mono">{t('factorySel.confidential')}</span>
+        <div className="flex items-center gap-4 text-[11px] text-muted-foreground dark:text-white/20 font-mono">
           <span>{t('factorySel.footerFacilities')}</span>
           <span>•</span>
           <span>{t('factorySel.footerCities')}</span>
