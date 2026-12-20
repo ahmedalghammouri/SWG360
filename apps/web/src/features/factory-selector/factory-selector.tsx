@@ -6,13 +6,14 @@ import { useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import {
   Activity, Users, AlertTriangle, Truck, ClipboardList,
-  Clock, Building2, MapPin, ChevronRight, Shield, Wifi, ShieldAlert, HardHat, LayoutGrid, Moon, Sun,
+  Clock, Building2, MapPin, ChevronRight, Shield, Wifi, ShieldAlert, HardHat, LayoutGrid, Moon, Sun, Languages,
 } from 'lucide-react';
 import { Factory } from './factories';
 import { SaudiMap } from './saudi-map';
 import { PLANT_FC, plantVars } from './plant-ink';
 import { DEFAULT_PLANT_POSITION } from '@/lib/plant';
 import { useTx } from '@/lib/swg';
+import { setLocale } from '@/lib/use-locale';
 import { cn } from '@/lib/utils';
 import { authService, type FactoriesOverview } from '@/services/auth.service';
 import { useFactoryStore } from '@/store/factory-store';
@@ -232,7 +233,7 @@ export function FactorySelector() {
       />
 
       {/* Header */}
-      <header className="relative z-10 flex items-center justify-between px-8 py-4 border-b border-border dark:border-white/[0.06]">
+      <header className="relative z-10 flex items-center justify-between gap-3 px-4 md:px-8 py-4 border-b border-border dark:border-white/[0.06]">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[11px] tracking-tight text-brand-800">
@@ -243,28 +244,39 @@ export function FactorySelector() {
               <div className="text-brand-700/70 dark:text-brand-300/70 text-xs font-mono tracking-widest">{t('factorySel.mfgExecution')}</div>
             </div>
           </div>
-          <div className="h-6 w-px bg-border dark:bg-white/10 mx-2" />
-          <div className="flex items-center gap-2">
+          <div className="hidden md:block h-6 w-px bg-border dark:bg-white/10 mx-2" />
+          <div className="hidden md:flex items-center gap-2">
             <div className="w-2 h-2 rounded-full bg-green-600 dark:bg-green-400 animate-pulse" />
             <span className="text-green-700 dark:text-green-400/80 text-xs font-mono">{t('factorySel.allOperational')}</span>
           </div>
         </div>
 
-        {/* Closer together below 1280 px, so the theme button fits on one line at 1024 px too */}
-        <div className="flex items-center gap-4 xl:gap-6">
-          <div className="flex items-center gap-2 text-muted-foreground dark:text-white/40 text-xs font-mono">
+        {/* Closer together below 1280 px, so the buttons fit on one line at 1024 px too.
+            On a phone only the language and theme buttons stay. */}
+        <div className="flex items-center gap-2 md:gap-4 xl:gap-6">
+          <div className="hidden md:flex items-center gap-2 text-muted-foreground dark:text-white/40 text-xs font-mono">
             <Wifi size={12} />
             <span>{t('factorySel.ksaNetwork')}</span>
           </div>
-          <div className="flex items-center gap-2 text-brand-700 dark:text-brand-300 text-sm font-mono">
+          <div className="hidden md:flex items-center gap-2 text-brand-700 dark:text-brand-300 text-sm font-mono">
             <Clock size={14} />
             <span suppressHydrationWarning dir="ltr" className="tabular-nums">
               {mounted && time ? time.toLocaleTimeString('en-SA', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--:--:--'}
             </span>
           </div>
-          <div className="text-muted-foreground dark:text-white/40 text-xs font-mono" suppressHydrationWarning>
+          <div className="hidden md:block text-muted-foreground dark:text-white/40 text-xs font-mono" suppressHydrationWarning>
             {mounted && time ? time.toLocaleDateString('en-SA', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' }) : '---'}
           </div>
+          {/* The language of the first page: the same switch the sign-in page has, kept for the next visit */}
+          <button
+            type="button"
+            data-testid="map-language"
+            onClick={() => setLocale(lang === 'ar' ? 'en' : 'ar')}
+            className="flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-border text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors dark:border-white/10 dark:text-white/60 dark:hover:text-white dark:hover:bg-white/[0.06]"
+          >
+            <Languages size={14} />
+            <span lang={lang === 'ar' ? 'en' : 'ar'}>{lang === 'ar' ? 'English' : 'العربية'}</span>
+          </button>
           <button
             type="button"
             onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
