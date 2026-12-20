@@ -547,14 +547,14 @@ export function Sidebar() {
           <div
             className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center font-black text-[10px] tracking-tight text-[#0B5134]"
             style={{ background: 'linear-gradient(135deg, #FFD84D, #F5B800)' }}
-            aria-label="SWG360"
+            aria-label="Industry360"
           >
-            SWG
+            I360
           </div>
           {!isCollapsed && (
             <div className="overflow-hidden">
               <div className="whitespace-nowrap leading-none">
-                <span className="font-black text-[15px] tracking-tight text-brand-700 dark:text-brand-200">SWG</span>
+                <span className="font-black text-[15px] tracking-tight text-brand-700 dark:text-brand-200">Industry</span>
                 <span className="font-bold text-[15px] tracking-tight text-accent-600 dark:text-accent-400">360°</span>
               </div>
               <div className="text-sidebar-foreground/35 text-[9px] font-semibold tracking-[0.12em] uppercase whitespace-nowrap mt-0.5">

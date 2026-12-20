@@ -44,9 +44,9 @@ export default function HubLayout({ children }: { children: React.ReactNode }) {
           </Link>
         ) : (
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-[11px] text-[#0B5134]" style={{ background: 'linear-gradient(135deg, #FFD84D, #F5B800)' }}>SWG</div>
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center font-black text-[11px] text-[#0B5134]" style={{ background: 'linear-gradient(135deg, #FFD84D, #F5B800)' }}>I360</div>
             <div className="leading-none">
-              <div className="font-black text-base tracking-tight"><span className="text-brand-700 dark:text-brand-200">SWG</span><span className="text-accent-600 dark:text-accent-400">360°</span></div>
+              <div className="font-black text-base tracking-tight"><span className="text-brand-700 dark:text-brand-200">Industry</span><span className="text-accent-600 dark:text-accent-400">360°</span></div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-foreground/45 mt-1">{tx('Operator tablet')}</div>
             </div>
           </div>

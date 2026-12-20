@@ -317,10 +317,10 @@ function UploadDialog({ kind, onClose }: { kind: Kind; onClose: () => void }) {
                 ))}
               </div>
             )}
-            {!!report.skipped && <Problems tone="warn" title={tx('{{n}} lines of items SWG360 does not use were left out', { n: report.skipped })} problems={report.skippedKeys?.slice(0, 10)} />}
+            {!!report.skipped && <Problems tone="warn" title={tx('{{n}} lines of items Industry360 does not use were left out', { n: report.skipped })} problems={report.skippedKeys?.slice(0, 10)} />}
             {!!report.ignoredFields?.length && <Problems tone="warn" title="Columns that are not in the template were ignored" problems={[report.ignoredFields.join(', ')]} />}
             {!!report.problems?.length && <Problems title="Fix these rows in Excel and choose the file again. Nothing was saved." problems={report.problems.slice(0, 50).map((p: Any) => (p.text?.i18n ? sayIn(p.text.i18n) : p.text?.message ?? p.code))} />}
-            {!done && clean && <Problems tone={writes ? 'good' : 'warn'} title={writes ? 'The file is clean. Nothing is saved until you press Load the file.' : 'Nothing to load: every row matches what SWG360 holds.'} />}
+            {!done && clean && <Problems tone={writes ? 'good' : 'warn'} title={writes ? 'The file is clean. Nothing is saved until you press Load the file.' : 'Nothing to load: every row matches what Industry360 holds.'} />}
           </div>
         )}
         <DialogFooter className="gap-2">

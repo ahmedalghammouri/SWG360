@@ -1,7 +1,7 @@
 {
   "swg": {
     "ERP integration": "التكامل مع نظام ERP",
-    "The ERP stays the master of items, customers, projects and stock, and HR of people and skills; SWG360 takes them in one neutral format and sends what happened on the floor through an outbox that retries and never sends twice": "يبقى نظام ERP المرجع للأصناف والعملاء والمشاريع والمخزون، ونظام الموارد البشرية المرجع للأفراد ومهاراتهم؛ يستقبلها SWG360 بصيغة محايدة واحدة ويرسل ما حدث في المصنع عبر صندوق صادر يعيد المحاولة ولا يرسل الشيء مرتين",
+    "The ERP stays the master of items, customers, projects and stock, and HR of people and skills; Industry360 takes them in one neutral format and sends what happened on the floor through an outbox that retries and never sends twice": "يبقى نظام ERP المرجع للأصناف والعملاء والمشاريع والمخزون، ونظام الموارد البشرية المرجع للأفراد ومهاراتهم؛ يستقبلها Industry360 بصيغة محايدة واحدة ويرسل ما حدث في المصنع عبر صندوق صادر يعيد المحاولة ولا يرسل الشيء مرتين",
     "Readiness and connections": "الجاهزية والاتصالات",
     "Outbox": "الصادر",
     "Click a message to see the payload and what the ERP receives": "اضغط على رسالة لترى محتواها وما يستلمه نظام ERP",
@@ -91,10 +91,10 @@
     "The whole stock: remove lines not in the file": "المخزون كاملاً: احذف الأسطر غير الموجودة في الملف",
     "This file was loaded before; nothing changed.": "هذا الملف حُمّل من قبل؛ لم يتغير شيء.",
     "Loaded: {{c}} new, {{u}} changed, {{n}} unchanged": "تم التحميل: {{c}} جديد، {{u}} معدّل، {{n}} بدون تغيير",
-    "{{n}} lines of items SWG360 does not use were left out": "استُبعد {{n}} سطر لأصناف لا يستخدمها SWG360",
+    "{{n}} lines of items Industry360 does not use were left out": "استُبعد {{n}} سطر لأصناف لا يستخدمها Industry360",
     "Columns that are not in the template were ignored": "تم تجاهل الأعمدة غير الموجودة في القالب",
     "The file is clean. Nothing is saved until you press Load the file.": "الملف سليم. لن يُحفظ شيء حتى تضغط تحميل الملف.",
-    "Nothing to load: every row matches what SWG360 holds.": "لا يوجد ما يُحمّل: كل الصفوف مطابقة لما في SWG360.",
+    "Nothing to load: every row matches what Industry360 holds.": "لا يوجد ما يُحمّل: كل الصفوف مطابقة لما في Industry360.",
     "Load the file": "تحميل الملف",
 
     "ERP stock": "مخزون ERP",
@@ -116,7 +116,7 @@
     "{{1}} {{2}}: {{3}} \"{{4}}\" is not one of the allowed values": "{{1}} {{2}}: القيمة \"{{4}}\" في الحقل {{3}} ليست من القيم المسموحة",
     "{{1}} {{2}}: skills must read like LV_WIRING:3, BUSBAR_TORQUE:2": "{{1}} {{2}}: المهارات تُكتب هكذا LV_WIRING:3, BUSBAR_TORQUE:2",
     "{{1}} {{2}}: {{3}} appears twice": "{{1}} {{2}}: {{3}} مكرر",
-    "{{1}} {{2}}: {{3}} {{4}} is not known to SWG360": "{{1}} {{2}}: {{4}} في الحقل {{3}} غير معروف في SWG360",
+    "{{1}} {{2}}: {{3}} {{4}} is not known to SWG360": "{{1}} {{2}}: {{4}} في الحقل {{3}} غير معروف في Industry360",
     "{{1}} {{2}}: {{3}} cannot be negative": "{{1}} {{2}}: الحقل {{3}} لا يمكن أن يكون سالباً",
     "{{1}} {{2}}: the level of {{3}} is above the highest level of that skill": "{{1}} {{2}}: مستوى {{3}} أعلى من أعلى مستوى لهذه المهارة",
     "{{1}} {{2}} is not a record": "{{1}} {{2}} ليس سجلاً",

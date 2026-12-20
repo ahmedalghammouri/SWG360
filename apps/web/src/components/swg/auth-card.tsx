@@ -14,9 +14,9 @@ export function AuthCard({ title, subtitle, children }: { title: string; subtitl
       <div className="w-full max-w-md rounded-2xl border bg-card shadow-sm p-6 sm:p-8">
         <div className="flex items-center justify-between gap-3 mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[12px] tracking-tight text-brand-800">SWG</div>
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[12px] tracking-tight text-brand-800">I360</div>
             <div>
-              <div className="font-bold text-foreground" dir="ltr"><span>SWG</span><span className="text-accent-600">360°</span></div>
+              <div className="font-bold text-foreground" dir="ltr"><span>Industry</span><span className="text-accent-600">360°</span></div>
               <div className="text-xs text-muted-foreground">Industry360</div>
             </div>
           </div>

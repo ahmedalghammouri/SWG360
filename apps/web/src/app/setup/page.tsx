@@ -133,9 +133,9 @@ export default function SetupPage() {
         <div className="absolute inset-0 industrial-grid opacity-20" />
         <div className="relative z-10 flex flex-col justify-between p-10 w-full">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[11px] tracking-tight text-brand-800">SWG</div>
+            <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-accent-300 to-accent-500 flex items-center justify-center font-black text-[11px] tracking-tight text-brand-800">I360</div>
             <div>
-              <div className="font-bold text-xl tracking-tight"><span>SWG</span><span className="text-accent-400">360°</span></div>
+              <div className="font-bold text-xl tracking-tight"><span>Industry</span><span className="text-accent-400">360°</span></div>
               <div className="text-brand-300/80 text-[11px] font-medium tracking-widest uppercase">{tx('First-time setup')}</div>
             </div>
           </div>
@@ -162,7 +162,7 @@ export default function SetupPage() {
 
       <main className="flex-1 flex flex-col">
         <div className="flex items-center justify-between px-6 sm:px-10 pt-6">
-          <div className="lg:hidden font-bold text-lg"><span>SWG</span><span className="text-accent-600">360°</span></div>
+          <div className="lg:hidden font-bold text-lg"><span>Industry</span><span className="text-accent-600">360°</span></div>
           <div className="ms-auto">
             <button onClick={() => setLocale(lang === 'ar' ? 'en' : 'ar')} className="flex items-center gap-1.5 h-9 px-3 rounded-lg border text-sm font-medium hover:bg-muted transition">
               <Languages className="w-4 h-4" />{lang === 'ar' ? 'English' : 'العربية'}
