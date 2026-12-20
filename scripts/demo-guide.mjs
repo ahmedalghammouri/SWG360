@@ -194,6 +194,22 @@ async function main() {
     check('the buttons of the header still work after a drag', (await stored(page))?.pos === undefined);
   }
 
+  // ── the explanation can be hidden ─────────────────────────────────────────────────────
+  console.log(c.b('\nHiding the explanation'));
+  {
+    const text = page.locator(`${CARD} [data-guide-part="text"]`);
+    check('the explanation shows by default', (await text.count()) === 1);
+    await press(page, 'text');
+    await page.waitForTimeout(200);
+    check('the eye button hides the explanation, the card and its step stay', (await text.count()) === 0 && (await page.locator(CARD).count()) === 1 && (await stepLabel(page)) === '11-1');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector(CARD, { timeout: 20000 });
+    check('it stays hidden after a reload', (await text.count()) === 0 && (await stored(page))?.text === false);
+    await press(page, 'show-text');
+    await page.waitForTimeout(200);
+    check('"Show the explanation" brings it back', (await text.count()) === 1);
+  }
+
   // ── 6. fold, end, off ────────────────────────────────────────────────────────────────
   console.log(c.b('\nFold, end, and off again'));
   await press(page, 'fold');

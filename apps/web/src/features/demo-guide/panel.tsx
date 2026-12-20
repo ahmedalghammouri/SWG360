@@ -16,7 +16,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeftRight, Check, ChevronLeft, ChevronRight, ChevronsRight, ExternalLink, GripVertical, Lightbulb, List, Minus, MonitorSmartphone,
+  ArrowLeftRight, Check, ChevronLeft, ChevronRight, ChevronsRight, ExternalLink, Eye, EyeOff, GripVertical, Lightbulb, List, Minus, MonitorSmartphone,
   MousePointerClick, RotateCcw, Smartphone, Sparkles, Tablet, Telescope, UserRound, X,
 } from 'lucide-react';
 
@@ -37,7 +37,7 @@ const UI: Record<Lang, Record<string, string>> = {
     do: 'جرّب بنفسك', shows: 'الخلاصة', note: 'معلومة',
     next: 'التالي', back: 'السابق', skip: 'تخطي الجزء', open: 'افتح الشاشة', finish: 'إنهاء الجولة',
     scenes: 'محتوى الجولة', fold: 'تصغير', unfold: 'افتح المساعد', end: 'إغلاق المساعد', side: 'انقل للجهة الأخرى', drag: 'اسحب لتحريك المساعد',
-    restart: 'ابدأ من البداية', backToStep: 'رجوع للخطوة',
+    restart: 'ابدأ من البداية', backToStep: 'رجوع للخطوة', hideText: 'إخفاء الشرح', showText: 'إظهار الشرح',
     account: 'بحساب', youAre: 'أنت الآن بحساب', myScenes: 'اذهب إلى الجزء الخاص بهذا الحساب',
     onTablet: 'على التابلت', onPhone: 'على الجوال', talk: 'نظرة عامة', pointsOnly: 'المساعد يشرح فقط، ولا ينفّذ أي إجراء.',
     total: 'الجولة كاملة',
@@ -47,7 +47,7 @@ const UI: Record<Lang, Record<string, string>> = {
     do: 'Try it', shows: 'Key point', note: 'Good to know',
     next: 'Next', back: 'Back', skip: 'Skip part', open: 'Open the screen', finish: 'End the tour',
     scenes: 'Tour contents', fold: 'Fold', unfold: 'Open the assistant', end: 'Close the assistant', side: 'Move to the other side', drag: 'Drag to move the assistant',
-    restart: 'Start from the beginning', backToStep: 'Back to the step',
+    restart: 'Start from the beginning', backToStep: 'Back to the step', hideText: 'Hide the explanation', showText: 'Show the explanation',
     account: 'Account', youAre: 'You are signed in as', myScenes: 'Go to this account\'s part',
     onTablet: 'On the tablet', onPhone: 'On a phone', talk: 'Overview', pointsOnly: 'The assistant only explains. It carries out no action.',
     total: 'Whole tour',
@@ -303,6 +303,8 @@ export function GuidePanel() {
   const mine = !!need && login === need;
   const canOpen = !!cur.step.route && !here && (cur.step.route === '/' || authed) && (where === 'screen' || where === 'talk' || mine);
   const myFirst = login && !mine ? firstStepOfAccount(login) : -1;
+  // The explanation can be hidden: the card then keeps the title and the steps to try.
+  const brief = st.text === false;
   const Fwd = lang === 'ar' ? ChevronLeft : ChevronRight;
   const Bwd = lang === 'ar' ? ChevronRight : ChevronLeft;
   const sideCls = side === 'end' ? 'end-3 sm:end-4' : 'start-3 sm:start-4';
@@ -357,6 +359,7 @@ export function GuidePanel() {
               {t.scene} {cur.scene.no} {t.of} {SCENES[SCENES.length - 1].no} · {t.step} <span dir="ltr" className="tabular-nums">{cur.label}</span>
             </div>
           </div>
+          <IconBtn act="text" title={brief ? t.showText : t.hideText} onClick={() => update({ text: brief })} active={brief}>{brief ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}</IconBtn>
           <IconBtn act="scenes" title={t.scenes} onClick={() => setList((v) => !v)} active={list}><List className="h-4 w-4" /></IconBtn>
           <IconBtn act="side" title={t.side} onClick={() => update(at ? { pos: undefined } : { side: flipped ? 'end' : 'start' })}><ArrowLeftRight className="h-4 w-4" /></IconBtn>
           <IconBtn act="fold" title={`${t.fold} (Alt+M)`} onClick={() => update({ min: true })}><Minus className="h-4 w-4" /></IconBtn>
@@ -429,8 +432,14 @@ export function GuidePanel() {
             )}
 
             {/* what this screen is and does */}
-            <p className="mt-2.5 text-foreground/90"><Text value={cur.step.say} lang={lang} /></p>
-            {cur.step.points && (
+            {brief && (
+              <button type="button" data-guide-act="show-text" onClick={() => update({ text: true })}
+                className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-dashed border-brand-600/30 px-2.5 py-1.5 text-[12px] font-medium text-brand-700 hover:bg-brand-600/10 dark:text-brand-300">
+                <Eye className="h-3.5 w-3.5" />{t.showText}
+              </button>
+            )}
+            {!brief && <p data-guide-part="text" className="mt-2.5 text-foreground/90"><Text value={cur.step.say} lang={lang} /></p>}
+            {!brief && cur.step.points && (
               <ul className="mt-1.5 space-y-1">
                 {cur.step.points.map((p, i) => (
                   <li key={i} className="flex gap-2 text-[12px] text-foreground/85"><span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" /><span><Text value={p} lang={lang} /></span></li>
@@ -438,7 +447,7 @@ export function GuidePanel() {
               </ul>
             )}
 
-            {cur.step.shows && (
+            {!brief && cur.step.shows && (
               <div className="mt-2.5 flex gap-2 rounded-lg bg-brand-600/10 px-2.5 py-2 text-[12px] text-foreground/85 ring-1 ring-brand-600/15">
                 <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600 dark:text-brand-300" />
                 <span><span className="font-semibold">{t.shows}: </span><Text value={cur.step.shows} lang={lang} /></span>
@@ -460,7 +469,7 @@ export function GuidePanel() {
               </section>
             )}
 
-            {cur.step.note && (
+            {!brief && cur.step.note && (
               <div className="mt-2.5 flex gap-2 rounded-lg bg-accent-500/10 px-2.5 py-2 text-[12px] text-foreground/90 ring-1 ring-accent-500/30">
                 <Lightbulb className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-600 dark:text-accent-400" />
                 <span><span className="font-semibold">{t.note}: </span><Text value={cur.step.note} lang={lang} /></span>
