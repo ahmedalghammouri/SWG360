@@ -250,7 +250,8 @@ export function FactorySelector() {
           </div>
         </div>
 
-        <div className="flex items-center gap-6">
+        {/* Closer together below 1280 px, so the theme button fits on one line at 1024 px too */}
+        <div className="flex items-center gap-4 xl:gap-6">
           <div className="flex items-center gap-2 text-muted-foreground dark:text-white/40 text-xs font-mono">
             <Wifi size={12} />
             <span>{t('factorySel.ksaNetwork')}</span>
