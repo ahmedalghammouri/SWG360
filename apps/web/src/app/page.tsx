@@ -34,6 +34,6 @@ export default function RootPage() {
   }, [isAuthenticated, router]);
 
   if (isAuthenticated) return null;
-  if (!ready) return <div className="min-h-screen flex items-center justify-center bg-[#04120b]"><Loader2 className="w-6 h-6 animate-spin text-emerald-500" /></div>;
+  if (!ready) return <div className="min-h-screen flex items-center justify-center bg-background dark:bg-[#04120b]"><Loader2 className="w-6 h-6 animate-spin text-brand-600 dark:text-emerald-500" /></div>;
   return <FactorySelector />;
 }
