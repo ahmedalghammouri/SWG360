@@ -5,7 +5,9 @@
 #   3. a real plant can start from an empty database (first-time setup, users, roles,
 #      guided records) and the permission rules hold on the demo plant (readiness checks);
 #   4. the operator tablet keeps working when the network drops mid-step, and replays
-#      what it kept exactly once when it returns (a real browser on the production build).
+#      what it kept exactly once when it returns (a real browser on the production build);
+#      in the same browser, the demo guide stays off unless switched on, and then only
+#      points and explains.
 name: CI
 
 on:
@@ -295,6 +297,10 @@ jobs:
         env:
           SWG_SHOTS: /tmp/tablet-offline
         run: node scripts/tablet-offline.mjs
+      - name: The demo guide is off by default, and only points and explains when switched on
+        env:
+          SWG_SHOTS: /tmp/tablet-offline/demo-guide
+        run: node scripts/demo-guide.mjs
       - name: Logs
         if: always()
         run: |

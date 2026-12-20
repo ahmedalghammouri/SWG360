@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Is the demo plant on this server ready for the demo scenario? Reads only: it changes nothing.
+#
+# It answers three questions before a demo:
+#   1. the clock: the containers run on plant time (Asia/Riyadh) and agree with the host;
+#   2. the live floor: people are clocked in today and the floor moved in the last minutes;
+#   3. the records the scenario stands on are in their starting state (the tablet and NCR
+#      scenes change data and run once per data load).
+#
+# Usage, on the server, from the application folder (/opt/swg360):
+#   bash scripts/demo-check.sh
+# Env (all optional):
+#   PG_CONTAINER (swg-postgres-prod), API_CONTAINER (swg-api-prod), WEB_CONTAINER (swg-web-prod),
+#   POSTGRES_USER / POSTGRES_DB (read from .env.hostinger when present, else swg_user / swg360),
+#   DEMO_CHECK_PSQL: a full psql command to use instead of docker (local runs),
+#   PLANT_TZ (Asia/Riyadh).
+set -u
+
+PG_CONTAINER="${PG_CONTAINER:-swg-postgres-prod}"
+API_CONTAINER="${API_CONTAINER:-swg-api-prod}"
+WEB_CONTAINER="${WEB_CONTAINER:-swg-web-prod}"
+PLANT_TZ="${PLANT_TZ:-Asia/Riyadh}"
+
+if [ -f .env.hostinger ]; then
+  : "${POSTGRES_USER:=$(grep -E '^POSTGRES_USER=' .env.hostinger | tail -1 | cut -d= -f2-)}"
+  : "${POSTGRES_DB:=$(grep -E '^POSTGRES_DB=' .env.hostinger | tail -1 | cut -d= -f2-)}"
+fi
+POSTGRES_USER="${POSTGRES_USER:-swg_user}"
+POSTGRES_DB="${POSTGRES_DB:-swg360}"
+
+pass=0; fail=0; warn=0
+ok()   { pass=$((pass + 1)); printf '  \033[32mPASS\033[0m  %s\n' "$1"; }
+bad()  { fail=$((fail + 1)); printf '  \033[31mFAIL\033[0m  %s\n' "$1"; }
+note() { warn=$((warn + 1)); printf '  \033[33mNOTE\033[0m  %s\n' "$1"; }
+
+# Every query runs in a read-only transaction: this script cannot change a record.
+sql() {
+  if [ -n "${DEMO_CHECK_PSQL:-}" ]; then
+    PGOPTIONS='-c default_transaction_read_only=on' $DEMO_CHECK_PSQL -At -F '|' -v ON_ERROR_STOP=1 -c "$1" 2>&1
+  else
+    docker exec -e PGOPTIONS='-c default_transaction_read_only=on' "$PG_CONTAINER" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At -F '|' -v ON_ERROR_STOP=1 -c "$1" 2>&1
+  fi
+}
+is() { # title, actual, expected
+  if [ "$2" = "$3" ]; then ok "$1"; else bad "$1 (found: ${2:-nothing}, expected: $3)"; fi
+}
+
+echo
+echo "SWG360 demo check, $(TZ=$PLANT_TZ date '+%A %d %b %Y %H:%M') plant time. Reads only."
+
+# ── 1. the clock ────────────────────────────────────────────────────────────────────────
+echo
+echo "Clock and time zone"
+if [ -z "${DEMO_CHECK_PSQL:-}" ]; then
+  for c in "$API_CONTAINER" "$PG_CONTAINER" "$WEB_CONTAINER"; do
+    off="$(docker exec "$c" date +%z 2>/dev/null || true)"
+    if [ "$off" = "+0300" ]; then ok "$c runs on plant time (UTC+3): $(docker exec "$c" date '+%H:%M')"
+    elif [ -z "$off" ]; then bad "$c is not running"
+    else bad "$c runs on UTC$off, not on plant time (UTC+3)"; fi
+  done
+fi
+drift="$(sql "select abs(round(extract(epoch from now()) - $(date +%s)))::int")"
+case "$drift" in
+  ''|*[!0-9]*) bad "the database did not answer: $drift" ;;
+  *) if [ "$drift" -le 90 ]; then ok "the database clock agrees with the host (${drift} s apart)"; else bad "the database clock is ${drift} s away from the host"; fi ;;
+esac
+now_hm="$(TZ=$PLANT_TZ date +%H%M)"; now_hm=$((10#$now_hm))
+dow="$(TZ=$PLANT_TZ date +%u)"   # 1 Monday … 7 Sunday; the plant works Sunday to Thursday
+if [ "$dow" = 5 ] || [ "$dow" = 6 ]; then note "today is not a working day of the plant (Sunday to Thursday): the floor does not move"
+elif [ "$now_hm" -lt 700 ]; then note "the shift starts at 07:00 plant time: the floor moves from then"
+elif [ "$now_hm" -ge 1640 ]; then note "the floor stops moving at 16:40 and everyone clocks out at 17:00"
+else ok "inside the shift (07:00 to 17:00); the floor moves until 16:40"; fi
+
+# ── 2. the live floor ───────────────────────────────────────────────────────────────────
+echo
+echo "Live floor"
+today="(date_trunc('day', now() at time zone '$PLANT_TZ') at time zone '$PLANT_TZ' at time zone 'UTC')"
+n="$(sql "select count(*) from attendance where \"clockIn\" >= $today")"
+if [ "${n:-0}" -gt 0 ] 2>/dev/null; then ok "$n people clocked in today"; else
+  if [ "$now_hm" -ge 705 ] && [ "$dow" != 5 ] && [ "$dow" != 6 ]; then bad "nobody clocked in today: the live floor is not running (DEMO_FLOW off, or the data was not loaded)"; else note "nobody clocked in yet today"; fi
+fi
+age="$(sql "select coalesce(round(extract(epoch from (now() at time zone 'UTC') - max(\"updatedAt\")) / 60)::int, 99999) from panel_operations")"
+if [ "$now_hm" -ge 710 ] && [ "$now_hm" -lt 1640 ] && [ "$dow" != 5 ] && [ "$dow" != 6 ]; then
+  if [ "${age:-99999}" -le 20 ] 2>/dev/null; then ok "the floor moved ${age} minute(s) ago"; else bad "the floor has not moved for ${age} minutes (it should move every five)"; fi
+else note "last move of the floor: ${age} minute(s) ago"; fi
+
+# ── 3. the records of the scenario ──────────────────────────────────────────────────────
+echo
+echo "Records the scenario stands on"
+is "seven open jobs, 12552 to 12590" \
+  "$(sql "select count(distinct \"jobNo\") || ' ' || min(\"jobNo\") || ' ' || max(\"jobNo\") from production_orders where \"deletedAt\" is null and \"jobNo\" is not null and status not in ('CLOSED','COMPLETED','CANCELLED')")" "7 12552 12590"
+is "unit 12579M001 is in assembly at step 130" \
+  "$(sql "select status || ' ' || \"currentOperationNo\" from panel_units where \"serialNo\"='12579M001'")" "IN_ASSEMBLY 130"
+is "step 130 is in progress and step 140 has not started (tablet scene not played yet)" \
+  "$(sql "select string_agg(po.\"opNo\" || ':' || po.status, ' ' order by po.\"opNo\") from panel_operations po join panel_units pu on pu.id = po.\"panelId\" where pu.\"serialNo\"='12579M001' and po.\"opNo\" in (130,140)")" "130:IN_PROGRESS 140:WAITING"
+is "positions K1 and P1 of the unit are not scanned yet" \
+  "$(sql "select count(*) from installed_components ic join panel_units pu on pu.id = ic.\"panelId\" where pu.\"serialNo\"='12579M001' and ic.\"removedAt\" is null and ic.position in ('K1','P1')")" "0"
+is "the three scan labels are free: VD4-02018, REF615-M02018, PM55-M02018" \
+  "$(sql "select count(*) from inventory_units where \"serialNo\" in ('VD4-02018','REF615-M02018','PM55-M02018') and status='AVAILABLE'")" "3"
+is "the unit is not on hold and has no open NCR (quality scene not played yet)" \
+  "$(sql "select (select count(*) from holds h join panel_units pu on pu.id = h.\"panelId\" where pu.\"serialNo\"='12579M001' and h.status='ACTIVE') + (select count(*) from ncrs n join panel_units pu on pu.id = n.\"panelId\" where pu.\"serialNo\"='12579M001' and n.status::text not in ('CLOSED','CANCELLED'))")" "0"
+is "the operator account of the tablet scene is active" \
+  "$(sql "select count(*) from users where email like 'operator1@%' and \"isActive\"")" "1"
+is "order WO-12579-002 has an open material shortage (readiness gate)" \
+  "$(sql "select case when count(*) > 0 then 'open' else 'none' end from shortage_items s join production_orders o on o.id = s.\"productionOrderId\" where o.\"orderNo\"='WO-12579-002' and s.status::text not in ('RESOLVED','CLOSED','CANCELLED')")" "open"
+is "job 12571 is open (job journey)" \
+  "$(sql "select case when count(*) > 0 then 'open' else 'none' end from production_orders where \"jobNo\"='12571' and status not in ('CLOSED','COMPLETED','CANCELLED')")" "open"
+is "factory acceptance FAT-0066 is in progress" "$(sql "select status from fat_events where \"fatNo\"='FAT-0066'")" "IN_PROGRESS"
+is "engineering change ECN-0031 is approved" "$(sql "select status from ecns where \"ecnNo\"='ECN-0031'")" "APPROVED"
+is "panel 26-04717 is shipped (genealogy and data book)" "$(sql "select status from panel_units where \"serialNo\"='26-04717'")" "SHIPPED"
+
+down="$(sql "select to_char((d.\"startAt\" at time zone 'UTC') at time zone '$PLANT_TZ', 'YYYY-MM-DD HH24:MI') from machine_downtimes d join machines m on m.id = d.\"machineId\" where m.code='CU-BND-01' and d.\"endAt\" is null order by d.\"startAt\" desc limit 1")"
+if [ -z "$down" ]; then bad "the bending machine CU-BND-01 has no open breakdown"
+elif [ "$down" = "$(TZ=$PLANT_TZ date +%F) 08:35" ]; then ok "the bending machine CU-BND-01 has been down since 08:35 today"
+else note "the bending machine CU-BND-01 is down since $down, not 08:35 today: say that hour in the demo"; fi
+
+echo
+if [ "$fail" -eq 0 ]; then
+  printf '\033[32mREADY\033[0m: %s passed, %s to note. No data reload is needed.\n' "$pass" "$warn"
+else
+  printf '\033[31mNOT READY\033[0m: %s failed, %s passed, %s to note.\n' "$fail" "$pass" "$warn"
+fi
+echo
+[ "$fail" -eq 0 ]
