@@ -14,7 +14,7 @@ import {
   Package, Building2, Camera, Archive, CalendarClock, Cable, Map,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
   ChartGantt, Tablet, Workflow, SlidersHorizontal, KeyRound, Box, Activity, Inbox, Grip, FilePlus2,
-  Radar, CalendarRange, Hammer, ShieldCheck, Settings2,
+  Radar, CalendarRange, Hammer, ShieldCheck, Settings2, LineChart,
 } from 'lucide-react';
 
 export interface QuickAction {
@@ -96,6 +96,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     { label: 'Test bay', href: '/test', icon: FlaskConical, tone: 'text-cyan-600' },
     { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck, tone: 'text-emerald-600' },
     { label: 'Quality control centre', href: '/quality', icon: ShieldAlert, tone: 'text-rose-600' },
+    { label: 'Quality analysis', href: '/quality/analytics', icon: LineChart, tone: 'text-emerald-600' },
     { label: 'Checkpoints', href: '/data/checkpoint-definitions', icon: ListChecks, tone: 'text-teal-600' },
     { label: 'Inspection & test plans', href: '/data/itps', icon: ClipboardCheck, tone: 'text-teal-700' },
     { label: 'Test plans', href: '/data/test-plans', icon: TestTube2, tone: 'text-cyan-600' },

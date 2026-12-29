@@ -261,6 +261,10 @@ export class FloorService {
       if (!unit) throw new NotFoundException(`No CT tagged ${body.code}; the warehouse prints a unique tag for each CT (Q9)`);
       const used = await this.prisma.ctRecord.findFirst({ where: { inventoryUnitId: unit.id, panelId: { not: panelId } } });
       if (used) throw new ConflictException(`CT ${body.code} is already recorded in another unit`);
+      // Nothing on hold is fitted: the tag itself, or its item (BR-12).
+      const held = await this.core.materialHold(factoryId, unit);
+      if (held) throw new ConflictException(say`CT ${body.code} is on hold (${held.holdNo}): it cannot be fitted until quality releases it`);
+      if (['QUARANTINE', 'REJECTED', 'SCRAPPED'].includes(unit.status) || ['PENDING', 'FAILED'].includes(unit.iqcStatus)) throw new ConflictException(say`CT ${body.code} has not been released by incoming inspection`);
       inventoryUnitId = unit.id;
       // The tagged CT is consumed by this unit: it can no longer be picked for another one.
       await this.prisma.inventoryUnit.update({ where: { id: unit.id }, data: { status: 'INSTALLED', remainingQty: '0' } });

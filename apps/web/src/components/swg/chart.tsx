@@ -31,5 +31,7 @@ export function Chart({ option, height = 240 }: { option: EChartsOption; height?
     xAxis: Array.isArray(option.xAxis) ? option.xAxis : option.xAxis ? { ...axis, ...(option.xAxis as object) } : undefined,
     yAxis: Array.isArray(option.yAxis) ? option.yAxis : option.yAxis ? { ...axis, ...(option.yAxis as object) } : undefined,
   } as EChartsOption;
-  return <ReactECharts option={merged} style={{ height, width: '100%' }} notMerge lazyUpdate />;
+  // A chart is drawn left to right in every language: on a right-to-left page the canvas would
+  // otherwise put the sign of a number after it ("10%-").
+  return <div dir="ltr"><ReactECharts option={merged} style={{ height, width: '100%' }} notMerge lazyUpdate /></div>;
 }

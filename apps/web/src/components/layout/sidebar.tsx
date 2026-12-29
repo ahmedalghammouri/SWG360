@@ -9,7 +9,7 @@ import {
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  Factory, Activity, ChartGantt, Tablet, Workflow, Database, Box, Inbox, Route } from 'lucide-react';
+  Factory, Activity, ChartGantt, Tablet, Workflow, Database, Box, Inbox, Route, LineChart } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -88,6 +88,7 @@ const navItems: NavItem[] = [
   { label: 'Test bay', href: '/test', icon: FlaskConical },
   { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck },
   { label: 'Quality control centre', href: '/quality', icon: ShieldAlert, dynamicKey: 'openNcrs', badgeVariant: 'destructive' },
+  { label: 'Quality analysis', href: '/quality/analytics', icon: LineChart },
   { section: S.trace.key, label: S.trace.key, icon: S.trace.icon },
   { label: 'Genealogy', href: '/genealogy', icon: Workflow },
   { label: 'Trace search', href: '/trace', icon: GitBranch },

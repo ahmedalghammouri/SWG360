@@ -253,8 +253,14 @@ export class QualityService {
 
   // ═════════════════════════════════════════════════════════ NCR
 
+  /**
+   * The NCR itself, for a workflow that has already checked its actor: a
+   * third failed torque, a failed inspection, a failed test, a confirmed
+   * camera finding. The person at the station raises it by doing their own
+   * job, so no quality permission is asked of them here (PX-14, BR-12).
+   * A person who raises one by hand comes through raiseNcr, which checks.
+   */
   async openNcr(user: Actor, input: OpenNcrInput) {
-    requirePermission(user, 'quality:write');
     const factoryId = factoryOf(user);
     if (!input.title) throw new BadRequestException(word('Say what is wrong in the title'));
     let ncr;
@@ -385,7 +391,7 @@ export class QualityService {
   }
 
   /** Close: verified, signed, holds linked to the NCR released. */
-  async closeNcr(user: Actor, id: string, body: { pin?: string; note?: string }) {
+  async closeNcr(user: Actor, id: string, body: { pin?: string; note?: string; costSar?: unknown }) {
     requirePermission(user, 'quality:approve');
     const factoryId = factoryOf(user);
     const ncr = await this.prisma.ncr.findFirst({ where: { id, factoryId }, include: { reworkOrders: true } });
@@ -396,7 +402,9 @@ export class QualityService {
     if (unfinished.length) throw new ConflictException(say`The rework of ${ncr.ncrNo} is not finished (${unfinished.map((r) => r.reworkNo).join(', ')})`);
     await this.core.sign(user, body.pin, 'APPROVED', 'Ncr', ncr.id, { ncr: ncr.ncrNo, close: true }, body.note);
     await this.prisma.reworkOrder.updateMany({ where: { ncrId: id, status: 'DONE' }, data: { status: 'VERIFIED', verifiedById: user.id } });
-    await this.prisma.ncr.update({ where: { id }, data: { status: 'CLOSED', closedById: user.id, closedAt: new Date() } });
+    // What the nonconformance cost beyond the rework and scrap already on record (a customer charge, a return): QA-33.
+    const cost = typeof body.costSar === 'number' && Number.isFinite(body.costSar) && body.costSar >= 0 && body.costSar < 1e9 ? String(Math.round(body.costSar * 100) / 100) : undefined;
+    await this.prisma.ncr.update({ where: { id }, data: { status: 'CLOSED', closedById: user.id, closedAt: new Date(), costSar: cost } });
     const holds = await this.prisma.hold.findMany({ where: { ncrId: id, status: 'ACTIVE' } });
     for (const h of holds) await this.lift(user, h, `${ncr.ncrNo} closed`);
     this.core.emit('swg.ncr.closed', { factoryId, title: `${ncr.ncrNo} closed`, message: ncr.title, link: `/quality/ncr/${ncr.id}` });

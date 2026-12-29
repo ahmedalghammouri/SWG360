@@ -13,6 +13,7 @@ import { fmtDate, humanize, useCrumb, useTx } from '@/lib/swg';
 import { useRefusal } from '@/lib/said';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { SelectMenu } from '@/components/ui/select-menu';
 import { Facts, Loading, Mono, Page, PageHeader, Problems, Section, SignDialog, StatusPill } from '@/components/swg/ui';
@@ -39,12 +40,13 @@ export default function NcrPage() {
   const [sign, setSign] = useState<null | 'disposition' | 'close'>(null);
   const [signErr, setSignErr] = useState<string | null>(null);
   const [reworkNote, setReworkNote] = useState('');
+  const [cost, setCost] = useState('');
   const [dialog, setDialog] = useState<null | 'cancel' | 'capa'>(null);
   const form = useQualityForm();
 
   const classify = useAction((v: { severity?: string; defectCodeId?: string | null }) => api.patch(`/quality/ncr/${id}`, v), { quiet: true, success: tx('Saved') });
   const dispose = useAction((pin: string) => api.post(`/quality/ncr/${id}/disposition`, { disposition: disp, note, instruction: instruction || undefined, capa, pin }), { success: tx('Disposition signed'), quiet: true, onDone: () => setSign(null) });
-  const close = useAction((pin: string) => api.post<{ holdsReleased: number }>(`/quality/ncr/${id}/close`, { pin }), { success: (r) => `${tx('NCR closed')} · ${r.holdsReleased} ${tx('holds released')}`, quiet: true, onDone: () => setSign(null) });
+  const close = useAction((pin: string) => api.post<{ holdsReleased: number }>(`/quality/ncr/${id}/close`, { pin, costSar: cost.trim() && Number(cost) >= 0 ? Number(cost) : undefined }), { success: (r) => `${tx('NCR closed')} · ${r.holdsReleased} ${tx('holds released')}`, quiet: true, onDone: () => setSign(null) });
   const finishRework = useAction((rwId: string) => api.post(`/quality/rework/${rwId}/complete`, { note: reworkNote || undefined }), { success: tx('Rework done, waiting for verification') });
 
   if (q.isLoading) return <Page><Loading /></Page>;
@@ -171,7 +173,15 @@ export default function NcrPage() {
             <Section title={tx('Verify and close')} info={tx('Closing signs the verification and releases every hold this NCR placed.')}>
               {reworkOpen
                 ? <Problems tone="warn" title={tx('Rework is not finished yet')} />
-                : <div className="flex items-center justify-end gap-3"><Button onClick={() => { setSignErr(null); setSign('close'); }}><Check className="w-4 h-4" />{tx('Close NCR')}</Button></div>}
+                : (
+                  <div className="flex flex-wrap items-end justify-end gap-3">
+                    <label className="text-xs text-muted-foreground">
+                      <span className="block mb-1">{tx('Direct cost of this nonconformance, SAR (optional)')}</span>
+                      <Input type="number" min={0} inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0" className="h-9 w-40" />
+                    </label>
+                    <Button onClick={() => { setSignErr(null); setSign('close'); }}><Check className="w-4 h-4" />{tx('Close NCR')}</Button>
+                  </div>
+                )}
             </Section>
           )}
         </div>

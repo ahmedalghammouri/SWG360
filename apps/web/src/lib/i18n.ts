@@ -37,6 +37,7 @@ import arSchedule from '@/locales/ar/schedule.json';
 import arAutoSchedule from '@/locales/ar/autoschedule.json';
 // Report centre: the document, its opening figures and chart titles, the export buttons.
 import arReports from '@/locales/ar/reports.json';
+import arQualityAnalysis from '@/locales/ar/qualityanalysis.json';
 // Engineering changes (ECN: impact review, approval, implementation), in a file of its own for the same reason.
 import arEcn from '@/locales/ar/ecn.json';
 // The tablet without network (kept actions, refusals on replay), in a file of its own for the same reason.
@@ -77,9 +78,9 @@ if (!i18n.isInitialized) {
       },
       ar: {
         common: arCommon, shell: arShell, modules: arModules,
-        apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps, ...arOee.apps },
-        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav, ...arInbox.nav, ...arOee.nav, ...arGuide.nav, ...arNavigation.nav },
-        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arAutoSchedule.swg, ...arReports.swg, ...arEcn.swg, ...arOffline.swg, ...arIntegration.swg, ...arInbox.swg, ...arOee.swg, ...arScreens.swg, ...arInfo.swg, ...arGuide.swg },
+        apps: { ...arApps, ...arAdmin.apps, ...arOrders.apps, ...arQuality.apps, ...arOee.apps, ...arQualityAnalysis.apps },
+        nav: { ...arNav, ...arAdmin.nav, ...arOrders.nav, ...arQuality.nav, ...arEcn.nav, ...arInbox.nav, ...arOee.nav, ...arGuide.nav, ...arNavigation.nav, ...arQualityAnalysis.nav },
+        swg: { ...arSwg, ...arAdmin.swg, ...arOrders.swg, ...arQuality.swg, ...arTablet.swg, ...arDispatch.swg, ...arSchedule.swg, ...arAutoSchedule.swg, ...arReports.swg, ...arQualityAnalysis.swg, ...arEcn.swg, ...arOffline.swg, ...arIntegration.swg, ...arInbox.swg, ...arOee.swg, ...arScreens.swg, ...arInfo.swg, ...arGuide.swg },
       },
     },
     lng: 'en',                 // overridden by LocaleProvider on mount

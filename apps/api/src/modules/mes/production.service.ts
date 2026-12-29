@@ -800,6 +800,9 @@ export class ProductionService {
 
     if (unit.status === 'INSTALLED' || unit.status === 'CONSUMED') return reject('ALREADY_INSTALLED', say`${raw} is already fitted in another panel`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
     if (unit.status === 'ON_HOLD' || unit.holds.length) return reject('ON_HOLD', unit.holds[0] ? say`${raw} is on hold (${unit.holds[0].holdNo})` : say`${raw} is on hold`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
+    // A hold on the item holds every lot and serial of it (BR-12).
+    const held = await this.core.materialHold(factoryId, unit);
+    if (held) return reject('ON_HOLD', say`${unit.item.itemNo} is on hold (${held.holdNo}): no lot or serial of it can be fitted until quality releases it`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
     if (unit.status === 'QUARANTINE' || unit.iqcStatus === 'PENDING' || unit.iqcStatus === 'FAILED') return reject('IQC_PENDING', say`${raw} has not been released by incoming inspection (${word(unit.iqcStatus)})`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
     if (unit.status === 'REJECTED' || unit.status === 'SCRAPPED') return reject('ON_HOLD', say`${raw} is ${word(unit.status.toLowerCase())}`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
     if (unit.expiryDate && unit.expiryDate < new Date()) return reject('EXPIRED_CERT', say`${raw} expired on ${unit.expiryDate.toISOString().slice(0, 10)}`, { inventoryUnitId: unit.id, expectedItemId: line.itemId, lineId: line.id });
