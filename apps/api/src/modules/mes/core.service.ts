@@ -247,6 +247,20 @@ export class MesCore {
     return this.prisma.genealogyEdge.create({ data: { factoryId, parentType, parentId, childType, childId, relation, sourceRef } });
   }
 
+  /**
+   * The hold that keeps a lot or serial out of use: one on the lot or serial
+   * itself, or one on its item. A hold on an item holds every lot and serial
+   * of it, wherever it is asked for: the scan at a station, a tagged CT, a
+   * copper issue (BR-12).
+   */
+  async materialHold(factoryId: string, unit: { id: string; itemId: string }) {
+    return this.prisma.hold.findFirst({
+      where: { factoryId, status: 'ACTIVE', OR: [{ inventoryUnitId: unit.id }, { target: 'ITEM', itemId: unit.itemId }] },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, holdNo: true, target: true, reason: true },
+    });
+  }
+
   async employeeOf(user: Actor) {
     return this.prisma.employee.findFirst({ where: { userId: user.id } });
   }

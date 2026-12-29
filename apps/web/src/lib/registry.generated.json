@@ -12799,6 +12799,18 @@
      "unique": false,
      "default": null,
      "doc": null
+    },
+    {
+     "name": "planRank",
+     "kind": "scalar",
+     "type": "Int",
+     "ref": null,
+     "relField": null,
+     "optional": true,
+     "list": false,
+     "unique": false,
+     "default": null,
+     "doc": "place in the loading sequence a planner approved (auto-schedule); empty = the standard rule"
     }
    ],
    "uniques": [

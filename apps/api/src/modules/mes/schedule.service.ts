@@ -1,9 +1,11 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { say } from '../../common/say';
 import { type Actor, factoryOf, requirePermission, round1 } from './common';
-import { DAY, MIN, WorkCalendar, clockMin, loadJobs, shiftOf, type Job as EngineJob, type JobOp, type LabourPool, type Lane, type ShiftDef } from './schedule.engine';
+import { DAY, MIN, WorkCalendar, clockMin, loadJobs, shiftOf, type EngineOptions, type Job as EngineJob, type JobOp, type LabourPool, type Lane, type ShiftDef } from './schedule.engine';
+import { optimiseSequence, scoreOf, type RuleCode, type SeqOrder, type SeqScore } from './schedule.optimise';
 
 export { WorkCalendar } from './schedule.engine';
 export type { JobOp } from './schedule.engine';
@@ -42,6 +44,26 @@ export interface PlanTask {
   serial: string;
   minutes: number;
   department: string | null;
+  /** why a step still to do starts when it does */
+  why?: StepWhy;
+}
+
+/**
+ * Why a planned step starts when it does: the instants the engine went through
+ * (the step before ends, the step may be asked for, the plant is open, the
+ * station is free) and what the last wait was for.
+ */
+export interface StepWhy {
+  /** the step before ends; for a first step, when the unit may start */
+  ready: string;
+  /** from when the step looked for a station: a planned start, a material date or a hand-over moved it on */
+  asked: string;
+  /** when it would have started had its station been free: later than `asked` over a night, a break or days off */
+  free: string;
+  first: boolean;
+  cause: 'PINNED' | 'PEOPLE' | 'BUSY' | 'CLOSED' | 'DATE' | 'FLOW';
+  /** the units that hold the station while this one waits for it */
+  behind?: string[];
 }
 
 const STATUS_COLOR: Record<PlanTask['status'], string> = {
@@ -50,7 +72,7 @@ const STATUS_COLOR: Record<PlanTask['status'], string> = {
 
 export type OrderRow = Prisma.ProductionOrderGetPayload<{ select: typeof ORDER_SELECT }>;
 const ORDER_SELECT = {
-  id: true, orderNo: true, jobNo: true, itemNo: true, status: true, priority: true, quantity: true,
+  id: true, orderNo: true, jobNo: true, itemNo: true, status: true, priority: true, quantity: true, planRank: true,
   plannedStart: true, plannedEnd: true, fatDate: true, releasedAt: true, materialReadyAt: true, etaPurchased: true, edcSteelParts: true, prepStatus: true, holdReason: true,
   family: { select: { code: true, name: true } },
   salesOrderLine: { select: { salesOrder: { select: { project: { select: { code: true, name: true, customer: { select: { name: true, nameAr: true } } } } } } } },
@@ -130,6 +152,7 @@ export class ScheduleService {
       orders: r.orders,
       load: r.load,
       kpis: r.kpis,
+      sequence: r.sequence,
     };
   }
 
@@ -188,6 +211,125 @@ export class ScheduleService {
     return { id: row.id, orderNo: row.orderNo, plannedStart: row.plannedStart };
   }
 
+  // ───────────────────────────────────────────────────────────── auto-schedule
+
+  /**
+   * Auto-schedule proposal: a better loading sequence of the open work orders,
+   * if there is one, with what it gains. Nothing is saved. Every sequence is
+   * measured by loading the plant with the same engine, the same calendars,
+   * people, stops and pins as the plan on the screen, so the figures shown are
+   * the figures the plan will have once the sequence is approved.
+   */
+  async optimise(user: Actor) {
+    requirePermission(user, 'production:read');
+    const factoryId = factoryOf(user);
+    const started = Date.now();
+    const m = await this.loadModel(factoryId, started);
+    const state = sequenceState(m);
+    const current = orderSequence(m.jobs);
+    const rows = new Map(m.jobs.map((j) => [j.order.id, j.order]));
+    const seqOrders = seqOrdersOf(m.jobs);
+    const r = optimiseSequence(seqOrders, current, (seq) => finishesOf(m, seq), { now: m.now });
+    const place = new Map(current.map((id, i) => [id, i + 1]));
+    const side = (id: string, finish: Map<string, number>) => {
+      const o = rows.get(id)!;
+      const f = finish.get(id) ?? null;
+      const due = dueOf(o) === Number.MAX_SAFE_INTEGER ? null : dueOf(o);
+      return { finish: f ? new Date(f).toISOString() : null, slackDays: f && due ? round1((due - f) / DAY) : null, late: !!(f && due && f > due) };
+    };
+    return {
+      generatedAt: new Date(started).toISOString(),
+      tookMs: Date.now() - started,
+      evaluated: r.evaluated,
+      cutShort: r.cutShort,
+      improved: r.improved,
+      from: r.from,
+      moved: r.moved,
+      mode: state.mode,
+      before: scoreView(r.before),
+      after: scoreView(r.after),
+      rules: r.rules.map((x) => ({ code: x.code, chosen: x.chosen, ...scoreView(x.score) })),
+      sequence: r.sequence,
+      orders: r.sequence.map((id, i) => {
+        const o = rows.get(id)!;
+        const proj = o.salesOrderLine.salesOrder.project;
+        const jobs = m.jobs.filter((j) => j.order.id === id);
+        return {
+          id, orderNo: o.orderNo, jobNo: o.jobNo, status: o.status, priority: o.priority, units: jobs.length, forecast: jobs.every((j) => j.forecast),
+          project: proj.code, customer: proj.customer.name, customerAr: proj.customer.nameAr,
+          due: dueOf(o) === Number.MAX_SAFE_INTEGER ? null : new Date(dueOf(o)).toISOString(),
+          placeBefore: place.get(id)!, placeAfter: i + 1,
+          before: side(id, r.finishBefore), after: side(id, r.finishAfter),
+        };
+      }),
+    };
+  }
+
+  /**
+   * Approve a loading sequence: every open order gets its place, the plan is
+   * loaded in that sequence from now on, and who approved it, when and what it
+   * gained is kept. An order that is not in the list keeps the place the
+   * standard rule gives it.
+   */
+  async applySequence(user: Actor, body: { orderIds?: unknown; from?: unknown }) {
+    requirePermission(user, 'production:write');
+    const factoryId = factoryOf(user);
+    const asked = Array.isArray(body.orderIds) ? [...new Set(body.orderIds.filter((x): x is string => typeof x === 'string'))] : [];
+    if (!asked.length) throw new BadRequestException(say`Give the work orders in the sequence to load them in`);
+    const m = await this.loadModel(factoryId);
+    const current = orderSequence(m.jobs);
+    const open = new Set(current);
+    const kept = asked.filter((id) => open.has(id));
+    if (!kept.length) throw new ConflictException(say`None of these work orders is open any more: run the auto-schedule again`);
+    // An order released since the proposal was made stands where the standard rule puts it, after the ones it follows now.
+    const sequence = [...kept];
+    for (const id of current) {
+      if (sequence.includes(id)) continue;
+      const after = current.slice(0, current.indexOf(id)).reverse().find((x) => sequence.includes(x));
+      sequence.splice(after ? sequence.indexOf(after) + 1 : 0, 0, id);
+    }
+    const seqOrders = seqOrdersOf(m.jobs);
+    const before = scoreOfSequence(m, seqOrders, current);
+    const after = scoreOfSequence(m, seqOrders, sequence);
+    const approved: ApprovedSequence = {
+      at: new Date().toISOString(), byId: user.id, byName: user.name ?? null, orders: sequence.length,
+      from: RULE_CODES.includes(body.from as RuleCode) ? (body.from as RuleCode) : 'CURRENT',
+      before: scoreView(before), after: scoreView(after),
+    };
+    const f = await this.prisma.factory.findUnique({ where: { id: factoryId }, select: { settings: true } });
+    const settings = { ...((f?.settings ?? {}) as Record<string, unknown>) };
+    settings.schedule = { ...((settings.schedule ?? {}) as Record<string, unknown>), sequence: approved };
+    await this.prisma.$transaction([
+      this.prisma.productionOrder.updateMany({ where: { factoryId, planRank: { not: null }, id: { notIn: sequence } }, data: { planRank: null } }),
+      ...sequence.map((id, i) => this.prisma.productionOrder.updateMany({ where: { id, factoryId }, data: { planRank: i + 1 } })),
+      this.prisma.factory.update({ where: { id: factoryId }, data: { settings: settings as Prisma.InputJsonValue } }),
+    ]);
+    await this.prisma.auditLog.create({
+      data: { factoryId, userId: user.id, action: 'SCHEDULE_SEQUENCE', module: 'production', entityType: 'Factory', entityId: factoryId, oldValues: { ...approved.before, sequence: current.map((id) => m.jobs.find((j) => j.order.id === id)!.order.orderNo) }, newValues: { ...approved.after, sequence: sequence.map((id) => m.jobs.find((j) => j.order.id === id)!.order.orderNo) } },
+    }).catch(() => undefined);
+    return { ...approved, mode: 'APPROVED' as const };
+  }
+
+  /** Go back to the standard loading rule: work in hand first, then priority, then due date. */
+  async resetSequence(user: Actor) {
+    requirePermission(user, 'production:write');
+    const factoryId = factoryOf(user);
+    const f = await this.prisma.factory.findUnique({ where: { id: factoryId }, select: { settings: true } });
+    const settings = { ...((f?.settings ?? {}) as Record<string, unknown>) };
+    const schedule = { ...((settings.schedule ?? {}) as Record<string, unknown>) };
+    const was = schedule.sequence ?? null;
+    delete schedule.sequence;
+    settings.schedule = schedule;
+    const [cleared] = await this.prisma.$transaction([
+      this.prisma.productionOrder.updateMany({ where: { factoryId, planRank: { not: null } }, data: { planRank: null } }),
+      this.prisma.factory.update({ where: { id: factoryId }, data: { settings: settings as Prisma.InputJsonValue } }),
+    ]);
+    await this.prisma.auditLog.create({
+      data: { factoryId, userId: user.id, action: 'SCHEDULE_SEQUENCE_RESET', module: 'production', entityType: 'Factory', entityId: factoryId, oldValues: (was ?? {}) as Prisma.InputJsonValue, newValues: { orders: cleared.count } },
+    }).catch(() => undefined);
+    return { mode: 'STANDARD' as const, cleared: cleared.count };
+  }
+
   /** The factory's day-shift calendar and time zone, without planning anything. */
   async calendar(factoryId: string) {
     const [factory, patterns] = await Promise.all([
@@ -205,7 +347,8 @@ export class ScheduleService {
 
   /** The plan as the Gantt shows it: every open and planned unit loaded on the stations at standard times. */
   async compute(factoryId: string, now = Date.now()) {
-    return this.planModel(await this.loadModel(factoryId, now));
+    const m = await this.loadModel(factoryId, now);
+    return { ...this.planModel(m), sequence: sequenceState(m) };
   }
 
   /**
@@ -286,16 +429,17 @@ export class ScheduleService {
         });
       }
     }
-    jobs.sort(byLoadingOrder);
+    jobs.splice(0, jobs.length, ...inLoadingOrder(jobs));
 
     // ── people: who can do the steps that ask for a skill, by the shift they work
-    const labourOn = ((factory?.settings ?? {}) as { schedule?: { labour?: boolean } }).schedule?.labour !== false;
+    const planning = ((factory?.settings ?? {}) as { schedule?: { labour?: boolean; sequence?: ApprovedSequence } }).schedule;
+    const labourOn = planning?.labour !== false;
     const needed = new Set(jobs.flatMap((j) => j.ops.map((o) => o.skill).filter((k): k is string => !!k)));
     const labour = labourOn ? labourPools(needed, capacity.people, cals, now) : new Map<string, LabourPool>();
 
     // ── stations stopped now, or booked to stop: an open breakdown keeps its station closed until it is expected back
     const down = stopsOf(capacity.downs, stations, now, { cal, copperCal }, capacity.typicalDown);
-    return { now, timeZone, cal, copperCal, calFor: cals.calFor, stations, jobs, labour, labourOn, down, extraShifts: cals.extraShifts.map((p) => p.code), overtime: capacity.overtime.length };
+    return { now, timeZone, cal, copperCal, calFor: cals.calFor, stations, jobs, labour, labourOn, down, extraShifts: cals.extraShifts.map((p) => p.code), overtime: capacity.overtime.length, approved: planning?.sequence ?? null };
   }
 
   /** What capacity is read from besides the stations: planned overtime, people and their skills, stops. */
@@ -336,10 +480,8 @@ export class ScheduleService {
     const stageColor = (st: JobOp['stage']) => st.color ?? '#64748b';
     const fmt = (t: number) => new Date(t).toLocaleString('en-GB', { timeZone, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 
-    const lanes = loadJobs<PlanStation, OrderRow>({ now, stations, jobs, calOf: (op) => m.calFor(op.department) }, {
-      closed: m.down.filter((d) => !d.machine).map((d) => ({ stationId: d.id, from: d.from, to: d.to })),
-      labour: m.labour,
-    }, (p) => {
+    const waits: Array<{ task: PlanTask; from: number; to: number }> = [];
+    const lanes = loadJobs<PlanStation, OrderRow>({ now, stations, jobs, calOf: (op) => m.calFor(op.department) }, engineOptions(m), (p) => {
       const { job, op } = p;
       const st = p.station;
       if (!st) return;
@@ -361,13 +503,29 @@ export class ScheduleService {
         });
       } else {
         const status: PlanTask['status'] = job.forecast ? 'forecast' : op.blocked ? 'blocked' : 'planned';
+        const gap = (a: number, b: number) => b - a > MIN;
+        const why: StepWhy = {
+          ready: new Date(p.ready).toISOString(), asked: new Date(p.asked).toISOString(), free: new Date(p.free).toISOString(), first: !p.predecessorId,
+          cause: p.pinned ? 'PINNED' : p.waitedForPeople ? 'PEOPLE' : gap(p.free, p.start) ? 'BUSY' : gap(p.asked, p.free) ? 'CLOSED' : gap(p.ready, p.asked) ? 'DATE' : 'FLOW',
+        };
         tasks.push({
           ...base, statusColor: status === 'blocked' ? STATUS_COLOR.blocked : undefined, status, progress: 0, pinned: p.pinned, late: p.conflict,
-          minutes: op.std,
+          minutes: op.std, why,
           tooltip: `${op.name}\n${job.serial} · ${job.order.orderNo}\n${fmt(p.start)} → ${fmt(p.end)} · ${op.std} min${p.pinned ? '\nPinned by the planner' : ''}${p.waitedForPeople ? '\nWaits for a qualified person on shift' : ''}${op.pin?.employee ? `\n${op.pin.employee}` : ''}${job.forecast ? '\nForecast: order not released yet' : ''}`,
         });
+        if (why.cause === 'BUSY') waits.push({ task: tasks[tasks.length - 1], from: p.free, to: p.start });
       }
     });
+
+    // ── a step that waits for its station: the units that hold the station meanwhile
+    if (waits.length) {
+      const byStation = new Map<string, PlanTask[]>();
+      for (const t of tasks) if (t.status !== 'done') byStation.set(t.resourceId, [...(byStation.get(t.resourceId) ?? []), t]);
+      for (const w of waits) {
+        const others = (byStation.get(w.task.resourceId) ?? []).filter((t) => t.id !== w.task.id && t.jobKey !== w.task.jobKey && +new Date(t.start) < w.to && +new Date(t.end) > w.from);
+        w.task.why!.behind = [...new Set(others.sort((a, b) => a.end.localeCompare(b.end)).map((t) => t.serial))].slice(0, 4);
+      }
+    }
 
     // ── orders: projected finish against the due date
     const jobsByOrder = new Map<string, { order: OrderRow; jobs: Job[] }>();
@@ -455,6 +613,86 @@ export interface PlanModel {
   extraShifts: string[];
   /** planned overtime windows from yesterday on */
   overtime: number;
+  /** the loading sequence a planner approved from the auto-schedule, while orders still carry it */
+  approved: ApprovedSequence | null;
+}
+
+/** Who approved a loading sequence, when, and what the plan gained by it. */
+export interface ApprovedSequence {
+  at: string;
+  byId: string;
+  byName: string | null;
+  orders: number;
+  from: RuleCode;
+  before: ReturnType<typeof scoreView>;
+  after: ReturnType<typeof scoreView>;
+}
+
+const RULE_CODES: RuleCode[] = ['CURRENT', 'EDD', 'PRIORITY_EDD', 'SLACK', 'CRITICAL_RATIO', 'PLAN_SLACK'];
+
+/** What the engine is given besides the stations and the jobs: the stops and the people. */
+export function engineOptions(m: PlanModel): EngineOptions<PlanStation, OrderRow> {
+  return { closed: m.down.filter((d) => !d.machine).map((d) => ({ stationId: d.id, from: d.from, to: d.to })), labour: m.labour };
+}
+
+/** The work orders in the sequence their units are loaded in. */
+export function orderSequence(jobs: Job[]): string[] {
+  return [...new Set(jobs.map((j) => j.order.id))];
+}
+
+/** The jobs loaded in a sequence of orders: the units of one order keep the standard rule among themselves. */
+export function jobsInSequence(jobs: Job[], sequence: string[]): Job[] {
+  const place = new Map(sequence.map((id, i) => [id, i]));
+  const at = (j: Job) => place.get(j.order.id) ?? sequence.length;
+  return [...jobs].sort((a, b) => at(a) - at(b) || byLoadingOrder(a, b));
+}
+
+/** When every order finishes with its units loaded in this sequence. */
+export function finishesOf(m: PlanModel, sequence: string[]): Map<string, number> {
+  const finish = new Map<string, number>();
+  loadJobs<PlanStation, OrderRow>({ now: m.now, stations: m.stations, jobs: jobsInSequence(m.jobs, sequence), calOf: (op) => m.calFor(op.department) }, engineOptions(m), (p) => {
+    if (!p.station) return;
+    const id = p.job.order.id;
+    if (p.end > (finish.get(id) ?? 0)) finish.set(id, p.end);
+  });
+  return finish;
+}
+
+function seqOrdersOf(jobs: Job[]): SeqOrder[] {
+  const by = new Map<string, SeqOrder>();
+  for (const j of jobs) {
+    const due = dueOf(j.order);
+    const cur = by.get(j.order.id) ?? { id: j.order.id, priority: j.order.priority ?? 3, due: due === Number.MAX_SAFE_INTEGER ? null : due, remaining: 0 };
+    cur.remaining += j.ops.filter((o) => o.status !== 'COMPLETED' && o.status !== 'SKIPPED').reduce((a, o) => a + o.std, 0);
+    by.set(j.order.id, cur);
+  }
+  return [...by.values()];
+}
+
+function scoreOfSequence(m: PlanModel, orders: SeqOrder[], sequence: string[]): SeqScore {
+  return scoreOf(orders, finishesOf(m, sequence));
+}
+
+/** A score as the screen and the audit trail read it. */
+function scoreView(s: SeqScore) {
+  return {
+    lateOrders: s.lateOrders, lateDays: round1(s.lateDays), atRisk: s.atRisk,
+    minSlackDays: s.minSlackDays == null ? null : round1(s.minSlackDays),
+    lastFinish: s.lastFinish ? new Date(s.lastFinish).toISOString() : null,
+  };
+}
+
+/** Whether the plan is loaded by the standard rule or in a sequence a planner approved. */
+function sequenceState(m: PlanModel) {
+  const ids = orderSequence(m.jobs);
+  const ranked = ids.filter((id) => m.jobs.find((j) => j.order.id === id)!.order.planRank != null).length;
+  return {
+    mode: ranked ? ('APPROVED' as const) : ('STANDARD' as const),
+    orders: ids.length,
+    /** orders that came after the sequence was approved: the standard rule places them among the others */
+    unranked: ranked ? ids.length - ranked : 0,
+    approved: ranked ? m.approved : null,
+  };
 }
 
 /** Minutes a stop is taken to last while the plant has too few of its own to tell. */
@@ -594,6 +832,26 @@ export function byLoadingOrder(a: Job, b: Job): number {
     dueOf(a.order) - dueOf(b.order) ||
     a.earliest - b.earliest ||
     a.serial.localeCompare(b.serial);
+}
+
+/**
+ * The jobs in the order the engine loads them. With no approved sequence it is
+ * the standard rule. Once a planner approved one (auto-schedule), the orders
+ * that carry a place are loaded in that sequence, and an order without one (it
+ * came later) goes ahead of the first of them the standard rule puts it before.
+ */
+export function inLoadingOrder(jobs: Job[]): Job[] {
+  const standard = [...jobs].sort(byLoadingOrder);
+  const ranked = standard.filter((j) => j.order.planRank != null).sort((a, b) => a.order.planRank! - b.order.planRank! || byLoadingOrder(a, b));
+  if (!ranked.length) return standard;
+  const rest = standard.filter((j) => j.order.planRank == null);
+  const out: Job[] = [];
+  let i = 0;
+  for (const r of ranked) {
+    while (i < rest.length && byLoadingOrder(rest[i], r) < 0) out.push(rest[i++]);
+    out.push(r);
+  }
+  return out.concat(rest.slice(i));
 }
 
 /** The end of the n-th working day from now. */

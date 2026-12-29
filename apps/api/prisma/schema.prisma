@@ -2628,6 +2628,7 @@ model ProductionOrder {
   etaPurchased          DateTime? // ETA of purchased materials (PRIF)
   parentOrderId         String? // rework orders are charged to the parent (Q8)
   readyForShippingAt    DateTime?
+  planRank              Int? // place in the loading sequence a planner approved (auto-schedule); empty = the standard rule
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
   deletedAt             DateTime? // soft delete

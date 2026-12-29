@@ -306,6 +306,7 @@ Table `production_orders`. Work order for one panel type and quantity; released 
 | etaPurchased | DateTime |  | ETA of purchased materials (PRIF) |
 | parentOrderId | String | FK → ProductionOrder | rework orders are charged to the parent (Q8) |
 | readyForShippingAt | DateTime |  |  |
+| planRank | Int |  | place in the loading sequence a planner approved (auto-schedule); empty = the standard rule |
 | *unique* | | factoryId, orderNo | |
 
 ## PanelUnit

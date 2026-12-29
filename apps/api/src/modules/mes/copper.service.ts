@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import type { Department, DowntimeKind, GatePassDirection, MaintenanceKind, OutsourceService, Prisma, ScrapKind, WasteType } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { say } from '../../common/say';
 import { MesCore } from './core.service';
 import { FloorService } from './floor.service';
 import { type Actor, factoryOf, minutesBetween, nextNo, requirePermission, round1, can } from './common';
@@ -207,6 +208,9 @@ export class CopperService {
     if (!unit) throw new NotFoundException(`No copper lot ${body.code}`);
     if (unit.itemId !== w.materialItemId) throw new ConflictException(`Lot ${body.code} is a different copper section than the drawing requires`);
     if (!['AVAILABLE', 'RESERVED', 'ISSUED'].includes(unit.status) || !['PASSED', 'NOT_REQUIRED', 'CONCESSION'].includes(unit.iqcStatus)) throw new ConflictException(`Lot ${body.code} is ${unit.status} / IQC ${unit.iqcStatus}`);
+    // A hold on the lot or on the copper section itself stops the issue (BR-12).
+    const held = await this.core.materialHold(factoryId, unit);
+    if (held) throw new ConflictException(say`Lot ${body.code} is on hold (${held.holdNo}): it cannot be issued until quality releases it`);
     const metres = body.lengthMm / 1000;
     if (Number(unit.remainingQty) < metres) throw new ConflictException(`Lot ${body.code} has only ${unit.remainingQty} m left`);
     const issue = await this.prisma.copperMaterialIssue.create({ data: { factoryId, cwoId: id, inventoryUnitId: unit.id, itemId: unit.itemId, heatNo: unit.heatNo, batchNo: unit.lotNo, barCount: body.barCount ?? 1, lengthMm: body.lengthMm, issuedById: user.id } });

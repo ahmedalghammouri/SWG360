@@ -40,7 +40,8 @@ import { DEFAULT_LAYERS, heatLabel, isDetail, type CamProbe, type Detail, type L
 import {
   AlertsList, AreaCard, CameraCard, Legend, MachineCard, PersonCard, ReplayPersonCard, ReplayUnitCard, Stat, StationCard, TeamCard, UnitCard, fmtDay, fmtTime, setPlantZone,
 } from '@/components/twin/panels';
-import { EventList, ReplayBar } from '@/components/twin/replay-bar';
+import { EventList, FORECAST_SPEEDS, ReplayBar, SPEEDS } from '@/components/twin/replay-bar';
+import { RecordBar, RecordButton, RecordDialog, RecordFrame, useTwinRecorder } from '@/components/twin/record-control';
 import { ForecastCrewCard, ForecastLoad, ForecastPanel, ForecastUnitCard, StationPlan } from '@/components/twin/forecast-panel';
 import { Minimap } from '@/components/twin/minimap';
 import { metres, pathArea, pathLength, dist as ptDist, type Hover, type Measurement } from '@/components/twin/scene/measure';
@@ -78,7 +79,9 @@ function Twin() {
 
   const [picked, setPicked] = useState<TwinPick | null>(null);
   const [view, setView] = useState<TwinView>({ key: 1, mode: 'plant' });
-  const go = useCallback((v: Go) => setView((o) => ({ ...v, key: o.key + 1 }) as TwinView), []);
+  // whether the reader moved the view by hand since it was last framed: a view left alone is framed again when the picture changes shape
+  const moved = useRef(false);
+  const go = useCallback((v: Go) => { moved.current = false; setView((o) => ({ ...v, key: o.key + 1 }) as TwinView); }, []);
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [mode, setMode] = useState<ColorMode>('status');
   const [areaMode, setAreaMode] = useState<AreaMode>('type');
@@ -213,13 +216,46 @@ function Twin() {
     else { setReplayOn(false); setSpeed(FORECAST_SPEED); setTab('forecast'); }
     setForecastOn((x) => !x);
   };
+  // ── a video of what the picture shows: live, a replayed day, or the days ahead
+  const pictureRef = useRef<HTMLDivElement>(null);
+  const rec = useTwinRecorder({
+    picture: pictureRef,
+    onFrame: () => { if (!moved.current) setView((o) => ({ ...o, key: o.key + 1 })); },
+    plant: data?.scene.factory ?? '',
+    zone: data?.shift.timeZone,
+    background: resolvedTheme === 'dark' ? '#0b1220' : '#e8edf2',
+    moment: () => new Date(replaying ? t : Date.now()),
+    info: () => ({
+      plant: (lang === 'ar' && data?.scene.factoryAr) || data?.scene.factory || '',
+      title: tx('Digital twin'),
+      mode: future ? 'forecast' : past ? 'replay' : 'live',
+      modeLabel: future ? (fc?.changes.length ? tx('Scenario') : tx('Forecast')) : past ? tx('Replay') : tx('Live'),
+      day: fmtDay(replaying ? t : Date.now()),
+      time: replaying ? fmtTime(t) : fmtTime(Date.now(), true),
+      progress: replaying && ix ? (t - ix.start) / Math.max(1, ix.end - ix.start) : null,
+      rtl: lang === 'ar',
+    }),
+    timeline: replaying && ix ? {
+      kind: future ? 'forecast' : 'replay',
+      rewind: () => { setPlaying(false); setT(ix.start); },
+      play: () => setPlaying(true),
+      ended: !playing && t >= ix.end - 1,
+      active: ix.active, speed, setSpeed,
+      speeds: future ? FORECAST_SPEEDS : SPEEDS,
+    } : null,
+  });
+
+  const shot = rec.shot;
+  const onUserMove = useCallback(() => { moved.current = true; }, []);
   // what the page lays over the picture: the tool row on top, the legend, replay bar and small plan below
   const insets = useMemo(() => {
     const side = tv ? 24 : 20;
     // seen from above, the plan stands beside the small plan instead of under its corner
     const map = view.mode === 'top' ? 196 : 0;
+    // a video shows none of the page's buttons: the view is framed for the video's own frame, with a little air around it
+    if (shot) return { top: shot.height * 0.08, bottom: shot.height * 0.05, left: shot.width * 0.03, right: shot.width * 0.03 };
     return { top: tv ? 116 : 64, bottom: tv ? 92 : replaying ? 136 : 108, left: side + (lang === 'ar' ? map : 0), right: side + (lang === 'ar' ? 0 : map) };
-  }, [tv, replaying, view.mode, lang]);
+  }, [tv, replaying, view.mode, lang, shot]);
 
   // ── the frame the scene draws
   const jobs = useMemo(() => [...new Set([...jobsOf(data), ...(rq.data && replayOn ? rq.data.units.map((u) => u.jobNo ?? '') : []), ...(play ? play.units.map((u) => u.jobNo ?? u.orderNo) : [])])].filter(Boolean).sort(), [data, rq.data, replayOn, play]);
@@ -423,6 +459,7 @@ function Twin() {
           <div className="flex flex-wrap items-center gap-1.5">
             <HeadBtn active={forecastOn} tone="ahead" onClick={toggleForecast} icon={CalendarClock}>{tx('Forecast')}</HeadBtn>
             <HeadBtn active={replayOn} onClick={toggleReplay} icon={History}>{tx('Replay')}</HeadBtn>
+            <RecordButton rec={rec} />
             {data.scene.canEdit && <HeadBtn active={tab === 'models'} onClick={() => { setTab((x) => (x === 'models' ? 'overview' : 'models')); setMoving(null); setMeasure(null); }} icon={Boxes}>{tx('3D models')}</HeadBtn>}
             {data.scene.canEdit && <HeadBtn onClick={() => { setEditor(true); setWalk(false); setTour(false); setMoving(null); }} icon={PencilRuler}>{tx('Plant layout')}</HeadBtn>}
             <HeadBtn onClick={enterTv} icon={Maximize}>{tx('Wall screen')}</HeadBtn>
@@ -432,12 +469,16 @@ function Twin() {
 
       <div className={cn('flex-1 min-h-0 flex flex-col lg:flex-row', tv ? '' : 'gap-3 px-5 pb-5')}>
         {/* the buttons and panels on the picture stay above the labels drawn in it */}
-        <div className={cn('relative isolate flex-1 min-h-[420px] overflow-hidden bg-muted/30 [&>div.absolute]:z-[60]', !tv && 'rounded-xl border')}>
+        <div ref={pictureRef} className={cn('relative isolate flex-1 min-h-[420px] overflow-hidden [&>div.absolute]:z-[60]', shot ? 'bg-neutral-900' : 'bg-muted/30', !tv && 'rounded-xl border')}>
+          {/* the 3D picture fills the space; while a video is made it stands in a box of the video's shape, so the video shows all of it */}
+          <div style={shot ? { position: 'absolute', left: shot.left, top: shot.top, width: shot.width, height: shot.height } : { position: 'absolute', inset: 0 }}>
           {ready && <PlantScene data={data} frame={frame} slots={lay.data?.slots ?? null} underlay={lay.data?.layout.underlay ?? EMPTY_LINES} dark={dark} lang={lang} picked={picked} onPick={measure || modelTool ? ignore : select}
             models={models} modelPick={modelTool?.tool ?? null}
             measure={measure} onMeasurePoint={addPoint} onMeasureClose={closeShape} onMeasureHover={hoverBus.set}
             view={view} layers={layers} walk={walk} keys={keys} probe={probe} moving={replaying ? null : moving} onMove={(a, s) => moving && move.mutate({ id: moving, area: a, slot: s })}
-            onControl={() => { if (tour) setTour(false); }} insets={insets} labelTop={tv ? 0 : 68} areaMode={areaMode} quality={quality} startDetail={startDetail.current} onDetail={setDetail} />}
+            onControl={() => { if (tour) setTour(false); }} onUserMove={onUserMove} insets={insets} labelTop={tv || shot ? 0 : 68} pixelRatio={shot?.dpr} areaMode={areaMode} quality={quality} startDetail={startDetail.current} onDetail={setDetail} />}
+          </div>
+          <RecordFrame rec={rec} />
 
           {/* top start: find and go */}
           {!tv && (
@@ -453,6 +494,9 @@ function Twin() {
               </select>
             </div>
           )}
+
+          {/* a recording in progress: its time and its stop button. Part of the page, never of the video */}
+          <RecordBar rec={rec} />
 
           {/* top end: state of the view and its tools */}
           <div className="absolute top-3 end-3 flex flex-col items-end gap-1.5">
@@ -726,6 +770,7 @@ function Twin() {
           </aside>
         )}
       </div>
+      <RecordDialog rec={rec} />
     </div>
   );
 }

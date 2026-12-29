@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { HoldType, Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
-import { type Said, type SaidKey, say } from '../../common/say';
+import { named, type Said, type SaidKey, say } from '../../common/say';
 import { type Actor, factoryOf, requirePermission } from './common';
 import { ForecastService } from './forecast.service';
 import { DEPT_LEADER } from './inbox.service';
@@ -11,7 +11,7 @@ import { DEPT_LEADER } from './inbox.service';
 export const PHASES = ['package', 'material', 'release', 'build', 'inspection', 'test', 'fat', 'databook', 'shipping', 'closed'] as const;
 export type Phase = (typeof PHASES)[number];
 export const PHASE_LABEL: Record<Phase, string> = {
-  package: 'Production package', material: 'Material', release: 'Release', build: 'Manufacturing', inspection: 'Integrated inspection',
+  package: 'Production package', material: 'Materials', release: 'Release to production', build: 'Manufacturing', inspection: 'Integrated inspection',
   test: 'Routine test', fat: 'FAT', databook: 'Data book', shipping: 'Shipping', closed: 'Archived',
 };
 const UNIT_PHASES: Phase[] = ['build', 'inspection', 'test', 'fat', 'databook', 'shipping', 'closed'];
@@ -19,6 +19,55 @@ const UNIT_PHASES: Phase[] = ['build', 'inspection', 'test', 'fat', 'databook', 
 /** Stages that are not manufacturing: the inspection, the test, the FAT and the packing each have their own phase. */
 const STAGE_PHASE: Record<string, Phase> = { IQI: 'inspection', TEST: 'test', FAT: 'fat', PACK: 'shipping' };
 const DONE_OP = ['COMPLETED', 'SKIPPED'];
+
+/** A shipped unit, as far as the time it took is concerned. */
+export interface FinishedUnit {
+  shippedAt: Date | null;
+  productionOrder: { releasedAt: Date | null; packageApprovedAt: Date | null };
+  panelOperations: Array<{ startedAt: Date | null; completedAt: Date | null; stage: { code: string } }>;
+}
+export type CyclePart = 'prepare' | 'queue' | 'build' | 'inspection' | 'test' | 'fat' | 'ship';
+const CYCLE_PARTS: CyclePart[] = ['prepare', 'queue', 'build', 'inspection', 'test', 'fat', 'ship'];
+
+/**
+ * How long shipped units took through each part of the cycle, in calendar
+ * days: the median, so that one unit that waited months does not move the
+ * figure. A part runs from the end of the part before it to its own end, read
+ * from the timestamps of the steps; the last one runs from the end of the FAT
+ * to the shipment (data book, packing and the wait for the truck). A unit
+ * that never met a part (no FAT on its routing) is left out of that part only.
+ */
+export function cycleDurations(finished: FinishedUnit[]): { units: number; total: number | null; parts: Array<{ key: CyclePart; days: number; units: number }> } {
+  const DAY = 86_400_000;
+  const median = (xs: number[]) => { if (!xs.length) return null; const v = [...xs].sort((a, b) => a - b); const m = v.length >> 1; return Math.round((v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) * 10) / 10; };
+  const spans: Record<CyclePart | 'total', number[]> = { prepare: [], queue: [], build: [], inspection: [], test: [], fat: [], ship: [], total: [] };
+  for (const u of finished) {
+    const released = u.productionOrder.releasedAt ? +u.productionOrder.releasedAt : null;
+    const approved = u.productionOrder.packageApprovedAt ? +u.productionOrder.packageApprovedAt : null;
+    const ops = u.panelOperations.filter((x) => x.completedAt);
+    if (!released || !u.shippedAt || !ops.length || +u.shippedAt < released) continue;
+    const phaseOf = (code: string): Phase => STAGE_PHASE[code] ?? 'build';
+    const end = (p: Phase) => { const xs = ops.filter((x) => phaseOf(x.stage.code) === p).map((x) => +x.completedAt!); return xs.length ? Math.max(...xs) : null; };
+    const start = Math.min(...ops.map((x) => +(x.startedAt ?? x.completedAt!)));
+    let last = Math.max(released, start);
+    if (approved && released >= approved) spans.prepare.push((released - approved) / DAY);
+    if (start >= released) spans.queue.push((start - released) / DAY);
+    for (const key of ['build', 'inspection', 'test', 'fat'] as const) {
+      const e = end(key);
+      if (e == null) continue;
+      spans[key].push(Math.max(0, e - last) / DAY);
+      last = Math.max(last, e);
+    }
+    spans.ship.push(Math.max(0, +u.shippedAt - last) / DAY);
+    spans.total.push((+u.shippedAt - released) / DAY);
+  }
+  return {
+    units: spans.total.length,
+    total: median(spans.total),
+    parts: CYCLE_PARTS.flatMap((key) => { const days = median(spans[key]); return days == null ? [] : [{ key, days, units: spans[key].length }]; }),
+  };
+}
+
 const TESTED: string[] = ['TESTED', 'FAT_PASSED', 'RELEASED_FOR_DISPATCH', 'SHIPPED'];
 const FAT_DONE: string[] = ['FAT_PASSED', 'RELEASED_FOR_DISPATCH', 'SHIPPED'];
 
@@ -34,16 +83,26 @@ export interface Gate {
   waitsOn: string;
   /** named people, where the records name them */
   people: string[];
+  /** the same people by their Arabic name, where the record has one */
+  peopleAr: string[];
   since: string | null;
   link: string | null;
   /** a stop rather than work in progress: a hold, an NCR, a shortage without ETA */
   blocked: boolean;
 }
 
-const gate = (key: string, said: Said, waitsOn: string, o: { people?: Array<string | null | undefined>; since?: Date | null; link?: string | null; blocked?: boolean } = {}): Gate => ({
-  key, label: said.message, i18n: said.i18n, waitsOn, people: [...new Set((o.people ?? []).filter((p): p is string => !!p))],
-  since: o.since ? o.since.toISOString() : null, link: o.link ?? null, blocked: !!o.blocked,
-});
+type Who = { name: string; nameAr?: string | null } | string | null | undefined;
+const gate = (key: string, said: Said, waitsOn: string, o: { people?: Who[]; since?: Date | null; link?: string | null; blocked?: boolean } = {}): Gate => {
+  const people = new Map<string, string>();
+  for (const p of o.people ?? []) {
+    const name = typeof p === 'string' ? p : p?.name;
+    if (name && !people.has(name)) people.set(name, (typeof p === 'string' ? null : p?.nameAr) || name);
+  }
+  return {
+    key, label: said.message, i18n: said.i18n, waitsOn, people: [...people.keys()], peopleAr: [...people.values()],
+    since: o.since ? o.since.toISOString() : null, link: o.link ?? null, blocked: !!o.blocked,
+  };
+};
 
 const person = { select: { name: true, nameAr: true } } as const;
 
@@ -202,6 +261,104 @@ export class JourneyService {
     };
   }
 
+  // ═════════════════════════════════════════════════════════ the cycle of the plant
+
+  /**
+   * The work cycle from the production package to the archived record, with
+   * what stands at each phase now: orders before release, units after it, the
+   * role each one waits on and how long it has waited. Beside it, how long the
+   * units shipped in the last 90 days took through each part of the cycle.
+   * Built from the same gates as the journey of one job.
+   */
+  async cycle(user: Actor) {
+    requirePermission(user, 'production:read');
+    const factoryId = factoryOf(user);
+    const now = Date.now();
+    const DAY = 86_400_000;
+    const [orders, shipped30, finished] = await Promise.all([
+      this.prisma.productionOrder.findMany({
+        where: { factoryId, deletedAt: null, status: { notIn: ['CLOSED', 'CANCELLED'] }, OR: [{ panelUnits: { none: {} } }, { panelUnits: { some: { archivedAt: null } } }] },
+        include: { ...ORDER_INCLUDE, prif: { select: { title: true } } }, orderBy: [{ plannedEnd: 'asc' }, { orderNo: 'asc' }], take: 400,
+      }),
+      this.prisma.panelUnit.count({ where: { factoryId, shippedAt: { gte: new Date(now - 30 * DAY) } } }),
+      this.prisma.panelUnit.findMany({
+        where: { factoryId, shippedAt: { gte: new Date(now - 90 * DAY) } },
+        select: {
+          shippedAt: true,
+          productionOrder: { select: { releasedAt: true, packageApprovedAt: true } },
+          panelOperations: { where: { completedAt: { not: null } }, select: { startedAt: true, completedAt: true, stage: { select: { code: true } } } },
+        },
+        orderBy: { shippedAt: 'desc' }, take: 500,
+      }),
+    ]);
+    const fc = await this.forecastOf(factoryId);
+
+    type Item = {
+      kind: 'order' | 'unit'; id: string; orderId: string; orderNo: string; jobNo: string | null; serialNo: string | null; family: string; customer: string | null; customerAr: string | null;
+      stage: { code: string; name: string; nameAr: string | null } | null; progress: number; late: boolean; plannedEnd: string | null; gate: Gate;
+    };
+    const at = new Map<Phase, Item[]>(PHASES.map((p) => [p, []]));
+    const stageOrder = new Map<string, number>();
+    const jobs = new Map<string, { title: string | null; units: number; progress: number }>();
+    let lateOrders = 0;
+    for (const o of orders) {
+      const b = this.order(o as unknown as OrderRow, fc, now);
+      const customer = o.salesOrderLine.salesOrder.project.customer;
+      const base = { orderId: o.id, orderNo: o.orderNo, jobNo: o.jobNo, family: o.family.code, customer: customer?.name ?? null, customerAr: customer?.nameAr ?? null, late: b.late, plannedEnd: b.plannedEnd };
+      if (b.late) lateOrders++;
+      for (const u of o.panelUnits) for (const op of u.panelOperations) stageOrder.set(op.stage.code, op.stage.sortOrder);
+      const live = b.units.filter((u) => u.phase !== 'closed');
+      if (!live.length) {
+        // before release an order stands at the first of its three opening phases that is not done
+        if (b.units.length) continue;
+        const phase = (['package', 'material', 'release'] as const).find((k) => b.phases.find((x) => x.key === k)?.state !== 'done') ?? 'release';
+        at.get(phase)!.push({ kind: 'order', id: o.id, serialNo: null, stage: null, progress: 0, gate: b.gate, ...base });
+        continue;
+      }
+      for (const u of live) at.get(u.phase)!.push({ kind: 'unit', id: u.id, serialNo: u.serialNo, stage: u.currentStage, progress: u.progress, gate: u.gate, ...base });
+      if (o.jobNo) {
+        const j = jobs.get(o.jobNo) ?? { title: o.prif?.title ?? null, units: 0, progress: 0 };
+        j.units += live.length;
+        j.progress += live.reduce((a, u) => a + u.progress, 0);
+        jobs.set(o.jobNo, j);
+      }
+    }
+
+    const since = (i: Item) => (i.gate.since ? Date.parse(i.gate.since) : now);
+    const phases = PHASES.filter((p) => p !== 'closed').map((key) => {
+      const items = at.get(key)!.sort((a, b) => Number(b.gate.blocked) - Number(a.gate.blocked) || since(a) - since(b));
+      const roles = new Map<string, number>();
+      for (const i of items) roles.set(i.gate.waitsOn, (roles.get(i.gate.waitsOn) ?? 0) + 1);
+      const stages = new Map<string, { code: string; name: string; nameAr: string | null; units: number }>();
+      for (const i of items) if (i.stage) stages.set(i.stage.code, { ...i.stage, units: (stages.get(i.stage.code)?.units ?? 0) + 1 });
+      return {
+        key, label: PHASE_LABEL[key], of: (UNIT_PHASES.includes(key) ? 'units' : 'orders') as 'units' | 'orders',
+        count: items.length, orders: new Set(items.map((i) => i.orderId)).size, blocked: items.filter((i) => i.gate.blocked).length,
+        waitsOn: [...roles.entries()].map(([role, count]) => ({ role, count })).sort((a, b) => b.count - a.count),
+        oldestSince: items.length ? new Date(Math.min(...items.map(since))).toISOString() : null,
+        stages: [...stages.values()].sort((a, b) => (stageOrder.get(a.code) ?? 0) - (stageOrder.get(b.code) ?? 0)),
+        items: items.slice(0, 60),
+      };
+    });
+
+    // a job to follow: the one nearest the middle of its cycle
+    const follow = [...jobs.entries()]
+      .map(([jobNo, j]) => ({ jobNo, title: j.title, units: j.units, progress: Math.round(j.progress / j.units) }))
+      .sort((a, b) => Math.abs(a.progress - 50) - Math.abs(b.progress - 50))[0] ?? null;
+
+    const all = [...at.values()].flat();
+    return {
+      generatedAt: new Date(now).toISOString(),
+      totals: {
+        orders: orders.length, ordersWaiting: all.filter((i) => i.kind === 'order').length, units: all.filter((i) => i.kind === 'unit').length,
+        blocked: all.filter((i) => i.gate.blocked).length, lateOrders, shipped30,
+      },
+      phases,
+      durations: cycleDurations(finished),
+      follow,
+    };
+  }
+
   // ═════════════════════════════════════════════════════════ one order
 
   private order(o: OrderRow, fc: { orders: Map<string, ForecastPick>; units: Map<string, ForecastPick> } | null, now: number) {
@@ -257,7 +414,7 @@ export class JourneyService {
     if (o.status === 'CANCELLED') return gate('cancelled', say`Cancelled`, 'Nobody', { since: o.updatedAt });
     if (o.holds.length) {
       const h = o.holds[0];
-      return gate('hold', say`On hold: ${h.reason}`, HOLD_OWNER[h.type], { people: [h.placedBy?.name], since: h.createdAt, link: `/orders?id=${o.id}`, blocked: true });
+      return gate('hold', say`On hold: ${h.reason}`, HOLD_OWNER[h.type], { people: [h.placedBy], since: h.createdAt, link: `/orders?id=${o.id}`, blocked: true });
     }
     if (!released && o.status !== 'COMPLETED' && o.status !== 'CLOSED') {
       if (o.prepStatus === 'PENDING_PREPARATION') return gate('preparation', say`Waiting for the production package to be built`, 'Planner', { since: o.createdAt, link });
@@ -274,7 +431,7 @@ export class JourneyService {
         const critical = o.shortageItems.filter((s) => s.status === 'CRITICAL' || s.status === 'OPEN');
         const eta = o.shortageItems.map((s) => s.eta).filter((d): d is Date => !!d).sort((a, b) => +b - +a)[0];
         return gate('shortage', critical.length ? say`${o.shortageItems.length} material shortage(s) without replenishment` : say`${o.shortageItems.length} material shortage(s), expected ${eta ? eta.toISOString().slice(0, 10) : '?'}`, 'Material planner', {
-          people: o.shortageItems.map((s) => s.owner?.name), since: o.shortageItems[0].createdAt, link, blocked: critical.length > 0,
+          people: o.shortageItems.map((s) => s.owner), since: o.shortageItems[0].createdAt, link, blocked: critical.length > 0,
         });
       }
       if (o.status === 'RELEASE_BLOCKED') return gate('release-blocked', say`Release blocked by the release gate`, 'Planner', { since: o.updatedAt, link: `/orders?id=${o.id}`, blocked: true });
@@ -353,30 +510,30 @@ export class JourneyService {
 
     if (phase === 'build' || phase === 'inspection' || phase === 'test') {
       const approval = ops.find((x) => x.approvalStatus === 'PENDING');
-      if (approval) return gate('stage-approval', say`${approval.clientStep ?? String(approval.opNo)} ${approval.name} waits for approval`, DEPT_LEADER[approval.department ?? ''] ?? 'Department leader', { since: approval.completedAt ?? approval.updatedAt, link: '/approvals' });
+      if (approval) return gate('stage-approval', say`${approval.clientStep ?? String(approval.opNo)} ${named(approval.name, approval.nameAr)} waits for approval`, DEPT_LEADER[approval.department ?? ''] ?? 'Department leader', { since: approval.completedAt ?? approval.updatedAt, link: '/approvals' });
       const iqi = u.inspections[0];
       if (iqi) return gate('iqi-approval', say`${iqi.inspectionNo} waits for the Quality supervisor`, 'Quality supervisor', { since: iqi.completedAt, link: `/iqi?id=${iqi.id}` });
       const point = ops.find((x) => x.isHoldPoint && !x.verifiedById && (x.status === 'IN_PROGRESS' || x.status === 'PAUSED'));
-      if (point) return gate('hold-point', say`Hold point ${point.opNo} ${point.name} waits for QC`, 'QC inspector', { since: point.startedAt, link: traveler });
+      if (point) return gate('hold-point', say`Hold point ${point.opNo} ${named(point.name, point.nameAr)} waits for QC`, 'QC inspector', { since: point.startedAt, link: traveler });
       const started = ops.some((x) => x.startedAt);
       if (!started && !u.customerTagAt && o.family.requiresCustomerTag && o.status !== 'COMPLETED') return gate('customer-tag', say`Quality to add the customer tag before the unit starts`, 'QC inspector', { since: o.releasedAt, link: '/iqi' });
       const working = ops.filter((x) => x.status === 'IN_PROGRESS' || x.status === 'PAUSED');
       if (working.length) {
         const w = working[0];
-        return gate('working', working.length > 1 ? say`${working.length} steps in work, ${w.opNo} ${w.name} first` : say`${w.opNo} ${w.name} in work`, phase === 'test' ? 'Test engineer' : phase === 'inspection' ? 'QC inspector' : 'Operator', {
-          people: working.flatMap((x) => [x.performedBy?.name, ...x.taskAssignments.map((a) => a.employee?.name ?? a.team?.name)]), since: w.startedAt, link: traveler,
+        return gate('working', working.length > 1 ? say`${working.length} steps in work, ${w.opNo} ${named(w.name, w.nameAr)} first` : say`${w.opNo} ${named(w.name, w.nameAr)} in work`, phase === 'test' ? 'Test engineer' : phase === 'inspection' ? 'QC inspector' : 'Operator', {
+          people: working.flatMap((x) => [x.performedBy, ...x.taskAssignments.map((a) => a.employee ?? a.team)]), since: w.startedAt, link: traveler,
         });
       }
       const ready = ops.filter((x) => x.status === 'READY');
       if (ready.length) {
         const r = ready[0];
         const who = phase === 'test' ? 'Test engineer' : phase === 'inspection' ? 'QC inspector' : ready.some((x) => x.taskAssignments.length) ? 'Operator' : 'Production supervisor';
-        return gate('ready', ready.length > 1 ? say`${ready.length} steps ready to start, ${r.opNo} ${r.name} first` : say`${r.opNo} ${r.name} ready to start`, who, {
-          people: ready.flatMap((x) => x.taskAssignments.map((a) => a.employee?.name ?? a.team?.name)), since: r.updatedAt, link: traveler,
+        return gate('ready', ready.length > 1 ? say`${ready.length} steps ready to start, ${r.opNo} ${named(r.name, r.nameAr)} first` : say`${r.opNo} ${named(r.name, r.nameAr)} ready to start`, who, {
+          people: ready.flatMap((x) => x.taskAssignments.map((a) => a.employee ?? a.team)), since: r.updatedAt, link: traveler,
         });
       }
       const blocked = ops.find((x) => x.status === 'BLOCKED');
-      if (blocked) return gate('blocked', say`${blocked.opNo} ${blocked.name} is blocked`, 'Production supervisor', { since: blocked.updatedAt, link: traveler, blocked: true });
+      if (blocked) return gate('blocked', say`${blocked.opNo} ${named(blocked.name, blocked.nameAr)} is blocked`, 'Production supervisor', { since: blocked.updatedAt, link: traveler, blocked: true });
       return gate('waiting', say`Waiting for the steps before`, 'Production supervisor', { since: u.updatedAt, link: traveler });
     }
     if (phase === 'fat') {

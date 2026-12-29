@@ -1,8 +1,9 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { Actor } from './common';
+import { QualityAnalyticsService } from './quality-analytics.service';
 import { QualityCentreService } from './quality-centre.service';
 import { QualityService } from './quality.service';
 
@@ -17,7 +18,15 @@ type Body_ = Record<string, unknown>;
 @ApiBearerAuth('JWT-auth')
 @Controller('quality')
 export class QualityCentreController {
-  constructor(private readonly svc: QualityCentreService, private readonly quality: QualityService) {}
+  constructor(private readonly svc: QualityCentreService, private readonly quality: QualityService, private readonly analysis: QualityAnalyticsService) {}
+
+  @Get('analytics')
+  @ApiOperation({ summary: 'Quality analysis (QA-31..QA-33): yield, DPMO and sigma level, Pareto and trend, torque capability (Cp, Cpk), cost of poor quality (days=30|60|90|180)' })
+  analytics(@CurrentUser() u: Actor, @Query('days') days?: string) { return this.analysis.analytics(u, { days }); }
+
+  @Put('cost-rates')
+  @ApiOperation({ summary: 'The two rates the cost of poor quality is counted with: an hour of rework, a kilogram of scrapped copper' })
+  costRates(@CurrentUser() u: Actor, @Body() b: Body_) { return this.analysis.saveRates(u, b); }
 
   @Get('centre')
   @ApiOperation({ summary: 'Quality control centre: what waits and for whom, NCRs, holds, hold points, IQC, rework, CAPA, defects (scope=open|closed)' })

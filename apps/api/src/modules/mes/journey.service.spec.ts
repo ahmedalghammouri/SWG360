@@ -1,5 +1,5 @@
 import { departmentOf, type InboxItem, sortInbox } from './inbox.service';
-import { JourneyService } from './journey.service';
+import { cycleDurations, type FinishedUnit, JourneyService } from './journey.service';
 
 // ─────────────────────────────────────────────────────────── inbox helpers
 
@@ -112,5 +112,92 @@ describe('Job journey gates', () => {
     expect(run(order([ahead, behind])).gate.key).toBe('ready');
     const held = unit([op('PCA', 11, 'COMPLETED'), op('IQI', 75, 'COMPLETED'), op('FAT', 80, 'READY')], { id: 'u4', status: 'TESTED', holds: [{ holdNo: 'H-2', type: 'QUALITY', reason: 'Torque', createdAt: T }] });
     expect(run(order([held, behind])).gate).toMatchObject({ key: 'hold', waitsOn: 'Quality manager', blocked: true });
+  });
+});
+
+// ─────────────────────────────────────────────────────────── the work cycle
+
+describe('Work cycle', () => {
+  const day = (n: number) => new Date(+T + n * 86_400_000);
+  const done = (code: string, from: number, to: number) => ({ startedAt: day(from), completedAt: day(to), stage: { code } });
+  const shipped = (over: Partial<FinishedUnit> = {}): FinishedUnit => ({
+    shippedAt: day(12), productionOrder: { releasedAt: day(0), packageApprovedAt: day(-2) },
+    panelOperations: [done('PCA', 1, 3), done('WIRING', 3, 6), done('IQI', 6, 6.5), done('TEST', 6.5, 7), done('FAT', 8, 8.5), done('PACK', 10, 10.5)], ...over,
+  });
+
+  it('measures each part from the end of the part before it', () => {
+    const d = cycleDurations([shipped()]);
+    expect(d.units).toBe(1);
+    expect(d.total).toBe(12);
+    expect(Object.fromEntries(d.parts.map((p) => [p.key, p.days]))).toEqual({ prepare: 2, queue: 1, build: 5, inspection: 0.5, test: 0.5, fat: 1.5, ship: 3.5 });
+    // the parts after release add up to the whole: nothing is counted twice and nothing is lost
+    expect(d.parts.filter((p) => p.key !== 'prepare').reduce((a, p) => a + p.days, 0)).toBe(d.total);
+  });
+
+  it('gives the median, so that one unit that waited months does not move the figure', () => {
+    const slow = shipped({ shippedAt: day(200) });
+    const d = cycleDurations([shipped(), shipped(), slow]);
+    expect(d.total).toBe(12);
+    expect(d.parts.find((p) => p.key === 'ship')?.days).toBe(3.5);
+    // an even number of units: the middle of the two in the middle
+    expect(cycleDurations([shipped(), shipped({ shippedAt: day(14) })]).total).toBe(13);
+  });
+
+  it('leaves a unit out of a part it never met, and counts no unit without a release or a shipment', () => {
+    const noFat = shipped({ panelOperations: [done('PCA', 1, 3), done('IQI', 3, 4), done('PACK', 5, 6)] });
+    const d = cycleDurations([noFat, shipped({ shippedAt: null }), shipped({ productionOrder: { releasedAt: null, packageApprovedAt: null } }), shipped({ panelOperations: [] })]);
+    expect(d.units).toBe(1);
+    expect(d.parts.map((p) => p.key)).toEqual(['prepare', 'queue', 'build', 'inspection', 'ship']);
+    expect(d.parts.find((p) => p.key === 'ship')).toMatchObject({ days: 8, units: 1 });
+    expect(cycleDurations([])).toEqual({ units: 0, total: null, parts: [] });
+  });
+
+  it('a step still open on a shipped unit does not count as finished', () => {
+    const open = shipped({ panelOperations: [done('PCA', 1, 3), { startedAt: day(3), completedAt: null, stage: { code: 'FAT' } }] });
+    expect(cycleDurations([open]).parts.map((p) => p.key)).toEqual(['prepare', 'queue', 'build', 'ship']);
+  });
+
+  it('puts each open order and unit at its phase, the stopped ones first, with who it waits on', async () => {
+    const waiting = order([], { id: 'o-pkg', orderNo: 'WO-1', status: 'PLANNED', prepStatus: 'PACKAGE_REVIEW', packageApprovedAt: null });
+    const short = order([], { id: 'o-short', orderNo: 'WO-2', status: 'PLANNED', prepStatus: 'MATERIAL_SHORT', materialRequests: [{ mrNo: 'MR-S-0001', status: 'PARTIAL', createdAt: T }], shortageItems: [{ status: 'OPEN', eta: null, createdAt: T, owner: null, item: { itemNo: 'X' } }] });
+    const building = unit([op('PCA', 11, 'IN_PROGRESS', { nameAr: 'تجميع الهيكل' }), op('IQI', 75, 'WAITING')], { id: 'u-build', serialNo: 'A1' });
+    const held = unit([op('PCA', 11, 'READY'), op('IQI', 75, 'WAITING')], { id: 'u-held', serialNo: 'A2', holds: [{ holdNo: 'H-9', type: 'QUALITY', reason: 'Torque', createdAt: T }] });
+    const atFat = unit([op('PCA', 11, 'COMPLETED'), op('IQI', 75, 'COMPLETED'), op('FAT', 80, 'READY')], { id: 'u-fat', serialNo: 'B1', status: 'TESTED' });
+    const archived = unit([op('PCA', 11, 'COMPLETED')], { id: 'u-old', serialNo: 'B0', status: 'SHIPPED', archivedAt: T, dossier: { status: 'ARCHIVED', completeness: 100 } });
+    const rows = [waiting, short, order([building, held], { id: 'o-a', orderNo: 'WO-3', jobNo: '100' }), order([atFat, archived], { id: 'o-b', orderNo: 'WO-4', jobNo: '200' })];
+    const prisma = {
+      productionOrder: { findMany: async () => rows },
+      panelUnit: { count: async () => 7, findMany: async () => [shipped()] },
+    };
+    const live = new JourneyService(prisma as never, null as never) as unknown as {
+      forecastOf: () => Promise<null>;
+      cycle: (u: unknown) => Promise<{
+        totals: Record<string, number>; follow: { jobNo: string } | null; durations: { total: number | null };
+        phases: Array<{ key: string; of: string; count: number; blocked: number; waitsOn: Array<{ role: string; count: number }>; stages: Array<{ code: string; units: number }>; items: Array<{ serialNo: string | null; orderNo: string; gate: { key: string; i18n: { vars: Record<string, { ar?: string } | string | number> } } }> }>;
+      }>;
+    };
+    live.forecastOf = async () => null;
+    const out = await live.cycle({ id: 'p', role: 'PLANNER', factoryId: 'f', permissions: ['production:read'] });
+    const at = (key: string) => out.phases.find((p) => p.key === key)!;
+
+    expect(out.phases.map((p) => p.key)).toEqual(['package', 'material', 'release', 'build', 'inspection', 'test', 'fat', 'databook', 'shipping']);
+    expect(out.totals).toMatchObject({ orders: 4, ordersWaiting: 2, units: 3, blocked: 2, shipped30: 7 });
+    expect(at('package')).toMatchObject({ of: 'orders', count: 1, waitsOn: [{ role: 'Production supervisor', count: 1 }] });
+    expect(at('material')).toMatchObject({ of: 'orders', count: 1, blocked: 1 });
+    expect(at('build')).toMatchObject({ of: 'units', count: 2, blocked: 1, stages: [{ code: 'PCA', units: 2 }] });
+    // the stopped unit is listed before the one in work
+    expect(at('build').items.map((i) => i.serialNo)).toEqual(['A2', 'A1']);
+    // the step in work is named in Arabic on an Arabic screen
+    expect(at('build').items[1].gate).toMatchObject({ key: 'working', i18n: { vars: { '2': { ar: 'تجميع الهيكل' } } } });
+    expect(at('fat').items.map((i) => i.serialNo)).toEqual(['B1']);
+    // an archived unit stands nowhere in the cycle
+    expect(out.phases.flatMap((p) => p.items).some((i) => i.serialNo === 'B0')).toBe(false);
+    expect(out.durations.total).toBe(12);
+    expect(['100', '200']).toContain(out.follow?.jobNo);
+  });
+
+  it('is refused without the right to read production', async () => {
+    const svcNoRight = new JourneyService({} as never, null as never);
+    await expect(svcNoRight.cycle({ id: 'x', role: 'OPERATOR', factoryId: 'f', permissions: [] })).rejects.toThrow('Missing permission production:read');
   });
 });

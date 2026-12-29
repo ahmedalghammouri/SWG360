@@ -86,6 +86,8 @@ export interface Gate {
   i18n: SaidKey;
   waitsOn: string;
   people: string[];
+  /** the same people by their Arabic name, where the record has one */
+  peopleAr?: string[];
   since: string | null;
   link: string | null;
   blocked: boolean;
@@ -143,3 +145,6 @@ export interface JobRow {
 }
 
 export const jobHref = (jobNo: string) => `/jobs/${encodeURIComponent(jobNo)}`;
+
+/** The people a gate names, in the language of the screen. */
+export const gatePeople = (gate: Pick<Gate, 'people' | 'peopleAr'>, lang: string): string[] => (lang === 'ar' && gate.peopleAr?.length ? gate.peopleAr : gate.people);

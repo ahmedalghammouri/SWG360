@@ -8,7 +8,7 @@
  */
 import Link from 'next/link';
 import {
-  ArrowRight, CalendarClock, ClipboardList, Factory, FolderKanban, Hand, Info, MapPin, PinOff, Timer, UserRound,
+  ArrowRight, CalendarClock, ClipboardList, Factory, FolderKanban, Hand, Info, Lightbulb, MapPin, PinOff, Timer, UserRound,
 } from 'lucide-react';
 
 import { fmtDate, fmtNum, humanize, useTx } from '@/lib/swg';
@@ -27,6 +27,13 @@ export interface StepTask {
   progress?: number;
   operationId: string | null; unitId: string | null; orderId: string; orderKey?: string; opNo: number; name: string; nameAr: string | null;
   stage: string; stationCode: string; serial: string; minutes: number; department: string | null;
+  /** Why a step still to do starts when it does: the instants the scheduler went through. */
+  why?: StepWhy;
+}
+export interface StepWhy {
+  ready: string; asked: string; free: string; first: boolean;
+  cause: 'PINNED' | 'PEOPLE' | 'BUSY' | 'CLOSED' | 'DATE' | 'FLOW';
+  behind?: string[];
 }
 export interface StepOrder {
   id: string; orderNo: string; jobNo: string | null; forecast: boolean; project: string; projectName: string; customer: string; customerAr: string | null;
@@ -58,6 +65,56 @@ function Block({ title, icon: Icon, children, action }: { title: string; icon: R
       </div>
       {children}
     </section>
+  );
+}
+
+const WHY_SENTENCE: Record<StepWhy['cause'], string> = {
+  FLOW: 'It starts as soon as the step before it ends: its station is free then.',
+  DATE: 'It waits for a date: the planned start of the order, the day its material arrives, or a hand-over time.',
+  CLOSED: 'It waits for the plant to open: the step before it ends at the close of a working day.',
+  BUSY: 'It waits for its station: other units are loaded on it first.',
+  PEOPLE: 'It waits for a qualified person: nobody with the skill it asks for is free on shift before.',
+  PINNED: 'A planner pinned it to this time.',
+};
+
+/** The instants the scheduler went through to place a step, one line each, the last one is the start. */
+function WhyBlock({ t }: { t: StepTask }) {
+  const { tx } = useTx();
+  const w = t.why!;
+  const at = (iso: string) => new Date(iso).getTime();
+  const later = (a: string, b: string) => at(b) - at(a) > 60_000;
+  const rows: Array<{ at: string; label: string; note?: string; last?: boolean }> = [
+    { at: w.ready, label: w.first ? tx('The unit may start') : tx('The step before it ends') },
+  ];
+  if (later(w.ready, w.asked)) rows.push({ at: w.asked, label: tx('It may be asked for'), note: w.first ? tx('Planned start of the order or arrival of its material') : tx('Hand-over time or a booked date') });
+  if (later(w.asked, w.free)) rows.push({ at: w.free, label: tx('The plant is open'), note: tx('After a night, a break or days off') });
+  if (later(w.free, t.start)) {
+    rows.push(w.cause === 'PEOPLE'
+      ? { at: t.start, label: tx('A qualified person is free') }
+      : w.cause === 'PINNED'
+        ? { at: t.start, label: tx('The time the planner pinned') }
+        : { at: t.start, label: tx('{{station}} is free', { station: t.stationCode }), note: w.behind?.length ? tx('Loaded before it: {{units}}', { units: w.behind.join(', ') }) : undefined });
+  }
+  rows[rows.length - 1].last = true;
+  return (
+    <div className="rounded-xl border p-4 space-y-3">
+      <p className="text-sm">{tx(WHY_SENTENCE[w.cause])}</p>
+      <ol className="space-y-0">
+        {rows.map((r, i) => (
+          <li key={i} className="grid grid-cols-[auto_1fr_auto] items-start gap-x-3">
+            <div className="flex flex-col items-center self-stretch">
+              <span className={cn('mt-1 w-2.5 h-2.5 rounded-full border-2', r.last ? 'border-brand-600 bg-brand-600' : 'border-muted-foreground/50 bg-background')} />
+              {i < rows.length - 1 && <span className="flex-1 w-px bg-border my-0.5" />}
+            </div>
+            <div className={cn('min-w-0 pb-3', r.last && 'pb-0')}>
+              <div className={cn('text-sm', r.last && 'font-semibold')}>{r.label}</div>
+              {r.note && <div className="text-[11px] text-muted-foreground"><bdi>{r.note}</bdi></div>}
+            </div>
+            <div className={cn('text-xs tabular-nums text-muted-foreground whitespace-nowrap pt-0.5', r.last && 'text-foreground font-semibold')}>{fmtDate(r.at, true)}</div>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
@@ -134,6 +191,13 @@ export function StepSheet({ task, order, canPlan, onClose, onUnpin, unpinning }:
                   )}
                 </div>
               </Block>
+
+              {/* why then */}
+              {t.why && (
+                <Block title={tx('Why at this time')} icon={Lightbulb}>
+                  <WhyBlock t={t} />
+                </Block>
+              )}
 
               {/* where */}
               <Block title={tx('Where')} icon={MapPin}>

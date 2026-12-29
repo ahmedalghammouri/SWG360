@@ -10,7 +10,7 @@ import Link from 'next/link';
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertOctagon, BadgeCheck, ClipboardCheck, FileSignature, Hand, Inbox, PackageSearch, PauseOctagon, Plus, ShieldAlert, Wrench,
+  AlertOctagon, BadgeCheck, ClipboardCheck, FileSignature, Hand, Inbox, LineChart, PackageSearch, PauseOctagon, Plus, ShieldAlert, Wrench,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
@@ -75,6 +75,7 @@ export default function QualityCentrePage() {
             <div className="flex rounded-lg border p-0.5 text-sm">
               {(['open', 'closed'] as const).map((s) => <button key={s} onClick={() => setScope(s)} className={cn('px-3 py-1 rounded-md', scope === s ? 'bg-brand-600 text-white' : 'text-muted-foreground')}>{s === 'open' ? tx('Open') : tx('Closed')}</button>)}
             </div>
+            <Button variant="outline" asChild data-guide="quality-analysis"><Link href="/quality/analytics"><LineChart className="w-4 h-4" />{tx('Quality analysis')}</Link></Button>
             {can?.capa && <Button variant="outline" onClick={() => setDialog('capa')}><ClipboardCheck className="w-4 h-4" />{tx('Open a CAPA')}</Button>}
             {!!can?.hold.length && <Button variant="outline" onClick={() => setDialog('hold')}><PauseOctagon className="w-4 h-4" />{tx('Place a hold')}</Button>}
             {can?.raise && <Button variant="destructive" onClick={() => setDialog('ncr')}><Plus className="w-4 h-4" />{tx('Raise an NCR')}</Button>}

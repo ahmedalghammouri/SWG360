@@ -7587,6 +7587,14 @@
      "optional": true,
      "unique": false,
      "doc": null
+    },
+    {
+     "name": "planRank",
+     "type": "Int",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "place in the loading sequence a planner approved (auto-schedule); empty = the standard rule"
     }
    ],
    "uniques": [

@@ -14,7 +14,7 @@ import {
   Package, Building2, Camera, Archive, CalendarClock, Cable, Map,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
   ChartGantt, Tablet, Workflow, SlidersHorizontal, KeyRound, Box, Activity, Inbox, Grip, FilePlus2,
-  Radar, CalendarRange, Hammer, ShieldCheck, Settings2,
+  Radar, CalendarRange, Hammer, ShieldCheck, Settings2, LineChart, Waypoints,
 } from 'lucide-react';
 
 export interface QuickAction {
@@ -60,12 +60,13 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     { label: 'OEE', href: '/oee', icon: Activity, tone: 'text-emerald-700' },
     { label: 'KPIs', href: '/kpis', icon: Target, tone: 'text-emerald-600' },
     { label: 'Reports', href: '/reports', icon: FileBarChart, tone: 'text-sky-600' },
-    { label: 'Insights', href: '/insights', icon: Brain, tone: 'text-purple-600' },
+    { label: 'AI centre', href: '/insights', icon: Brain, tone: 'text-purple-600' },
   ]),
   group(C.planning, [
     { label: 'Orders and planning', href: '/orders', icon: ClipboardList, tone: 'text-sky-600' },
     { label: 'Production schedule', href: '/schedule', icon: ChartGantt, tone: 'text-sky-600' },
     { label: 'Production preparation', href: '/preparation', icon: PackageSearch, tone: 'text-sky-700' },
+    { label: 'Work cycle', href: '/cycle', icon: Waypoints, tone: 'text-emerald-700' },
     { label: 'Job journey', href: '/jobs', icon: Route, tone: 'text-indigo-600' },
     { label: 'Engineering changes', href: '/engineering/ecn', icon: GitPullRequest, tone: 'text-fuchsia-600' },
     { label: 'Projects', href: '/data/projects', icon: FolderKanban, tone: 'text-sky-500' },
@@ -96,6 +97,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     { label: 'Test bay', href: '/test', icon: FlaskConical, tone: 'text-cyan-600' },
     { label: 'Factory acceptance', href: '/fat', icon: BadgeCheck, tone: 'text-emerald-600' },
     { label: 'Quality control centre', href: '/quality', icon: ShieldAlert, tone: 'text-rose-600' },
+    { label: 'Quality analysis', href: '/quality/analytics', icon: LineChart, tone: 'text-emerald-600' },
     { label: 'Checkpoints', href: '/data/checkpoint-definitions', icon: ListChecks, tone: 'text-teal-600' },
     { label: 'Inspection & test plans', href: '/data/itps', icon: ClipboardCheck, tone: 'text-teal-700' },
     { label: 'Test plans', href: '/data/test-plans', icon: TestTube2, tone: 'text-cyan-600' },

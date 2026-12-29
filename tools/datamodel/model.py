@@ -527,6 +527,7 @@ MODELS = [
         'materialReadyAt DateTime?', 'readinessOverride Boolean =false', 'readinessOverrideById ref? User', 'readinessNote String?', 'holdReason String?',
         'edcSteelParts DateTime? // expected completion of steel parts (PRIF)', 'etaPurchased DateTime? // ETA of purchased materials (PRIF)',
         'parentOrderId ref? ProductionOrder // rework orders are charged to the parent (Q8)', 'readyForShippingAt DateTime?',
+        'planRank Int? // place in the loading sequence a planner approved (auto-schedule); empty = the standard rule',
     ], uniques=[['factoryId', 'orderNo']], soft=True, indexes=[['status']]),
     MD('PanelUnit', 'panel_units', 'production', 'The digital identity of one switchgear section: serial, ratings, status, location, genealogy root.', [
         'factoryId ref Factory', 'productionOrderId ref ProductionOrder', 'serialNo String', 'tag String // customer tag MDB-03', 'sectionNo Int =1',
