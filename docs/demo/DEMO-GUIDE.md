@@ -36,7 +36,7 @@ Keys while it is on: Alt+N next, Alt+B back, Alt+M fold.
 
 | Tour | What it holds | Size |
 | --- | --- | --- |
-| Focused tour | the eight questions asked after the first demonstration, in the order they were asked: the work cycle from start to end, how work orders are scheduled, auto-scheduling, quality, reports and their export, video export, the AI centre | 9 parts, 38 steps, 56 minutes |
+| Focused tour | the eight questions asked after the first demonstration, in the order of the work: the work cycle from start to end, how work orders are scheduled, auto-scheduling, quality, reports and their export, video export, the AI centre | 9 parts, 38 steps, 56 minutes |
 | Complete tour | the whole system, from the plant map to shipping: the scenario of the first demonstration (version 1.3) with the same additions in their place | 16 parts, 93 steps, 120 minutes |
 
 A browser follows the focused tour unless it was told otherwise. The tour contents (the list

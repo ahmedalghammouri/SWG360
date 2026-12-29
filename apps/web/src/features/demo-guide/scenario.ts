@@ -936,7 +936,7 @@ const FULL: GuideScene[] = numbered([
   v13(11),
 ]);
 
-/** The focused tour: the eight questions asked after the first demonstration, in the order they were asked. */
+/** The focused tour: the eight questions asked after the first demonstration, in the order of the work (a job from its start to its end, then how it is planned, checked, reported, recorded and foreseen), not the order they were asked. */
 const FOCUS: GuideScene[] = numbered([
   {
     minutes: 3, account: null, who: v13(0).who,

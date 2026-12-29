@@ -81,7 +81,7 @@ describe('demo guide scenario', () => {
     expect(FOCUS.scenes.map((s) => s.no)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(FOCUS.steps.length).toBe(38);
     expect(FOCUS.minutes).toBe(56);
-    // the questions, in the order the client asked them: work cycle, scheduling, auto-schedule, quality, reports and export, video, AI
+    // the client's questions in the order of the work, not the order they were asked: work cycle, scheduling, auto-schedule, quality, reports and export, video, AI
     expect(FOCUS.scenes.slice(1, 8).map((s) => s.steps[0].id)).toEqual(['cycle-page', 'schedule', 'auto-open', 'quality', 'reports', 'twin-record', 'ai-briefing']);
     expect(FOCUS.steps[FOCUS.steps.length - 1].label).toBe('8-1');
   });
