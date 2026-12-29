@@ -59,6 +59,18 @@ export class ScheduleController {
   @Post('orders/:id/start')
   @ApiOperation({ summary: 'Move the planned start of an order that has no units yet' })
   moveOrder(@CurrentUser() u: Actor, @Param('id') id: string, @Body() b: Body_) { return this.svc.moveOrder(u, id, b as never); }
+
+  @Post('optimise') @HttpCode(200)
+  @ApiOperation({ summary: 'Auto-schedule proposal: a better loading sequence of the open orders with the gain against the current plan; saves nothing' })
+  optimise(@CurrentUser() u: Actor) { return this.svc.optimise(u); }
+
+  @Put('sequence')
+  @ApiOperation({ summary: 'Approve a loading sequence ({ orderIds: [...] }): the plan loads the orders in that sequence from now on' })
+  applySequence(@CurrentUser() u: Actor, @Body() b: Body_) { return this.svc.applySequence(u, b as never); }
+
+  @Delete('sequence')
+  @ApiOperation({ summary: 'Go back to the standard loading rule (work in hand, priority, due date)' })
+  resetSequence(@CurrentUser() u: Actor) { return this.svc.resetSequence(u); }
 }
 
 @ApiTags('Shop floor')

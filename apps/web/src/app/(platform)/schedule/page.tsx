@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
-  AlertTriangle, CalendarRange, ClipboardList, Clock, Factory, Gauge, Layers, Pin, RefreshCw, Timer, Truck,
+  AlertTriangle, CalendarRange, ClipboardList, Clock, Factory, Gauge, Layers, ListOrdered, Pin, RefreshCw, Route, Timer, Truck, Wand2,
 } from 'lucide-react';
 
 import { api } from '@/services/api.client';
@@ -17,12 +17,13 @@ import { Bar, Empty, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill }
 import { Chart } from '@/components/swg/chart';
 import { FactoryGantt, type FactoryTask, type FactoryZoom } from '@/components/swg/factory-gantt';
 import { CapacityPanel } from '@/components/schedule/capacity-panel';
-import { StepSheet, STEP_STATUS_LABEL } from '@/components/schedule/step-sheet';
+import { StepSheet, STEP_STATUS_LABEL, type StepWhy } from '@/components/schedule/step-sheet';
+import { AutoScheduleDialog, MethodDialog, type SequenceState } from '@/components/schedule/auto-schedule';
 
 interface PlanTask extends FactoryTask {
   jobKey: string; status: 'done' | 'running' | 'paused' | 'blocked' | 'planned' | 'forecast'; pinned: boolean; late: boolean;
   operationId: string | null; unitId: string | null; orderId: string; opNo: number; name: string; nameAr: string | null; stage: string;
-  stationCode: string; serial: string; minutes: number; department: string | null;
+  stationCode: string; serial: string; minutes: number; department: string | null; why?: StepWhy;
 }
 interface PlanOrder {
   id: string; orderNo: string; jobNo: string | null; status: string; priority: number; units: number; forecast: boolean; project: string; projectName: string;
@@ -39,6 +40,7 @@ interface Plan {
   orders: PlanOrder[];
   load: { horizonDays: number; areas: Array<{ area: string; name: string; nameAr: string | null; bookedH: number; capacityH: number; utilization: number; stations: number }>; stations: Array<{ stationId: string; code: string; area: string; bookedH: number; capacityH: number; utilization: number }> };
   kpis: { units: number; forecastUnits: number; openOperations: number; remainingHours: number; lateOrders: number; onTimeOrders: number; pinned: number; conflicts: number; blocked: number; busiestArea: { area: string; name: string; nameAr: string | null; utilization: number } | null; lastFinish: string | null };
+  sequence?: SequenceState;
 }
 
 const STATUS_LABEL = STEP_STATUS_LABEL;
@@ -49,6 +51,8 @@ export default function SchedulePage() {
   const canPlan = has('production:write');
   const [zoom, setZoom] = useState<FactoryZoom>('day');
   const [selected, setSelected] = useState<PlanTask | null>(null);
+  const [auto, setAuto] = useState(false);
+  const [method, setMethod] = useState(false);
 
   const { data, isLoading, refetch, isFetching } = useQuery({
     queryKey: ['schedule'],
@@ -86,6 +90,7 @@ export default function SchedulePage() {
   const k = data.kpis;
   const sel = selected ? data.tasks.find((t) => t.id === selected.id) ?? selected : null;
   const selOrder = sel ? data.orders.find((o) => o.id === sel.orderId) : null;
+  const seq = data.sequence;
 
   return (
     <Page className="max-w-none">
@@ -98,10 +103,37 @@ export default function SchedulePage() {
           <div className="flex items-center gap-2">
             <span className="text-xs text-muted-foreground">{tx('Updated')} {fmtDate(data.generatedAt, true)}</span>
             <Button asChild variant="outline" size="sm" title={tx('Priority, dates, hold and cancel of an order are changed on the planning board')}><Link href="/orders"><ClipboardList className="w-4 h-4" />{tx('Orders and planning')}</Link></Button>
+            <Button variant="outline" size="sm" onClick={() => setMethod(true)}><Route className="w-4 h-4" />{tx('How the plan is built')}</Button>
             <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}><RefreshCw className={cn('w-4 h-4', isFetching && 'animate-spin')} />{tx('Recalculate')}</Button>
+            <Button size="sm" onClick={() => setAuto(true)} data-guide="auto-schedule"><Wand2 className="w-4 h-4" />{tx('Auto-schedule')}</Button>
           </div>
         }
       />
+
+      {seq && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border bg-card px-4 py-2.5 text-sm">
+          <ListOrdered className="w-4 h-4 text-muted-foreground" />
+          <span className="text-muted-foreground">{tx('Loading sequence')}</span>
+          {seq.mode === 'APPROVED' ? (
+            <>
+              <StatusPill tone="good" label={tx('Approved from auto-schedule')} />
+              {seq.approved && (
+                <span className="text-xs text-muted-foreground">
+                  <bdi>{seq.approved.byName ?? '—'}</bdi> · {fmtDate(seq.approved.at, true)} · {tx('late orders {{a}} → {{b}}', { a: seq.approved.before.lateOrders, b: seq.approved.after.lateOrders })}
+                </span>
+              )}
+              {seq.unranked > 0 && <StatusPill tone="warn" label={tx('{{n}} order(s) came after it: placed by the standard rule', { n: seq.unranked })} />}
+            </>
+          ) : (
+            <StatusPill tone="neutral" label={tx('Standard rule: work in hand, priority, due date')} />
+          )}
+          {k.lateOrders > 0 && (
+            <button type="button" onClick={() => setAuto(true)} className="ms-auto text-xs font-medium text-brand-700 dark:text-brand-300 hover:underline underline-offset-2">
+              {tx('{{n}} late order(s): let the scheduler look for a better sequence', { n: k.lateOrders })}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <Kpi label={tx('Units in the plan')} value={fmtNum(k.units + k.forecastUnits)} hint={tx('{{a}} released · {{b}} still to release', { a: k.units, b: k.forecastUnits })} icon={Layers} />
@@ -184,6 +216,8 @@ export default function SchedulePage() {
       <CapacityPanel />
 
       <StepSheet task={sel} order={selOrder} canPlan={canPlan} onClose={() => setSelected(null)} onUnpin={(id) => unpin.mutate(id)} unpinning={unpin.isPending} />
+      <AutoScheduleDialog open={auto} onOpenChange={setAuto} canPlan={canPlan} state={seq} />
+      <MethodDialog open={method} onOpenChange={setMethod} facts={{ stations: data.resources.length, areas: new Set(data.resources.map((r) => r.area)).size, units: k.units, forecastUnits: k.forecastUnits, openOperations: k.openOperations, pinned: k.pinned, state: seq }} />
     </Page>
   );
 }

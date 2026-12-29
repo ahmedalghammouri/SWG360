@@ -5,7 +5,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 import { type Actor, can, factoryOf, requirePermission, round1 } from './common';
 import { DAY, MIN, WorkCalendar, loadJobs, type EngineStation, type Job as EngineJob, type JobOp, type Lane, type WorkPattern } from './schedule.engine';
-import { ScheduleService, byLoadingOrder, horizonOf, loadOf, type Job, type OrderRow, type PlanModel, type PlanStation } from './schedule.service';
+import { ScheduleService, horizonOf, inLoadingOrder, loadOf, type Job, type OrderRow, type PlanModel, type PlanStation } from './schedule.service';
 
 const HOUR = 3_600_000;
 const LIVE = ['RELEASED', 'KITTED', 'IN_ASSEMBLY', 'INSPECTED', 'IN_TEST', 'ON_HOLD', 'TESTED', 'FAT_PASSED', 'RELEASED_FOR_DISPATCH'] as const;
@@ -676,7 +676,8 @@ export class ForecastService {
     // ── units: released units and the units of orders still to be released
     let jobs = w.m.jobs;
     if (sc.extra.length || sc.priority.size) {
-      jobs = [...w.m.jobs, ...sc.extra].map((j) => (sc.priority.has(j.order.id) ? { ...j, order: { ...j.order, priority: sc.priority.get(j.order.id)! } } : j)).sort(byLoadingOrder);
+      // An order whose priority the scenario changes leaves the approved sequence: the standard rule places it by its new priority.
+      jobs = inLoadingOrder([...w.m.jobs, ...sc.extra].map((j) => (sc.priority.has(j.order.id) ? { ...j, order: { ...j.order, priority: sc.priority.get(j.order.id)!, planRank: null } } : j)));
     }
     const why = new Map<string, { t: number; why: Why }>();
     const unitFinish = new Map<string, number>();
@@ -1276,7 +1277,7 @@ export class ForecastService {
         if (!ops.some((o) => o.status !== 'COMPLETED')) continue;
         jobs.push({ key: u.id, unitId: u.id, serial: u.serialNo, tag: u.tag, order: u.productionOrder as unknown as OrderRow, forecast: false, started: true, earliest: T, ops });
       }
-      jobs.sort(byLoadingOrder);
+      jobs.splice(0, jobs.length, ...inLoadingOrder(jobs));
       const unitHolds = new Map<string, Array<{ holdNo: string; reason: string; since: number }>>();
       for (const h of holds) if (+h.createdAt <= T && (!h.releasedAt || +h.releasedAt > T)) unitHolds.set(h.panelId!, [...(unitHolds.get(h.panelId!) ?? []), { holdNo: h.holdNo, reason: h.reason, since: +h.createdAt }]);
       const hist = calibrate(rows, cal, T);
