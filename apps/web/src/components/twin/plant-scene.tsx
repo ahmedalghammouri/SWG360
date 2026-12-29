@@ -71,6 +71,10 @@ export interface SceneProps {
   onMove: (area: string, slot: string) => void;
   /** the user took the camera in hand */
   onControl?: () => void;
+  /** the user moved the view by hand in any way: dragged, turned, or zoomed with the wheel */
+  onUserMove?: () => void;
+  /** pixels drawn for each screen point, when the page needs an exact picture (a video being made); the quality decides otherwise */
+  pixelRatio?: number;
   /** room the page keeps free around the picture for its buttons and panels */
   insets?: Insets;
   /** the height of the band at the top of the picture that the page's row of tools lies over: labels fade out there */
@@ -183,7 +187,7 @@ export default function PlantScene(props: SceneProps) {
   const carried = new Map(teams.filter((t) => t.carrier).map((t) => [t.carrier!, t]));
   const areaLabels = layers.labels && !props.walk;
   return (
-    <Canvas shadows={shadows} gl={{ antialias }} dpr={detail === 'high' ? [1, 1.75] : detail === 'medium' ? [1, 1.25] : 1} camera={{ fov: 42, near: 0.5, far: 1600, position: [0, 120, 130] }} onPointerMissed={() => onPick(null)}
+    <Canvas shadows={shadows} gl={{ antialias }} dpr={props.pixelRatio ?? (detail === 'high' ? [1, 1.75] : detail === 'medium' ? [1, 1.25] : 1)} camera={{ fov: 42, near: 0.5, far: 1600, position: [0, 120, 130] }} onPointerMissed={() => onPick(null)}
       onCreated={({ gl, scene, camera }) => { if (process.env.NODE_ENV !== 'production') Object.assign(window as unknown as Record<string, unknown>, { __twinGl: gl, __twinScene: scene, __twinCamera: camera }); }}>
       <color attach="background" args={[bg]} />
       <fog attach="fog" args={[bg, 260, 640]} />
@@ -332,7 +336,7 @@ function fitBox(camera: THREE.PerspectiveCamera, dir: THREE.Vector3, c: [number,
 /** Walking and running through the plant, in metres a second. */
 export const WALK_SPEED = 4.5, RUN_SPEED = 14;
 
-function Rig({ data, frame, view, walk, keys, probe, picked, onControl, insets = DEFAULT_INSETS }: SceneProps) {
+function Rig({ data, frame, view, walk, keys, probe, picked, onControl, onUserMove, insets = DEFAULT_INSETS }: SceneProps) {
   const ref = useRef<CameraControls>(null);
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const size = useThree((s) => s.size);
@@ -448,5 +452,5 @@ function Rig({ data, frame, view, walk, keys, probe, picked, onControl, insets =
     probe.current = { x: camera.position.x + B.w / 2, z: camera.position.z + B.d / 2, yaw: Math.atan2(dir.x, dir.z), walk };
   });
 
-  return <CameraControls ref={ref} makeDefault minDistance={3} maxDistance={420} maxPolarAngle={Math.PI / 2.08} dollySpeed={0.6} onStart={onControl} />;
+  return <CameraControls ref={ref} makeDefault minDistance={3} maxDistance={420} maxPolarAngle={Math.PI / 2.08} dollySpeed={0.6} onStart={onControl} onControl={onUserMove} />;
 }

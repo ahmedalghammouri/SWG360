@@ -64,9 +64,9 @@ export function eventText(e: Ev, tx: Tx, lang: 'en' | 'ar', areaName: (code: str
 }
 
 /** Plant time played in each second: [seconds, how many, of what]. */
-const SPEEDS: Array<[number, number, 'min/s' | 'h/s']> = [[60, 1, 'min/s'], [300, 5, 'min/s'], [900, 15, 'min/s'], [3600, 1, 'h/s'], [14400, 4, 'h/s']];
+export const SPEEDS: Array<[number, number, 'min/s' | 'h/s']> = [[60, 1, 'min/s'], [300, 5, 'min/s'], [900, 15, 'min/s'], [3600, 1, 'h/s'], [14400, 4, 'h/s']];
 /** The days ahead are many: a working day in a second at the fastest. */
-const FORECAST_SPEEDS: typeof SPEEDS = [[300, 5, 'min/s'], [900, 15, 'min/s'], [3600, 1, 'h/s'], [14400, 4, 'h/s'], [36000, 10, 'h/s']];
+export const FORECAST_SPEEDS: typeof SPEEDS = [[300, 5, 'min/s'], [900, 15, 'min/s'], [3600, 1, 'h/s'], [14400, 4, 'h/s'], [36000, 10, 'h/s']];
 
 export function ReplayBar({ replay, ix, t, setT, playing, setPlaying, speed, setSpeed, setDate, days: nDays, setDays, onLive, onEvent, areaName, loading, forecast }: {
   replay: TwinReplay | ForecastPlay | undefined; ix: ReplayIndex | null; t: number; setT: (t: number) => void; playing: boolean; setPlaying: (p: boolean) => void;
