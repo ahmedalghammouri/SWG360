@@ -2273,6 +2273,17 @@ async function secondDemo() {
   t(['D2-AI', 'UC-094', 'TWIN-12'], 'Delivery forecast of every open order with its risk, and its proof: forecasts made from the past set against what really happened',
     ai.delivery.orders.length > 0 && ai.delivery.orders.every((o) => o.finish && o.risk >= 0 && o.risk <= 100) && proof?.forecasts > 0 && proof.within1 != null,
     `${ai.delivery.orders.length} orders forecast, ${ai.delivery.kpis.late} late, ${ai.delivery.kpis.atRisk} at risk; proof: ${proof?.forecasts ?? 0} past forecasts, ${proof?.within1 ?? '—'}% within one working day (standard times alone ${proof?.standard?.within1 ?? '—'}%)`);
+  // a test booked with the customer after the planned end of its order: the forecast keeps the test on its day, so the
+  // order ends late whatever the plant does, and the AI centre has to say that instead of naming a station to relieve
+  const ahead = must(await P.mgmt.get('/twin/forecast'), 'forecast');
+  const aheadOf = new Map(ahead.orders.map((o) => [o.orderNo, o]));
+  const bookedLate = (o) => ahead.fats.filter((f) => (f.orderIds ?? []).includes(o.id) && o.due && +new Date(f.at) > +new Date(o.due)).sort((x, y) => +new Date(y.at) - +new Date(x.at))[0];
+  const lateLines = [...ai.briefing.filter((x) => x.code === 'LATE_ORDER'), ...ai.recommendations.filter((x) => x.code === 'ORDER_LATE')];
+  const wrong = lateLines.filter((x) => { const o = aheadOf.get(x.vars.orderNo); return !o || (bookedLate(o)?.at ?? null) !== (x.vars.fatAt ?? null); });
+  const named = lateLines.filter((x) => x.vars.fatAt);
+  t(['D2-AI', 'D2-SCHEDULE', 'UC-094'], 'An order that ends late because its FAT is booked after its planned end is told so: the AI centre names the booked test, and names none where that is not the reason',
+    ahead.fats.every((f) => Array.isArray(f.orderIds)) && wrong.length === 0,
+    `${ahead.fats.length} booked test(s) ahead; ${lateLines.length} late-order line(s), ${named.length} name a test booked after the planned end${named.length ? ` (${named[0].vars.orderNo}: ${named[0].vars.fatNo} on ${String(named[0].vars.fatAt).slice(0, 10)}, planned end ${String(named[0].vars.due ?? aheadOf.get(named[0].vars.orderNo)?.due).slice(0, 10)})` : ''}${wrong.length ? `; wrong: ${wrong.map((x) => x.vars.orderNo).join(', ')}` : ''}`);
   const model = ai.quality.model;
   t(['D2-AI', 'UC-096', 'D2-QUALITY'], 'Quality risk of the steps ahead, per unit, from a model whose score against the past is shown with it',
     model.checks > 0 && model.auc > 0.5 && model.brier != null && ai.quality.steps.length > 0 && ai.quality.steps.every((x) => x.p >= 0 && x.p <= 100 && x.serial) && ai.quality.steps.every((x, i) => i === 0 || x.p <= ai.quality.steps[i - 1].p),

@@ -7,7 +7,7 @@
  * its accuracy was measured on the plant's own history.
  */
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, BarChart3, BrainCircuit, CalendarClock, Gauge, ListOrdered, ScanEye, ShieldAlert, Siren } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BarChart3, BrainCircuit, CalendarClock, Gauge, ListOrdered, Scale, ScanEye, ShieldAlert, Siren } from 'lucide-react';
 
 import { fmtDate, fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
@@ -101,10 +101,11 @@ export function useAiWords() {
     const v = b.vars;
     switch (b.code) {
       case 'DELIVERY':
-        if (Number(v.late) > 0) return tx('{{orders}} orders are in the plan: the forecast sees {{onTime}} on time and {{late}} late.', { orders: n(v.orders), onTime: n(v.onTime), late: n(v.late) });
-        if (Number(v.atRisk) > 0) return tx('{{orders}} orders are in the plan: all on time by the forecast, {{atRisk}} with little margin.', { orders: n(v.orders), atRisk: n(v.atRisk) });
-        return tx('{{orders}} orders are in the plan: all on time by the forecast.', { orders: n(v.orders) });
+        if (Number(v.late) > 0) return tx('{{orders}} orders are in the plan: the forecast sees {{onTime}} finished by their planned end and {{late}} after it.', { orders: n(v.orders), onTime: n(v.onTime), late: n(v.late) });
+        if (Number(v.atRisk) > 0) return tx('{{orders}} orders are in the plan: the forecast sees all of them finished by their planned end, {{atRisk}} with little margin.', { orders: n(v.orders), atRisk: n(v.atRisk) });
+        return tx('{{orders}} orders are in the plan: the forecast sees all of them finished by their planned end.', { orders: n(v.orders) });
       case 'LATE_ORDER':
+        if (v.fatAt) return tx('Most pressing: {{orderNo}} is forecast {{lateDays}} days after its planned end, in {{risk}}% of the simulated runs. Its FAT with the customer is booked for {{fatAt}}, after the planned end: one of the two dates has to move, a sequence or a crew does not change it.', { orderNo: s(v.orderNo), lateDays: n(v.lateDays, 1), risk: n(v.risk), fatAt: fmtDate(v.fatAt) });
         return v.stations
           ? tx('Most pressing: {{orderNo}} is forecast {{lateDays}} days after its date, late in {{risk}}% of the simulated runs. It waits longest at {{stations}}.', { orderNo: s(v.orderNo), lateDays: n(v.lateDays, 1), risk: n(v.risk), stations: s(v.stations) })
           : tx('Most pressing: {{orderNo}} is forecast {{lateDays}} days after its date, late in {{risk}}% of the simulated runs.', { orderNo: s(v.orderNo), lateDays: n(v.lateDays, 1), risk: n(v.risk) });
@@ -114,7 +115,7 @@ export function useAiWords() {
           : tx('The limit of the plant is {{stations}} in {{area}}: units wait {{queueHours}} hours there.', { stations: s(v.stations), area: s(v.area), queueHours: n(v.queueHours, 1) });
       case 'SEQUENCE':
         return v.improved
-          ? tx('A better loading sequence exists: late orders go from {{lateBefore}} to {{lateAfter}} and late days from {{daysBefore}} to {{daysAfter}}.', { lateBefore: n(v.lateBefore), lateAfter: n(v.lateAfter), daysBefore: n(v.daysBefore, 1), daysAfter: n(v.daysAfter, 1) })
+          ? tx('Counted by the plan, at standard times and against the FAT date of each order where one is booked, a better loading sequence exists: late orders go from {{lateBefore}} to {{lateAfter}} and late days from {{daysBefore}} to {{daysAfter}}.', { lateBefore: n(v.lateBefore), lateAfter: n(v.lateAfter), daysBefore: n(v.daysBefore, 1), daysAfter: n(v.daysAfter, 1) })
           : tx('The loading sequence in use is the best of the {{evaluated}} the optimiser measured.', { evaluated: n(v.evaluated) });
       case 'QUALITY':
         return v.verdict === 'NOT_CAPABLE'
@@ -137,10 +138,16 @@ export function useAiWords() {
       case 'RESEQUENCE':
         return {
           title: tx('Load the orders in a better sequence'),
-          detail: tx('Late orders go from {{lateBefore}} to {{lateAfter}} and late days from {{daysBefore}} to {{daysAfter}}; {{moved}} orders change place. {{evaluated}} sequences were measured by the scheduling engine itself in {{seconds}} s.', { lateBefore: n(v.lateBefore), lateAfter: n(v.lateAfter), daysBefore: n(v.daysBefore, 1), daysAfter: n(v.daysAfter, 1), moved: n(v.moved), evaluated: n(v.evaluated), seconds: n(v.seconds, 1) }),
+          detail: tx('Counted by the plan at standard times against FAT dates, late orders go from {{lateBefore}} to {{lateAfter}} and late days from {{daysBefore}} to {{daysAfter}}; {{moved}} orders change place. {{evaluated}} sequences were measured by the scheduling engine itself in {{seconds}} s.', { lateBefore: n(v.lateBefore), lateAfter: n(v.lateAfter), daysBefore: n(v.daysBefore, 1), daysAfter: n(v.daysAfter, 1), moved: n(v.moved), evaluated: n(v.evaluated), seconds: n(v.seconds, 1) }),
           action: tx('Open the auto-schedule'),
         };
       case 'ORDER_LATE':
+        if (v.fatAt) return {
+          title: tx('{{orderNo}}: the FAT is booked after the planned end', { orderNo: s(v.orderNo) }),
+          detail: tx('Forecast finish {{finish}} against {{due}}: {{lateDays}} days late, in {{risk}}% of the simulated runs. Its FAT with the customer is booked for {{fatAt}}, after the planned end, so the order cannot end by it: move the planned end or bring the test forward.', { finish: fmtDate(v.finish), due: fmtDate(v.due), lateDays: n(v.lateDays, 1), risk: n(v.risk), fatAt: fmtDate(v.fatAt) })
+            + (v.customer ? ` ${tx('Customer: {{customer}}.', { customer: ar(v.customer, v.customerAr) })}` : ''),
+          action: tx('See it in the forecast'),
+        };
         return {
           title: tx('{{orderNo}} is heading for a late delivery', { orderNo: s(v.orderNo) }),
           detail: (v.stations
@@ -295,6 +302,10 @@ export function AiMethodDialog({ open, onOpenChange, d }: { open: boolean; onOpe
       icon: ListOrdered, title: tx('Sequence optimiser'),
       text: tx('Dispatching rules and a local search propose loading sequences. Each one is measured by the same finite-capacity engine that builds the schedule, with its calendars, crews and material dates, and a sequence is proposed only when it cuts the late days. A planner approves it; nothing changes before that.'),
       proof: d.sequence && <p>{tx('Now: {{evaluated}} sequences measured in {{seconds}} s.', { evaluated: fmtNum(d.sequence.evaluated), seconds: fmtNum(d.sequence.tookMs / 1000, 1) })}</p>,
+    },
+    {
+      icon: Scale, title: tx('Why the plan and the forecast can count differently'),
+      text: tx('The plan loads every order at standard times and measures it against its due date: the FAT date where one is booked, else the planned end. The forecast replays the plant at the pace its own records show, keeps a FAT booked with the customer on its day, and measures every order against its planned end. So an order can be late in one and on time in the other. The plan is what the plant commits to; the forecast is what is most likely to happen, and how right each has been is shown above.'),
     },
     {
       icon: ShieldAlert, title: tx('Quality risk model'),

@@ -383,7 +383,8 @@ export interface ForecastOut {
   /** the group of stations where units wait longest for a free crew; station is the one a crew is added to when that is tried */
   bottleneck: { station: string; stations: string[]; area: string; crews: number; queueHours: number; utilization: number; waiting: number; gain: { unitDays: number; orders: number; lastFinish: string | null } | null } | null;
   waits: Array<{ why: Why | 'queue'; hours: number }>;
-  fats: Array<{ fatNo: string; round: number; at: string; units: number; ready: number; lateDays: number; atRisk: boolean; serials: string[] }>;
+  /** `orderIds`: the orders the test is booked for (the order itself, or the orders of the units it names) */
+  fats: Array<{ fatNo: string; round: number; at: string; units: number; ready: number; lateDays: number; atRisk: boolean; serials: string[]; orderIds: string[] }>;
   assumptions: Assumption[];
   calibration: { operations: number; days: number; factor: number; handoverMin: number; unitSpread: number; holds: number; holdHours: number | null; steps: Array<{ step: string | null; name: string; n: number; factor: number; handoverMin: number }>; pattern: { whole: boolean; runOnMin: number; throughBreak: boolean; steps: number }; margin: { forecasts: number; safePct: number; earlyPct: number } | null; waitMin: number };
   /** what a scenario can be built from, beside the stations, orders and units above */
@@ -1006,7 +1007,9 @@ export class ForecastService {
       const keys = f.units.length ? f.units : jobs.filter((j) => j.order.id === f.orderId).map((j) => j.key);
       const ready = keys.map((k) => base.steps.find((s) => s.key === k && s.kind === 'planned' && s.why === 'fat')?.ready ?? base.steps.find((s) => s.key === k && !!s.stationId && fatStation.has(s.stationId))?.ready ?? null);
       const late = ready.filter((t): t is number => t != null && t > f.at);
-      return { fatNo: f.fatNo, round: f.round, at: iso(f.at), units: keys.length, ready: ready.filter((t) => t != null && t <= f.at).length, lateDays: late.length ? round1((Math.max(...late) - f.at) / DAY) : 0, atRisk: late.length > 0, serials: keys.map((k) => w.units.get(k)?.serial ?? jobs.find((j) => j.key === k)?.serial ?? '').filter(Boolean) };
+      const owners = new Set<string>(f.orderId ? [f.orderId] : []);
+      for (const k of keys) { const o = jobs.find((j) => j.key === k)?.order.id; if (o) owners.add(o); }
+      return { fatNo: f.fatNo, round: f.round, at: iso(f.at), units: keys.length, ready: ready.filter((t) => t != null && t <= f.at).length, lateDays: late.length ? round1((Math.max(...late) - f.at) / DAY) : 0, atRisk: late.length > 0, serials: keys.map((k) => w.units.get(k)?.serial ?? jobs.find((j) => j.key === k)?.serial ?? '').filter(Boolean), orderIds: [...owners] };
     });
 
     // ── what the forecast took for granted

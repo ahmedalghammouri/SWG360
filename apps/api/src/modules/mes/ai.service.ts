@@ -24,6 +24,19 @@ export const firstCheckFirst = (a: { createdAt: Date; result: string }, b: { cre
   +a.createdAt - +b.createdAt || Number(b.result === 'FAIL') - Number(a.result === 'FAIL');
 
 export type Method = 'FORECAST' | 'OPTIMISER' | 'QUALITY_MODEL' | 'SPC' | 'PARETO' | 'RULE';
+/**
+ * The test booked with the customer for an order, when it is booked after the
+ * date the order is measured against. The forecast keeps a booked test on its
+ * day, so such an order ends after its date whatever the sequence or the crews:
+ * the test or the date has to move. With several tests booked, the last one.
+ */
+export function fatBookedAfter(order: { id: string; due: string | null }, fats: Array<{ fatNo: string; at: string; orderIds: string[] }>): { fatNo: string; fatAt: string } | Record<string, never> {
+  if (!order.due) return {};
+  const due = +new Date(order.due);
+  const booked = fats.filter((f) => f.orderIds.includes(order.id) && +new Date(f.at) > due).sort((a, b) => +new Date(b.at) - +new Date(a.at))[0];
+  return booked ? { fatNo: booked.fatNo, fatAt: booked.at } : {};
+}
+
 export interface Recommendation {
   code: 'RESEQUENCE' | 'ORDER_LATE' | 'ADD_CREW' | 'WRENCH_NOT_CAPABLE' | 'CHECK_FAILS_OFTEN' | 'UNIT_STEP_RISK' | 'SHORTAGE' | 'MACHINE' | 'NCR_WAITING' | 'TOP_DEFECT';
   method: Method;
@@ -140,6 +153,9 @@ export class AiService {
     // ─────────────────────────────────────────── what to do, most pressing first
     const recs: Recommendation[] = [];
     const late = delivery ? delivery.orders.filter((o) => o.late || o.risk >= 50) : [];
+    // a test booked with the customer after the date its order is measured against: the forecast keeps the test on its
+    // day, so the order ends late whatever the plant does, and the reader is told that the date is what has to move
+    const bookedAfter = (o: { id: string; due: string | null }) => fatBookedAfter(o, out?.fats ?? []);
     if (sequence?.improved) {
       recs.push({
         code: 'RESEQUENCE', method: 'OPTIMISER', priority: sequence.after.lateOrders < sequence.before.lateOrders ? 1 : 2, href: '/schedule?auto=1',
@@ -149,7 +165,7 @@ export class AiService {
     for (const o of late.slice(0, 3)) {
       recs.push({
         code: 'ORDER_LATE', method: 'FORECAST', priority: o.risk >= 70 ? 1 : 2, href: '/twin?forecast=1',
-        vars: { orderNo: o.orderNo, jobNo: o.jobNo, customer: o.customer, customerAr: o.customerAr, risk: o.risk, lateDays: o.slackDays == null ? null : round(-o.slackDays, 1), finish: o.finish, due: o.due, stations: o.waitsAt?.stations.join(', ') ?? null, area: o.waitsAt?.area ?? null, waitHours: o.waitsAt ? round(o.waitsAt.hours, 1) : null, people: o.waitsAt?.people ?? false },
+        vars: { orderNo: o.orderNo, jobNo: o.jobNo, customer: o.customer, customerAr: o.customerAr, risk: o.risk, lateDays: o.slackDays == null ? null : round(-o.slackDays, 1), finish: o.finish, due: o.due, stations: o.waitsAt?.stations.join(', ') ?? null, area: o.waitsAt?.area ?? null, waitHours: o.waitsAt ? round(o.waitsAt.hours, 1) : null, people: o.waitsAt?.people ?? false, ...bookedAfter(o) },
       });
     }
     const neck = delivery?.bottleneck;
@@ -199,7 +215,7 @@ export class AiService {
       const k = delivery.kpis;
       briefing.push({ code: 'DELIVERY', tone: k.late ? 'bad' : k.atRisk ? 'warn' : 'good', vars: { orders: k.orders, units: k.units, onTime: k.orders - k.late, late: k.late, atRisk: k.atRisk, lastFinish: k.lastFinish, runs: delivery.runs } });
       const worst = late[0];
-      if (worst) briefing.push({ code: 'LATE_ORDER', tone: 'bad', vars: { orderNo: worst.orderNo, risk: worst.risk, lateDays: worst.slackDays == null ? null : round(-worst.slackDays, 1), stations: worst.waitsAt?.stations.join(', ') ?? null } });
+      if (worst) briefing.push({ code: 'LATE_ORDER', tone: 'bad', vars: { orderNo: worst.orderNo, risk: worst.risk, lateDays: worst.slackDays == null ? null : round(-worst.slackDays, 1), stations: worst.waitsAt?.stations.join(', ') ?? null, ...bookedAfter(worst) } });
       if (neck) briefing.push({ code: 'BOTTLENECK', tone: 'info', vars: { stations: neck.stations.join(', '), area: neck.area, queueHours: round(neck.queueHours, 1), unitDays: neck.gain ? round(neck.gain.unitDays, 1) : null, orders: neck.gain?.orders ?? null } });
     }
     if (sequence) briefing.push({ code: 'SEQUENCE', tone: sequence.improved ? 'warn' : 'good', vars: { improved: sequence.improved, lateBefore: sequence.before.lateOrders, lateAfter: sequence.after.lateOrders, daysBefore: sequence.before.lateDays, daysAfter: sequence.after.lateDays, evaluated: sequence.evaluated } });
