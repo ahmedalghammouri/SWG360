@@ -392,8 +392,16 @@ async function evidence(who, op, tr) {
     const expired = (await rows('tools', {})).find((x) => x.calibrationStatus === 'OVERDUE');
     const badTool = await u.post(`/production/operations/${op.id}/torque`, { jointRef: 'BB-J01', targetNm: 70, actualNm: 70, toolId: expired.id, checklistRef: 'TQ-1' });
     t(['PX-10', 'Q-07', 'QA-30', 'ME-38', 'UC-027', 'UC-090'], 'Torque with an expired-calibration wrench is refused', blocked(badTool), msg(badTool));
+    let torqueNcr = null;
     for (let j = 1; j <= 12; j++) {
       const joint = `BB-J${String(j).padStart(2, '0')}`;
+      if (j === 9) {
+        // PX-14: three readings out of tolerance in a row on one joint go to quality as an NCR, raised by the operator who took them
+        let third = null;
+        for (const nm of [60.5, 61, 61.5]) third = await u.post(`/production/operations/${op.id}/torque`, { jointRef: joint, targetNm: 70, actualNm: nm, toolId: tool.id, checklistRef: `TQ-${j}` });
+        torqueNcr = third.data?.ncrNo ? (await rows('ncrs', { ncrNo: third.data.ncrNo }))[0] ?? null : null;
+        t(['PX-14', 'UC-026', 'UC-067', 'D2-QUALITY'], 'The third failed reading on one joint opens an NCR for quality in the operator’s name, and the unit is not held for it', third.ok && !!torqueNcr && torqueNcr.source === 'IN_PROCESS' && torqueNcr.panelId === S.P.id && (await rows('holds', { ncrId: torqueNcr.id })).length === 0, third.ok ? `${third.data?.ncrNo ?? 'no NCR'}: ${torqueNcr?.title ?? ''}` : msg(third));
+      }
       if (j === 5) {
         const low = must(await u.post(`/production/operations/${op.id}/torque`, { jointRef: joint, targetNm: 70, actualNm: 61.5, toolId: tool.id, checklistRef: `TQ-${j}` }), 'low');
         t(['PX-13', 'Q-05', 'Q-28', 'UC-026', 'ME-37'], 'Torque below tolerance is judged FAIL (value entered by hand)', low.result === 'FAIL', `61.5 Nm vs 70 Nm → ${low.result}`);
@@ -401,6 +409,11 @@ async function evidence(who, op, tr) {
         t(['PX-14', 'Q-06', 'Q-30', 'SOR-18', 'UC-026'], 'The step cannot complete until the joint is re-torqued', blocked(blockedDone) && /Torque/.test(msg(blockedDone)), msg(blockedDone));
       }
       must(await u.post(`/production/operations/${op.id}/torque`, { jointRef: joint, targetNm: 70, actualNm: 68.5 + (j % 4), toolId: tool.id, checklistRef: `TQ-${j}` }), 'torque');
+    }
+    if (torqueNcr) {
+      // the joint is back in tolerance (the reading after the three): quality accepts it and closes the report, so the unit goes on
+      must(await P.qm.post(`/quality/ncr/${torqueNcr.id}/disposition`, { disposition: 'USE_AS_IS', note: 'Joint BB-J09 re-torqued within tolerance with the same wrench', pin: PIN }), 'torque NCR disposition');
+      must(await P.qm.post(`/quality/ncr/${torqueNcr.id}/close`, { pin: PIN, note: 'Reading in tolerance on the torque checklist' }), 'torque NCR close');
     }
     const tq = await rows('torque_records', { operationId: op.id });
     const joints = new Set(tq.map((x) => x.jointRef));
@@ -875,7 +888,18 @@ async function copper() {
     t(['UC-048', 'CS-04'], 'Copper shortage: the short length goes to the Short Material List, the order shows material short and planners are told', r2.ok && r2.data?.short > 0 && sh.length > 0 && w2After?.status === 'MATERIAL_SHORT' && box.includes(`${w2.cwoNo}: copper short`), r2.ok ? `${r2.data.mrNo} short ${r2.data.short} m; ${sh.length} shortage line(s); ${w2After?.status}` : msg(r2));
   }
   const bar = (await rows('inventory_units', {})).find((u) => /CU-/.test(u.lotNo ?? '') || u.heatNo) ?? null;
-  const iss = await P.store.post(`/copper/orders/${w.id}/issue`, { code: bar?.serialNo ?? bar?.lotNo ?? 'L-2291', lengthMm: (w.requiredLengthMm ?? 4000) + 200, barCount: 2 });
+  const issue = { code: bar?.serialNo ?? bar?.lotNo ?? 'L-2291', lengthMm: (w.requiredLengthMm ?? 4000) + 200, barCount: 2 };
+  if (bar?.itemId) {
+    // BR-12: a hold on the item itself (not on one lot) stops every lot of it at the issue
+    const h = await P.qm.post('/quality/holds', { type: 'QUALITY', target: 'ITEM', itemId: bar.itemId, reason: 'Acceptance: mill certificate of this copper section under review' });
+    if (h.ok) {
+      const held = await P.store.post(`/copper/orders/${w.id}/issue`, issue);
+      const freed = await P.qm.post(`/quality/holds/${h.data.id}/release`, { note: 'Certificate received and checked', pin: PIN });
+      t(['BR-12', 'UC-069', 'Q-30', 'D2-QUALITY'], 'A hold on an item stops the issue of its lots until quality releases it with a signature', held.status === 409 && String(held.error).includes(h.data.holdNo) && freed.ok, `${msg(held)}; release ${msg(freed)}`);
+      must(freed, 'release the item hold');
+    } else t(['BR-12', 'UC-069', 'Q-30', 'D2-QUALITY'], 'A hold on an item stops the issue of its lots until quality releases it with a signature', false, msg(h));
+  }
+  const iss = await P.store.post(`/copper/orders/${w.id}/issue`, issue);
   t(['BB-02', 'CS-03', 'Q-14', 'UC-055'], 'Copper bars issued in bar length', iss.ok, msg(iss));
   if (iss.ok) {
     const issueId = iss.data.id ?? iss.data.issue?.id;
@@ -1643,8 +1667,33 @@ async function planToFloor() {
   t(['GAP-01', 'UC-093'], 'The shop floor says which day is being planned and whether its plan is approved', !!dp && /^\d{4}-\d{2}-\d{2}$/.test(dp.date) && typeof dp.approved === 'boolean' && board.canApprovePlan === true,
     dp ? `${dp.date}: ${dp.approved ? 'approved' : 'not approved'}, ${dp.held} steps held` : 'no day plan on the board');
 
+  // The day this chapter works on. The floor plans today until its shift ends, then the next working day; in the
+  // last part of a shift only a few steps of today are left, too few for what is checked below (a unit with two
+  // planned steps, a held step that is ready at a station with a twin). The chapter then takes the next working
+  // day and names it to the API, so it gives the same answer at any hour of the day.
+  const planned = (list) => list.filter((x) => x.operationId && x.status === 'planned');
+  const unitWithTwo = (list) => list.find((x) => x.unitId && list.filter((y) => y.unitId === x.unitId).length > 1)?.unitId;
+  let open = planned(board.tasks);
+  let day = null;       // the day named to the API; null is the day the floor is planning now
+  let dayTasks = null;  // that day's steps, in the shape of the board's
+  if (!unitWithTwo(open)) {
+    const zone = board.shift.timeZone;
+    const dateOf = (iso) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+    for (let i = 1; i <= 10 && !day; i++) {
+      const iso = new Date(Date.parse(`${dp.date}T00:00:00Z`) + i * DAY).toISOString().slice(0, 10);
+      const d = await P.sup.get(`/shop-floor/day-plan?date=${iso}`);
+      if (d.ok && d.data.workingDay) day = iso;
+    }
+    const plan = must(await P.sup.get('/schedule'), 'schedule');
+    const asBoard = (x) => ({ operationId: x.operationId, unitId: x.unitId, serial: x.serial, opNo: x.opNo, status: x.status, stationId: x.resourceId, start: x.start });
+    dayTasks = plan.tasks.filter((x) => day && dateOf(x.start) === day).sort((x, y) => +new Date(x.start) - +new Date(y.start)).map(asBoard);
+    open = planned(dayTasks);
+    console.log(`  \x1b[2m${dp.date} has ${planned(board.tasks).length} planned step(s) left: working on ${day ?? 'no later day'} (${open.length} planned steps)\x1b[0m`);
+  }
+  const dayBody = day ? { date: day } : {};
+  const dayQuery = day ? `?date=${day}` : '';
+
   // one step: who may take it
-  const open = board.tasks.filter((x) => x.operationId && x.status === 'planned');
   let cand = null;
   let task = null;
   for (const x of open.slice(0, 30)) {
@@ -1701,7 +1750,7 @@ async function planToFloor() {
   } else t(['GAP-02'], 'A step given to a team shows on its members\' tablets; a member takes it', false, 'no signed-in qualified team member found for a planned step');
 
   // many steps at once: a unit, each to the best qualified person
-  const unit = open.find((x) => x.unitId && open.filter((y) => y.unitId === x.unitId).length > 1)?.unitId;
+  const unit = unitWithTwo(open);
   const bulk = unit ? await P.sup.post('/shop-floor/assign/bulk', { unitId: unit, auto: true, onlyUnassigned: false }) : null;
   t(['GAP-02', 'UC-093'], 'The steps of a unit are given in one go, each to the best qualified person; every step answers given or why not',
     !!bulk?.ok && bulk.data.asked > 1 && bulk.data.given > 0 && bulk.data.results.every((r) => r.ok ? !!r.employeeId : !!r.reason?.message),
@@ -1710,14 +1759,16 @@ async function planToFloor() {
   t(['GAP-02'], 'A bulk assignment that does not say to whom is refused', blocked(noTarget), msg(noTarget));
 
   // the day's plan: held at the station, and the queue follows it
-  const viewerTry = await P.viewer.post('/shop-floor/day-plan/approve', {});
-  const ok = await P.sup.post('/shop-floor/day-plan/approve', {});
-  const after = must(await P.sup.get('/shop-floor/day-plan'), 'day plan');
+  const viewerTry = await P.viewer.post('/shop-floor/day-plan/approve', dayBody);
+  const ok = await P.sup.post('/shop-floor/day-plan/approve', dayBody);
+  const after = must(await P.sup.get(`/shop-floor/day-plan${dayQuery}`), 'day plan');
   t(['GAP-01', 'SOR-17'], 'The supervisor approves the day\'s plan: each step is held at its station and start, with who and when; a viewer may not', forbidden(viewerTry) && ok.ok && ok.data.held + ok.data.keptPins === ok.data.steps && after.approved && after.held >= ok.data.held && !!after.by,
     ok.ok ? `${ok.data.date}: ${ok.data.held} held, ${ok.data.keptPins} planner pins kept; approved by ${after.by?.name}; viewer ${viewerTry.status}` : msg(ok));
   const b2 = must(await P.sup.get('/shop-floor'), 'shop floor');
   const stations = b2.areas.flatMap((a) => a.stations);
-  const heldTasks = b2.tasks.filter((x) => x.frozen);
+  // the held steps: the board marks them on the day it shows; for a named day the assignments themselves say which are held
+  const heldIds = day ? new Set((await rows('task_assignments', { isActive: true, pinned: true })).filter((a) => a.frozenAt).map((a) => a.operationId)) : null;
+  const heldTasks = day ? dayTasks.filter((x) => heldIds.has(x.operationId)) : b2.tasks.filter((x) => x.frozen);
   let proof = null;
   for (const h of heldTasks.slice(0, 40)) {
     const st = stations.find((s) => s.id === h.stationId);
@@ -1750,8 +1801,8 @@ async function planToFloor() {
     !!ab?.ok && ab.data.tasks.length > 0 && ab.data.tasks.every((x) => x.suggestions.every((s) => s.id !== away.id && s.qualified)) && ab.data.tasks.some((x) => x.suggestions.length > 0),
     ab?.ok ? `${away.employeeNo}: ${ab.data.tasks.length} steps; e.g. ${ab.data.tasks[0].serial} op ${ab.data.tasks[0].opNo} → ${ab.data.tasks[0].suggestions.map((s) => s.employeeNo).join(', ') || 'nobody'}` : ab ? msg(ab) : 'nobody has open steps');
 
-  const rel = await P.sup.post('/shop-floor/day-plan/release', {});
-  const last = must(await P.sup.get('/shop-floor/day-plan'), 'day plan');
+  const rel = await P.sup.post('/shop-floor/day-plan/release', dayBody);
+  const last = must(await P.sup.get(`/shop-floor/day-plan${dayQuery}`), 'day plan');
   const trail = await rows('audit_logs', { entityType: 'DayPlan', entityId: ok.data?.date ?? '' });
   t(['GAP-01', 'SOR-12.2'], 'Releasing the plan gives its steps back to the scheduler; approval and release are in the audit trail', rel.ok && !last.approved && last.held === 0 && trail.some((a) => a.action === 'DAY_PLAN_APPROVE') && trail.some((a) => a.action === 'DAY_PLAN_RELEASE'),
     rel.ok ? `${rel.data.released} released; audit ${trail.map((a) => a.action).join(', ')}` : msg(rel));
@@ -2117,6 +2168,158 @@ async function oee() {
     `${twM.length} machines, ${twSt.length} workstations with a figure today`);
 }
 
+// ═════════════════════════════════════════════════════════════ 20. What the client asked to see at the second demonstration
+/**
+ * After the first demonstration the client asked to see more of: quality, how
+ * work orders are scheduled and how the system schedules by itself, the work
+ * cycle from start to end, reports and their export, video, and the use of AI
+ * (D2-xx). The chapter reads the demonstration plant and needs no earlier
+ * chapter; what it changes it puts back.
+ */
+async function postBytes(who, path, body) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const res = await fetch(BASE + path, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await login(who)}` }, body: JSON.stringify(body ?? {}) });
+    if (res.status === 429) { await sleep(12_000); continue; }
+    return { status: res.status, ok: res.ok, headers: res.headers, body: Buffer.from(await res.arrayBuffer()) };
+  }
+  throw new Error(`Rate limited on ${path}`);
+}
+
+async function secondDemo() {
+  const said = (x) => (x ? `${x.lateOrders} late order(s), ${x.lateDays} late day(s)` : '—');
+  const trailOf = async (action, entityId) => rows('audit_logs', entityId ? { action, entityId } : { action });
+
+  // ── D2-AUTOSCHED: the system proposes a loading sequence, a planner approves it, the plan follows it
+  const prop = await P.planner.post('/schedule/optimise', {});
+  const pr = prop.data ?? {};
+  const ranked = async () => (await rows('production_orders', {})).filter((o) => o.planRank != null).length;
+  t(['D2-AUTOSCHED', 'D2-SCHEDULE', 'UC-095', 'GAP-01'], 'Auto-schedule proposes a loading sequence of the open orders, measured by the plan itself, with the gain against the current plan; it saves nothing',
+    prop.ok && pr.sequence?.length > 0 && pr.orders?.length === pr.sequence.length && pr.orders.every((o) => o.placeBefore >= 1 && o.placeAfter >= 1) && pr.rules?.filter((r) => r.chosen).length === 1 && pr.evaluated > 0
+      && (pr.improved ? pr.moved > 0 && (pr.after.lateOrders <= pr.before.lateOrders || pr.after.lateDays <= pr.before.lateDays) : pr.moved === 0) && (await ranked()) === 0,
+    prop.ok ? `${pr.sequence.length} orders, ${pr.evaluated} sequences measured in ${pr.tookMs} ms; now ${said(pr.before)}; proposed ${said(pr.after)}; ${pr.moved} order(s) move (start ${pr.from})` : msg(prop));
+  if (prop.ok && pr.sequence?.length) {
+    try {
+      const byViewer = await P.viewer.put('/schedule/sequence', { orderIds: pr.sequence });
+      const ok = await P.planner.put('/schedule/sequence', { orderIds: pr.sequence, from: pr.from });
+      const again = await P.planner.post('/schedule/optimise', {});
+      t(['D2-AUTOSCHED', 'UC-095', 'SOR-17'], 'A planner approves the sequence and the plan loads the orders in it from then on; a viewer may not approve',
+        forbidden(byViewer) && ok.ok && ok.data?.mode === 'APPROVED' && (await ranked()) > 0 && again.data?.mode === 'APPROVED' && again.data.before.lateOrders === pr.after.lateOrders,
+        ok.ok ? `approved by ${ok.data.byName}: ${ok.data.orders} orders in sequence; the plan now has ${said(again.data?.before)}; viewer ${byViewer.status}` : msg(ok));
+    } finally {
+      const back = await P.planner.del('/schedule/sequence');
+      const trail = [...await trailOf('SCHEDULE_SEQUENCE'), ...await trailOf('SCHEDULE_SEQUENCE_RESET')].map((x) => x.action);
+      t(['D2-AUTOSCHED', 'SOR-12.2', 'SOR-17'], 'Going back to the standard loading rule clears the sequence; approval and return are in the audit trail',
+        back.ok && back.data?.mode === 'STANDARD' && (await ranked()) === 0 && trail.includes('SCHEDULE_SEQUENCE') && trail.includes('SCHEDULE_SEQUENCE_RESET'), back.ok ? `${back.data.cleared} orders cleared; audit ${[...new Set(trail)].join(', ')}` : msg(back));
+    }
+  }
+
+  // ── D2-REPORTS, D2-EXPORT: a report is a document, and it leaves as a formatted workbook
+  const doc = must(await P.mgmt.get('/analytics/reports/quality-summary'), 'report');
+  t(['D2-REPORTS', 'SOR-15', 'UC-091'], 'A report is a document: its title in both languages, its period, headline figures, a chart and typed columns',
+    !!doc.title && !!doc.titleAr && !!doc.from && !!doc.to && doc.highlights?.length > 0 && !!doc.chart?.type && doc.columns?.length > 0 && doc.columns.every((x) => x.label && x.type),
+    `${doc.title} / ${doc.titleAr}: ${doc.highlights?.length ?? 0} headline figures, ${doc.chart?.type ?? 'no'} chart, ${doc.columns?.length ?? 0} columns, ${doc.rows?.length ?? 0} rows`);
+  const books = [];
+  for (const r of must(await P.mgmt.get('/analytics/reports'), 'catalogue')) {
+    const f = await postBytes(P.mgmt.who, `/analytics/reports/${r.code}/xlsx`, { lang: 'ar' });
+    books.push({ code: r.code, size: f.body.length, ok: f.ok && /spreadsheetml/.test(f.headers.get('content-type') ?? '') && f.body.subarray(0, 2).toString('latin1') === 'PK' && f.body.length > 3000 });
+  }
+  t(['D2-EXPORT', 'SOR-15', 'QA-34'], 'Every report of the catalogue exports as an Excel workbook, in the language of the screen',
+    books.length >= 15 && books.every((x) => x.ok), `${books.filter((x) => x.ok).length} of ${books.length} workbooks, ${Math.round(Math.min(...books.map((x) => x.size)) / 1024)} to ${Math.round(Math.max(...books.map((x) => x.size)) / 1024)} kB${books.some((x) => !x.ok) ? '; failed: ' + books.filter((x) => !x.ok).map((x) => x.code).join(', ') : ''}`);
+
+  // ── D2-QUALITY: the analysis of quality, its cost, and the work that waits
+  const qa = must(await P.qm.get('/quality/analytics?days=30'), 'quality analysis');
+  const h = qa.headline;
+  t(['D2-QUALITY', 'UC-070', 'DASH-QA', 'KPI'], 'Quality analysis: right first time, rolled yield over the inspection stages, defects per million with the sigma level, and the trend by week',
+    h.firstTime.total > 0 && h.firstTime.value != null && h.rty.value != null && h.rty.stages.length > 0 && h.dpmo.value != null && h.dpmo.sigma != null && qa.trend.length > 0,
+    `right first time ${h.firstTime.value}% of ${h.firstTime.total} checks; rolled yield ${h.rty.value}%; ${h.dpmo.value} per million (${h.dpmo.sigma} sigma); ${qa.trend.length} weeks`);
+  const par = qa.pareto.ncrCode;
+  t(['D2-QUALITY', 'UC-069', 'DASH-QA'], 'Pareto of nonconformances by cause, with the few causes that make most of them',
+    par.total > 0 && par.rows.length > 0 && par.vitalFew >= 1 && par.rows.every((x, i) => i === 0 || x.cumulative >= par.rows[i - 1].cumulative),
+    `${par.total} NCRs, ${par.rows.length} causes, ${par.vitalFew} make 80%: ${par.rows.slice(0, 3).map((x) => `${x.key} ${x.count}`).join(', ')}`);
+  const tq = qa.torque;
+  t(['D2-QUALITY', 'UC-099', 'KPI'], 'Capability of the torque process (Cp, Cpk) from the first readings, a control chart with its limits, and each wrench on its own',
+    tq.overall.n > 0 && tq.overall.cpk != null && tq.overall.cp != null && tq.chart.points.length > 0 && tq.chart.ucl > tq.chart.lcl && tq.tools.length > 0 && tq.tools.every((x) => x.assetNo && x.verdict),
+    `${tq.overall.n} readings: Cp ${tq.overall.cp}, Cpk ${tq.overall.cpk} (${tq.overall.verdict}); chart ${tq.chart.lcl}..${tq.chart.ucl}%, ${tq.chart.beyond.length} beyond; ${tq.tools.map((x) => `${x.assetNo} Cpk ${x.cpk}`).join(', ')}`);
+  const rates = qa.copq.rates;
+  t(['D2-QUALITY', 'KPI'], 'Cost of poor quality is counted with the two rates the plant itself has set, and says whose rates they are',
+    rates?.labourSarPerHour > 0 && rates?.scrapSarPerKg > 0 && !!rates.byName && qa.copq.lines.length > 0 && qa.copq.total === qa.copq.lines.reduce((x, l) => x + l.sar, 0),
+    rates ? `${qa.copq.total} SAR in 30 days at ${rates.labourSarPerHour} SAR/h and ${rates.scrapSarPerKg} SAR/kg (set by ${rates.byName}): ${qa.copq.lines.map((l) => `${l.code} ${l.sar}`).join(', ')}` : 'no rates set');
+  if (rates) {
+    const byViewer = await P.viewer.put('/quality/cost-rates', { labourSarPerHour: 1, scrapSarPerKg: 1 });
+    const byQc = await P.qc.put('/quality/cost-rates', { labourSarPerHour: 1, scrapSarPerKg: 1 });
+    const wrong = await P.qm.put('/quality/cost-rates', { labourSarPerHour: -5, scrapSarPerKg: 'much' });
+    const same = await P.qm.put('/quality/cost-rates', { labourSarPerHour: rates.labourSarPerHour, scrapSarPerKg: rates.scrapSarPerKg });
+    t(['D2-QUALITY', 'SOR-17'], 'Only who approves in quality sets the cost rates; a value that is not a rate is refused; the change is in the audit trail',
+      forbidden(byViewer) && forbidden(byQc) && wrong.status === 400 && same.ok && (await trailOf('QUALITY_COST_RATES')).length > 0, `viewer ${byViewer.status}, QC inspector ${byQc.status}, wrong value ${wrong.status}, quality manager ${same.status}`);
+  }
+  const centre = must(await P.qm.get('/quality/centre'), 'quality centre');
+  const waiting = centre.queue.filter((x) => x.kind === 'disposition');
+  const plan = centre.capas.find((x) => /TW-0301/.test(x.title));
+  const planView = plan ? must(await P.qm.get(`/quality/capa/${plan.id}`), 'CAPA') : null;
+  const demoNcrs = centre.ncrs.filter((x) => /paint scratched at the hinge side|Surge arresters SA-12/.test(x.title));
+  const heldFor = [];
+  for (const n of demoNcrs) heldFor.push(...await rows('holds', { ncrId: n.id }));
+  t(['D2-QUALITY', 'UC-067', 'UC-069'], 'The demonstration plant has quality work waiting for a person: reports that wait for their disposition and a corrective action plan in work with its history; none of it holds a unit',
+    demoNcrs.length === 2 && waiting.length >= 2 && planView?.status === 'ACTION' && planView.correctiveActions.length === 2 && planView.history.length >= 5 && planView.ncrs.length > 0 && heldFor.length === 0,
+    `${waiting.length} await a disposition (${demoNcrs.map((x) => x.ncrNo).join(', ')}); ${plan?.capaNo ?? 'no CAPA'} ${planView?.status ?? ''}: ${planView?.correctiveActions.map((x) => x.status).join(' and ') ?? ''}, ${planView?.history.length ?? 0} history lines, ${planView?.ncrs.length ?? 0} NCRs linked; holds ${heldFor.length}`);
+
+  // ── D2-AI: what the system works out by itself, each with how and from what
+  const ai = must(await P.mgmt.get('/analytics/ai'), 'AI centre');
+  t(['D2-AI', 'UC-093', 'UC-094', 'UC-095', 'UC-096', 'UC-097', 'UC-098', 'UC-099'], 'AI centre: a briefing of the plant and ranked recommendations, each naming its method, the figures it rests on and where to act',
+    ai.briefing.length > 0 && ai.recommendations.length > 0 && ai.recommendations.every((x) => x.code && x.method && x.priority >= 1 && typeof x.href === 'string' && x.href.startsWith('/') && Object.keys(x.vars ?? {}).length > 0)
+      && ai.recommendations.every((x, i) => i === 0 || x.priority >= ai.recommendations[i - 1].priority),
+    `${ai.briefing.length} briefing lines; ${ai.recommendations.length} recommendations: ${ai.recommendations.slice(0, 5).map((x) => `${x.code} (${x.method})`).join(', ')}`);
+  const proof = ai.delivery.proof;
+  t(['D2-AI', 'UC-094', 'TWIN-12'], 'Delivery forecast of every open order with its risk, and its proof: forecasts made from the past set against what really happened',
+    ai.delivery.orders.length > 0 && ai.delivery.orders.every((o) => o.finish && o.risk >= 0 && o.risk <= 100) && proof?.forecasts > 0 && proof.within1 != null,
+    `${ai.delivery.orders.length} orders forecast, ${ai.delivery.kpis.late} late, ${ai.delivery.kpis.atRisk} at risk; proof: ${proof?.forecasts ?? 0} past forecasts, ${proof?.within1 ?? '—'}% within one working day (standard times alone ${proof?.standard?.within1 ?? '—'}%)`);
+  const model = ai.quality.model;
+  t(['D2-AI', 'UC-096', 'D2-QUALITY'], 'Quality risk of the steps ahead, per unit, from a model whose score against the past is shown with it',
+    model.checks > 0 && model.auc > 0.5 && model.brier != null && ai.quality.steps.length > 0 && ai.quality.steps.every((x) => x.p >= 0 && x.p <= 100 && x.serial) && ai.quality.steps.every((x, i) => i === 0 || x.p <= ai.quality.steps[i - 1].p),
+    `learned from ${model.learned} checks, tested on ${model.checks}: AUC ${model.auc}, the riskiest fifth holds ${model.topFifth}% of the failures; ${ai.quality.steps.length} steps ranked, first ${ai.quality.steps[0]?.serial} step ${ai.quality.steps[0]?.opNo} at ${ai.quality.steps[0]?.p}%`);
+
+  // ── D2-CYCLE: the work cycle from the order to the shipment
+  const cy = must(await P.mgmt.get('/jobs/cycle'), 'work cycle');
+  const keys = cy.phases.map((x) => x.key).join(',');
+  t(['D2-CYCLE', 'SOR-15'], 'The work cycle from the production package to shipping: nine phases in order, what stands at each and on whom it waits, and how long the cycle takes by part',
+    keys === 'package,material,release,build,inspection,test,fat,databook,shipping' && cy.phases.every((x) => x.label && x.count >= 0 && Array.isArray(x.waitsOn) && x.blocked >= 0 && Array.isArray(x.items)) && cy.durations.total > 0 && cy.durations.parts.length > 0 && cy.totals.orders > 0,
+    `${cy.totals.orders} orders and ${cy.totals.units} units in the cycle: ${cy.phases.map((x) => `${x.key} ${x.count}`).join(', ')}; median ${cy.durations.total} days over ${cy.durations.units} shipped units`);
+
+  // ── D2-VIDEO: the clip a camera kept of an event
+  const clipBytes = readFileSync(join(ROOT, 'apps', 'api', 'src', 'modules', 'setup', 'library', 'guide-media', 'clip-ppe-missing.mp4'));
+  const kept = must(await P.hse.get('/safety/clips'), 'clips');
+  const review = (await rows('vision_inspections', {})).find((x) => x.verdict === 'REVIEW');
+  t(['D2-VIDEO', 'D2-AI'], 'The demonstration plant keeps a sample clip with its camera alerts and with the camera inspection that waits for a person; an operator sees none',
+    kept.filter((x) => x.sample && x.target === 'alert').length >= 2 && !!review && kept.some((x) => x.sample && x.target === 'inspection' && x.entityId === review.id) && (await P.op1.get('/safety/clips')).data?.length === 0,
+    `${kept.filter((x) => x.target === 'alert').length} alert clips, ${kept.filter((x) => x.target === 'inspection').length} inspection clip(s), all marked as samples: ${kept.every((x) => x.sample)}`);
+  const al = must(await P.hse.post('/safety/alerts/ingest', { type: 'PPE_MISSING', cameraCode: 'CAM-HVT-02', confidence: 0.91 }), 'camera alert');
+  const form = (bytes, name) => { const f = new FormData(); f.append('file', new Blob([bytes], { type: 'video/mp4' }), name); return f; };
+  const notVideo = await call(await login('supervisor'), 'POST', `/safety/alerts/${al.id}/clip`, form('not a video', 'fake.mp4'));
+  const stored = await call(await login('supervisor'), 'POST', `/safety/alerts/${al.id}/clip`, form(clipBytes, 'cam-hvt-02.mp4'));
+  const clip = stored.data ?? {};
+  const days = clip.keptUntil ? Math.round((new Date(clip.keptUntil) - new Date(clip.eventAt)) / DAY) : null;
+  t(['D2-VIDEO', 'SOR-17'], 'A supervisor stores the clip of a safety alert; a file that is not a video is refused; the clip is kept until the retention of its camera ends',
+    notVideo.status === 400 && stored.ok && clip.target === 'alert' && clip.entityId === al.id && clip.sample === false && days === 30, stored.ok ? `${al.alertNo}: ${Math.round(clip.size / 1024)} kB stored by ${clip.storedBy}, kept ${days} days; text file ${notVideo.status}` : msg(stored));
+  if (stored.ok) {
+    const watch = await bytesOf('viewer', `/safety/clips/${clip.id}/file`);
+    t(['D2-VIDEO', 'SOR-17'], 'Who may see cameras watches the clip; it is not left in a cache, and the opening is in the audit trail',
+      watch.ok && sha256(watch.body) === sha256(clipBytes) && /no-store/.test(watch.headers.get('cache-control') ?? '') && (await trailOf('CLIP_VIEW', al.id)).length > 0, `viewer ${watch.status}, ${watch.body.length} bytes, cache-control ${watch.headers.get('cache-control')}`);
+    const out = { viewer: await P.viewer.post(`/safety/clips/${clip.id}/export`), supervisor: await P.sup.post(`/safety/clips/${clip.id}/export`), 'QC inspector': await P.qc.post(`/safety/clips/${clip.id}/export`), HSE: await P.hse.post(`/safety/clips/${clip.id}/export`) };
+    t(['D2-VIDEO', 'SOR-17'], 'A clip leaves the system only with who holds the camera right and the safety right together; the export names who and when and is in the audit trail',
+      forbidden(out.viewer) && forbidden(out.supervisor) && forbidden(out['QC inspector']) && out.HSE.ok && !!out.HSE.data?.by && !!out.HSE.data?.at && (await trailOf('CLIP_EXPORT', al.id)).length === 1,
+      Object.entries(out).map(([k, v]) => `${k} ${v.status}`).join(', ') + (out.HSE.ok ? `; exported by ${out.HSE.data.by}` : ''));
+    const listed = await P.admin.get(`/attachments${qs({ entityType: 'SafetyAlert', entityId: al.id })}`);
+    const edited = await P.admin.patch(`/data/attachments/${clip.id}`, { entityType: 'Document' });
+    const deleted = await P.admin.del(`/data/attachments/${clip.id}`);
+    t(['D2-VIDEO', 'SOR-17'], 'Footage is kept apart from ordinary attachments: the general routes do not list it, and its record cannot be changed or deleted there, even by an administrator',
+      listed.ok && Array.isArray(listed.data) && listed.data.length === 0 && forbidden(edited) && forbidden(deleted), `list ${listed.data?.length ?? msg(listed)} rows, edit ${edited.status}, delete ${deleted.status}`);
+    const gone = await P.hse.del(`/safety/clips/${clip.id}`);
+    t(['D2-VIDEO', 'SOR-17'], 'HSE removes a clip before its time; the removal is in the audit trail',
+      gone.ok && !must(await P.hse.get('/safety/clips'), 'clips').some((x) => x.id === clip.id) && (await trailOf('CLIP_DELETE', al.id)).length === 1, msg(gone));
+  }
+  await P.hse.post(`/safety/alerts/${al.id}/action`, { action: 'false_positive', note: 'Acceptance run: simulated camera event' });
+}
+
 // ═════════════════════════════════════════════════════════════ run
 const t0 = Date.now();
 console.log(c.b(`SWG360 requirement acceptance run — job ${S.job} — ${BASE}`));
@@ -2141,6 +2344,7 @@ await chapterRun('16. Engineering change: impact, approval with holds and rework
 await chapterRun('17. ERP-neutral integration and master data (gap 4)', masterData);
 await chapterRun('18. Role inbox and Job journey (what waits for whom, one Job end to end)', inboxJourney);
 await chapterRun('19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin', oee);
+await chapterRun('20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)', secondDemo);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;
@@ -2158,7 +2362,7 @@ writeFileSync(join(outDir, 'acceptance-results.json'), JSON.stringify(summary, n
 const md = [
   `# SWG360 requirement acceptance run`, '',
   `Run ${summary.runAt.slice(0, 16).replace('T', ' ')} UTC against \`${BASE}\`, job ${S.job}. **${passed} of ${checks.length} checks passed**, covering ${ids.length} requirement IDs.`, '',
-  'Each check drives the live API as the named role would and states the requirement IDs it proves (SOR sections, use cases, task steps, copper tasks, client answers Q-xx, alerts, reports, KPIs).', '',
+  'Each check drives the live API as the named role would and states the requirement IDs it proves (SOR sections, use cases, task steps, copper tasks, client answers Q-xx, alerts, reports, KPIs, and D2-xx: what the client asked to see at the second demonstration).', '',
   ...[...new Set(results.map((r) => r.chapter))].flatMap((ch) => [`## ${ch}`, '', '| Result | Requirement | Check | Evidence |', '| --- | --- | --- | --- |', ...results.filter((r) => r.chapter === ch).map((r) => `| ${r.fixture ? 'fixture' : r.pass ? 'PASS' : '**FAIL**'} | ${r.ids.join(' ')} | ${r.title.replace(/\|/g, '/')} | ${r.detail.replace(/\|/g, '/').replace(/\n/g, ' ')} |`), '']),
 ].join('\n');
 writeFileSync(join(outDir, 'ACCEPTANCE_RESULTS.md'), md);
