@@ -13,7 +13,7 @@
  * `say`, or as `word('released')`, and is translated too. Anything else (a
  * number, an order number, what somebody typed) is shown as it is.
  */
-export interface SaidKey { key: string; vars: Record<string, string | number | SaidKey> }
+export interface SaidKey { key: string; vars: Record<string, string | number | SaidKey>; ar?: string }
 export interface Said { message: string; i18n: SaidKey }
 
 const isSaid = (v: unknown): v is Said =>
@@ -38,6 +38,13 @@ export function say(strings: TemplateStringsArray, ...values: unknown[]): Said {
   });
   return { message, i18n: { key, vars } };
 }
+
+/**
+ * A name from the records that carries its own Arabic (a routing step, a
+ * stage): the screen shows the Arabic name on an Arabic screen, where a plain
+ * value would stay as it was typed.
+ */
+export const named = (name: string, nameAr?: string | null): Said => ({ message: name, i18n: { key: name, vars: {}, ...(nameAr ? { ar: nameAr } : {}) } });
 
 /** A fixed word or sentence used as a value of another one: a status, the name of a field. */
 export const word = (text: string): Said => ({ message: text, i18n: { key: text, vars: {} } });

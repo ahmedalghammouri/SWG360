@@ -14,7 +14,7 @@ import {
   Package, Building2, Camera, Archive, CalendarClock, Cable, Map,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
   ChartGantt, Tablet, Workflow, SlidersHorizontal, KeyRound, Box, Activity, Inbox, Grip, FilePlus2,
-  Radar, CalendarRange, Hammer, ShieldCheck, Settings2, LineChart,
+  Radar, CalendarRange, Hammer, ShieldCheck, Settings2, LineChart, Waypoints,
 } from 'lucide-react';
 
 export interface QuickAction {
@@ -66,6 +66,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     { label: 'Orders and planning', href: '/orders', icon: ClipboardList, tone: 'text-sky-600' },
     { label: 'Production schedule', href: '/schedule', icon: ChartGantt, tone: 'text-sky-600' },
     { label: 'Production preparation', href: '/preparation', icon: PackageSearch, tone: 'text-sky-700' },
+    { label: 'Work cycle', href: '/cycle', icon: Waypoints, tone: 'text-emerald-700' },
     { label: 'Job journey', href: '/jobs', icon: Route, tone: 'text-indigo-600' },
     { label: 'Engineering changes', href: '/engineering/ecn', icon: GitPullRequest, tone: 'text-fuchsia-600' },
     { label: 'Projects', href: '/data/projects', icon: FolderKanban, tone: 'text-sky-500' },

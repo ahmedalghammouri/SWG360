@@ -14,7 +14,7 @@ import { ArrowLeft, ArrowRight, CalendarClock, Check, CircleDot, Factory, Hourgl
 import { api } from '@/services/api.client';
 import { cn } from '@/lib/utils';
 import { apiProblem, fmtAgo, fmtDate, sayIn, useTx } from '@/lib/swg';
-import { type Gate, type Journey, type JourneyOrder, type JourneyStage, type PhaseState } from '@/lib/inbox';
+import { type Gate, gatePeople, type Journey, type JourneyOrder, type JourneyStage, type PhaseState } from '@/lib/inbox';
 import { Button } from '@/components/ui/button';
 import { Bar, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
 
@@ -186,7 +186,8 @@ function Phases({ phases }: { phases: JourneyOrder['phases'] }) {
 }
 
 function GateBox({ gate }: { gate: Gate }) {
-  const { tx } = useTx();
+  const { tx, lang } = useTx();
+  const people = gatePeople(gate, lang);
   const done = gate.key === 'done' || gate.key === 'cancelled';
   return (
     <div className={cn('rounded-lg border px-3 py-2.5 flex flex-wrap items-center gap-3', gate.blocked ? 'border-rose-500/40 bg-rose-500/5' : done ? 'bg-muted/40' : 'border-brand-500/30 bg-brand-500/5')}>
@@ -195,7 +196,7 @@ function GateBox({ gate }: { gate: Gate }) {
         <div className="text-sm font-semibold">{sayIn(gate.i18n)}</div>
         {!done && (
           <div className="text-xs text-muted-foreground mt-0.5">
-            {tx('Waits on')}: <b className="text-foreground">{tx(gate.waitsOn)}</b>{gate.people.length ? ` (${gate.people.join(', ')})` : ''}{gate.since ? ` · ${tx('since {{t}}', { t: fmtAgo(gate.since) })}` : ''}
+            {tx('Waits on')}: <b className="text-foreground">{tx(gate.waitsOn)}</b>{people.length ? ` (${people.join(lang === 'ar' ? '، ' : ', ')})` : ''}{gate.since ? ` · ${tx('since {{t}}', { t: fmtAgo(gate.since) })}` : ''}
           </div>
         )}
       </div>
@@ -205,12 +206,13 @@ function GateBox({ gate }: { gate: Gate }) {
 }
 
 function GateLine({ gate }: { gate: Gate }) {
-  const { tx } = useTx();
+  const { tx, lang } = useTx();
+  const people = gatePeople(gate, lang);
   const done = gate.key === 'done' || gate.key === 'scrapped';
   const body = (
     <>
       <div className={cn('text-xs font-medium', gate.blocked && 'text-rose-600 dark:text-rose-300')}>{sayIn(gate.i18n)}</div>
-      {!done && <div className="text-[11px] text-muted-foreground">{tx(gate.waitsOn)}{gate.people.length ? ` · ${gate.people.join(', ')}` : ''}{gate.since ? ` · ${fmtAgo(gate.since)}` : ''}</div>}
+      {!done && <div className="text-[11px] text-muted-foreground">{tx(gate.waitsOn)}{people.length ? ` · ${people.join(lang === 'ar' ? '، ' : ', ')}` : ''}{gate.since ? ` · ${fmtAgo(gate.since)}` : ''}</div>}
     </>
   );
   return gate.link && !done ? <Link href={gate.link} className="block hover:underline">{body}</Link> : <div>{body}</div>;

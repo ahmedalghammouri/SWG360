@@ -9,7 +9,7 @@ import {
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  Factory, Activity, ChartGantt, Tablet, Workflow, Database, Box, Inbox, Route, LineChart } from 'lucide-react';
+  Factory, Activity, ChartGantt, Tablet, Workflow, Database, Box, Inbox, Route, LineChart, Waypoints } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -72,6 +72,7 @@ const navItems: NavItem[] = [
   { label: 'Orders and planning', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
   { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },
   { label: 'Production preparation', href: '/preparation', icon: PackageSearch },
+  { label: 'Work cycle', href: '/cycle', icon: Waypoints },
   { label: 'Job journey', href: '/jobs', icon: Route },
   { label: 'Engineering changes', href: '/engineering/ecn', icon: GitPullRequest },
   { section: S.execution.key, label: S.execution.key, icon: S.execution.icon },

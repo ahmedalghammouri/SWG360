@@ -31,6 +31,7 @@ const ROUTE_PERMISSIONS: Record<string, string | string[]> = {
   '/reports': 'cockpit:read',
   '/insights': 'cockpit:read',
   '/wip': 'production:read',
+  '/cycle': 'production:read',
   '/twin': 'production:read',
   '/hmi': 'production:read',
   '/orders': 'production:read',
