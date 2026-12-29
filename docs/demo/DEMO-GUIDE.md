@@ -20,6 +20,8 @@ The guide is **off by default** and is switched on per browser:
 | To | Do |
 | --- | --- |
 | switch it on in this browser | add `?guide=on` after any address of the platform, for example `https://<your-domain>/?guide=on` |
+| start the focused tour from its beginning | add `?guide=focus` after any address |
+| start the complete tour from its beginning | add `?guide=full` after any address |
 | fold it to a small chip | the minus button on the card (Alt+M) |
 | switch it off, keeping the place | the × button on the card; `?guide=on` brings it back at the same step |
 | switch it off and forget it | add `?guide=off` after any address |
@@ -30,6 +32,20 @@ the platform loads only the few lines that read this switch.
 
 Keys while it is on: Alt+N next, Alt+B back, Alt+M fold.
 
+## Two tours
+
+| Tour | What it holds | Size |
+| --- | --- | --- |
+| Focused tour | the eight questions asked after the first demonstration, in the order they were asked: the work cycle from start to end, how work orders are scheduled, auto-scheduling, quality, reports and their export, video export, the AI centre | 9 parts, 38 steps, 56 minutes |
+| Complete tour | the whole system, from the plant map to shipping: the scenario of the first demonstration (version 1.3) with the same additions in their place | 16 parts, 93 steps, 120 minutes |
+
+A browser follows the focused tour unless it was told otherwise. The tour contents (the list
+button on the card) switch between the two: a step both tours hold is kept, so changing the
+tour in the middle of a screen stays on that screen. The choice is kept in the browser.
+Switched on in a browser already signed in as an account that only the complete tour speaks
+to (the operator tablet, a department leader, the administrator), it starts on the complete
+tour, at that account's part.
+
 ## Accounts
 
 The scenario moves between accounts. The guide keeps its place in the browser, so it carries
@@ -39,20 +55,29 @@ the first scene of the account signed in there. Tablet steps are marked "On the 
 
 ## Where the steps come from
 
-`apps/web/src/features/demo-guide/scenario.ts` holds the 62 steps of the approved demo
-scenario (version 1.3) in Arabic and English. Interface names are written as `[[English key]]`
+`apps/web/src/features/demo-guide/scenario.ts` holds the steps of the first demonstration's
+scenario (version 1.3) and builds the two tours; `scenario.additions.ts` holds the steps added
+for the second demonstration, used by both tours. Every step is in Arabic and English, and is
+written once. Interface names are written as `[[English key]]`
 and drawn from the translation files, so the guide always quotes what the screen shows.
 `scenario.spec.ts` fails when a quoted name has no Arabic translation, when a screen does not
 exist, or when a password or PIN is written in a step. `scripts/demo-guide.mjs` checks it in a
-browser: off by default, on and off from the address, no write sent to the API while walking
-every step.
+browser: off by default, on and off from the address, the two tours and the switch between
+them, no write sent to the API while walking every step of either tour.
 
 The guide shows only on the demo plant: on a real plant (no sample data) it never draws.
 
 ## Before a demo: is the data ready?
 
 `bash scripts/demo-check.sh` on the server reads the clock, the live floor and the records
-the scenario stands on, and answers READY or NOT READY. It changes nothing.
+the scenario stands on (those of the first demonstration, and those the scenes added for the
+second one name), and answers READY or NOT READY. It changes nothing.
+
+Steps that change data, to play once per data load and never before the audience: the tablet
+and NCR scenes of the complete tour, a decision on one of the two waiting nonconformances,
+and confirming the camera finding that waits for review. Approving an auto-schedule sequence
+is undone on the spot with "Back to the standard rule"; the check above says when one was
+left approved.
 
 ---
 
@@ -63,6 +88,9 @@ the scenario stands on, and answers READY or NOT READY. It changes nothing.
 والإيقاف. المرشد يشرح ويشير فقط ولا ينفذ أي خطوة.
 
 - التشغيل في متصفحك فقط: أضف `?guide=on` بعد أي عنوان في المنصة.
+- جولتان: الجولة المركّزة (أسئلة العميل الثمانية: 9 أجزاء، 38 خطوة، 56 دقيقة) وهي التي يبدأ بها المتصفح،
+  والجولة الكاملة (النظام كله: 16 جزءا، 93 خطوة، 120 دقيقة). التبديل من قائمة محتوى الجولة في الكارت،
+  أو بالعنوان: `?guide=focus` للمركّزة و `?guide=full` للكاملة، وكل منهما يبدأ جولته من أولها.
 - التصغير: زر الناقص في الكارت. الإيقاف مع حفظ المكان: زر ×. الإيقاف التام: `?guide=off`.
 - مقفول افتراضياً: أي متصفح آخر لا يرى شيئاً، ولا يُحفظ شيء على السيرفر.
 - لو لكل حساب نافذة مستقلة، شغّله في كل نافذة: يبدأ من أول مشهد لذلك الحساب.

@@ -1,6 +1,14 @@
 /**
- * The demo guide's steps: the approved demo scenario (version 1.3, 20 Dec 2026), one
- * entry per step, in Arabic and English.
+ * The demo guide's steps, one entry per step, in Arabic and English.
+ *
+ * Two tours are made of them:
+ *  - the focused tour: the eight questions the client asked after the first
+ *    demonstration (work cycle, scheduling, auto-schedule, quality, reports and
+ *    their export, video export, AI). It is the one a browser starts with.
+ *  - the complete tour: the approved demo scenario of the first demonstration
+ *    (version 1.3, 20 Dec 2026) with the same additions in their place.
+ * The scenes of version 1.3 are kept below as they were; the steps added since
+ * are in scenario.additions.ts and are used by both tours.
  *
  * Rules of this file:
  *  - The guide only points and explains. No step here is ever carried out by the guide:
@@ -13,6 +21,7 @@
  *    itself, so the guide always quotes what the screen shows. `[[nav:…]]` is a menu entry.
  *    scenario.spec.ts fails when a label has no Arabic translation.
  */
+import { AI_CENTRE, AUTO, CYCLE, FOCUS_CLOSING, FOCUS_OPENING, PLAN, QUALITY_ANALYSIS, QUALITY_NOW, REPORTS, VIDEO } from './scenario.additions';
 
 export interface L { ar: string; en: string }
 
@@ -74,13 +83,15 @@ export const ACCOUNTS: Record<string, { name: L; role: L }> = {
   'elec.leader': { name: L('سامي الخالدي', 'Sami Al-Khalidi'), role: L('قائد القسم الكهربائي', 'Electrical department leader') },
   operator1: { name: L('أحمد حسن', 'Ahmed Hassan'), role: L('المشغّل على التابلت', 'Operator, on the tablet') },
   'copper.supervisor': { name: L('عادل الشمري', 'Adel Al-Shammari'), role: L('مشرف ورشة النحاس', 'Copper shop supervisor') },
-  'quality.manager': { name: L('نورة العتيبي', 'Noura Al-Otaibi'), role: L('مدير الجودة', 'Quality manager') },
+  'quality.manager': { name: L('نورة العتيبي', 'Nora Al-Otaibi'), role: L('مدير الجودة', 'Quality manager') },
   'design.engineer': { name: L('طارق الزهراني', 'Tariq Al-Zahrani'), role: L('مهندس التصميم', 'Design engineer') },
   logistics: { name: L('سالم العنزي', 'Salem Al-Anazi'), role: L('اللوجستيات', 'Logistics') },
+  'hse.officer': { name: L('فهد السبيعي', 'Fahad Al-Subaie'), role: L('مسؤول السلامة', 'Safety officer') },
   admin: { name: L('مدير النظام', 'System administrator'), role: L('مدير المنصة', 'Platform administrator') },
 };
 
-export const SCENES: GuideScene[] = [
+/** The scenes of the first demonstration (scenario version 1.3), as approved then. */
+const V13: GuideScene[] = [
   // ─────────────────────────────────────────────────────────────── 0
   {
     no: 0, minutes: 5, account: null,
@@ -598,7 +609,7 @@ export const SCENES: GuideScene[] = [
   {
     no: 7, minutes: 10, account: 'quality.manager',
     title: L('الجودة: عدم مطابقة يوقف الوحدة فوراً', 'Quality: a nonconformance stops the unit at once'),
-    who: L('نورة العتيبي، مدير الجودة، ومعها التابلت', 'Noura Al-Otaibi, quality manager, with the tablet at hand'),
+    who: L('نورة العتيبي، مدير الجودة، ومعها التابلت', 'Nora Al-Otaibi, quality manager, with the tablet at hand'),
     message: L('الجودة تتحكم فعلياً: تقرير عدم مطابقة يوقف الوحدة على الأرضية، ولا تتحرك إلا بقرار موقَّع.', 'Quality is really in control: an NCR stops the unit on the floor, and it moves again only on a signed decision.'),
     steps: [
       {
@@ -731,7 +742,7 @@ export const SCENES: GuideScene[] = [
   {
     no: 9, minutes: 6, account: 'quality.manager',
     title: L('التتبع وملف البيانات والشحن', 'Traceability, the data book and shipping'),
-    who: L('نورة العتيبي، ثم سالم العنزي، اللوجستيات', 'Noura Al-Otaibi, then Salem Al-Anazi, logistics'),
+    who: L('نورة العتيبي، ثم سالم العنزي، اللوجستيات', 'Nora Al-Otaibi, then Salem Al-Anazi, logistics'),
     message: L('لكل لوحة سجل كامل يُسلَّم للعميل، ويصل إليه بمسح رمز من الجوال.', 'Every panel has a complete record handed to the client, reached by scanning a code with a phone.'),
     steps: [
       {
@@ -853,27 +864,181 @@ export const SCENES: GuideScene[] = [
   },
 ];
 
+// ═══════════════════════════════════════════════════════════════ the two tours
+
+export type TourId = 'focus' | 'full';
+
 export interface FlatStep { scene: GuideScene; step: GuideStep; sceneIndex: number; stepIndex: number; index: number; label: string }
 
-/** Every step in order, with its place: label is "scene-step" as in the scenario document (5-4). */
-export const STEPS: FlatStep[] = SCENES.flatMap((scene, sceneIndex) =>
-  scene.steps.map((step, stepIndex) => ({ scene, step, sceneIndex, stepIndex, index: 0, label: `${scene.no}-${stepIndex + 1}` })),
-).map((s, index) => ({ ...s, index }));
+export interface Tour {
+  id: TourId;
+  title: L;
+  /** One line under the title where the tour is chosen. */
+  about: L;
+  scenes: GuideScene[];
+  /** Every step in order, with its place: label is "scene-step" as in the scenario document (5-4). */
+  steps: FlatStep[];
+  minutes: number;
+}
 
-export const TOTAL_MINUTES = SCENES.reduce((n, s) => n + s.minutes, 0);
+const v13 = (no: number): GuideScene => V13[no];
+/** A step of version 1.3, by its id. scenario.spec.ts fails when a tour holds a step that does not exist. */
+const old = (id: string): GuideStep => V13.flatMap((x) => x.steps).find((x) => x.id === id)!;
+const after = (steps: GuideStep[], id: string, more: GuideStep[]): GuideStep[] => {
+  const i = steps.findIndex((x) => x.id === id);
+  return [...steps.slice(0, i + 1), ...more, ...steps.slice(i + 1)];
+};
+const numbered = (scenes: Array<Omit<GuideScene, 'no'>>): GuideScene[] => scenes.map((x, no) => ({ ...x, no }));
+
+/** The complete tour: version 1.3 with the additions where they belong. Its scenes are numbered again, 0 to 15. */
+const FULL: GuideScene[] = numbered([
+  v13(0),
+  v13(1),
+  // the work cycle screen comes before the journey of one job (which is what "follow a job" opens)
+  { ...v13(2), minutes: 10, steps: after(v13(2).steps, 'cycle', CYCLE.filter((x) => x.id !== 'cycle-follow')) },
+  v13(3),
+  {
+    ...v13(4), minutes: 14,
+    title: L('التخطيط: من الجوب إلى الجدول والجدولة الذاتية', 'Planning: from the job to the schedule and auto-schedule'),
+    steps: after(after(v13(4).steps, 'schedule', PLAN), 'capacity', AUTO),
+  },
+  v13(5),
+  v13(6),
+  { ...v13(7), minutes: 13, steps: after(v13(7).steps, 'quality', QUALITY_NOW) },
+  {
+    minutes: 7, account: 'quality.manager', who: L('نورة العتيبي، مدير الجودة', 'Nora Al-Otaibi, quality manager'),
+    title: L('تحليل الجودة والرؤية بالذكاء الاصطناعي', 'Quality analysis and AI vision'),
+    message: L('الجودة تقيس أداءها بمؤشرات معلنة المعادلة، والكاميرا تفحص والإنسان يقرر.', 'Quality measures its performance with indicators whose formulas are stated, and the camera inspects while a person decides.'),
+    steps: QUALITY_ANALYSIS,
+  },
+  v13(8),
+  v13(9),
+  {
+    minutes: 6, account: 'plant.manager', who: v13(1).who,
+    title: L('التقارير وتصديرها', 'Reports and their export'),
+    message: L('كل تقرير وثيقة احترافية تخرج إلى PDF و Excel و CSV والطباعة.', 'Every report is a professional document that leaves as PDF, Excel, CSV or print.'),
+    steps: REPORTS,
+  },
+  {
+    minutes: 7, account: 'plant.manager',
+    who: L('خالد المطيري، مدير المصنع، ثم فهد السبيعي، مسؤول السلامة', 'Khalid Al-Mutairi, plant manager, then Fahad Al-Subaie, safety officer'),
+    title: L('تصدير الفيديو', 'Video export'),
+    message: L('الفيديو يخرج من التوأم الرقمي ومن كاميرات الحدث، موثقا ومحفوظا في سجل التدقيق.', 'Video comes out of the digital twin and of the event cameras, documented and kept in the audit trail.'),
+    steps: VIDEO,
+  },
+  {
+    minutes: 8, account: 'plant.manager', who: v13(1).who,
+    title: L('مركز الذكاء الاصطناعي', 'The AI centre'),
+    message: L('الذكاء الاصطناعي يقرأ سجلات المصنع، يتوقع ويوصي، ويعرض دليل دقته، والقرار للإنسان.', 'AI reads the plant\'s records, forecasts and recommends, shows the proof of its accuracy, and leaves the decision to people.'),
+    steps: AI_CENTRE,
+  },
+  v13(10),
+  v13(11),
+]);
+
+/** The focused tour: the eight questions asked after the first demonstration, in the order they were asked. */
+const FOCUS: GuideScene[] = numbered([
+  {
+    minutes: 3, account: null, who: v13(0).who,
+    title: L('الافتتاح: ثمانية أسئلة', 'Opening: eight questions'),
+    message: L('الجولة تجيب عن ثمانية أسئلة على نظام واحد وبيانات مصنع واحد.', 'The tour answers eight questions on one system and the data of one plant.'),
+    steps: [FOCUS_OPENING, old('map-sign-in')],
+  },
+  {
+    minutes: 6, account: 'plant.manager', who: v13(1).who,
+    title: L('دورة العمل من البداية للنهاية', 'The work cycle, from start to end'),
+    message: L('طريق الأمر داخل المصنع مرسوم مرحلة بمرحلة: ما يقف الآن، ومن ينتظره العمل، وما يفرضه النظام.', 'The way of an order through the plant is drawn phase by phase: what stands now, who the work waits on, and what the system enforces.'),
+    steps: CYCLE,
+  },
+  {
+    minutes: 7, account: 'planner', who: v13(4).who,
+    title: L('جدولة أوامر العمل', 'How work orders are scheduled'),
+    message: L('الخطة بالطاقة المحدودة، قواعدها معلنة، وتُعاد من حالة الأرضية في كل قراءة.', 'The plan is finite-capacity, its rules are stated, and it is rebuilt from the floor on every read.'),
+    steps: [old('schedule'), ...PLAN, old('capacity')],
+  },
+  {
+    minutes: 6, account: 'planner', who: v13(4).who,
+    title: L('الجدولة الذاتية', 'Auto-scheduling'),
+    message: L('النظام يبحث عن تسلسل أفضل ويقيس أثره، والمخطِّط يعتمد.', 'The system looks for a better sequence and measures its effect; the planner approves.'),
+    steps: AUTO,
+  },
+  {
+    minutes: 11, account: 'quality.manager', who: L('نورة العتيبي، مدير الجودة', 'Nora Al-Otaibi, quality manager'),
+    title: L('الجودة: القرار والسبب والتحليل', 'Quality: the decision, the cause and the analysis'),
+    message: L('الجودة تدير ما ينتظر القرار، وتتابع السبب الجذري، وتقيس أداءها بمؤشرات معلنة المعادلة.', 'Quality runs what waits for a decision, follows the root cause, and measures its performance with indicators whose formulas are stated.'),
+    steps: [old('quality'), ...QUALITY_NOW, ...QUALITY_ANALYSIS],
+  },
+  {
+    minutes: 6, account: 'plant.manager', who: v13(1).who,
+    title: L('التقارير وتصديرها', 'Reports and their export'),
+    message: L('كل تقرير وثيقة احترافية تخرج إلى PDF و Excel و CSV والطباعة.', 'Every report is a professional document that leaves as PDF, Excel, CSV or print.'),
+    steps: REPORTS,
+  },
+  {
+    minutes: 7, account: 'plant.manager',
+    who: L('خالد المطيري، مدير المصنع، ثم فهد السبيعي، مسؤول السلامة', 'Khalid Al-Mutairi, plant manager, then Fahad Al-Subaie, safety officer'),
+    title: L('تصدير الفيديو', 'Video export'),
+    message: L('الفيديو يخرج من التوأم الرقمي ومن كاميرات الحدث، موثقا ومحفوظا في سجل التدقيق.', 'Video comes out of the digital twin and of the event cameras, documented and kept in the audit trail.'),
+    steps: VIDEO,
+  },
+  {
+    minutes: 8, account: 'plant.manager', who: v13(1).who,
+    title: L('مركز الذكاء الاصطناعي', 'The AI centre'),
+    message: L('الذكاء الاصطناعي يقرأ سجلات المصنع، يتوقع ويوصي، ويعرض دليل دقته، والقرار للإنسان.', 'AI reads the plant\'s records, forecasts and recommends, shows the proof of its accuracy, and leaves the decision to people.'),
+    steps: AI_CENTRE,
+  },
+  {
+    minutes: 2, account: null, who: v13(11).who,
+    title: L('الختام', 'Closing'),
+    message: L('ثمانية أسئلة أجاب عنها نظام واحد على بيانات واحدة.', 'Eight questions, answered by one system on the same data.'),
+    steps: [FOCUS_CLOSING],
+  },
+]);
+
+const flat = (scenes: GuideScene[]): FlatStep[] => scenes.flatMap((scene, sceneIndex) =>
+  scene.steps.map((step, stepIndex) => ({ scene, step, sceneIndex, stepIndex, index: 0, label: `${scene.no}-${stepIndex + 1}` })),
+).map((x, index) => ({ ...x, index }));
+
+const tour = (id: TourId, title: L, about: L, scenes: GuideScene[]): Tour => ({ id, title, about, scenes, steps: flat(scenes), minutes: scenes.reduce((n, x) => n + x.minutes, 0) });
+
+export const TOURS: Record<TourId, Tour> = {
+  focus: tour('focus', L('الجولة المركّزة', 'Focused tour'), L('دورة العمل، الجدولة، الجودة، التقارير، الفيديو، الذكاء الاصطناعي', 'Work cycle, scheduling, quality, reports, video, AI'), FOCUS),
+  full: tour('full', L('الجولة الكاملة', 'Complete tour'), L('النظام كله، من خريطة المصانع حتى الشحن', 'The whole system, from the plant map to shipping'), FULL),
+};
+
+/** The tour a browser starts with when it was never told which. */
+export const DEFAULT_TOUR: TourId = 'focus';
+
+export const tourOf = (id: string | null | undefined): Tour => (id === 'focus' || id === 'full' ? TOURS[id] : TOURS[DEFAULT_TOUR]);
+
+/** Every step of the guide once, whichever tour holds it. */
+export const EVERY_STEP: GuideStep[] = [...new Map([...TOURS.full.steps, ...TOURS.focus.steps].map((x) => [x.step.id, x.step])).values()];
 
 /** The sign-in name a step is shown with: its own, else its scene's. */
 export const accountOf = (s: FlatStep): string | null => s.step.account ?? s.scene.account;
 
-export function indexOfStep(id: string | undefined): number {
+export function indexOfStep(t: Tour, id: string | undefined): number {
   if (!id) return -1;
-  return STEPS.findIndex((s) => s.step.id === id);
+  return t.steps.findIndex((s) => s.step.id === id);
 }
 
 /** The first step shown with this account, for a browser signed in as someone other than the opening's presenter. */
-export function firstStepOfAccount(login: string | null | undefined): number {
+export function firstStepOfAccount(t: Tour, login: string | null | undefined): number {
   if (!login) return -1;
-  return STEPS.findIndex((s) => accountOf(s) === login);
+  return t.steps.findIndex((s) => accountOf(s) === login);
+}
+
+/**
+ * The tour a browser follows: the one it chose. A browser that never chose starts on the
+ * focused tour, unless only the complete tour holds the step it stopped at, or (with no
+ * step kept) the account signed in there: the operator tablet, a department leader.
+ */
+export function tourFor(chosen: string | null | undefined, step: string | undefined, login: string | null | undefined): Tour {
+  if (chosen === 'focus' || chosen === 'full') return TOURS[chosen];
+  const first = TOURS[DEFAULT_TOUR];
+  const other = TOURS[DEFAULT_TOUR === 'focus' ? 'full' : 'focus'];
+  if (step) return indexOfStep(first, step) < 0 && indexOfStep(other, step) >= 0 ? other : first;
+  return firstStepOfAccount(first, login) < 0 && firstStepOfAccount(other, login) >= 0 ? other : first;
 }
 
 const TOKEN = /\[\[((?:nav|swg|apps):)?([^\]]+)\]\]/g;

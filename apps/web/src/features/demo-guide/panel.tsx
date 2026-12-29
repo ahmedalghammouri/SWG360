@@ -25,7 +25,7 @@ import { cn } from '@/lib/utils';
 import { usePlantSettings } from '@/lib/plant';
 import { useAuthStore } from '@/store/auth-store';
 
-import { ACCOUNTS, SCENES, STEPS, TOTAL_MINUTES, accountOf, firstStepOfAccount, indexOfStep, partsOf, type FlatStep, type L } from './scenario';
+import { ACCOUNTS, TOURS, accountOf, firstStepOfAccount, indexOfStep, partsOf, tourFor, type FlatStep, type L, type TourId } from './scenario';
 import { GUIDE_EVENT, GUIDE_KEY, readGuide, writeGuide, type GuideState } from './switch';
 import { findFirst } from './pointer';
 
@@ -40,7 +40,7 @@ const UI: Record<Lang, Record<string, string>> = {
     restart: 'ابدأ من البداية', backToStep: 'رجوع للخطوة', hideText: 'إخفاء الشرح', showText: 'إظهار الشرح',
     account: 'بحساب', youAre: 'أنت الآن بحساب', myScenes: 'اذهب إلى الجزء الخاص بهذا الحساب',
     onTablet: 'على التابلت', onPhone: 'على الجوال', talk: 'نظرة عامة', pointsOnly: 'المساعد يشرح فقط، ولا ينفّذ أي إجراء.',
-    total: 'الجولة كاملة',
+    tours: 'اختر الجولة', steps: 'خطوة',
   },
   en: {
     guide: 'Your smart assistant', scene: 'Part', step: 'Step', of: 'of', minutes: 'min',
@@ -50,7 +50,7 @@ const UI: Record<Lang, Record<string, string>> = {
     restart: 'Start from the beginning', backToStep: 'Back to the step', hideText: 'Hide the explanation', showText: 'Show the explanation',
     account: 'Account', youAre: 'You are signed in as', myScenes: 'Go to this account\'s part',
     onTablet: 'On the tablet', onPhone: 'On a phone', talk: 'Overview', pointsOnly: 'The assistant only explains. It carries out no action.',
-    total: 'Whole tour',
+    tours: 'Choose the tour', steps: 'steps',
   },
 };
 
@@ -233,22 +233,36 @@ export function GuidePanel() {
   }, []);
   const update = useCallback((patch: Partial<GuideState>) => setSt(writeGuide(patch)), []);
 
+  // The tour this browser follows: the one it chose, else the focused one, unless only the complete
+  // tour holds its step or its account. Once known it is kept, so it never changes by itself.
+  const tour = useMemo(() => tourFor(st.tour, st.step, login), [st.tour, st.step, login]);
+  const STEPS = tour.steps;
+  const SCENES = tour.scenes;
+  useEffect(() => { if (st.on && st.tour !== tour.id) update({ tour: tour.id }); }, [st.on, st.tour, tour, update]);
+
   // Where the guide stands. A browser that never ran it starts at the opening, or at the
   // first scene of the account signed in here (each account may have its own window).
-  const saved = indexOfStep(st.step);
+  const saved = indexOfStep(tour, st.step);
   const start = useMemo(() => {
-    const mine = login && login !== 'plant.manager' ? firstStepOfAccount(login) : -1;
+    const mine = login && login !== 'plant.manager' ? firstStepOfAccount(tour, login) : -1;
     return mine >= 0 ? mine : 0;
-  }, [login]);
+  }, [login, tour]);
   const index = saved >= 0 ? saved : start;
-  useEffect(() => { if (saved < 0 && st.on) update({ step: STEPS[start].step.id }); }, [saved, start, st.on, update]);
+  useEffect(() => { if (saved < 0 && st.on) update({ step: STEPS[start].step.id }); }, [saved, start, st.on, update, STEPS]);
 
   const cur = STEPS[index];
   const go = useCallback((i: number) => {
     const next = Math.min(Math.max(i, 0), STEPS.length - 1);
     setList(false);
     update({ step: STEPS[next].step.id, min: false });
-  }, [update]);
+  }, [update, STEPS]);
+  // The other tour opens on the same step when it has it, else at its start (or at this account's first scene).
+  const pickTour = useCallback((id: TourId) => {
+    const next = TOURS[id];
+    const same = indexOfStep(next, STEPS[index].step.id);
+    const mine = login && login !== 'plant.manager' ? firstStepOfAccount(next, login) : -1;
+    update({ tour: id, step: next.steps[same >= 0 ? same : Math.max(mine, 0)].step.id });
+  }, [STEPS, index, login, update]);
   const nextScene = STEPS.findIndex((s) => s.sceneIndex === cur.sceneIndex + 1);
   const last = index === STEPS.length - 1;
 
@@ -302,7 +316,7 @@ export function GuidePanel() {
   const here = onScreen(cur.step, pathname);
   const mine = !!need && login === need;
   const canOpen = !!cur.step.route && !here && (cur.step.route === '/' || authed) && (where === 'screen' || where === 'talk' || mine);
-  const myFirst = login && !mine ? firstStepOfAccount(login) : -1;
+  const myFirst = login && !mine ? firstStepOfAccount(tour, login) : -1;
   // The explanation can be hidden: the card then keeps the title and the steps to try.
   const brief = st.text === false;
   const Fwd = lang === 'ar' ? ChevronLeft : ChevronRight;
@@ -320,7 +334,7 @@ export function GuidePanel() {
     return (
       <>
         <style>{MOTION}</style>
-        <div data-demo-guide="chip" data-guide-step={cur.label} data-guide-act="drag" ref={card} dir={lang === 'ar' ? 'rtl' : 'ltr'}
+        <div data-demo-guide="chip" data-guide-step={cur.label} data-guide-tour={tour.id} data-guide-act="drag" ref={card} dir={lang === 'ar' ? 'rtl' : 'ltr'}
           style={{ pointerEvents: 'auto', ...(chipAt ? { left: chipAt.x, top: chipAt.y, right: 'auto', bottom: 'auto' } : {}) }}
           className={cn('swgai-chip swgai-drag fixed z-[95] flex items-center gap-1 rounded-full border border-white/15 bg-brand-800 p-1 text-white shadow-2xl print:hidden', !chipAt && 'bottom-20', !chipAt && sideCls)}>
           <button type="button" data-guide-act="unfold" onClick={() => update({ min: false })} title={t.unfold} aria-label={t.unfold}
@@ -343,7 +357,7 @@ export function GuidePanel() {
       <style>{MOTION}</style>
       {here && <Ring pointers={cur.step.point} />}
       <div
-        data-demo-guide="card" data-guide-step={cur.label} ref={card} role="complementary" aria-label={t.guide} dir={lang === 'ar' ? 'rtl' : 'ltr'}
+        data-demo-guide="card" data-guide-step={cur.label} data-guide-tour={tour.id} ref={card} role="complementary" aria-label={t.guide} dir={lang === 'ar' ? 'rtl' : 'ltr'}
         style={{ pointerEvents: 'auto', ...(cardAt ? { left: cardAt.x, top: cardAt.y, right: 'auto', bottom: 'auto', maxHeight: Math.min(640, vh - cardAt.y - 12) } : {}) }}
         className={cn(
           'swgai-card fixed z-[95] flex max-h-[min(78vh,640px)] w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-brand-700/25 bg-card text-card-foreground shadow-2xl sm:w-[380px] print:hidden',
@@ -371,8 +385,25 @@ export function GuidePanel() {
 
         {list ? (
           <div className="flex-1 overflow-y-auto overscroll-contain p-2 text-sm">
+            <div className="px-1 pb-2">
+              <div className="px-1 pb-1 text-[11px] font-medium text-muted-foreground">{t.tours}</div>
+              <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label={t.tours}>
+                {(Object.keys(TOURS) as TourId[]).map((id) => {
+                  const o = TOURS[id];
+                  const on = id === tour.id;
+                  return (
+                    <button key={id} type="button" role="radio" aria-checked={on} data-guide-act={`tour-${id}`} onClick={() => { if (!on) pickTour(id); }}
+                      className={cn('rounded-xl border px-2.5 py-2 text-start transition', on ? 'border-brand-600/50 bg-brand-600/10' : 'border-border hover:bg-muted')}>
+                      <span className={cn('block text-[12.5px] font-bold leading-snug', on ? 'text-brand-700 dark:text-brand-300' : 'text-foreground')}>{o.title[lang]}</span>
+                      <span className="block text-[11px] tabular-nums text-muted-foreground">{o.minutes} {t.minutes} · {o.steps.length} {t.steps}</span>
+                      <span className="mt-0.5 block text-[10.5px] leading-snug text-muted-foreground">{o.about[lang]}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="flex items-center justify-between px-2 pb-2 text-[11px] text-muted-foreground">
-              <span>{t.total}: {TOTAL_MINUTES} {t.minutes} · {STEPS.length} {t.step}</span>
+              <span className="font-medium">{t.scenes}</span>
               <button type="button" data-guide-act="restart" onClick={() => go(0)} className="flex items-center gap-1 rounded-md px-2 py-1 font-medium text-brand-700 hover:bg-brand-600/10 dark:text-brand-300">
                 <RotateCcw className="h-3.5 w-3.5" />{t.restart}
               </button>
