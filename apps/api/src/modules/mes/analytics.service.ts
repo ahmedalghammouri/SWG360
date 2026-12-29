@@ -5,6 +5,8 @@ import { PrismaService } from '../../database/prisma.service';
 import { type Actor, factoryOf, requirePermission, round1 } from './common';
 import { KPI_CATALOG, type KpiDef } from './kpi.catalog';
 import { OeeService } from './oee.service';
+import { reportWorkbook } from './report.excel';
+import { presentReport, type PresentedReport } from './report.present';
 
 type Val = { value: number | null; numerator?: number | null; denominator?: number | null; note?: string };
 const pct = (n: number, d: number): Val => ({ value: d ? round1((n / d) * 100) : null, numerator: n, denominator: d });
@@ -479,7 +481,33 @@ export class AnalyticsService {
 
   catalogue() { return REPORTS; }
 
-  async report(user: Actor, code: string, q: { from?: string; to?: string }): Promise<Report> {
+  /** A report with what the screen, the PDF and the Excel file need to lay it out: typed columns, opening figures, a chart, totals. */
+  async report(user: Actor, code: string, q: { from?: string; to?: string }): Promise<PresentedReport> {
+    return presentReport(await this.build(user, code, q));
+  }
+
+  /**
+   * The report as a formatted Excel workbook. The reader's screen sends the
+   * words it shows (labels: English → shown) so the file reads in the same
+   * language, and its chart as a picture.
+   */
+  async reportXlsx(user: Actor, code: string, body: { from?: string; to?: string; lang?: string; labels?: unknown; chartPng?: unknown }) {
+    const r = await this.report(user, code, { from: body.from, to: body.to });
+    const [f, me] = await Promise.all([
+      this.prisma.factory.findUnique({ where: { id: factoryOf(user) }, select: { name: true, nameAr: true, timezone: true } }),
+      this.prisma.user.findUnique({ where: { id: user.id }, select: { name: true, nameAr: true } }),
+    ]);
+    const lang = body.lang === 'ar' ? 'ar' : 'en';
+    const labels: Record<string, string> = {};
+    if (body.labels && typeof body.labels === 'object') for (const [k, v] of Object.entries(body.labels as Record<string, unknown>).slice(0, 2000)) if (typeof v === 'string' && v.length <= 200) labels[k] = v;
+    const buffer = await reportWorkbook(r, {
+      lang, labels, plant: (lang === 'ar' && f?.nameAr ? f.nameAr : f?.name) ?? '', by: (lang === 'ar' && me?.nameAr ? me.nameAr : me?.name) ?? user.name ?? '', timeZone: f?.timezone || 'Asia/Riyadh', generatedAt: new Date(),
+      chartPng: typeof body.chartPng === 'string' && body.chartPng.length < 3_000_000 ? body.chartPng : null,
+    });
+    return { filename: `${r.code}_${r.from.slice(0, 10)}_${r.to.slice(0, 10)}.xlsx`, buffer };
+  }
+
+  private async build(user: Actor, code: string, q: { from?: string; to?: string }): Promise<Report> {
     requirePermission(user, 'cockpit:read');
     const factoryId = factoryOf(user);
     const meta = REPORTS.find((r) => r.code === code);

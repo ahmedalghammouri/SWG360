@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Param, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
@@ -194,6 +194,14 @@ export class AnalyticsController {
     const r = await this.svc.reportCsv(u, code, q);
     res.setHeader('Content-Disposition', `attachment; filename="${r.filename}"`);
     res.send(r.csv);
+  }
+  @Post('reports/:code/xlsx') @HttpCode(200)
+  @ApiOperation({ summary: 'A report as a formatted Excel workbook: brand band, period, opening figures, typed cells, totals, filter, A4 print set-up; reads right to left in Arabic' })
+  async xlsx(@CurrentUser() u: Actor, @Param('code') code: string, @Body() b: Record<string, unknown>, @Res() res: Response) {
+    const r = await this.svc.reportXlsx(u, code, b as never);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${r.filename}"`);
+    res.send(r.buffer);
   }
   @Get('insights') @ApiOperation({ summary: 'Phase 2 (UC-093..UC-099): delay, shortage, quality, torque and maintenance risk; schedule suggestion' })
   insights(@CurrentUser() u: Actor) { return this.svc.insights(u); }
