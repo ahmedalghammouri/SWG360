@@ -3,12 +3,13 @@
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Camera, Check, FileSignature, HardHat, Lock, LockOpen, Plus, ShieldAlert, Siren, Trash2, X, Zap } from 'lucide-react';
+import { Camera, Check, FileSignature, HardHat, Lock, LockOpen, Plus, ShieldAlert, Siren, Sparkles, Trash2, X, Zap } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
 import { useAction } from '@/lib/actions';
 import { useMeta } from '@/lib/meta';
+import { useModules } from '@/lib/plant';
 import { apiProblem, fmtAgo, fmtDate, humanize, rowsOf, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
 import { isAdminRole } from '@/lib/roles';
@@ -20,10 +21,16 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DataTable, Empty, Facts, Kpi, Loading, Mono, Page, PageHeader, Section, SignDialog, StatusPill } from '@/components/swg/ui';
 import { RefPicker } from '@/components/swg/record-form';
+import { ClipButton, ClipDialog, useClips, type ClipSubject } from '@/components/video/clip-dialog';
 
 type Any = Record<string, any>;
 const rows = (res: string, params: Record<string, unknown> = {}) => api.get(`/data/${res}`, { params: { pageSize: 100, ...params } }).then((d) => rowsOf<Any>(d));
 const PERMIT_TYPES = ['HV_TEST', 'ELECTRICAL_ISOLATION', 'HOT_WORK', 'WORK_AT_HEIGHT', 'LIFTING', 'CONFINED_SPACE', 'GENERAL'];
+/** What the sample plant's cameras can be made to report: the kind of alert and the camera that sees it. */
+const SAMPLE_ALERTS = [
+  { type: 'ZONE_INTRUSION', cameraCode: 'CAM-HVT-01', confidence: 0.89 },
+  { type: 'PPE_MISSING', cameraCode: 'CAM-HVT-02', confidence: 0.93 },
+];
 
 function PermitDetail({ id }: { id: string }) {
   const { tx } = useTx();
@@ -143,10 +150,34 @@ function Safety() {
   const [creating, setCreating] = useState(false);
   const [form, setForm] = useState({ type: 'HV_TEST', areaId: '', description: '', hazards: '', controls: '' });
   const alertAct = useAction((v: { id: string; action: string }) => api.post(`/safety/alerts/${v.id}/action`, { action: v.action }), { success: tx('Alert updated') });
+  // the camera clip of an alert: which alerts have one, and the one being watched
+  const clips = useClips();
+  const [clipOf, setClipOf] = useState<string | null>(null);
+  // a made-up camera alert is a demonstration aid: only the sample plant shows it
+  const { demo } = useModules();
+  const [sample, setSample] = useState(SAMPLE_ALERTS[0].type);
+  const simulate = useAction(async () => {
+    const pick = SAMPLE_ALERTS.find((x) => x.type === sample) ?? SAMPLE_ALERTS[0];
+    const alert = await api.post<Any>('/safety/alerts/ingest', pick);
+    // the sample plant has no camera behind it: the alert gets the library clip of its kind
+    await api.post(`/safety/alerts/${alert.id}/clip/sample`).catch(() => undefined);
+    return alert;
+  }, { success: (r) => tx('Alert {{no}} received from the camera', { no: r.alertNo }) });
   const request = useAction(() => api.post<Any>('/safety/permits', form), { success: (r) => `${r.permitNo} ${tx('requested')}`, onDone: (r) => { setCreating(false); router.replace(`/safety?permit=${r.id}`); } });
 
   if (permits.isLoading) return <Page><Loading /></Page>;
   const openAlerts = (alerts.data ?? []).filter((a) => ['OPEN', 'ESCALATED'].includes(a.status));
+  const watched = (alerts.data ?? []).find((a) => a.id === clipOf);
+  const subject: ClipSubject | null = watched ? {
+    target: 'alert', id: watched.id, no: watched.alertNo, eventAt: watched.createdAt,
+    title: `${tx('Safety alert')} ${watched.alertNo} · ${tx(humanize(watched.type))}`,
+    facts: [
+      [tx('What'), tx(humanize(watched.type))],
+      [tx('Where'), pick(watched.area) ?? '—'],
+      [tx('Severity'), <StatusPill key="s" status={watched.severity} />],
+      [tx('Confidence'), watched.confidence != null ? <bdi key="c" dir="ltr">{Math.round(watched.confidence * 100)}%</bdi> : '—'],
+    ],
+  } : null;
   const gateOk = (cameras.data ?? []).filter((c) => c.complianceGateOk).length;
 
   return (
@@ -186,11 +217,13 @@ function Safety() {
               { key: 'alertNo', header: tx('Alert'), cell: (a) => <Mono className="font-semibold">{a.alertNo}</Mono> },
               { key: 'type', header: tx('What'), cell: (a) => <span className="flex items-center gap-1.5"><ShieldAlert className="w-4 h-4 text-rose-500" />{tx(humanize(a.type))}</span> },
               { key: 'severity', header: tx('Severity'), cell: (a) => <StatusPill status={a.severity} /> },
-              { key: 'where', header: tx('Where'), cell: (a) => <div>{a.area?.name}<div className="text-xs text-muted-foreground">{a.camera?.code}</div></div> },
+              { key: 'where', header: tx('Where'), cell: (a) => <div>{pick(a.area)}<div className="text-xs text-muted-foreground"><bdi dir="ltr">{a.camera?.code}</bdi></div></div> },
               { key: 'confidence', header: tx('Confidence'), align: 'end', cell: (a) => (a.confidence != null ? `${Math.round(a.confidence * 100)}%` : '—') },
               { key: 'permit', header: tx('Permit in force'), cell: (a) => (a.permit ? <Mono>{a.permit.permitNo}</Mono> : <span className="text-rose-600 text-xs font-medium">{tx('none')}</span>) },
               { key: 'at', header: tx('When'), cell: (a) => fmtAgo(a.createdAt) },
               { key: 'status', header: tx('Status'), cell: (a) => <StatusPill status={a.status} /> },
+              // footage is for those who may see cameras: nobody else has the column
+              ...(has('vision:read') ? [{ key: 'clip', header: tx('Camera clip'), cell: (a: Any) => <ClipButton clip={clips.byEntity.get(a.id)} target="alert" onOpen={() => setClipOf(a.id)} /> }] : []),
               { key: 'act', header: '', align: 'end', cell: (a) => ['OPEN', 'ESCALATED', 'ACKNOWLEDGED'].includes(a.status) && has('safety:write') && (
                 <div className="flex justify-end gap-1">
                   {a.status !== 'ACKNOWLEDGED' && <Button size="sm" variant="outline" onClick={() => alertAct.mutate({ id: a.id, action: 'acknowledge' })}>{tx('Acknowledge')}</Button>}
@@ -200,6 +233,13 @@ function Safety() {
                 </div>
               ) },
             ]} />
+            {demo && has('safety:write') && (
+              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-2.5 text-sm" data-guide="alert-simulate">
+                <span className="flex items-center gap-1.5 text-xs font-medium"><Sparkles className="h-3.5 w-3.5 text-amber-500" />{tx('Simulate a camera alert (demo)')}</span>
+                <SelectMenu size="sm" value={sample} onValueChange={setSample} options={SAMPLE_ALERTS.map((x) => ({ value: x.type, label: tx(humanize(x.type)) }))} />
+                <Button size="sm" disabled={simulate.isPending} onClick={() => simulate.mutate()}>{tx('Send alert')}</Button>
+              </div>
+            )}
           </Section>
         </TabsContent>
         <TabsContent value="cameras">
@@ -215,6 +255,8 @@ function Safety() {
           </Section>
         </TabsContent>
       </Tabs>
+
+      <ClipDialog subject={subject} clip={watched ? clips.byEntity.get(watched.id) : undefined} open={!!subject} onOpenChange={(o) => { if (!o) setClipOf(null); }} />
 
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent className="sm:max-w-lg">

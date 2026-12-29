@@ -44,6 +44,8 @@ import { ScreensService } from './screens.service';
 import { ScreensController } from './screens.controllers';
 import { GuideService } from './guide.service';
 import { StepGuideAdminController, StepGuideController } from './guide.controllers';
+import { ClipsService } from './clips.service';
+import { ClipsController } from './clips.controllers';
 import { ConnectionsService } from './integration/connections.service';
 import { MasterDataService } from './integration/master-data.service';
 import { MasterDataExcel } from './integration/master-data.excel';
@@ -65,14 +67,14 @@ import {
     PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
     ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController, OrdersController, QualityCentreController, EcnController,
     ErpMasterDataController, IntegrationSetupController,
-    InboxController, JourneyController, OeeController, ScreensController, StepGuideController, StepGuideAdminController,
+    InboxController, JourneyController, OeeController, ScreensController, StepGuideController, StepGuideAdminController, ClipsController,
   ],
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, OeeService, ErpService, WatchdogService, DemoFlowService,
     ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService, QualityAnalyticsService, AiService, EcnService,
     MasterDataService, MasterDataExcel, ConnectionsService,
-    InboxService, JourneyService, ScreensService, GuideService,
+    InboxService, JourneyService, ScreensService, GuideService, ClipsService,
   ],
   exports: [KpiService, MesCore, AnalyticsService, OeeService, ScheduleService],
 })

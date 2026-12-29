@@ -2,8 +2,17 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { UploadAttachmentDto } from './dto/upload-attachment.dto';
+import { FOOTAGE_ENTITY_TYPES } from '../mes/clips.rules';
 
 interface Actor { id: string; factoryId: string | null; name?: string | null }
+
+/**
+ * Camera footage (the clip of a safety alert or of a vision inspection) shows
+ * people. It is listed, opened and removed only through the clip routes of
+ * the safety module, which check who may see cameras and write every opening
+ * to the audit trail; here it does not exist.
+ */
+const FOOTAGE = new Set<string>(FOOTAGE_ENTITY_TYPES);
 
 @Injectable()
 export class AttachmentsService {
@@ -13,6 +22,7 @@ export class AttachmentsService {
   ) {}
 
   async list(factoryId: string | null, entityType: string, entityId: string, category?: string) {
+    if (FOOTAGE.has(entityType)) return [];
     return this.prisma.attachment.findMany({
       where: {
         ...(factoryId ? { factoryId } : {}),
@@ -46,7 +56,7 @@ export class AttachmentsService {
   /** Fetch metadata (factory-scoped) for download. */
   async getOne(factoryId: string | null, id: string) {
     const att = await this.prisma.attachment.findFirst({ where: { id, ...(factoryId ? { factoryId } : {}) } });
-    if (!att) throw new NotFoundException('Attachment not found');
+    if (!att || FOOTAGE.has(att.entityType)) throw new NotFoundException('Attachment not found');
     return att;
   }
 

@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DataTable, Empty, Kpi, Loading, Mono, Page, PageHeader, Section, StatusPill } from '@/components/swg/ui';
 import { RefPicker } from '@/components/swg/record-form';
+import { ClipButton, ClipDialog, useClips, type ClipSubject } from '@/components/video/clip-dialog';
 
 type Any = Record<string, any>;
 const rows = (res: string, params: Record<string, unknown> = {}) => api.get(`/data/${res}`, { params: { pageSize: 100, ...params } }).then((d) => rowsOf<Any>(d));
@@ -71,10 +72,18 @@ export default function VisionPage() {
   const review = useAction((v: { id: string; confirmed: boolean }) => api.post<Any>(`/safety/vision/findings/${v.id}/review`, { confirmed: v.confirmed, note: note || undefined }), {
     success: (r) => (r.ncrId ? tx('Confirmed: NCR opened and the panel held') : tx('Review recorded')),
   });
-  const simulate = useAction(() => api.post<Any>('/safety/vision/ingest', {
-    panelId: simPanel, cameraCode: 'CAM-DEV-01', modelCode: 'VM-DEVICE', verdict: 'REVIEW',
-    findings: [{ label: 'Device present -Q2', confidence: 0.97, bbox: [150, 120, 70, 90] }, { label: 'Label missing -Q3', confidence: 0.81, bbox: [300, 120, 70, 90], isDefect: true }],
-  }), { success: tx('Camera result received'), onDone: (r) => setSel(r.id) });
+  const simulate = useAction(async () => {
+    const r = await api.post<Any>('/safety/vision/ingest', {
+      panelId: simPanel, cameraCode: 'CAM-QC-01', modelCode: 'VM-DEVICE', verdict: 'REVIEW',
+      findings: [{ label: 'Device present -Q2', confidence: 0.97, bbox: [150, 120, 70, 90] }, { label: 'Label missing -Q3', confidence: 0.81, bbox: [300, 120, 70, 90], isDefect: true }],
+    });
+    // the sample plant has no camera behind it: the result gets the library clip that shows these findings
+    await api.post(`/safety/vision/${r.id}/clip/sample`).catch(() => undefined);
+    return r;
+  }, { success: tx('Camera result received'), onDone: (r) => setSel(r.id) });
+  // the camera clip of an inspection: which inspections have one, and whether it is being watched
+  const clips = useClips();
+  const [clipOpen, setClipOpen] = useState(false);
 
   if (insp.isLoading) return <Page><Loading /></Page>;
   const byInsp = new Map<string, Any[]>();
@@ -85,6 +94,16 @@ export default function VisionPage() {
   const defects = (finds.data ?? []).filter((f) => f.isDefect);
   const reviewed = defects.filter((f) => f.confirmed != null);
   const confirmed = defects.filter((f) => f.confirmed === true);
+  const subject: ClipSubject | null = current ? {
+    target: 'inspection', id: current.id, no: current.panel?.serialNo ?? '', eventAt: current.createdAt,
+    title: `${tx('Vision inspection')} ${current.panel?.serialNo ?? ''} · ${tx(humanize(current.verdict))}`,
+    facts: [
+      [tx('Unit'), <Mono key="u">{current.panel?.serialNo}</Mono>],
+      [tx('Step'), current.operation?.name ?? '—'],
+      [tx('Model'), <bdi key="m" dir="ltr">{current.model?.code} {current.model?.version}</bdi>],
+      [tx('Verdict'), <StatusPill key="v" status={current.verdict} />],
+    ],
+  } : null;
 
   return (
     <Page className="max-w-none">
@@ -116,7 +135,8 @@ export default function VisionPage() {
         {!current ? <Empty>{tx('Pick an inspection')}</Empty> : (
           <div className="space-y-4 min-w-0">
             <Section title={<span className="flex items-center gap-2"><Link href={`/station/traveler/${current.panel?.id}`} className="hover:underline"><Mono>{current.panel?.serialNo}</Mono></Link><span className="text-sm font-normal text-muted-foreground">{current.operation?.name}</span><StatusPill status={current.verdict} /></span>}
-              subtitle={`${current.camera?.code ?? ''} ${current.camera?.name ?? ''} · ${tx('model')} ${current.model?.code} · ${fmtDate(current.createdAt, true)}${current.reviewedBy ? ` · ${tx('reviewed by')} ${current.reviewedBy.name}` : ''}`}>
+              subtitle={`${current.camera?.code ?? ''} ${current.camera?.name ?? ''} · ${tx('model')} ${current.model?.code} · ${fmtDate(current.createdAt, true)}${current.reviewedBy ? ` · ${tx('reviewed by')} ${current.reviewedBy.name}` : ''}`}
+              actions={<ClipButton clip={clips.byEntity.get(current.id)} target="inspection" onOpen={() => setClipOpen(true)} />}>
               {cf.length ? <Frame findings={cf} /> : <Empty>{tx('No findings on this frame: the camera saw nothing to report')}</Empty>}
             </Section>
             <Section title={tx('Findings')}>
@@ -141,6 +161,8 @@ export default function VisionPage() {
           </div>
         )}
       </div>
+
+      <ClipDialog subject={subject} clip={current ? clips.byEntity.get(current.id) : undefined} open={clipOpen && !!subject} onOpenChange={setClipOpen} />
 
       <Section title={tx('Models')} info={tx('Each model version is approved before use; precision and recall from its validation set')}>
         <DataTable rows={models.data} columns={[
