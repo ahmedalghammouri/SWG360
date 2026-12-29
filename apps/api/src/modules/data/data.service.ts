@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 import { holds } from '../../common/rbac/admin';
-import { applyWriteRules } from './data.rules';
+import { applyWriteRules, refuseFootage } from './data.rules';
 import {
   REGISTRY, HIDDEN_FIELDS, RESTRICTED_FIELDS, SERVER_FIELDS, WORKFLOW_ONLY,
   findModel, permissionResource, searchFields, slugOf, tenantWhere,
@@ -224,6 +224,7 @@ export class DataService {
     if (WORKFLOW_ONLY.has(m.name)) throw new ForbiddenException(`${m.name} records cannot be deleted`);
     const before = await this.delegate(m).findFirst({ where: { ...this.baseWhere(m, user), id } });
     if (!before) throw new NotFoundException(`${m.name} not found`);
+    refuseFootage(m.name, before);
     if (m.soft) await this.delegate(m).update({ where: { id }, data: { deletedAt: new Date() } });
     else await this.write(() => this.delegate(m).delete({ where: { id } }));
     await this.audit(user, m, 'DELETE', id, before, null);

@@ -4,9 +4,10 @@
  * routing step that waits for a step of another routing, or for itself, would
  * leave released work that can never start.
  */
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 import type { PrismaService } from '../../database/prisma.service';
+import { FOOTAGE_ENTITY_TYPES } from '../mes/clips.rules';
 
 interface Actor { id: string; factoryId: string | null }
 type Data = Record<string, unknown>;
@@ -15,9 +16,27 @@ const APPROVED = new Set(['APPROVED', 'AFC']);
 /** Revision-controlled setup records: approving one records who and when. */
 const REVISIONED = new Set(['RoutingTemplate', 'Itp', 'TestPlan']);
 
+const FOOTAGE = new Set<string>(FOOTAGE_ENTITY_TYPES);
+
+/**
+ * Camera footage shows people. Its record is stored, replaced and removed only
+ * by the clip routes of the safety module, which check the file, the privacy
+ * gate of the camera and who may take footage out, and write each step to the
+ * audit trail. The generic API refuses to make, change or delete such a
+ * record, and to turn another attachment into one.
+ */
+export function refuseFootage(model: string, ...rows: Array<Data | null | undefined>): void {
+  if (model !== 'Attachment') return;
+  if (rows.some((r) => typeof r?.entityType === 'string' && FOOTAGE.has(r.entityType))) {
+    throw new ForbiddenException('Camera footage is stored and removed from its alert or inspection, not edited as a record');
+  }
+}
+
 export async function applyWriteRules(
   prisma: PrismaService, model: string, user: Actor, data: Data, before: Data | null,
 ): Promise<void> {
+  refuseFootage(model, before, data);
+
   if (REVISIONED.has(model) && typeof data.status === 'string') {
     const was = before ? String(before.status ?? '') : '';
     if (APPROVED.has(data.status) && !APPROVED.has(was)) {
