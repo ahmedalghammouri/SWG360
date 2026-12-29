@@ -56,5 +56,9 @@
     "The sample library has no clip for this kind of event": "مكتبة العينات لا تحتوي مقطعًا لهذا النوع من الأحداث",
     "The sample library is not installed on this server": "مكتبة العينات غير مثبتة على هذا الخادم",
     "a sample stays": "العينة لا تُحذف"
-  }
+  },
+  "Devices in place": "وجود الأجهزة في أماكنها",
+  "Protective equipment worn": "ارتداء معدات الوقاية",
+  "Wire markers in place": "وجود علامات الأسلاك",
+  "Entry to a restricted zone": "دخول منطقة محظورة"
 }

@@ -18,6 +18,7 @@ import { ScheduleService } from './schedule.service';
 import { ErpService, type ErpWorkOrderFeed } from './erp.service';
 import { CopperService } from './copper.service';
 import { guideMediaDir } from '../setup/library/load-guides';
+import { loadDemoCases } from '../setup/library/demo-cases';
 import { type Iv, merge, intersect, subtract, minutesOf } from './oee.calc';
 import { GuideService } from './guide.service';
 import { samplePhoto } from '../setup/library/load-guides';
@@ -151,6 +152,11 @@ export class DemoFlowService implements OnApplicationBootstrap {
     await this.planCopperDays(factoryId, Date.now() - 45 * DAY, Date.now());
     await this.trimIdleAttendance(factoryId, Date.now() - 12 * DAY);
     await this.giveNextTasks(factoryId);
+    // what waits for a person when the plant is opened: quality cases, camera results and their sample clips
+    await this.step('Waiting cases', async () => {
+      const added = await loadDemoCases(this.prisma, factoryId);
+      if (added.length) this.log.log(`Waiting for a person: ${added.join(', ')}`);
+    });
     this.log.log(`Demo flow done in ${Math.round((Date.now() - t0) / 1000)} s${this.failures.length ? `; ${this.failures.length} step(s) failed: ${this.failures.join(' | ')}` : ''}`);
     return { ran: true, failures: this.failures };
   }

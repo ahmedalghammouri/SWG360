@@ -12,6 +12,8 @@
  *  - Twin level T3 on a plant still marked T1: the twin now forecasts and runs scenarios
  *  - Step guides on the MV routing (instructions, drawings, pictures, the photos each step asks for)
  *    and drawing sheets on the unit GA, wire marker table and busbar drawings that have no file yet
+ *  - What waits for a person when the plant is opened: two NCRs to decide, a corrective action plan in work,
+ *    three camera inspections, the sample clips of its camera alerts, and the cost rates of poor quality
  *
  * It acts on the demo plant only (the plant of the ...@swg360.demo sign-ins) and leaves a real plant alone.
  *
@@ -20,6 +22,7 @@
 import { PrismaClient, type CheckpointType, type StationType } from '@prisma/client';
 import { EMPLOYEE_NAME_AR } from './seeds/names-ar';
 import { attachUnitDrawings, backfillDemoEvidence, loadMvGuides } from '../src/modules/setup/library/load-guides';
+import { loadDemoCases } from '../src/modules/setup/library/demo-cases';
 
 const prisma = new PrismaClient();
 
@@ -100,6 +103,8 @@ async function main() {
     if (n) changes.push(`${n} drawing sheets on unit documents`);
     const photos = await backfillDemoEvidence(prisma, factoryId);
     if (photos) changes.push(`${photos} step photos on units built before the guides`);
+    // What waits for a person when the plant is opened; nothing of it holds a unit, an order or a lot.
+    changes.push(...await loadDemoCases(prisma, factoryId));
   }
   let named = 0;
   for (const [name, nameAr] of Object.entries(EMPLOYEE_NAME_AR)) named += (await prisma.employee.updateMany({ where: { name, nameAr: null, factoryId: { in: demoPlants } }, data: { nameAr } })).count;

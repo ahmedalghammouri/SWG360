@@ -33,7 +33,7 @@ const SAMPLE_ALERTS = [
 ];
 
 function PermitDetail({ id }: { id: string }) {
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   const user = useAuthStore((s) => s.user);
   const has = useAuthStore((s) => s.hasPermission);
   const p = useQuery({ queryKey: ['permit', id], queryFn: () => api.get<Any>(`/data/permits/${id}`) });
@@ -70,9 +70,9 @@ function PermitDetail({ id }: { id: string }) {
         )}>
         <p className="text-sm mb-3">{x.description}</p>
         <Facts cols={3} items={[
-          [tx('Area'), x.area?.name], [tx('Station'), x.station?.code ?? '—'], [tx('Panel'), x.panel?.serialNo ?? '—'],
-          [tx('Hazards'), x.hazards ?? '—'], [tx('Controls'), x.controls ?? '—'], [tx('Requested by'), x.requestedBy?.name],
-          [tx('Valid from'), fmtDate(x.validFrom, true)], [tx('Valid to'), fmtDate(x.validTo, true)], [tx('Issued by'), x.issuedBy?.name ?? '—'],
+          [tx('Area'), x.area ? pick(x.area) : '—'], [tx('Station'), x.station?.code ?? '—'], [tx('Panel'), x.panel?.serialNo ?? '—'],
+          [tx('Hazards'), x.hazards ?? '—'], [tx('Controls'), x.controls ?? '—'], [tx('Requested by'), x.requestedBy ? pick(x.requestedBy) : '—'],
+          [tx('Valid from'), fmtDate(x.validFrom, true)], [tx('Valid to'), fmtDate(x.validTo, true)], [tx('Issued by'), x.issuedBy ? pick(x.issuedBy) : '—'],
         ]} />
       </Section>
 
@@ -80,7 +80,7 @@ function PermitDetail({ id }: { id: string }) {
         <ol className="space-y-2">
           {(steps.data ?? []).map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2">
-              <div><span className="font-mono text-xs text-muted-foreground me-2">{s.step}</span>{tx(humanize(s.role))}{s.approver && <span className="text-sm text-muted-foreground"> · {s.approver.name} · {fmtDate(s.decidedAt, true)}</span>}{s.comment && <div className="text-xs text-muted-foreground">{s.comment}</div>}</div>
+              <div><span className="font-mono text-xs text-muted-foreground me-2">{s.step}</span>{tx(humanize(s.role))}{s.approver && <span className="text-sm text-muted-foreground"> · {pick(s.approver)} · {fmtDate(s.decidedAt, true)}</span>}{s.comment && <div className="text-xs text-muted-foreground">{s.comment}</div>}</div>
               <StatusPill status={s.decision} />
             </li>
           ))}
@@ -97,7 +97,7 @@ function PermitDetail({ id }: { id: string }) {
       <Section title={tx('Isolation (LOTO)')} info={tx('Locks applied by one person, proven dead by a second, removed before the permit closes')} icon={Lock}>
         {record ? (
           <>
-            <div className="flex items-center gap-2 mb-2"><StatusPill status={record.status} /><span className="text-xs text-muted-foreground">{tx('applied by')} {record.appliedBy?.name}{record.verifiedBy && ` · ${tx('verified by')} ${record.verifiedBy.name}`}</span></div>
+            <div className="flex items-center gap-2 mb-2"><StatusPill status={record.status} /><span className="text-xs text-muted-foreground">{tx('applied by')} {record.appliedBy ? pick(record.appliedBy) : '—'}{record.verifiedBy && ` · ${tx('verified by')} ${pick(record.verifiedBy)}`}</span></div>
             <DataTable dense rows={points.data} columns={[
               { key: 'pointRef', header: tx('Point'), cell: (r) => <Mono>{r.pointRef}</Mono> },
               { key: 'description', header: tx('Description') },
@@ -204,7 +204,7 @@ function Safety() {
               {(permits.data ?? []).map((p) => (
                 <button key={p.id} onClick={() => router.replace(`/safety?permit=${p.id}`)} className={cn('w-full text-start rounded-lg px-3 py-2.5 mb-1', p.id === sel ? 'bg-brand-600/10 ring-1 ring-brand-600/40' : 'hover:bg-muted')}>
                   <div className="flex items-center justify-between gap-2"><Mono className="font-semibold">{p.permitNo}</Mono><StatusPill status={p.status} /></div>
-                  <div className="text-xs text-muted-foreground mt-0.5 truncate">{tx(humanize(p.type))} · {p.area?.name}</div>
+                  <div className="text-xs text-muted-foreground mt-0.5 truncate">{tx(humanize(p.type))} · {p.area ? pick(p.area) : '—'}</div>
                 </button>
               ))}
             </Section>

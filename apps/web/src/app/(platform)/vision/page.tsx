@@ -19,6 +19,11 @@ import { RefPicker } from '@/components/swg/record-form';
 import { ClipButton, ClipDialog, useClips, type ClipSubject } from '@/components/video/clip-dialog';
 
 type Any = Record<string, any>;
+/** What each model looks for, in words (the record holds a code). */
+const TASK_LABEL: Record<string, string> = {
+  DEVICE_PRESENCE: 'Devices in place', PPE: 'Protective equipment worn', WIRE_MARKER: 'Wire markers in place', ZONE: 'Entry to a restricted zone',
+};
+
 const rows = (res: string, params: Record<string, unknown> = {}) => api.get(`/data/${res}`, { params: { pageSize: 100, ...params } }).then((d) => rowsOf<Any>(d));
 
 /** The frame as the model saw it, cropped around what it found (bounding boxes in frame pixels). */
@@ -34,7 +39,7 @@ function Frame({ findings }: { findings: Any[] }) {
   const h = Math.round(w * 0.42);
   const top = midY - h / 2;
   return (
-    <svg viewBox={`${minX} ${top} ${w} ${h}`} className="w-full max-h-[380px] rounded-lg bg-slate-900">
+    <svg viewBox={`${minX} ${top} ${w} ${h}`} className="w-full max-h-[380px] rounded-lg bg-slate-900" style={{ direction: 'ltr' }}>
       <rect x={minX} y={top} width={w} height={h} fill="#0f172a" />
       <rect x={minX + 10} y={midY - 22} width={w - 20} height="44" fill="#1e293b" stroke="#334155" />
       {Array.from({ length: Math.ceil(w / 34) }).map((_, i) => <rect key={i} x={minX + 14 + i * 34} y={midY - 18} width="26" height="36" rx="2" fill="#334155" />)}
@@ -58,7 +63,7 @@ function Frame({ findings }: { findings: Any[] }) {
 }
 
 export default function VisionPage() {
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   const has = useAuthStore((s) => s.hasPermission);
   // A made-up camera result is a demonstration aid: only the sample plant shows it.
   const { demo } = useModules();
@@ -168,11 +173,11 @@ export default function VisionPage() {
         <DataTable rows={models.data} columns={[
           { key: 'code', header: tx('Model'), cell: (m) => <Mono className="font-semibold">{m.code}</Mono> },
           { key: 'version', header: tx('Version') },
-          { key: 'task', header: tx('Task'), cell: (m) => tx(humanize(m.task)) },
+          { key: 'task', header: tx('Task'), cell: (m) => tx(TASK_LABEL[m.task] ?? humanize(m.task)) },
           { key: 'precision', header: tx('Precision'), align: 'end', cell: (m) => `${(m.precision * 100).toFixed(1)}%` },
           { key: 'recall', header: tx('Recall'), align: 'end', cell: (m) => `${(m.recall * 100).toFixed(1)}%` },
           { key: 'trainedOn', header: tx('Trained on'), cell: (m) => m.trainedOn ?? '—' },
-          { key: 'approvedBy', header: tx('Approved by'), cell: (m) => m.approvedBy?.name ?? '—' },
+          { key: 'approvedBy', header: tx('Approved by'), cell: (m) => (m.approvedBy ? pick(m.approvedBy) : '—') },
           { key: 'isActive', header: tx('Active'), cell: (m) => <StatusPill tone={m.isActive ? 'good' : 'muted'} label={m.isActive ? tx('Active') : tx('Off')} /> },
         ]} />
       </Section>

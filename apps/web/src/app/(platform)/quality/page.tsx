@@ -161,7 +161,7 @@ export default function QualityCentrePage() {
                 { key: 'disposition', header: tx('Disposition'), cell: (r) => r.disposition ? tx(humanize(r.disposition)) : <span className="text-amber-700 dark:text-amber-300">{tx('Waiting')}</span> },
                 { key: 'holds', header: tx('Holds'), align: 'center', cell: (r) => r.activeHolds ? <StatusPill tone="bad" label={String(r.activeHolds)} /> : '—' },
                 { key: 'status', header: tx('Status'), cell: (r) => <StatusPill status={r.status} /> },
-                { key: 'age', header: scope === 'open' ? tx('Open for') : tx('Raised'), cell: (r) => <div className="text-xs"><div className={cn(scope === 'open' && r.ageDays > 14 && 'text-rose-600 font-medium')}>{scope === 'open' ? tx('{{n}} days', { n: r.ageDays }) : fmtDate(r.createdAt)}</div><div className="text-muted-foreground">{r.raisedBy ? pick(r.raisedBy) : '—'}</div></div> },
+                { key: 'age', header: scope === 'open' ? tx('Open for') : tx('Raised'), cell: (r) => <div className="text-xs"><div className={cn(scope === 'open' && r.ageDays > 14 && 'text-rose-600 font-medium')}>{scope === 'open' ? (r.ageDays < 1 ? tx('Today') : tx('{{n}} days', { n: r.ageDays })) : fmtDate(r.createdAt)}</div><div className="text-muted-foreground">{r.raisedBy ? pick(r.raisedBy) : '—'}</div></div> },
               ]}
             />
           </Section>
