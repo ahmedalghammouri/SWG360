@@ -60,7 +60,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     { label: 'OEE', href: '/oee', icon: Activity, tone: 'text-emerald-700' },
     { label: 'KPIs', href: '/kpis', icon: Target, tone: 'text-emerald-600' },
     { label: 'Reports', href: '/reports', icon: FileBarChart, tone: 'text-sky-600' },
-    { label: 'Insights', href: '/insights', icon: Brain, tone: 'text-purple-600' },
+    { label: 'AI centre', href: '/insights', icon: Brain, tone: 'text-purple-600' },
   ]),
   group(C.planning, [
     { label: 'Orders and planning', href: '/orders', icon: ClipboardList, tone: 'text-sky-600' },

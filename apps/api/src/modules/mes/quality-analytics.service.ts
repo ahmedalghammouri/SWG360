@@ -40,8 +40,11 @@ export class QualityAnalyticsService {
 
   async analytics(user: Actor, q: { days?: string }) {
     requirePermission(user, 'quality:read');
-    const factoryId = factoryOf(user);
-    const days = PERIODS.includes(Number(q?.days)) ? Number(q.days) : 30;
+    return this.build(factoryOf(user), PERIODS.includes(Number(q?.days)) ? Number(q.days) : 30, can(user, 'quality:approve'));
+  }
+
+  /** The analysis of one plant over a period, for a caller that has already been checked (the screen above, the AI centre). */
+  async build(factoryId: string, days = 30, setRates = false) {
     const factory = await this.prisma.factory.findUniqueOrThrow({ where: { id: factoryId }, select: { timezone: true, settings: true } });
     const timeZone = factory.timezone || 'Asia/Riyadh';
     const to = new Date();
@@ -135,7 +138,8 @@ export class QualityAnalyticsService {
       if (t.result === 'FAIL') defects.push({ kind: 'TORQUE', at: t.createdAt, panelId: t.panelId, operationId: t.operationId, userId: t.performedById, characteristic: { key: `J:${t.jointRef}`, label: t.jointRef } });
     }
 
-    // Wiring: the first check of a wire or link.
+    // Wiring: the first check of a wire or link. Of two records of one instant the failure is the first: the pass is its re-check.
+    wiring.sort((a, b) => +a.createdAt - +b.createdAt || Number(b.result === 'FAIL') - Number(a.result === 'FAIL'));
     const seenWire = new Set<string>();
     for (const w of wiring) {
       const key = `${w.panelId}:${w.circuitType}:${w.wireNo}`;
@@ -379,7 +383,7 @@ export class QualityAnalyticsService {
         bySeverity: (['CRITICAL', 'MAJOR', 'MINOR'] as const).map((s) => ({ severity: s, count: ncrNow.filter((n) => n.severity === s).length })),
         byDisposition: [...new Set(ncrNow.map((n) => n.disposition ?? 'NONE'))].map((d) => ({ disposition: d, count: ncrNow.filter((n) => (n.disposition ?? 'NONE') === d).length })).sort((a, b) => b.count - a.count),
       },
-      may: { setRates: can(user, 'quality:approve') },
+      may: { setRates },
     };
   }
 

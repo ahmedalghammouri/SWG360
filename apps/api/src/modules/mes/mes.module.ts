@@ -32,6 +32,7 @@ import { ForecastService } from './forecast.service';
 import { OrdersService } from './orders.service';
 import { OrdersController } from './orders.controllers';
 import { QualityAnalyticsService } from './quality-analytics.service';
+import { AiService } from './ai.service';
 import { QualityCentreService } from './quality-centre.service';
 import { QualityCentreController } from './quality-centre.controllers';
 import { InboxService } from './inbox.service';
@@ -69,7 +70,7 @@ import {
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, OeeService, ErpService, WatchdogService, DemoFlowService,
-    ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService, QualityAnalyticsService, EcnService,
+    ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService, QualityAnalyticsService, AiService, EcnService,
     MasterDataService, MasterDataExcel, ConnectionsService,
     InboxService, JourneyService, ScreensService, GuideService,
   ],

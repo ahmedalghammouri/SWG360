@@ -11,6 +11,7 @@ import { FloorService } from './floor.service';
 import { ProductionService } from './production.service';
 import { ShippingService } from './shipping.service';
 import { AnalyticsService } from './analytics.service';
+import { AiService } from './ai.service';
 import { ErpService } from './erp.service';
 import { TestService } from './test.service';
 import { WatchdogService } from './watchdog.service';
@@ -180,7 +181,7 @@ export class ShippingController {
 @ApiBearerAuth('JWT-auth')
 @Controller('analytics')
 export class AnalyticsController {
-  constructor(private readonly svc: AnalyticsService, private readonly watchdog: WatchdogService) {}
+  constructor(private readonly svc: AnalyticsService, private readonly watchdog: WatchdogService, private readonly ai: AiService) {}
 
   @Get('kpis') @ApiOperation({ summary: "The client's KPI catalogue with current values, targets and trend" })
   kpis(@CurrentUser() u: Actor, @Query() q: Record<string, string>) { return this.svc.kpis(u, q); }
@@ -205,6 +206,8 @@ export class AnalyticsController {
   }
   @Get('insights') @ApiOperation({ summary: 'Phase 2 (UC-093..UC-099): delay, shortage, quality, torque and maintenance risk; schedule suggestion' })
   insights(@CurrentUser() u: Actor) { return this.svc.insights(u); }
+  @Get('ai') @ApiOperation({ summary: 'AI centre (MES-06, EL-26): the briefing of the plant, ranked recommendations with their evidence, the delivery forecast, the loading sequence, quality risk per unit and step, each with the accuracy measured on the plant\'s own history' })
+  aiCentre(@CurrentUser() u: Actor) { return this.ai.centre(u); }
   @Post('watchdog/run') runWatchdog(@CurrentUser() u: Actor) { requirePermission(u, 'config:write'); return this.watchdog.check(factoryOf(u)); }
   @Get('alert-settings') @ApiOperation({ summary: 'SOR §14: alert thresholds of this plant (downtime, andon, slow operation, scrap, shortage, late start, PM)' })
   alertSettings(@CurrentUser() u: Actor) { return this.watchdog.getSettings(u); }

@@ -67,7 +67,7 @@ const navItems: NavItem[] = [
   { label: 'OEE', href: '/oee', icon: Activity, badge: 'Live', badgeVariant: 'default' },
   { label: 'KPIs', href: '/kpis', icon: Target },
   { label: 'Reports', href: '/reports', icon: FileBarChart },
-  { label: 'Insights', href: '/insights', icon: Brain },
+  { label: 'AI centre', href: '/insights', icon: Brain },
   { section: S.planning.key, label: S.planning.key, icon: S.planning.icon },
   { label: 'Orders and planning', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
   { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },

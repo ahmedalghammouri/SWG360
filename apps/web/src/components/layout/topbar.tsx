@@ -59,7 +59,7 @@ const breadcrumbLabels: Record<string, string> = {
   users: 'Users', panel: 'Panel', account: 'My account',
   preparation: 'Production preparation', copper: 'Copper and busbar shop', approvals: 'Approvals and shift handover',
   equipment: 'Equipment and calibration', iqi: 'Integrated quality inspection', shipping: 'Shipping preparation',
-  dashboards: 'Department dashboards', kpis: 'KPIs', oee: 'OEE', resource: 'Machine or workstation', reports: 'Reports', insights: 'Insights',
+  dashboards: 'Department dashboards', kpis: 'KPIs', oee: 'OEE', resource: 'Machine or workstation', reports: 'Reports', insights: 'AI centre',
   analytics: 'Quality analysis',
 };
 

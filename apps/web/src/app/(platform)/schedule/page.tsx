@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle, CalendarRange, ClipboardList, Clock, Factory, Gauge, Layers, ListOrdered, Pin, RefreshCw, Route, Timer, Truck, Wand2,
@@ -52,6 +52,8 @@ export default function SchedulePage() {
   const [zoom, setZoom] = useState<FactoryZoom>('day');
   const [selected, setSelected] = useState<PlanTask | null>(null);
   const [auto, setAuto] = useState(false);
+  // a recommendation of the AI centre links here with ?auto=1: the proposal opens at once
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('auto') === '1') setAuto(true); }, []);
   const [method, setMethod] = useState(false);
 
   const { data, isLoading, refetch, isFetching } = useQuery({
