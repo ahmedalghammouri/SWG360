@@ -2203,8 +2203,8 @@ async function secondDemo() {
       const ok = await P.planner.put('/schedule/sequence', { orderIds: pr.sequence, from: pr.from });
       const again = await P.planner.post('/schedule/optimise', {});
       t(['D2-AUTOSCHED', 'UC-095', 'SOR-17'], 'A planner approves the sequence and the plan loads the orders in it from then on; a viewer may not approve',
-        forbidden(byViewer) && ok.ok && ok.data?.mode === 'APPROVED' && (await ranked()) > 0 && again.data?.mode === 'APPROVED' && again.data.before.lateOrders === pr.after.lateOrders,
-        ok.ok ? `approved by ${ok.data.byName}: ${ok.data.orders} orders in sequence; the plan now has ${said(again.data?.before)}; viewer ${byViewer.status}` : msg(ok));
+        forbidden(byViewer) && ok.ok && ok.data?.mode === 'APPROVED' && !!ok.data.byName && !!ok.data.byNameAr && (await ranked()) > 0 && again.data?.mode === 'APPROVED' && again.data.before.lateOrders === pr.after.lateOrders,
+        ok.ok ? `approved by ${ok.data.byName} (${ok.data.byNameAr}): ${ok.data.orders} orders in sequence; the plan now has ${said(again.data?.before)}; viewer ${byViewer.status}` : msg(ok));
     } finally {
       const back = await P.planner.del('/schedule/sequence');
       const trail = [...await trailOf('SCHEDULE_SEQUENCE'), ...await trailOf('SCHEDULE_SEQUENCE_RESET')].map((x) => x.action);
@@ -2242,8 +2242,8 @@ async function secondDemo() {
     `${tq.overall.n} readings: Cp ${tq.overall.cp}, Cpk ${tq.overall.cpk} (${tq.overall.verdict}); chart ${tq.chart.lcl}..${tq.chart.ucl}%, ${tq.chart.beyond.length} beyond; ${tq.tools.map((x) => `${x.assetNo} Cpk ${x.cpk}`).join(', ')}`);
   const rates = qa.copq.rates;
   t(['D2-QUALITY', 'KPI'], 'Cost of poor quality is counted with the two rates the plant itself has set, and says whose rates they are',
-    rates?.labourSarPerHour > 0 && rates?.scrapSarPerKg > 0 && !!rates.byName && qa.copq.lines.length > 0 && qa.copq.total === qa.copq.lines.reduce((x, l) => x + l.sar, 0),
-    rates ? `${qa.copq.total} SAR in 30 days at ${rates.labourSarPerHour} SAR/h and ${rates.scrapSarPerKg} SAR/kg (set by ${rates.byName}): ${qa.copq.lines.map((l) => `${l.code} ${l.sar}`).join(', ')}` : 'no rates set');
+    rates?.labourSarPerHour > 0 && rates?.scrapSarPerKg > 0 && !!rates.byName && !!rates.byNameAr && qa.copq.lines.length > 0 && qa.copq.total === qa.copq.lines.reduce((x, l) => x + l.sar, 0),
+    rates ? `${qa.copq.total} SAR in 30 days at ${rates.labourSarPerHour} SAR/h and ${rates.scrapSarPerKg} SAR/kg (set by ${rates.byName}, ${rates.byNameAr}): ${qa.copq.lines.map((l) => `${l.code} ${l.sar}`).join(', ')}` : 'no rates set');
   if (rates) {
     const byViewer = await P.viewer.put('/quality/cost-rates', { labourSarPerHour: 1, scrapSarPerKg: 1 });
     const byQc = await P.qc.put('/quality/cost-rates', { labourSarPerHour: 1, scrapSarPerKg: 1 });

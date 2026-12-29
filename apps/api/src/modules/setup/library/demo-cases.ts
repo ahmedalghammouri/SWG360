@@ -72,7 +72,7 @@ type Finding = { label: string; confidence: number; bbox: number[]; isDefect?: b
  */
 export async function loadDemoCases(db: Db, factoryId: string, now = Date.now()): Promise<string[]> {
   const added: string[] = [];
-  const userOf = async (login: string) => db.user.findFirst({ where: { factoryId, email: { startsWith: `${login}@` } }, select: { id: true, name: true } });
+  const userOf = async (login: string) => db.user.findFirst({ where: { factoryId, email: { startsWith: `${login}@` } }, select: { id: true, name: true, nameAr: true } });
   const [qm, qc, qe, supervisor] = await Promise.all([userOf('quality.manager'), userOf('qc.inspector'), userOf('quality.engineer'), userOf('supervisor')]);
   const defect = async (code: string) => (await db.defectCode.findFirst({ where: { factoryId, code }, select: { id: true } }))?.id;
   const titled = async (title: string) => !!(await db.ncr.count({ where: { factoryId, title } }));
@@ -82,7 +82,7 @@ export async function loadDemoCases(db: Db, factoryId: string, now = Date.now())
   const settings = (factory?.settings && typeof factory.settings === 'object' && !Array.isArray(factory.settings) ? factory.settings : {}) as Record<string, unknown>;
   const quality = (settings.quality && typeof settings.quality === 'object' ? settings.quality : {}) as Record<string, unknown>;
   if (!quality.cost && qm) {
-    const cost = { labourSarPerHour: 85, scrapSarPerKg: 45, at: shiftMoment(now, 4, 9, 30).toISOString(), byName: qm.name };
+    const cost = { labourSarPerHour: 85, scrapSarPerKg: 45, at: shiftMoment(now, 4, 9, 30).toISOString(), byName: qm.name, ...(qm.nameAr ? { byNameAr: qm.nameAr } : {}) };
     await db.factory.update({ where: { id: factoryId }, data: { settings: { ...settings, quality: { ...quality, cost } } as unknown as Prisma.InputJsonValue } });
     added.push('cost rates of poor quality');
   }

@@ -291,8 +291,9 @@ export class ScheduleService {
     const seqOrders = seqOrdersOf(m.jobs);
     const before = scoreOfSequence(m, seqOrders, current);
     const after = scoreOfSequence(m, seqOrders, sequence);
+    const me = await this.prisma.user.findUnique({ where: { id: user.id }, select: { name: true, nameAr: true } });
     const approved: ApprovedSequence = {
-      at: new Date().toISOString(), byId: user.id, byName: user.name ?? null, orders: sequence.length,
+      at: new Date().toISOString(), byId: user.id, byName: me?.name ?? user.name ?? null, byNameAr: me?.nameAr ?? null, orders: sequence.length,
       from: RULE_CODES.includes(body.from as RuleCode) ? (body.from as RuleCode) : 'CURRENT',
       before: scoreView(before), after: scoreView(after),
     };
@@ -622,6 +623,8 @@ export interface ApprovedSequence {
   at: string;
   byId: string;
   byName: string | null;
+  /** The same person in Arabic, when the user record holds it. A sequence approved before this was kept has none. */
+  byNameAr?: string | null;
   orders: number;
   from: RuleCode;
   before: ReturnType<typeof scoreView>;

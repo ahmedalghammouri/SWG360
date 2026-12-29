@@ -29,7 +29,7 @@ export interface SequenceState {
   mode: 'STANDARD' | 'APPROVED';
   orders: number;
   unranked: number;
-  approved: { at: string; byName: string | null; orders: number; from: string; before: SeqScore; after: SeqScore } | null;
+  approved: { at: string; byName: string | null; byNameAr?: string | null; orders: number; from: string; before: SeqScore; after: SeqScore } | null;
 }
 type RuleCode = 'CURRENT' | 'EDD' | 'PRIORITY_EDD' | 'SLACK' | 'CRITICAL_RATIO' | 'PLAN_SLACK';
 interface Side { finish: string | null; slackDays: number | null; late: boolean }
@@ -146,17 +146,33 @@ export function AutoScheduleDialog({ open, onOpenChange, canPlan, state }: { ope
                     </thead>
                     <tbody>
                       {p.rules.map((r) => (
-                        <tr key={r.code} className={cn('border-b last:border-0', r.chosen && 'bg-emerald-500/5')}>
-                          <td className="px-3 py-2">
-                            <span className={cn(r.chosen && 'font-semibold')}>{tx(RULE_LABEL[r.code])}</span>
-                            {r.chosen && <StatusPill className="ms-2" tone="good" label={tx('Chosen')} />}
-                          </td>
+                        <tr key={r.code} className="border-b last:border-0">
+                          <td className="px-3 py-2">{tx(RULE_LABEL[r.code])}</td>
                           <td className="px-3 py-2 text-end tabular-nums">{r.lateOrders}</td>
                           <td className="px-3 py-2 text-end tabular-nums"><N>{days(r.lateDays)}</N></td>
                           <td className="px-3 py-2 text-end tabular-nums">{r.atRisk}</td>
                           <td className="px-3 py-2 text-end tabular-nums"><N>{days(r.minSlackDays)}</N></td>
                         </tr>
                       ))}
+                      {/* The proposal has a row of its own: the search may have improved the rule it started from,
+                          so the mark never sits on a rule row whose figures are not those of the proposal. */}
+                      {p.improved && (
+                        <tr className="bg-emerald-500/5" data-guide="auto-proposed">
+                          <td className="px-3 py-2">
+                            <span className="font-semibold">{tx('The proposed sequence')}</span>
+                            <StatusPill className="ms-2" tone="good" label={tx('Chosen')} />
+                            <div className="text-xs text-muted-foreground mt-0.5">
+                              {p.from === 'CURRENT'
+                                ? tx('Built on the plan as it is: {{n}} order(s) change place.', { n: p.moved })
+                                : tx('Built on the rule "{{rule}}": {{n}} order(s) change place against the plan as it is.', { rule: tx(RULE_LABEL[p.from]), n: p.moved })}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-end tabular-nums font-semibold">{p.after.lateOrders}</td>
+                          <td className="px-3 py-2 text-end tabular-nums font-semibold"><N>{days(p.after.lateDays)}</N></td>
+                          <td className="px-3 py-2 text-end tabular-nums font-semibold">{p.after.atRisk}</td>
+                          <td className="px-3 py-2 text-end tabular-nums font-semibold"><N>{days(p.after.minSlackDays)}</N></td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -237,7 +253,7 @@ interface MethodFacts {
 
 /** How the plan is built, in the order the scheduler works, with the plant's own figures. */
 export function MethodDialog({ open, onOpenChange, facts }: { open: boolean; onOpenChange: (o: boolean) => void; facts: MethodFacts }) {
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   const steps: Array<{ icon: React.ElementType; title: string; body: string; fact?: string }> = [
     {
       icon: Factory, title: tx('1. What is loaded'),
@@ -248,7 +264,7 @@ export function MethodDialog({ open, onOpenChange, facts }: { open: boolean; onO
       icon: ListOrdered, title: tx('2. In which sequence'),
       body: tx('Work in hand first, then released orders before orders not released, then the priority of the order, then its due date. Auto-schedule can propose another sequence; once a planner approves it, the orders are loaded in that sequence.'),
       fact: facts.state?.mode === 'APPROVED'
-        ? tx('Now: a sequence approved by {{who}} on {{when}}', { who: facts.state.approved?.byName ?? '—', when: facts.state.approved ? fmtDate(facts.state.approved.at, true) : '—' })
+        ? tx('Now: a sequence approved by {{who}} on {{when}}', { who: pick(facts.state.approved, 'byName') || '—', when: facts.state.approved ? fmtDate(facts.state.approved.at, true) : '—' })
         : tx('Now: the standard rule'),
     },
     {

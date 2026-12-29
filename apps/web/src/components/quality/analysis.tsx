@@ -46,7 +46,7 @@ export interface Analysis {
     chart: null | { centre: number; ucl: number; lcl: number; points: Array<{ at: string; value: number; joint: string; serial: string; tool: string; flag: 'BEYOND' | 'RUN' | null }> };
   };
   copq: {
-    rates: { labourSarPerHour: number; scrapSarPerKg: number; at?: string; byName?: string } | null;
+    rates: { labourSarPerHour: number; scrapSarPerKg: number; at?: string; byName?: string; byNameAr?: string } | null;
     lines: Array<{ code: 'REWORK_LABOUR' | 'REWORK_MATERIAL' | 'SCRAP' | 'NCR_DIRECT'; quantity: number | null; unit: string | null; sar: number | null }>;
     total: number | null;
     byWeek: Array<{ week: string; sar: number }>;
@@ -193,7 +193,7 @@ export function QualityMethodDialog({ open, onOpenChange, d }: { open: boolean; 
 // ───────────────────────────────────────────────────────── the two cost rates
 
 export function CostRatesDialog({ open, onOpenChange, rates }: { open: boolean; onOpenChange: (o: boolean) => void; rates: Analysis['copq']['rates'] }) {
-  const { tx } = useTx();
+  const { tx, pick } = useTx();
   const [labour, setLabour] = useState('');
   const [kg, setKg] = useState('');
   useEffect(() => { if (open) { setLabour(rates ? String(rates.labourSarPerHour) : ''); setKg(rates ? String(rates.scrapSarPerKg) : ''); } }, [open, rates]);
@@ -215,7 +215,7 @@ export function CostRatesDialog({ open, onOpenChange, rates }: { open: boolean; 
             <span className="block mb-1 text-muted-foreground">{tx('A kilogram of scrapped copper, SAR')}</span>
             <Input type="number" min={0} step="0.01" inputMode="decimal" value={kg} onChange={(e) => setKg(e.target.value)} />
           </label>
-          {rates?.at && <p className="text-[11px] text-muted-foreground">{tx('Last set by {{who}} on {{when}}', { who: rates.byName ?? '—', when: fmtDate(rates.at) })}</p>}
+          {rates?.at && <p className="text-[11px] text-muted-foreground">{tx('Last set by {{who}} on {{when}}', { who: pick(rates, 'byName') || '—', when: fmtDate(rates.at) })}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{tx('Cancel')}</Button>
             <Button type="submit" disabled={!valid || save.isPending}>{tx('Save the rates')}</Button>

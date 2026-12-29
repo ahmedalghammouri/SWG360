@@ -138,12 +138,12 @@ export const AUTO: GuideStep[] = [
   {
     id: 'auto-rules', route: '/schedule',
     title: L('القواعد المقاسة والتسلسل المقترح', 'The rules measured and the proposed sequence'),
-    say: L('في النافذة جدولان. [[Rules measured]] يعرض كل قاعدة ترتيب جرّبها المجدول ونتيجتها، وعلامة [[Chosen]] على أفضلها. و[[Proposed loading sequence]] يعرض كل أمر بموضعه الحالي والمقترح وتاريخ انتهائه قبل وبعد. لا يتغير في الخطة إلا مواضع الأوامر.', 'The window holds two tables. [[Rules measured]] lists every dispatching rule the scheduler tried with its result, and marks the best as [[Chosen]]. [[Proposed loading sequence]] lists every order with its place now, its proposed place and its finish before and after. Nothing changes in the plan but the places of the orders.'),
+    say: L('في النافذة جدولان. [[Rules measured]] يعرض كل قاعدة ترتيب جرّبها المجدول ونتيجتها، وفي آخره سطر [[The proposed sequence]] بنتيجته وعليه علامة [[Chosen]]. و[[Proposed loading sequence]] يعرض كل أمر بموضعه الحالي والمقترح وتاريخ انتهائه قبل وبعد. لا يتغير في الخطة إلا مواضع الأوامر.', 'The window holds two tables. [[Rules measured]] lists every dispatching rule the scheduler tried with its result, and ends with the row [[The proposed sequence]], with its own result and the mark [[Chosen]]. [[Proposed loading sequence]] lists every order with its place now, its proposed place and its finish before and after. Nothing changes in the plan but the places of the orders.'),
     do: [
-      L('في [[Rules measured]] قارن القواعد وابحث عن علامة [[Chosen]].', 'In [[Rules measured]] compare the rules and find the one marked [[Chosen]].'),
+      L('في [[Rules measured]] قارن القواعد، ثم اقرأ السطر الأخير [[The proposed sequence]] وعليه علامة [[Chosen]].', 'In [[Rules measured]] compare the rules, then read the last row, [[The proposed sequence]], marked [[Chosen]].'),
       L('في [[Proposed loading sequence]] اقرأ الأوامر التي تغيّر موضعها وتاريخ انتهاء كل منها قبل وبعد.', 'In [[Proposed loading sequence]] read the orders that change place and the finish of each before and after.'),
     ],
-    shows: L('الاقتراح مكشوف بأرقامه: أي قاعدة فازت، وأي أمر يتحرك، وماذا يكسب.', 'The proposal is open with its numbers: which rule won, which order moves and what it gains.'),
+    shows: L('الاقتراح مكشوف بأرقامه: ماذا تعطي كل قاعدة، وأي أمر يتحرك، وماذا يكسب.', 'The proposal is open with its numbers: what each rule gives, which order moves and what it gains.'),
     point: ['text:Rules measured', 'css:[data-guide="auto-schedule"]'],
   },
   {
