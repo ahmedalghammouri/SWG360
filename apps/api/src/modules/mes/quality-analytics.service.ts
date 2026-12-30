@@ -14,7 +14,7 @@ export type CheckKind = 'COPPER' | 'TORQUE' | 'WIRING' | 'IQI' | 'TEST' | 'FAT';
 const KINDS: CheckKind[] = ['COPPER', 'TORQUE', 'WIRING', 'IQI', 'TEST', 'FAT'];
 
 /** What a plant pays for an hour of rework and a kilogram of scrapped copper; it sets them, we do not guess them. */
-export interface CostRates { labourSarPerHour: number; scrapSarPerKg: number; at?: string; byName?: string }
+export interface CostRates { labourSarPerHour: number; scrapSarPerKg: number; at?: string; byName?: string; byNameAr?: string }
 
 /** What a group is called. `code` marks a label that is a code of the system (a source, a kind of circuit): the screen shows its word. */
 interface Label { key: string; label: string; labelAr?: string | null; code?: boolean }
@@ -398,8 +398,8 @@ export class QualityAnalyticsService {
     const factory = await this.prisma.factory.findUniqueOrThrow({ where: { id: factoryId }, select: { settings: true } });
     const settings = (factory.settings && typeof factory.settings === 'object' && !Array.isArray(factory.settings) ? factory.settings : {}) as Record<string, unknown>;
     const quality = (settings.quality && typeof settings.quality === 'object' ? settings.quality : {}) as Record<string, unknown>;
-    const me = await this.prisma.user.findUnique({ where: { id: user.id }, select: { name: true } });
-    const cost: CostRates = { labourSarPerHour: labour, scrapSarPerKg: kg, at: new Date().toISOString(), byName: me?.name ?? undefined };
+    const me = await this.prisma.user.findUnique({ where: { id: user.id }, select: { name: true, nameAr: true } });
+    const cost: CostRates = { labourSarPerHour: labour, scrapSarPerKg: kg, at: new Date().toISOString(), byName: me?.name ?? undefined, byNameAr: me?.nameAr ?? undefined };
     await this.prisma.factory.update({ where: { id: factoryId }, data: { settings: { ...settings, quality: { ...quality, cost } } as unknown as Prisma.InputJsonValue } });
     await this.prisma.auditLog.create({ data: { factoryId, userId: user.id, action: 'QUALITY_COST_RATES', module: 'quality', entityType: 'Factory', entityId: factoryId, oldValues: (quality.cost ?? null) as Prisma.InputJsonValue, newValues: cost as unknown as Prisma.InputJsonValue } });
     return { ok: true, rates: cost };
@@ -410,5 +410,5 @@ export class QualityAnalyticsService {
 export function ratesOf(settings: unknown): CostRates | null {
   const c = (settings as { quality?: { cost?: Partial<CostRates> } } | null)?.quality?.cost;
   if (!c || typeof c.labourSarPerHour !== 'number' || typeof c.scrapSarPerKg !== 'number') return null;
-  return { labourSarPerHour: c.labourSarPerHour, scrapSarPerKg: c.scrapSarPerKg, at: c.at, byName: c.byName };
+  return { labourSarPerHour: c.labourSarPerHour, scrapSarPerKg: c.scrapSarPerKg, at: c.at, byName: c.byName, byNameAr: c.byNameAr };
 }

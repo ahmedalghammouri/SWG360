@@ -6,6 +6,7 @@ import { Readable } from 'stream';
 
 import { PrismaService } from '../../database/prisma.service';
 import { holds } from '../../common/rbac/admin';
+import { refuseFootage } from './data.rules';
 import { DataService, displayField, type Actor, type Delegate } from './data.service';
 import {
   HIDDEN_FIELDS, REGISTRY, RESTRICTED_FIELDS, WORKFLOW_ONLY, permissionResource, slugOf,
@@ -797,9 +798,11 @@ export class ExcelService {
               const data = { ...p.data };
               if (m.tenant) data.factoryId = user.factoryId;
               if (m.fields.some((f) => f.name === 'createdById' && f.ref === 'User')) data.createdById = user.id;
+              refuseFootage(m.name, data);
               const created = await td.create({ data });
               p.id = String(created.id);
             } else if (Object.keys(p.data).length) {
+              if (m.name === 'Attachment') refuseFootage(m.name, p.data, await td.findFirst({ where: { id: p.id } }));
               await td.update({ where: { id: p.id }, data: p.data });
             }
           } catch (e) {

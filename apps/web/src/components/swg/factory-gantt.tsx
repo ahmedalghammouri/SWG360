@@ -17,7 +17,7 @@
 
 import React, { useMemo, useRef, useState, useLayoutEffect, useCallback } from 'react';
 import { getFactoryTimeZone } from '@/lib/datetime';
-import { useTx } from '@/lib/swg';
+import { dateLocale, useTx } from '@/lib/swg';
 import {
   Truck, PackageCheck, Cpu, CalendarDays, ChevronDown, ChevronRight,
   Filter as FilterIcon, ZoomIn, ZoomOut, Eye, Workflow, CalendarClock,
@@ -161,7 +161,7 @@ const BAR_H = 24;
 const LANE_H = 40;
 const LABEL_W = 230;
 /** Width reserved for the pinned day/month label in the axis header. */
-const DAY_LABEL_W = 118;
+const DAY_LABEL_W = 136;
 const HEADER_H = 64;
 
 const DEP_COLOR: Record<DepType, string> = { FS: '#94a3b8', SS: '#0ea5e9', FF: '#a855f7', SF: '#f59e0b' };
@@ -192,9 +192,24 @@ const startOfDayIn = (d: Date, shift: number) => {
   const p = new Date(+d + shift);
   return new Date(Date.UTC(p.getUTCFullYear(), p.getUTCMonth(), p.getUTCDate()));
 };
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
-const DOW_FULL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+/**
+ * Month and weekday names in the language of the screen. The chart keeps plant days as
+ * pseudo-UTC dates, so the names are read in UTC from a fixed date (7 Jan 2024 is a Sunday).
+ */
+const NAMES = new Map<string, { months: string[]; narrow: string[]; short: string[] }>();
+const namesIn = (locale: string) => {
+  let n = NAMES.get(locale);
+  if (!n) {
+    const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { ...o, timeZone: 'UTC' });
+    const month = f({ month: 'short' }), narrow = f({ weekday: 'narrow' }), short = f({ weekday: 'short' });
+    const week = (x: Intl.DateTimeFormat) => Array.from({ length: 7 }, (_, i) => x.format(new Date(Date.UTC(2024, 0, 7 + i))));
+    n = { months: Array.from({ length: 12 }, (_, i) => month.format(new Date(Date.UTC(2024, i, 1)))), narrow: week(narrow), short: week(short) };
+    NAMES.set(locale, n);
+  }
+  return n;
+};
+const monthName = (m: number) => namesIn(dateLocale()).months[m];
+const dowName = (d: number, width: 'narrow' | 'short') => namesIn(dateLocale())[width][d];
 
 interface FlatRow {
   key: string;
@@ -449,13 +464,14 @@ export function FactoryGantt({
   const showNow = +new Date() + shift >= +from && +new Date() + shift <= +to + DAY;
 
   const monthBands = useMemo(() => {
-    const bands: { label: string; left: number; width: number }[] = [];
+    // The month and the year, not a ready label: the name is written when drawn, in the language of the screen at that moment.
+    const bands: { month: number; year: number; left: number; width: number }[] = [];
     let i = 0;
     while (i < days.length) {
       const m = days[i].getUTCMonth(), y = days[i].getUTCFullYear();
       let j = i;
       while (j < days.length && days[j].getUTCMonth() === m && days[j].getUTCFullYear() === y) j++;
-      bands.push({ label: `${MONTHS[m]} ${y}`, left: i * pxPerDay, width: (j - i) * pxPerDay });
+      bands.push({ month: m, year: y, left: i * pxPerDay, width: (j - i) * pxPerDay });
       i = j;
     }
     return bands;
@@ -700,7 +716,7 @@ export function FactoryGantt({
                             nonWorkingDays.includes(d.getUTCDay()) ? 'text-amber-500/90' : 'text-foreground/80',
                             inView && 'bg-card/95 rounded-e-md shadow-sm')}
                           style={{ left: pinned, width: DAY_LABEL_W, zIndex: inView ? 2 : 1 }}>
-                          {DOW_FULL[d.getUTCDay()]} {String(d.getUTCDate()).padStart(2, '0')} {MONTHS[d.getUTCMonth()]}
+                          {dowName(d.getUTCDay(), 'short')} {String(d.getUTCDate()).padStart(2, '0')} {monthName(d.getUTCMonth())}
                         </div>
                       );
                     })}
@@ -728,7 +744,7 @@ export function FactoryGantt({
                         <div key={`ml${i}`}
                           className={cn('absolute top-0 h-full flex items-center px-2 text-[11px] font-semibold text-foreground/80 whitespace-nowrap',
                             inView && 'bg-card/95 rounded-e-md shadow-sm')}
-                          style={{ left: pinned, width: DAY_LABEL_W, zIndex: inView ? 2 : 1 }}>{b.label}</div>
+                          style={{ left: pinned, width: DAY_LABEL_W, zIndex: inView ? 2 : 1 }}>{monthName(b.month)} {b.year}</div>
                       );
                     })}
                   </div>
@@ -742,7 +758,7 @@ export function FactoryGantt({
                     {days.map((d, i) => (
                       <div key={i} className={cn('absolute top-0 h-full flex items-center justify-center text-[9px] text-muted-foreground/60 border-r border-border/30',
                         nonWorkingDays.includes(d.getUTCDay()) && 'text-amber-500/80')}
-                        style={{ left: i * pxPerDay, width: pxPerDay }}>{DOW[d.getUTCDay()]}</div>
+                        style={{ left: i * pxPerDay, width: pxPerDay }}>{dowName(d.getUTCDay(), 'narrow')}</div>
                     ))}
                   </div>
                 </>

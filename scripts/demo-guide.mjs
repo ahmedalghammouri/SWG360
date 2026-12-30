@@ -8,7 +8,11 @@
  *   - `?guide=on` after any address switches it on in that browser only, `?guide=off` and
  *     the guide's own End switch it off again;
  *   - it keeps its place across a reload and across signing in;
- *   - a browser signed in as another account starts at that account's scene;
+ *   - it holds two tours: the focused one, which a browser follows unless told otherwise, and the
+ *     complete one; the contents list switches between them and keeps the step both hold, and
+ *     `?guide=focus` or `?guide=full` starts one from its beginning;
+ *   - a browser signed in as another account starts at that account's scene, on the complete
+ *     tour when only that tour speaks to the account (the operator tablet);
  *   - it points and explains only: walking through every step sends no write to the API;
  *   - a press on the guide does not close a dialog that is open on the page;
  *   - sign-in lands on the digital twin on a wide screen, and on the cockpit on a phone.
@@ -68,6 +72,19 @@ async function signIn(page, who) {
   await page.waitForURL((u) => !u.pathname.startsWith('/login') && u.pathname !== '/', { timeout: 45000 });
 }
 const stepLabel = async (page) => (await page.locator(`${CARD}, [data-demo-guide="chip"]`).first().getAttribute('data-guide-step')) ?? '';
+const tourName = async (page) => (await page.locator(`${CARD}, [data-demo-guide="chip"]`).first().getAttribute('data-guide-tour')) ?? '';
+/** Press Next until the tour ends; returns the number of steps seen. */
+async function walk(page) {
+  let steps = 1;
+  for (let i = 0; i < 150; i++) {
+    const next = page.locator(`${CARD} [data-guide-act="next"]`).first();
+    if (!(await next.count())) break;
+    await next.click();
+    steps += 1;
+  }
+  await page.waitForTimeout(800);
+  return steps;
+}
 const act = (page, name) => page.locator(`${GUIDE} [data-guide-act="${name}"]`).first();
 const stored = (page) => page.evaluate((k) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return 'unreadable'; } }, KEY);
 const press = (page, name) => act(page, name).click();
@@ -112,6 +129,7 @@ async function main() {
   check('the guide card shows on the plant map', (await page.locator(CARD).count()) === 1);
   check('the address is tidied', !page.url().includes('guide='), page.url().replace(WEB, ''));
   check('it starts at the opening, step 0-1', (await stepLabel(page)) === '0-1', await stepLabel(page));
+  check('a browser that never chose a tour follows the focused one', (await tourName(page)) === 'focus', await tourName(page));
   check('the card is drawn right to left in Arabic', (await page.locator(CARD).getAttribute('dir')) === 'rtl');
   await shot(page, '01-map-guide-on');
   await press(page, 'next');
@@ -120,47 +138,63 @@ async function main() {
   await page.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
   check('the place is kept across a reload', (await stepLabel(page)) === '0-2', await stepLabel(page));
   await press(page, 'scenes');
-  await page.locator(`${CARD} [data-guide-scene="3"]`).click();
-  check('the scene list jumps to scene 3', (await stepLabel(page)) === '3-1', await stepLabel(page));
-  check('the step quotes the menu entry as the Arabic screen names it', (await page.locator(CARD).innerText()).includes('«اللوحة الرئيسية»'));
+  await page.locator(`${CARD} [data-guide-scene="1"]`).click();
+  check('the scene list jumps to scene 1', (await stepLabel(page)) === '1-1', await stepLabel(page));
+  check('the step quotes the menu entry as the Arabic screen names it', (await page.locator(CARD).innerText()).includes('«دورة العمل»'));
   await press(page, 'scenes');
   await page.locator(`${CARD} [data-guide-scene="0"]`).click();
-  await press(page, 'next'); await press(page, 'next');
+  await press(page, 'next');
   await signIn(page, 'plant.manager');
   await page.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
-  check('the place is kept across signing in', (await stepLabel(page)) === '0-3', await stepLabel(page));
+  check('the place is kept across signing in', (await stepLabel(page)) === '0-2', await stepLabel(page));
 
   // ── 3. pointing: the menu entry of the step ──────────────────────────────────────────
   console.log(c.b('\nPointing and explaining'));
-  await page.goto(`${WEB}/cockpit`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${WEB}/cycle`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector(CARD, { timeout: 20000 });
   await press(page, 'scenes');
-  await page.locator(`${CARD} [data-guide-scene="3"]`).click();
+  await page.locator(`${CARD} [data-guide-scene="1"]`).click();
   await page.waitForSelector(RING, { timeout: 8000 }).catch(() => undefined);
   const ring = await page.locator(RING).first().boundingBox().catch(() => null);
-  const entry = await page.locator('aside a[href="/cockpit"]').first().boundingBox().catch(() => null);
+  const entry = await page.locator('aside a[href="/cycle"]').first().boundingBox().catch(() => null);
   check('a ring is drawn around the menu entry of the step', !!ring && !!entry && Math.abs(ring.x - entry.x) < 12 && Math.abs(ring.y - entry.y) < 12, ring && entry ? `ring ${Math.round(ring.x)},${Math.round(ring.y)} entry ${Math.round(entry.x)},${Math.round(entry.y)}` : 'not found');
   check('the ring takes no clicks', (await page.locator(RING).first().evaluate((el) => getComputedStyle(el).pointerEvents).catch(() => '')) === 'none');
   const text = await page.locator(CARD).innerText();
   check('the account of the scene is recognised', text.includes('plant.manager'));
-  await shot(page, '02-cockpit-step');
+  await shot(page, '02-cycle-step');
 
   // ── 4. it carries out nothing: every step, no write ──────────────────────────────────
   console.log(c.b('\nThe guide carries out nothing'));
   await press(page, 'scenes');
   await press(page, 'restart');
   const before = page.url();
-  let steps = 1;
-  for (let i = 0; i < 80; i++) {
-    const next = page.locator(`${CARD} [data-guide-act="next"]`).first();
-    if (!(await next.count())) break;
-    await next.click();
-    steps += 1;
-  }
-  await page.waitForTimeout(800);
-  check('Next walks all 62 steps to the closing', steps === 62 && (await stepLabel(page)) === '11-1', `${steps} steps, at ${await stepLabel(page)}`);
+  const focused = await walk(page);
+  check('Next walks all 38 steps of the focused tour to its closing', focused === 38 && (await stepLabel(page)) === '8-1', `${focused} steps, at ${await stepLabel(page)}`);
   check('walking the steps does not move the page', page.url() === before, page.url().replace(WEB, ''));
   check('walking the steps sends no write to the API', writes.length === 0, writes.slice(0, 3).join(' ; '));
+
+  // ── the two tours: the focused one and the complete one ───────────────────────────────
+  console.log(c.b('\nThe two tours'));
+  {
+    const chosen = (name) => act(page, name).getAttribute('aria-checked');
+    await press(page, 'scenes');
+    check('the contents list offers both tours, the focused one chosen', (await chosen('tour-focus')) === 'true' && (await chosen('tour-full')) === 'false');
+    await shot(page, '02a-tours');
+    await press(page, 'tour-full');
+    check('from a step only the focused tour holds, the complete tour opens at its start', (await stepLabel(page)) === '0-1' && (await tourName(page)) === 'full', `${await tourName(page)} ${await stepLabel(page)}`);
+    check('the choice is kept in this browser', (await stored(page))?.tour === 'full' && (await chosen('tour-full')) === 'true');
+    await page.locator(`${CARD} [data-guide-scene="13"]`).click();
+    check('the complete tour holds the AI centre as scene 13', (await stepLabel(page)) === '13-1', await stepLabel(page));
+    await press(page, 'scenes');
+    await press(page, 'tour-focus');
+    check('a step both tours hold is kept when the tour changes: 13-1 becomes 7-1', (await stepLabel(page)) === '7-1' && (await tourName(page)) === 'focus', `${await tourName(page)} ${await stepLabel(page)}`);
+    await press(page, 'tour-full');
+    check('and back again', (await stepLabel(page)) === '13-1' && (await tourName(page)) === 'full', `${await tourName(page)} ${await stepLabel(page)}`);
+    await press(page, 'restart');
+    const complete = await walk(page);
+    check('Next walks all 93 steps of the complete tour to its closing', complete === 93 && (await stepLabel(page)) === '15-1', `${complete} steps, at ${await stepLabel(page)}`);
+    check('the complete tour moves no page and sends no write either', page.url() === before && writes.length === 0, `${page.url().replace(WEB, '')} ${writes.slice(0, 3).join(' ; ')}`);
+  }
 
   // ── the card can be dragged, and stays where it was put ───────────────────────────────
   console.log(c.b('\nDragging the assistant'));
@@ -179,7 +213,7 @@ async function main() {
     await page.waitForTimeout(300);
     const b1 = await page.locator(CARD).boundingBox();
     check('dragging the header moves the card', Math.abs(b1.x - (b0.x + dx)) < 12 && Math.abs(b1.y - (b0.y - 120)) < 12, `${Math.round(b0.x)},${Math.round(b0.y)} -> ${Math.round(b1.x)},${Math.round(b1.y)}`);
-    check('the drag did not press anything: same step, card still open', (await stepLabel(page)) === '11-1' && (await page.locator(CARD).count()) === 1);
+    check('the drag did not press anything: same step, card still open', (await stepLabel(page)) === '15-1' && (await page.locator(CARD).count()) === 1);
     check('the card stays inside the window', b1.x >= 0 && b1.y >= 0 && b1.x + b1.width <= 1440 && b1.y + b1.height <= 900, JSON.stringify(b1));
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector(CARD, { timeout: 20000 });
@@ -201,7 +235,7 @@ async function main() {
     check('the explanation shows by default', (await text.count()) === 1);
     await press(page, 'text');
     await page.waitForTimeout(200);
-    check('the eye button hides the explanation, the card and its step stay', (await text.count()) === 0 && (await page.locator(CARD).count()) === 1 && (await stepLabel(page)) === '11-1');
+    check('the eye button hides the explanation, the card and its step stay', (await text.count()) === 0 && (await page.locator(CARD).count()) === 1 && (await stepLabel(page)) === '15-1');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector(CARD, { timeout: 20000 });
     check('it stays hidden after a reload', (await text.count()) === 0 && (await stored(page))?.text === false);
@@ -222,9 +256,17 @@ async function main() {
   check('End keeps the place for later', (await stored(page))?.on === false);
   await page.goto(`${WEB}/cockpit?guide=on`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
-  check('?guide=on brings it back where it was', (await page.locator(CARD).count()) === 1 && (await stepLabel(page)) === '11-1', await stepLabel(page).catch(() => '?'));
+  check('?guide=on brings it back where it was, on the tour it followed', (await page.locator(CARD).count()) === 1 && (await stepLabel(page)) === '15-1' && (await tourName(page)) === 'full', await stepLabel(page).catch(() => '?'));
   await page.goto(`${WEB}/cockpit?guide=off`, { waitUntil: 'domcontentloaded' }); await settle(page, 800);
   check('?guide=off removes it and forgets it', (await page.locator(GUIDE).count()) === 0 && (await stored(page)) === null);
+  await page.goto(`${WEB}/cockpit?guide=full`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
+  check('?guide=full starts the complete tour', (await tourName(page)) === 'full' && (await stepLabel(page)) === '0-1' && !page.url().includes('guide='), `${await tourName(page).catch(() => '?')} ${await stepLabel(page).catch(() => '?')}`);
+  await press(page, 'next');
+  await page.goto(`${WEB}/cockpit?guide=focus`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
+  await page.waitForTimeout(400);
+  check('?guide=focus goes to the focused tour, from its beginning', (await tourName(page)) === 'focus' && (await stepLabel(page)) === '0-1', `${await tourName(page).catch(() => '?')} ${await stepLabel(page).catch(() => '?')}`);
   await ctx.close();
 
   // ── 7. another account, another window ───────────────────────────────────────────────
@@ -237,11 +279,43 @@ async function main() {
     await signIn(p2, 'planner');
     await p2.goto(`${WEB}/orders?guide=on`, { waitUntil: 'domcontentloaded' });
     await p2.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
-    check('signed in as the planner, the guide starts at the planner\'s scene', (await stepLabel(p2)) === '4-1', await stepLabel(p2).catch(() => '?'));
+    check('signed in as the planner, the focused tour starts at the planner\'s scene', (await stepLabel(p2)) === '2-1' && (await tourName(p2)) === 'focus', `${await tourName(p2).catch(() => '?')} ${await stepLabel(p2).catch(() => '?')}`);
     check('in English the card is drawn left to right', (await p2.locator(CARD).getAttribute('dir')) === 'ltr');
-    check('and quotes the menu entry in English', (await p2.locator(CARD).innerText()).includes('“Orders and planning”'));
+    check('and quotes the menu entry in English', (await p2.locator(CARD).innerText()).includes('“Production schedule”'));
     await shot(p2, '04-planner-english');
+    await p2.goto(`${WEB}/orders?guide=full`, { waitUntil: 'domcontentloaded' });
+    await p2.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
+    await p2.waitForTimeout(400);
+    check('the complete tour starts at the planner\'s scene too', (await stepLabel(p2)) === '4-1' && (await tourName(p2)) === 'full', `${await tourName(p2).catch(() => '?')} ${await stepLabel(p2).catch(() => '?')}`);
+    check('and quotes its menu entry in English', (await p2.locator(CARD).innerText()).includes('“Orders and planning”'));
     await c2.close();
+  }
+
+  // ── the safety officer: the camera clip of an alert ──────────────────────────────────
+  console.log(c.b('\nThe camera clip of an alert'));
+  {
+    const c6 = await newContext(browser);
+    const p6 = await c6.newPage();
+    watch(p6);
+    const near = (a, b) => !!a && !!b && Math.abs(a.x - b.x) < 12 && Math.abs(a.y - b.y) < 12;
+    await p6.goto(`${WEB}/login?factory=DMM`, { waitUntil: 'domcontentloaded' });
+    await signIn(p6, 'hse.officer');
+    await p6.goto(`${WEB}/safety?guide=on`, { waitUntil: 'domcontentloaded' });
+    await p6.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
+    check('signed in as the safety officer, the focused tour starts at the clip of an alert', (await stepLabel(p6)) === '6-3' && (await tourName(p6)) === 'focus', `${await tourName(p6).catch(() => '?')} ${await stepLabel(p6).catch(() => '?')}`);
+    const tab = p6.getByRole('tab', { name: /التنبيهات|Alerts/ }).first();
+    await tab.waitFor({ timeout: 20000 }).catch(() => undefined);
+    await p6.waitForSelector(RING, { timeout: 8000 }).catch(() => undefined);
+    check('it points at the tab that lists the alerts', near(await p6.locator(RING).first().boundingBox().catch(() => null), await tab.boundingBox().catch(() => null)));
+    await tab.click();
+    const clip = p6.locator('[data-guide="clip-open"]').first();
+    await clip.waitFor({ timeout: 20000 }).catch(() => undefined);
+    // The card stands over the end of the table, where the clips are: it points at nothing it covers.
+    await press(p6, 'side');
+    await p6.waitForTimeout(1800); // the ring looks again every 0.7 s
+    check('then at the clip of an alert, once the alerts are listed and the card is out of the way', near(await p6.locator(RING).first().boundingBox().catch(() => null), await clip.boundingBox().catch(() => null)));
+    await shot(p6, '04b-safety-clip');
+    await c6.close();
   }
 
   // ── 5. a dialog of the page stays open under a press on the guide ────────────────────
@@ -256,14 +330,18 @@ async function main() {
     await signIn(p5, 'quality.manager');
     await p5.goto(`${WEB}/quality?guide=on`, { waitUntil: 'domcontentloaded' });
     await p5.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
-    check('signed in as the quality manager, the guide starts at the quality scene', (await stepLabel(p5)) === '7-1', await stepLabel(p5).catch(() => '?'));
-    await press(p5, 'next');
+    check('signed in as the quality manager, the focused tour starts at the quality scene', (await stepLabel(p5)) === '4-1' && (await tourName(p5)) === 'focus', `${await tourName(p5).catch(() => '?')} ${await stepLabel(p5).catch(() => '?')}`);
+    await p5.goto(`${WEB}/quality?guide=full`, { waitUntil: 'domcontentloaded' });
+    await p5.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
+    await p5.waitForTimeout(400);
+    check('and the complete tour at its quality scene', (await stepLabel(p5)) === '7-1', await stepLabel(p5).catch(() => '?'));
+    await press(p5, 'next'); await press(p5, 'next'); await press(p5, 'next');
     const raise = p5.locator('main button', { hasText: /Raise an NCR|فتح تقرير عدم مطابقة/ }).first();
     await raise.waitFor({ timeout: 20000 }).catch(() => undefined);
     await p5.waitForSelector(RING, { timeout: 8000 }).catch(() => undefined);
     const r5 = await p5.locator(RING).first().boundingBox().catch(() => null);
     const b5 = await raise.boundingBox().catch(() => null);
-    check('step 7-2 points at the button that raises an NCR', !!r5 && !!b5 && Math.abs(r5.x - b5.x) < 12 && Math.abs(r5.y - b5.y) < 12, r5 && b5 ? '' : 'not found');
+    check('step 7-4 points at the button that raises an NCR', (await stepLabel(p5)) === '7-4' && !!r5 && !!b5 && Math.abs(r5.x - b5.x) < 12 && Math.abs(r5.y - b5.y) < 12, r5 && b5 ? '' : 'not found');
     await raise.click();
     const dialog = p5.locator('[role="dialog"]').first();
     const opened = await dialog.waitFor({ timeout: 8000 }).then(() => true).catch(() => false);
@@ -275,7 +353,7 @@ async function main() {
       await press(p5, 'scenes');
       await press(p5, 'next');
       await p5.waitForTimeout(300);
-      check('Next on the guide works over the dialog and leaves it open', (await stepLabel(p5)) === '7-3' && (await dialog.isVisible()), await stepLabel(p5));
+      check('Next on the guide works over the dialog and leaves it open', (await stepLabel(p5)) === '7-5' && (await dialog.isVisible()), await stepLabel(p5));
       await shot(p5, '03-dialog-open');
       await p5.keyboard.press('Escape');
     }
@@ -293,7 +371,7 @@ async function main() {
     await signIn(p3, 'operator1');
     await p3.goto(`${WEB}/hub?guide=on`, { waitUntil: 'domcontentloaded' });
     await p3.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
-    check('on the operator tablet the guide starts at the tablet steps', (await stepLabel(p3)) === '5-4', await stepLabel(p3).catch(() => '?'));
+    check('on the operator tablet the guide follows the complete tour, at the tablet steps', (await stepLabel(p3)) === '5-4' && (await tourName(p3)) === 'full', `${await tourName(p3).catch(() => '?')} ${await stepLabel(p3).catch(() => '?')}`);
     await shot(p3, '05-tablet');
     await c3.close();
 

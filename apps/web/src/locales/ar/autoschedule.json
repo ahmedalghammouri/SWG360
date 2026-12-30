@@ -9,7 +9,7 @@
     "A better sequence was found: {{a}} late order(s) become {{b}}.": "وُجد تسلسل أفضل: الأوامر المتأخرة تنخفض من {{a}} إلى {{b}}.",
     "The plan as it is is the best of the sequences measured.": "الخطة الحالية هي الأفضل بين التسلسلات التي تم قياسها.",
     "{{n}} sequences measured in {{s}} s.": "تم قياس {{n}} تسلسلا في {{s}} ثانية.",
-    "{{n}} order(s) change place; nothing else in the plan is touched.": "يتغيّر موضع {{n}} أمر فقط، ولا يُمس أي شيء آخر في الخطة.",
+    "{{n}} order(s) change place; nothing else in the plan is touched.": "عدد الأوامر التي يتغيّر موضعها: {{n}} فقط، ولا يُمس أي شيء آخر في الخطة.",
     "Nothing is proposed, because no other sequence makes fewer late days.": "لا يوجد اقتراح، لأن أي تسلسل آخر لا يقلل أيام التأخير.",
     "The search stopped at its time allowance.": "توقف البحث عند حد الوقت المسموح.",
     "Days late, all orders": "أيام التأخير لكل الأوامر",
@@ -18,6 +18,9 @@
     "Rule": "القاعدة",
     "Under a day of margin": "هامش أقل من يوم",
     "Chosen": "المختار",
+    "The proposed sequence": "التسلسل المقترح",
+    "Built on the plan as it is: {{n}} order(s) change place.": "مبني على الخطة كما هي، وعدد الأوامر التي يتغيّر موضعها: {{n}}.",
+    "Built on the rule \"{{rule}}\": {{n}} order(s) change place against the plan as it is.": "مبني على قاعدة «{{rule}}»، وعدد الأوامر التي يتغيّر موضعها عن الخطة كما هي: {{n}}.",
     "Proposed loading sequence": "تسلسل التحميل المقترح",
     "Loading sequence": "تسلسل التحميل",
     "Place": "الموضع",
@@ -75,7 +78,7 @@
     "late orders {{a}} → {{b}}": "الأوامر المتأخرة {{a}} ← {{b}}",
     "{{n}} order(s) came after it: placed by the standard rule": "{{n}} أمر جاء بعد الاعتماد: موضعه حسب القاعدة القياسية",
     "Standard rule: work in hand, priority, due date": "القاعدة القياسية: العمل الجاري، الأولوية، تاريخ الاستحقاق",
-    "{{n}} late order(s): let the scheduler look for a better sequence": "{{n}} أمر متأخر: دع الجدولة تبحث عن تسلسل أفضل",
+    "{{n}} late order(s): let the scheduler look for a better sequence": "أوامر متأخرة: {{n}}. دع الجدولة تبحث عن تسلسل أفضل",
     "Give the work orders in the sequence to load them in": "حدد أوامر العمل بالتسلسل المطلوب لتحميلها",
     "None of these work orders is open any more: run the auto-schedule again": "لم يعد أي من هذه الأوامر مفتوحا: شغّل الجدولة الذاتية من جديد"
   }

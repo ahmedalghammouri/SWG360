@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Is the demo plant on this server ready for the demo scenario? Reads only: it changes nothing.
 #
-# It answers three questions before a demo:
+# It answers four questions before a demo:
 #   1. the clock: the containers run on plant time (Asia/Riyadh) and agree with the host;
 #   2. the live floor: people are clocked in today and the floor moved in the last minutes;
 #   3. the records the scenario stands on are in their starting state (the tablet and NCR
-#      scenes change data and run once per data load).
+#      scenes change data and run once per data load);
+#   4. the records the scenes of the second demonstration name are there, and no
+#      auto-schedule sequence is approved yet.
 #
 # Usage, on the server, from the application folder (/opt/swg360):
 #   bash scripts/demo-check.sh
@@ -119,6 +121,30 @@ down="$(sql "select to_char((d.\"startAt\" at time zone 'UTC') at time zone '$PL
 if [ -z "$down" ]; then bad "the bending machine CU-BND-01 has no open breakdown"
 elif [ "$down" = "$(TZ=$PLANT_TZ date +%F) 08:35" ]; then ok "the bending machine CU-BND-01 has been down since 08:35 today"
 else note "the bending machine CU-BND-01 is down since $down, not 08:35 today: say that hour in the demo"; fi
+
+# ── 4. the scenes added for the second demonstration ────────────────────────────────────
+# Work cycle, scheduling, auto-schedule, quality analysis, reports, video and the AI centre
+# read live data and change nothing; these are the few records they name.
+echo
+echo "Records of the scenes added for the second demonstration"
+is "two nonconformances wait for a decision: the paint scratch on a unit and the surge arresters at receiving" \
+  "$(sql "select count(*) filter (where title like '%paint scratched%') || ' ' || count(*) filter (where title like 'Surge arresters SA-12%') from ncrs where status='OPEN'")" "1 1"
+is "the corrective action on the torque wrench is in work (CAPA)" \
+  "$(sql "select coalesce(max(status::text), 'none') from capas where title like 'Repeated torque failures%'")" "ACTION"
+is "a camera inspection waits for a person's review and carries its clip (AI vision)" \
+  "$(sql "select case when count(*) > 0 then 'yes' else 'none' end from vision_inspections v where v.verdict::text='REVIEW' and exists (select 1 from attachments a where a.\"entityType\"='VisionInspection' and a.\"entityId\"=v.id and a.kind::text='VIDEO')")" "yes"
+is "the safety alerts carry their camera clip (video export)" \
+  "$(sql "select case when count(*) > 0 then 'yes' else 'none' end from attachments where \"entityType\"='SafetyAlert' and kind::text='VIDEO'")" "yes"
+is "the cost rates of poor quality are set (quality analysis)" \
+  "$(sql "select case when count(*) > 0 then 'set' else 'none' end from factories where settings->'quality'->'cost' is not null")" "set"
+is "order WO-26-0193 has its FAT booked after its planned end (the AI centre names it)" \
+  "$(sql "select case when count(*) > 0 then 'after' else 'not after' end from fat_events f join production_orders o on o.id = f.\"productionOrderId\" where o.\"orderNo\"='WO-26-0193' and f.\"scheduledAt\" > o.\"plannedEnd\"")" "after"
+ranked="$(sql "select count(*) from production_orders where \"planRank\" is not null")"
+case "$ranked" in
+  0) ok "the plan loads by the standard rule: no sequence is approved yet (auto-schedule scene not played)" ;;
+  ''|*[!0-9]*) bad "the loading sequence could not be read: $ranked" ;;
+  *) bad "an auto-schedule sequence is approved ($ranked orders ranked): press \"Back to the standard rule\" in the auto-schedule window as the planner; no data reload is needed" ;;
+esac
 
 echo
 if [ "$fail" -eq 0 ]; then

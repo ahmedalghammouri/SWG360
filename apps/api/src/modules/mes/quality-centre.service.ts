@@ -431,7 +431,7 @@ export class QualityCentreService {
     if (cancel && !note) throw new BadRequestException(word('A reason is required'));
     await this.prisma.correctiveAction.update({ where: { id: a.id }, data: cancel ? { status: 'CANCELLED' } : { status: 'DONE', completedAt: new Date() } });
     const status = await this.restate(a.capa.id);
-    await this.audit(user, cancel ? 'CAPA_ACTION_CANCEL' : 'CAPA_ACTION_DONE', 'CorrectiveAction', a.id, { status: a.status }, { capaNo: a.capa.capaNo, status: cancel ? 'CANCELLED' : 'DONE', note: note || null, capaStatus: status });
+    await this.audit(user, cancel ? 'CAPA_ACTION_CANCEL' : 'CAPA_ACTION_DONE', 'CorrectiveAction', a.id, { status: a.status }, { capaNo: a.capa.capaNo, title: a.title, status: cancel ? 'CANCELLED' : 'DONE', note: note || null, capaStatus: status });
     return this.capaDetail(user, a.capa.id);
   }
 

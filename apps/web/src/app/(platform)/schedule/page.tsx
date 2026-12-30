@@ -121,7 +121,7 @@ export default function SchedulePage() {
               <StatusPill tone="good" label={tx('Approved from auto-schedule')} />
               {seq.approved && (
                 <span className="text-xs text-muted-foreground">
-                  <bdi>{seq.approved.byName ?? '—'}</bdi> · {fmtDate(seq.approved.at, true)} · {tx('late orders {{a}} → {{b}}', { a: seq.approved.before.lateOrders, b: seq.approved.after.lateOrders })}
+                  <bdi>{pick(seq.approved, 'byName') || '—'}</bdi> · {fmtDate(seq.approved.at, true)} · {tx('late orders {{a}} → {{b}}', { a: seq.approved.before.lateOrders, b: seq.approved.after.lateOrders })}
                 </span>
               )}
               {seq.unranked > 0 && <StatusPill tone="warn" label={tx('{{n}} order(s) came after it: placed by the standard rule', { n: seq.unranked })} />}

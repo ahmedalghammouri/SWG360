@@ -3,7 +3,8 @@
  *
  * The guide is off unless this browser was told to show it: `?guide=on` after any
  * address of the platform switches it on, `?guide=off` (or End in the guide itself)
- * switches it off. Nothing is stored on the server and no other browser sees it.
+ * switches it off. `?guide=focus` and `?guide=full` switch it on with that tour, from
+ * its start. Nothing is stored on the server and no other browser sees it.
  * This file is the only part loaded while the guide is off, so it stays tiny and
  * never throws: a browser without storage simply has no guide.
  */
@@ -12,6 +13,8 @@ export const GUIDE_EVENT = 'swg360-demo-guide-change';
 
 export interface GuideState {
   on: boolean;
+  /** The tour being followed: the focused one (the client's questions) or the complete one. Unset: the focused one. */
+  tour?: 'focus' | 'full';
   /** Id of the step being shown. */
   step?: string;
   /** Folded to a small chip. */
@@ -53,7 +56,7 @@ export function clearGuide(): void {
 }
 
 /**
- * Read `?guide=on|off` from the address. Returns the address without the
+ * Read `?guide=on|off|focus|full` from the address. Returns the address without the
  * parameter when one was found (so the caller can tidy the address bar), else null.
  */
 export function switchFromAddress(): string | null {
@@ -63,6 +66,7 @@ export function switchFromAddress(): string | null {
     if (v === null) return null;
     const want = v.trim().toLowerCase();
     if (want === 'on' || want === '1' || want === 'true') writeGuide({ on: true, min: false });
+    else if (want === 'focus' || want === 'full') writeGuide({ on: true, min: false, tour: want, step: undefined });
     else if (want === 'off' || want === '0' || want === 'false') clearGuide();
     url.searchParams.delete('guide');
     return url.pathname + (url.searchParams.toString() ? `?${url.searchParams.toString()}` : '') + url.hash;
