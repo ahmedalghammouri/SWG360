@@ -7,7 +7,10 @@
 #   4. the operator tablet keeps working when the network drops mid-step, and replays
 #      what it kept exactly once when it returns (a real browser on the production build);
 #      in the same browser, the demo guide stays off unless switched on, and then only
-#      points and explains.
+#      points and explains, and the AI chat assistant answers, stops and keeps its conversations.
+# The AI chat assistant is checked against a stand-in for the model (scripts/fake-model.mjs):
+# no key is needed and nothing is sent to a provider. The readiness job runs without a key and
+# checks that the assistant then stays off.
 name: CI
 
 on:
@@ -26,6 +29,10 @@ concurrency:
 env:
   NEXT_TELEMETRY_DISABLED: '1'
   TURBO_TELEMETRY_DISABLED: '1'
+  # The API's unit tests are type-checked as they run, and on a cold cache a test worker holds
+  # close to 2 GB, node's default limit here: one more large test file tips a worker over it and
+  # the run stops with "heap out of memory" although no test failed. Give node room to finish.
+  NODE_OPTIONS: --max-old-space-size=4096
 
 jobs:
   build:
@@ -106,6 +113,12 @@ jobs:
       API_PORT: '3001'
       CORS_ORIGINS: http://localhost:4000
       LOG_DIR: /tmp/swglogs
+      # The AI chat assistant talks to the stand-in model of the checks (scripts/fake-model.mjs), which the
+      # check itself starts: this is not a key, and nothing is sent to a provider.
+      ASSISTANT_API_KEY: stand-in-not-a-real-key
+      ASSISTANT_BASE_URL: http://127.0.0.1:4010
+      ASSISTANT_PER_MINUTE: '1000'
+      ASSISTANT_PER_HOUR: '10000'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -257,6 +270,12 @@ jobs:
       API_PORT: '3001'
       CORS_ORIGINS: http://localhost:4000
       LOG_DIR: /tmp/swglogs
+      # The AI chat assistant talks to the stand-in model of the checks (scripts/fake-model.mjs), which the
+      # check itself starts: this is not a key, and nothing is sent to a provider.
+      ASSISTANT_API_KEY: stand-in-not-a-real-key
+      ASSISTANT_BASE_URL: http://127.0.0.1:4010
+      ASSISTANT_PER_MINUTE: '1000'
+      ASSISTANT_PER_HOUR: '10000'
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -301,6 +320,10 @@ jobs:
         env:
           SWG_SHOTS: /tmp/tablet-offline/demo-guide
         run: node scripts/demo-guide.mjs
+      - name: The AI chat assistant answers, stops and keeps its conversations (against the stand-in model)
+        env:
+          SWG_SHOTS: /tmp/tablet-offline/assistant
+        run: node scripts/assistant-chat.mjs
       - name: Logs
         if: always()
         run: |

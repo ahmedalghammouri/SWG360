@@ -1,11 +1,11 @@
 {
- "runAt": "2026-12-29T16:00:45.384Z",
- "api": "http://localhost:3001/api/v1",
- "job": "18869",
- "seconds": 176,
- "passed": 493,
+ "runAt": "2026-12-31T02:55:21.665Z",
+ "api": "http://localhost:3003/api/v1",
+ "job": "14552",
+ "seconds": 169,
+ "passed": 509,
  "failed": 0,
- "requirementIds": 388,
+ "requirementIds": 389,
  "results": [
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -37,9 +37,9 @@
     "UC-081",
     "PP-01"
    ],
-   "title": "Job 18869 released by ERP is accepted",
+   "title": "Job 14552 released by ERP is accepted",
    "pass": true,
-   "detail": "{\"duplicate\":false,\"messageId\":\"bdebfa21-4e74-4fb5-afb6-a1fbe83f06ac\",\"prifNo\":\"PRIF-12585\",\"orders\":[{\"orderNo\":\"WO-18869-001\",\"itemNo\":\"001\",\"id\":\"462349df-d5ff-449c-983e-f72c95700dbd\",\"packageCompl"
+   "detail": "{\"duplicate\":false,\"messageId\":\"b49e87b0-ce9d-4e04-8df8-2d3ffff518b1\",\"prifNo\":\"PRIF-12585\",\"orders\":[{\"orderNo\":\"WO-14552-001\",\"itemNo\":\"001\",\"id\":\"16ff0f8b-edfa-439d-93a4-111d13d91802\",\"packageCompl"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -49,7 +49,7 @@
    ],
    "title": "The same release sent twice is recognised, not duplicated",
    "pass": true,
-   "detail": "{\"duplicate\":true,\"messageId\":\"bdebfa21-4e74-4fb5-afb6-a1fbe83f06ac\",\"response\":{\"orders\":[{\"id\":\"462349df-d5ff-449c-983"
+   "detail": "{\"duplicate\":true,\"messageId\":\"b49e87b0-ce9d-4e04-8df8-2d3ffff518b1\",\"response\":{\"orders\":[{\"id\":\"16ff0f8b-edfa-439d-93a"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -60,7 +60,7 @@
    ],
    "title": "One work order per item number",
    "pass": true,
-   "detail": "WO-18869-001, WO-18869-002"
+   "detail": "WO-14552-001, WO-14552-002"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -69,7 +69,7 @@
    ],
    "title": "Work orders are numbered by job and item (WO-<job>-<item>)",
    "pass": true,
-   "detail": "WO-18869-001, WO-18869-002"
+   "detail": "WO-14552-001, WO-14552-002"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -143,7 +143,7 @@
    ],
    "title": "Production dates carried (planned start and end)",
    "pass": true,
-   "detail": "2027-01-08 → 2027-02-02"
+   "detail": "2027-01-10 → 2027-02-04"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -165,7 +165,7 @@
    ],
    "title": "Copper work orders generated per item for busbar fabrication",
    "pass": true,
-   "detail": "CWO-18869-001 DCN-18869-001-BB1, CWO-18869-002 DCN-18869-002-BB1"
+   "detail": "CWO-14552-001 DCN-14552-001-BB1, CWO-14552-002 DCN-14552-002-BB1"
   },
   {
    "chapter": "1. ERP release (INT-001) and production package",
@@ -260,7 +260,7 @@
    ],
    "title": "Short Material Report raised for the missing quantity",
    "pass": true,
-   "detail": "5 short"
+   "detail": "2 short"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -333,7 +333,7 @@
    ],
    "title": "Serial generated from job and item (e.g. 12579M001)",
    "pass": true,
-   "detail": "18869M001"
+   "detail": "14552M001"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -343,7 +343,7 @@
    ],
    "title": "Unit carries the ERP tag of its item",
    "pass": true,
-   "detail": "ACC-18869-SG-301"
+   "detail": "ACC-14552-SG-301"
   },
   {
    "chapter": "2. Production preparation and release (PP-01..PP-11)",
@@ -423,7 +423,7 @@
    ],
    "title": "A unit cannot start before quality adds the customer tag",
    "pass": true,
-   "detail": "409 Quality must add the customer tag before the unit starts [\"18869M001: customer tag not confirmed by quality\"]"
+   "detail": "409 Quality must add the customer tag before the unit starts [\"14552M001: customer tag not confirmed by quality\"]"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -443,7 +443,7 @@
    ],
    "title": "Quality adds the customer tag (one complete unit)",
    "pass": true,
-   "detail": "201 Created · 18869M001"
+   "detail": "201 Created · 14552M001"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -455,7 +455,7 @@
    ],
    "title": "Operator logs in; the station terminal lists the released power cell work with its job and work order",
    "pass": true,
-   "detail": "MEC-03: WO-18869-001 18869M001 op 10"
+   "detail": "MEC-03: WO-14552-001 14552M001 op 10"
   },
   {
    "chapter": "3. Customer tag and operator preparation (OP-01..OP-04)",
@@ -610,7 +610,7 @@
    ],
    "title": "The design engineer attaches the drawing file to the approved revision; it cannot be swapped afterwards, and an operator cannot attach one",
    "pass": true,
-   "detail": "18869-001-GA rev 0: 201 Created; swap 409; operator 403"
+   "detail": "14552-001-GA rev 0: 201 Created; swap 409; operator 403"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -621,7 +621,7 @@
    ],
    "title": "The approved drawing of the unit opens from the step, and the opening is recorded against the step",
    "pass": true,
-   "detail": "18869-001-GA rev 0 (GA), 41583 bytes, 1 opening(s) recorded"
+   "detail": "14552-001-GA rev 0 (GA), 41583 bytes, 1 opening(s) recorded"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1084,7 +1084,7 @@
    ],
    "title": "Torque with an expired-calibration wrench is refused",
    "pass": true,
-   "detail": "409 TW-0304 is out of calibration (due 2026-12-26) and cannot be used"
+   "detail": "409 TW-0304 is out of calibration (due 2026-12-28) and cannot be used"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1122,7 +1122,7 @@
    ],
    "title": "The third failed reading on one joint opens an NCR for quality in the operator’s name, and the unit is not held for it",
    "pass": true,
-   "detail": "NCR-0608: 18869M001 joint BB-J09: torque failed 3 times"
+   "detail": "NCR-0608: 14552M001 joint BB-J09: torque failed 3 times"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1176,7 +1176,7 @@
    ],
    "title": "Electrical operator logs in; the electrical station lists the assigned job, work order and working area",
    "pass": true,
-   "detail": "DEV-02: WO-18869-001 18869M001 op 130"
+   "detail": "DEV-01: WO-14552-001 14552M001 op 130"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1184,7 +1184,7 @@
     "EA-03",
     "UC-003"
    ],
-   "title": "EA-03 started by operator1 at DEV-02",
+   "title": "EA-03 started by operator1 at DEV-01",
    "pass": true,
    "detail": ""
   },
@@ -1206,7 +1206,7 @@
     "EA-04",
     "UC-003"
    ],
-   "title": "EA-04 started by operator1 at DEV-02",
+   "title": "EA-04 started by operator1 at DEV-01",
    "pass": true,
    "detail": ""
   },
@@ -1622,7 +1622,7 @@
    ],
    "title": "A wrong name plate blocks the step and Quality/Engineering are told to correct it",
    "pass": true,
-   "detail": "409 Operation cannot be completed [\"Name plate LV compartment door: accuracy not verified\",\"Name plate Earthing switch label: accuracy not verified\",\"Name plate CT identification plate: accuracy not verified\",\"Name plate Breaker compartment door: accuracy not verified\",\"Name plate Unit rating plate: accuracy not verified\",\"Name plate Feeder designation: accuracy not verified\"] | Name plate Feeder "
+   "detail": "409 Operation cannot be completed [\"Name plate Breaker compartment door: accuracy not verified\",\"Name plate LV compartment door: accuracy not verified\",\"Name plate Unit rating plate: accuracy not verified\",\"Name plate Earthing switch label: accuracy not verified\",\"Name plate CT identification plate: accuracy not verified\",\"Name plate Feeder designation: accuracy not verified\"] | Name plate Feeder "
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1677,7 +1677,7 @@
    ],
    "title": "Quality inspector verifies CTQs and traceability at the hold point (PIN)",
    "pass": true,
-   "detail": "VERIFIED signature by qc.inspector@swg360.demo, record hash 6b52cf776b26"
+   "detail": "VERIFIED signature by qc.inspector@swg360.demo, record hash b51bcbe30675"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1763,7 +1763,7 @@
    ],
    "title": "Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete",
    "pass": true,
-   "detail": "18869M001: Electrical work complete | 18869M001: Mechanical work complete"
+   "detail": "14552M001: Electrical work complete | 14552M001: Mechanical work complete"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1774,7 +1774,7 @@
    ],
    "title": "The role named on a routing step is told when that step completes (LV box release, front line hand-over)",
    "pass": true,
-   "detail": "18869M001 LVC-07 complete | 18869M001 AFL-08 complete"
+   "detail": "14552M001 LVC-07 complete | 14552M001 AFL-08 complete"
   },
   {
    "chapter": "4. Manufacturing: power cell, LV box, front line, electrical, wiring, final (PCA..ST)",
@@ -1959,7 +1959,7 @@
    ],
    "title": "FAT PASS is refused until the FAT test results are recorded",
    "pass": true,
-   "detail": "409 Record the FAT test results first [\"18869M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))\"]"
+   "detail": "409 Record the FAT test results first [\"14552M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))\"]"
   },
   {
    "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
@@ -2045,7 +2045,7 @@
    ],
    "title": "Retest passes; results signed and certificate issued",
    "pass": true,
-   "detail": "{\"status\":\"PASSED\",\"certificateNo\":\"TC-18869M001-2\",\"panelStatus\":\"TESTED\"}"
+   "detail": "{\"status\":\"PASSED\",\"certificateNo\":\"TC-14552M001-2\",\"panelStatus\":\"TESTED\"}"
   },
   {
    "chapter": "6. FAT-1, corrective action, FAT-2 with the family FAT database (FAT, CA)",
@@ -2187,7 +2187,7 @@
    ],
    "title": "Rework runs on a separate work order linked to the parent work order",
    "pass": true,
-   "detail": "RW-0606 → order aad152af"
+   "detail": "RW-0606 → order f0bb58c7"
   },
   {
    "chapter": "7. NCR, disposition and rework",
@@ -2196,7 +2196,7 @@
    ],
    "title": "Rework cost is charged to the parent work order",
    "pass": true,
-   "detail": "WO-18869-001-RW2 parent WO-18869-001"
+   "detail": "WO-14552-001-RW2 parent WO-14552-001"
   },
   {
    "chapter": "7. NCR, disposition and rework",
@@ -2308,7 +2308,7 @@
    ],
    "title": "Product QR passport opens without login",
    "pass": true,
-   "detail": "18869M001 · tag ACC-18869-SG-301 · 4 device serials · published 2026-12-29"
+   "detail": "14552M001 · tag ACC-14552-SG-301 · 4 device serials · published 2026-12-31"
   },
   {
    "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
@@ -2354,7 +2354,7 @@
    ],
    "title": "Unit scanned onto the truck",
    "pass": true,
-   "detail": "18869M001 loaded as SHP-26-0419-01"
+   "detail": "14552M001 loaded as SHP-26-0419-01"
   },
   {
    "chapter": "8. Data book, shipping and archive (SH-01..SH-04)",
@@ -2374,7 +2374,7 @@
    ],
    "title": "Manufacturing Record archived with a tamper-evident hash",
    "pass": true,
-   "detail": "c19c996d4e35ba14"
+   "detail": "2d27bff903d60392"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2384,7 +2384,7 @@
    ],
    "title": "Copper work order exists for the job",
    "pass": true,
-   "detail": "CWO-18869-001"
+   "detail": "CWO-14552-001"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2394,7 +2394,7 @@
    ],
    "title": "The copper operator receives the busbar work order on the copper shop terminal",
    "pass": true,
-   "detail": "CWO-18869-001"
+   "detail": "CWO-14552-001"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2440,7 +2440,7 @@
    "ids": [
     "FIXTURE"
    ],
-   "title": "Time-shift fixture used: CWO-18869-002 set to need 900 m of bar, more than in stock",
+   "title": "Time-shift fixture used: CWO-14552-002 set to need 900 m of bar, more than in stock",
    "pass": true,
    "detail": "set through SWG_PG",
    "fixture": true
@@ -2709,7 +2709,7 @@
    ],
    "title": "Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage",
    "pass": true,
-   "detail": "heat HT-88602, 2 bars, 10000 mm → CWO-18869-001 received"
+   "detail": "heat HT-88602, 2 bars, 10000 mm → CWO-14552-001 received"
   },
   {
    "chapter": "9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)",
@@ -2854,7 +2854,7 @@
    ],
    "title": "A printed tag scans to its own unit at the station",
    "pass": true,
-   "detail": "{\"kind\":\"unit\",\"id\":\"a872e473-7268-45e8-aa35-fb457feea098\",\"label\":\"LOT-SA-12-01-001\"}"
+   "detail": "{\"kind\":\"unit\",\"id\":\"f2a32ab5-eedd-4e39-9704-47c57b68be66\",\"label\":\"LOT-SA-12-01-001\"}"
   },
   {
    "chapter": "10. Traceability",
@@ -2878,7 +2878,7 @@
    ],
    "title": "Search by serial number finds the unit",
    "pass": true,
-   "detail": "18869M001 → panel 18869M001"
+   "detail": "14552M001 → panel 14552M001"
   },
   {
    "chapter": "10. Traceability",
@@ -2889,7 +2889,7 @@
    ],
    "title": "Forward trace from a component to the unit it went into",
    "pass": true,
-   "detail": "component VD4-02018 → 18869M001 (WO-18869-001)"
+   "detail": "component VD4-02018 → 14552M001 (WO-14552-001)"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2919,7 +2919,7 @@
    ],
    "title": "Order delays alert",
    "pass": true,
-   "detail": "WO-18869-002 is overdue"
+   "detail": "WO-14552-002 is overdue"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2949,7 +2949,7 @@
    ],
    "title": "Overdue work orders alert",
    "pass": true,
-   "detail": "WO-18869-002 is overdue"
+   "detail": "WO-14552-002 is overdue"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2959,7 +2959,7 @@
    ],
    "title": "CTQ failure alert",
    "pass": true,
-   "detail": "CTQ failed on 18869M001 EA-04"
+   "detail": "CTQ failed on 14552M001 EA-04"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2969,7 +2969,7 @@
    ],
    "title": "Failed inspection / test alert",
    "pass": true,
-   "detail": "18869M001 failed CTQ-3"
+   "detail": "14552M001 failed CTQ-3"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -2989,7 +2989,7 @@
    ],
    "title": "Rework required alert",
    "pass": true,
-   "detail": "Rework required on 18869M001"
+   "detail": "Rework required on 14552M001"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -3009,7 +3009,7 @@
    ],
    "title": "KPI threshold exceeded alert",
    "pass": true,
-   "detail": "9 KPI(s) off target"
+   "detail": "7 KPI(s) off target"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -3029,7 +3029,7 @@
    ],
    "title": "Schedule delay alert (order not started on its planned start date)",
    "pass": true,
-   "detail": "WO-18869-002 not started on its planned start date"
+   "detail": "WO-26-0193 not started on its planned start date"
   },
   {
    "chapter": "11. Alerts (SOR §14)",
@@ -3110,7 +3110,7 @@
    ],
    "title": "Report shift returns columns and rows",
    "pass": true,
-   "detail": "7 rows"
+   "detail": "6 rows"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3120,7 +3120,7 @@
    ],
    "title": "Report downtime returns columns and rows",
    "pass": true,
-   "detail": "1 rows"
+   "detail": "17 rows"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3260,7 +3260,7 @@
    ],
    "title": "Reports export to CSV/Excel",
    "pass": true,
-   "detail": "2 lines"
+   "detail": "18 lines"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3300,7 +3300,7 @@
    ],
    "title": "Operator status shows availability (working, idle, absent), not only who is booked",
    "pass": true,
-   "detail": "{\"employeeId\":\"fc285b8c-144e-4973-9a0b-93e00636f09c\",\"employeeNo\":\"E-1025\",\"name\":\"Adel Al-Shammari\",\"nameAr\":\"عادل الشم"
+   "detail": "{\"employeeId\":\"abb3ca86-007a-400b-9d66-de8947c1153e\",\"employeeNo\":\"E-1025\",\"name\":\"Adel Al-Shammari\",\"nameAr\":\"عادل الشم"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3330,7 +3330,7 @@
    ],
    "title": "Quality: defects, NCRs, FPY, rework, CTQ compliance",
    "pass": true,
-   "detail": "CTQ compliance 99.4 %"
+   "detail": "CTQ compliance 99.5 %"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3351,7 +3351,7 @@
    ],
    "title": "First Pass Yield measured per department from the checks that passed first time",
    "pass": true,
-   "detail": "CU-FPY 100%, MECH-FPY 93.9%, ELEC-FPY 93.9%"
+   "detail": "CU-FPY 100%, MECH-FPY 94%, ELEC-FPY 94%"
   },
   {
    "chapter": "12. Reports, dashboards and KPIs (SOR §15)",
@@ -3473,7 +3473,7 @@
    ],
    "title": "Excel import template for a master-data table (column keys, explanations, drop-down lists)",
    "pass": true,
-   "detail": "200 · 13593 bytes"
+   "detail": "200 · 13595 bytes"
   },
   {
    "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
@@ -3514,7 +3514,7 @@
    ],
    "title": "A clean file is imported in one step and recorded in the audit trail",
    "pass": true,
-   "detail": "XL-18869-1 · LOT · 1 import audit entries"
+   "detail": "XL-14552-1 · LOT · 1 import audit entries"
   },
   {
    "chapter": "13. Security, data and integration (SOR §12, §13, §17)",
@@ -3646,7 +3646,7 @@
    ],
    "title": "What needs attention is on the floor: each alert names its unit, machine, terminal or area",
    "pass": true,
-   "detail": "11 alerts: andon, machine-down, shortage, lot-hold, calibration, ncr, maintenance, finding, permit"
+   "detail": "10 alerts: andon, machine-down, shortage, lot-hold, calibration, ncr, finding, permit"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -3784,7 +3784,7 @@
    ],
    "title": "Today can be played back: where each unit stood, who worked on what, and the events of the day in order",
    "pass": true,
-   "detail": "2026-12-29: 20 units, 21 people, 10 machines, 128 events (start, done, ncr, down, andon, move, fat, test, tested, hold, release, fat-closed); 45 earlier day(s) on record"
+   "detail": "2026-12-31: 20 units, 16 people, 10 machines, 118 events (down, andon, done, move, start, fat, test, tested, ncr, hold, release, fat-closed); 45 earlier day(s) on record"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -3815,7 +3815,7 @@
    ],
    "title": "A whole week can be played back: seven days ending today, the working hours of every day and the events in order",
    "pass": true,
-   "detail": "2026-12-23 to 2026-12-29: 5 working days, 32 units, 24 people, 513 events (today alone 128)"
+   "detail": "2026-12-25 to 2026-12-31: 4 working days, 32 units, 22 people, 417 events (today alone 118)"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -3825,7 +3825,7 @@
    ],
    "title": "The week knows when each person was on the floor: every clocked-in stretch lies inside the week and they follow one another",
    "pass": true,
-   "detail": "24 people, 72 stretches on the floor"
+   "detail": "22 people, 53 stretches on the floor"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4009,7 +4009,7 @@
    ],
    "title": "The key figures of the forecast add up: orders late, at risk and on time, the days late in all, the last finish and the work left",
    "pass": true,
-   "detail": "24 orders: 2 late (25 days in all), 0 at risk, 22 on time; last finish 2027-01-18; 706.7 hours of work left"
+   "detail": "24 orders: 2 late (23.5 days in all), 0 at risk, 22 on time; last finish 2027-01-18; 706.8 hours of work left"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4020,7 +4020,7 @@
    ],
    "title": "The forecast names the bottleneck: the stations where units will wait longest for a free crew (stations of one kind in an area share their work and count as one), with what one more crew there would give, and it says what the waiting is for",
    "pass": true,
-   "detail": "FAT-01 in FAT (1 crews): 61.2 h of waiting, loaded 92%; one more crew gives back 4.6 unit-days and 5 order(s) earlier. Waiting: queue 206.8 h, fat 52 h, material 8 h, busbars 4.5 h"
+   "detail": "MEC-01 + MEC-02 + MEC-03 in BAY-C (3 crews): 121.3 h of waiting, loaded 38%; one more crew gives back 6.2 unit-days and 5 order(s) earlier. Waiting: queue 244 h, fat 70.4 h, busbars 8 h"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4042,7 +4042,7 @@
    ],
    "title": "A FAT date booked with the customer is kept: the units it is booked for do not start their FAT before it, and the forecast says how many will be ready",
    "pass": true,
-   "detail": "FAT-0021 on 2027-01-10: 2 of 2 unit(s) ready; FAT starts 2027-01-10T07:00, 2027-01-10T09:05"
+   "detail": "FAT-0021 on 2027-01-12: 2 of 2 unit(s) ready; FAT starts 2027-01-12T07:00, 2027-01-12T09:05"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4053,7 +4053,7 @@
    ],
    "title": "The days ahead play on the same floor as a replay does: each unit by position and step, the crews of the stations and machines at their work, and what is expected to happen in order",
    "pass": true,
-   "detail": "24 days from 2026-12-29: 17 working days, 28 units (11 not yet released), 39 crews of stations and machines, 248 events (enter, up, finish, order, move, fat, test, tested, leave, due)"
+   "detail": "25 days from 2026-12-31: 17 working days, 28 units (11 not yet released), 40 crews of stations and machines, 248 events (enter, up, finish, order, move, fat, test, leave, tested, due)"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4074,7 +4074,7 @@
    ],
    "title": "A what-if scenario is the forecast with a change, set beside the plant as it stands: material six days late moves that order later, and nothing in the plant is changed",
    "pass": true,
-   "detail": "WO-12566-002: 2026-12-30T08:41 → 2027-01-05T06:05 (5.9 days later); late orders 2 → 2; the order itself still IN_PROGRESS"
+   "detail": "WO-12566-002: 2026-12-31T08:23 → 2027-01-06T06:05 (5.9 days later); late orders 2 → 2; the order itself still IN_PROGRESS"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4085,7 +4085,7 @@
    ],
    "title": "One more crew at the bottleneck: its stations are planned with the crew added and units wait there for less time",
    "pass": true,
-   "detail": "FAT-01: 1 → 2 crews, waiting 61.2 → 2.6 h; all waiting for a crew 206.8 → 160.7 h; bottleneck now DEV-01 + DEV-02"
+   "detail": "MEC-01 + MEC-02 + MEC-03: 3 → 4 crews, waiting 121.3 → 51.1 h; all waiting for a crew 244 → 196.7 h; bottleneck now DEV-01 + DEV-02"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4096,7 +4096,7 @@
    ],
    "title": "A station stopped for a week holds up the orders that need it, and its return is on the floor of the days ahead",
    "pass": true,
-   "detail": "FAT-01 stopped: 17 order(s) later, the most 11 days; back at work 2027-01-07T14:00"
+   "detail": "MEC-01 stopped: 3 order(s) later, the most 1.7 days; back at work 2027-01-10T14:00"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4107,7 +4107,7 @@
    ],
    "title": "A new order can be tried before it is accepted: it is planned on the approved routing of its product family with a finish date, the work left grows, and no order is created",
    "pass": true,
-   "detail": "2 × LV-MCC: expected 2027-01-12, safe 2027-01-12; work left 706.7 → 795.1 h; 84 orders in the plant before and after"
+   "detail": "2 × LV-MCC: expected 2027-01-12, safe 2027-01-13; work left 706.8 → 795.2 h; 84 orders in the plant before and after"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4128,7 +4128,7 @@
    ],
    "title": "A planner keeps a scenario under a name with the figures it gave, and so does whoever releases production; every reader of production finds it, a reader alone cannot keep one, and a scenario that cannot run is not kept",
    "pass": true,
-   "detail": "\"Acceptance 18869\" by Hassan Al-Jaber: late 2 → 2, days late 25 → 24.9; quality manager keeps: 403; no name: 400; unknown station: 400; plant manager keeps: 201"
+   "detail": "\"Acceptance 14552\" by Hassan Al-Jaber: late 2 → 2, days late 23.5 → 23.5; quality manager keeps: 403; no name: 400; unknown station: 400; plant manager keeps: 201"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4170,7 +4170,7 @@
    ],
    "title": "The forecast is measured against what really happened: past moments are forecast again from only what was known then and set against the real finish, beside the plan at standard times",
    "pass": true,
-   "detail": "159 forecasts of 51 units at 20 past moments (2026-11-01 to 2026-12-27): mean error 2.4 working hours against 13.1 at standard times; right day 72% against 28%; within a day 92%; safe date kept 91%"
+   "detail": "159 forecasts of 51 units at 20 past moments (2026-11-03 to 2026-12-28): mean error 2.1 working hours against 14.3 at standard times; right day 79% against 27%; within a day 93%; safe date kept 92%"
   },
   {
    "chapter": "14. Digital twin of the plant (live floor, layout drawing, replay, heat map, real 3D models, forecast and what-if scenarios)",
@@ -4191,7 +4191,7 @@
    ],
    "title": "The shop floor says which day is being planned and whether its plan is approved",
    "pass": true,
-   "detail": "2026-12-30: not approved, 0 steps held"
+   "detail": "2026-12-31: not approved, 0 steps held"
   },
   {
    "chapter": "15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence",
@@ -4232,7 +4232,7 @@
    ],
    "title": "A step given to a team shows on its members' tablets; a member takes it, somebody outside the team cannot",
    "pass": true,
-   "detail": "12566M002 op 300 to T-WIR-A: on supervisor's tablet as a team step; quality.engineer 409; supervisor takes it 201"
+   "detail": "12579M001 op 100 to T-BUS: on operator2's tablet as a team step; quality.engineer 409; operator2 takes it 201"
   },
   {
    "chapter": "15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence",
@@ -4242,7 +4242,7 @@
    ],
    "title": "The steps of a unit are given in one go, each to the best qualified person; every step answers given or why not",
    "pass": true,
-   "detail": "2 of 2 given (Imran Qureshi, Saeed Al-Malki)"
+   "detail": "21 of 21 given (Adel Al-Shammari, Joseph Mathew, Ganesh Pillai, Yousef Al-Dossary, Sami Al-Khaldi, Hamza Yusuf, Waleed Al-Harthi, Kareem Fathy, Saeed Al-Malki, Ali Al-Shehri, Nasser Al-Yami)"
   },
   {
    "chapter": "15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence",
@@ -4261,7 +4261,7 @@
    ],
    "title": "The supervisor approves the day's plan: each step is held at its station and start, with who and when; a viewer may not",
    "pass": true,
-   "detail": "2026-12-30: 55 held, 0 planner pins kept; approved by Yousef Al-Dossary; viewer 403"
+   "detail": "2026-12-31: 54 held, 0 planner pins kept; approved by Yousef Al-Dossary; viewer 403"
   },
   {
    "chapter": "15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence",
@@ -4282,7 +4282,7 @@
    ],
    "title": "The station queue lists running steps first, then the steps planned there in the order of the plan",
    "pass": true,
-   "detail": "MEC-03: 12590M003/40 READY 12-30T04:45 · 12590M004/10 READY 12-30T12:05 · 12590M004/40 READY 12-31T05:55"
+   "detail": "MEC-03: 12590M003/40 READY 12-31T04:50 · 12590M004/10 READY 12-31T12:10 · 12590M004/40 READY 01-03T06:00"
   },
   {
    "chapter": "15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence",
@@ -4292,7 +4292,7 @@
    ],
    "title": "When a person is absent, their open steps are listed, each with qualified replacements (not the absent person)",
    "pass": true,
-   "detail": "E-1002: 9 steps; e.g. 12571M002 op 250 → E-1001, E-1024, E-1010"
+   "detail": "E-1001: 4 steps; e.g. 12579M001 op 140 → E-1002, E-1024, E-1004"
   },
   {
    "chapter": "15. Plan to floor: the day plan, the station queue, qualified assignment, teams and absence",
@@ -4302,7 +4302,7 @@
    ],
    "title": "Releasing the plan gives its steps back to the scheduler; approval and release are in the audit trail",
    "pass": true,
-   "detail": "55 released; audit DAY_PLAN_RELEASE, DAY_PLAN_APPROVE"
+   "detail": "54 released; audit DAY_PLAN_RELEASE, DAY_PLAN_APPROVE"
   },
   {
    "chapter": "16. Engineering change: impact, approval with holds and rework, new revision, implementation (ECN)",
@@ -4542,7 +4542,7 @@
    ],
    "title": "Items from the ERP are created in the neutral format",
    "pass": true,
-   "detail": "MD18869-2 NONE, MD18869-1 LOT"
+   "detail": "MD14552-2 NONE, MD14552-1 LOT"
   },
   {
    "chapter": "17. ERP-neutral integration and master data (gap 4)",
@@ -4552,7 +4552,7 @@
    ],
    "title": "The same master-data message sent twice is recognised and changes nothing",
    "pass": true,
-   "detail": "{\"kind\":\"items\",\"create\":2,\"system\":\"ORACLE_FUSION\",\"update\":0,\"channel\":\"API\",\"preview\":[{\"key\":\"MD18869-1\",\"action\":\"create\"},{\"key\":\"MD18"
+   "detail": "{\"kind\":\"items\",\"create\":2,\"system\":\"ORACLE_FUSION\",\"update\":0,\"channel\":\"API\",\"preview\":[{\"key\":\"MD14552-1\",\"action\":\"create\"},{\"key\":\"MD14"
   },
   {
    "chapter": "17. ERP-neutral integration and master data (gap 4)",
@@ -4582,7 +4582,7 @@
    ],
    "title": "Customers and projects from the ERP; a project of an unknown customer is refused",
    "pass": true,
-   "detail": "MD18869-P · unknown customer: 400"
+   "detail": "MD14552-P · unknown customer: 400"
   },
   {
    "chapter": "17. ERP-neutral integration and master data (gap 4)",
@@ -4604,7 +4604,7 @@
    ],
    "title": "An ERP stock snapshot shows beside the warehouse confirmation; unknown items are left out",
    "pass": true,
-   "detail": "ST-PC-800: 999 on hand at MD18869-BIN; 1 line left out"
+   "detail": "ST-PC-800: 999 on hand at MD14552-BIN; 1 line left out"
   },
   {
    "chapter": "17. ERP-neutral integration and master data (gap 4)",
@@ -4624,7 +4624,7 @@
    ],
    "title": "Excel template for ERP master data (column keys, Arabic help)",
    "pass": true,
-   "detail": "200 · 8135 bytes"
+   "detail": "200 · 8134 bytes"
   },
   {
    "chapter": "17. ERP-neutral integration and master data (gap 4)",
@@ -4705,7 +4705,7 @@
    ],
    "title": "Connection test, then the switch to live and back to simulated, per endpoint",
    "pass": true,
-   "detail": "test passed (HTTP 200, 33 ms) → live → simulate"
+   "detail": "test passed (HTTP 200, 24 ms) → live → simulate"
   },
   {
    "chapter": "17. ERP-neutral integration and master data (gap 4)",
@@ -4735,9 +4735,9 @@
     "PP-03",
     "UC-007"
    ],
-   "title": "The production supervisor's inbox shows the package review of WO-20037-001",
+   "title": "The production supervisor's inbox shows the package review of WO-20711-001",
    "pass": true,
-   "detail": "Review the production package of WO-20037-001 → /preparation?id=9a3e6740-bdfb-46db-a9a9-96d0975421b6"
+   "detail": "Review the production package of WO-20711-001 → /preparation?id=203413c2-5757-4467-85e8-cfe3b940fd02"
   },
   {
    "chapter": "18. Role inbox and Job journey (what waits for whom, one Job end to end)",
@@ -4747,7 +4747,7 @@
    ],
    "title": "An operator does not see the package review; their inbox holds only their own tasks",
    "pass": true,
-   "detail": "3 task(s) of their own"
+   "detail": "1 task(s) of their own"
   },
   {
    "chapter": "18. Role inbox and Job journey (what waits for whom, one Job end to end)",
@@ -4767,7 +4767,7 @@
    ],
    "title": "The journey shows the PRIF, the work order and its gate: package review, waiting on the production supervisor",
    "pass": true,
-   "detail": "PRIF-12586 · WO-20037-001: Production package review (Production supervisor)"
+   "detail": "PRIF-12586 · WO-20711-001: Production package review (Production supervisor)"
   },
   {
    "chapter": "18. Role inbox and Job journey (what waits for whom, one Job end to end)",
@@ -4828,7 +4828,7 @@
    ],
    "title": "Readiness approval then waits in the supervisor’s inbox; the shortage left the planner’s",
    "pass": true,
-   "detail": "Approve the readiness of WO-20037-001 and release it"
+   "detail": "Approve the readiness of WO-20711-001 and release it"
   },
   {
    "chapter": "18. Role inbox and Job journey (what waits for whom, one Job end to end)",
@@ -4839,7 +4839,7 @@
    ],
    "title": "After release the journey lists the unit with its stages in routing order and where it stands",
    "pass": true,
-   "detail": "20037M001: PCA → LVC → AFL → EA → WC → DA → PX → ST → IQI → FAT → PACK; now Quality to add the customer tag before the unit starts (QC inspector)"
+   "detail": "20711M001: PCA → LVC → AFL → EA → WC → DA → PX → ST → IQI → FAT → PACK; now Quality to add the customer tag before the unit starts (QC inspector)"
   },
   {
    "chapter": "18. Role inbox and Job journey (what waits for whom, one Job end to end)",
@@ -4849,7 +4849,7 @@
    ],
    "title": "The unit waits for the customer tag, and the QC inspector’s inbox shows it",
    "pass": true,
-   "detail": "Add the customer tag of 20037M001 before it starts"
+   "detail": "Add the customer tag of 20711M001 before it starts"
   },
   {
    "chapter": "18. Role inbox and Job journey (what waits for whom, one Job end to end)",
@@ -4859,7 +4859,7 @@
    ],
    "title": "Planned finish stands beside the forecast finish of the plant forecast",
    "pass": true,
-   "detail": "planned 2027-02-02, forecast 2027-01-18 (safe 2027-01-19)"
+   "detail": "planned 2027-02-04, forecast 2027-01-18 (safe 2027-01-19)"
   },
   {
    "chapter": "18. Role inbox and Job journey (what waits for whom, one Job end to end)",
@@ -4898,7 +4898,7 @@
    ],
    "title": "An operator sees the tasks assigned to them, each opening the unit on the tablet",
    "pass": true,
-   "detail": "3 task(s) for operator1: Start 150 Prepare cables, crimp terminals and cut wires per the wire marker table (WC-01, WC-02) on 12571M003; Start 150 Prepare cables, crimp terminals and cut wires per the wire marker table (WC-01, WC-02) on 12579M001"
+   "detail": "1 task(s) for operator1: Start 130 Verify electrical components by barcode scan (EA-03) on 12590M001"
   },
   {
    "chapter": "18. Role inbox and Job journey (what waits for whom, one Job end to end)",
@@ -4908,7 +4908,7 @@
    ],
    "title": "The whole inbox of an administrator answers in under two seconds",
    "pass": true,
-   "detail": "33 ms"
+   "detail": "35 ms"
   },
   {
    "chapter": "19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin",
@@ -4918,7 +4918,7 @@
    ],
    "title": "OEE is measured for each department the client names: mechanical, electrical, copper",
    "pass": true,
-   "detail": "MECH-OEE 91.2%, ELEC-OEE 62.6%, CU-OEE 24.3%"
+   "detail": "MECH-OEE 94.9%, ELEC-OEE 71.2%, CU-OEE 57.5%"
   },
   {
    "chapter": "19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin",
@@ -4945,7 +4945,7 @@
    ],
    "title": "OEE = Availability × Performance × Quality, as the client formula",
    "pass": true,
-   "detail": "MECH-OEE: A 97 × P 98.9 × Q 95 = 91.2; ELEC-OEE: A 65.5 × P 97.8 × Q 97.6 = 62.6; CU-OEE: A 33.9 × P 71.7 × Q 100 = 24.3"
+   "detail": "MECH-OEE: A 100 × P 100 × Q 94.9 = 94.9; ELEC-OEE: A 74.1 × P 98.4 × Q 97.7 = 71.2; CU-OEE: A 76.1 × P 75.7 × Q 99.8 = 57.5"
   },
   {
    "chapter": "19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin",
@@ -4954,7 +4954,7 @@
    ],
    "title": "Time model: planned production time less availability, performance and quality losses down to fully productive time",
    "pass": true,
-   "detail": "MECH-OEE 202 h → 184 h, ELEC-OEE 437 h → 274 h, CU-OEE 88 h → 21 h"
+   "detail": "MECH-OEE 192 h → 183 h, ELEC-OEE 400 h → 285 h, CU-OEE 38 h → 22 h"
   },
   {
    "chapter": "19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin",
@@ -4963,7 +4963,7 @@
    ],
    "title": "Availability losses are named (stops and waiting by reason)",
    "pass": true,
-   "detail": "MECH-OEE: Waiting for tool or instrument, Waiting for material; ELEC-OEE: Waiting for material, Waiting for crane; CU-OEE: No job on the machine"
+   "detail": "MECH-OEE: Waiting for material, Waiting for tool or instrument; ELEC-OEE: Waiting for crane, Waiting for tool or instrument; CU-OEE: Machine breakdown, No job on the machine"
   },
   {
    "chapter": "19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin",
@@ -4992,7 +4992,7 @@
    ],
    "title": "Live OEE for the dashboard: today (or the last working day) and the KPI period of each department",
    "pass": true,
-   "detail": "MECH-OEE —% (7 d 62.9%), ELEC-OEE 1.9% (1 d 1.9%), CU-OEE 8.2% (1 d 8.2%) · today"
+   "detail": "MECH-OEE 54.9% (7 d 81.1%), ELEC-OEE 83.3% (1 d 83.3%), CU-OEE 46.9% (1 d 46.9%) · last working day 2026-12-30"
   },
   {
    "chapter": "19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin",
@@ -5002,7 +5002,7 @@
    ],
    "title": "The KPI list computes MECH-OEE, ELEC-OEE and CU-OEE from the same calculation",
    "pass": true,
-   "detail": "CU-OEE 74.7, MECH-OEE 92.9, ELEC-OEE 63.6"
+   "detail": "CU-OEE 94.2, MECH-OEE 95.1, ELEC-OEE 65.3"
   },
   {
    "chapter": "19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin",
@@ -5041,7 +5041,7 @@
    ],
    "title": "A machine and a workstation each open their own OEE detail: factors, time model, losses, trend and stops",
    "pass": true,
-   "detail": "CU-BND-01 21%, MEC-01 51.9%"
+   "detail": "CU-BND-01 49.4%, MEC-01 51.9%"
   },
   {
    "chapter": "19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin",
@@ -5060,7 +5060,7 @@
    ],
    "title": "The digital twin shows OEE per department and colours each bay by the OEE of the department working there",
    "pass": true,
-   "detail": "CU 8.2%, BAY-B 1.9%"
+   "detail": "BAY-C 54.9%, CU 46.9%, BAY-B 83.3%, BAY-D 54.9%"
   },
   {
    "chapter": "19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin",
@@ -5082,7 +5082,7 @@
    ],
    "title": "Auto-schedule proposes a loading sequence of the open orders, measured by the plan itself, with the gain against the current plan; it saves nothing",
    "pass": true,
-   "detail": "25 orders, 122 sequences measured in 948 ms; now 4 late order(s), 26.7 late day(s); proposed 1 late order(s), 20.6 late day(s); 7 order(s) move (start EDD)"
+   "detail": "25 orders, 120 sequences measured in 978 ms; now 5 late order(s), 26.1 late day(s); proposed 1 late order(s), 19.2 late day(s); 7 order(s) move (start EDD)"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5093,7 +5093,7 @@
    ],
    "title": "A planner approves the sequence and the plan loads the orders in it from then on; a viewer may not approve",
    "pass": true,
-   "detail": "approved by Reem Al-Ghamdi: 25 orders in sequence; the plan now has 1 late order(s), 20.6 late day(s); viewer 403"
+   "detail": "approved by Reem Al-Ghamdi (ريم الغامدي): 25 orders in sequence; the plan now has 1 late order(s), 19.2 late day(s); viewer 403"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5138,7 +5138,7 @@
    ],
    "title": "Quality analysis: right first time, rolled yield over the inspection stages, defects per million with the sigma level, and the trend by week",
    "pass": true,
-   "detail": "right first time 96.7% of 1673 checks; rolled yield 70.1%; 22047 per million (3.51 sigma); 5 weeks"
+   "detail": "right first time 96.6% of 1694 checks; rolled yield 70.2%; 22153 per million (3.51 sigma); 5 weeks"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5160,7 +5160,7 @@
    ],
    "title": "Capability of the torque process (Cp, Cpk) from the first readings, a control chart with its limits, and each wrench on its own",
    "pass": true,
-   "detail": "630 readings: Cp 0.89, Cpk 0.83 (NOT_CAPABLE); chart -11.76..9.64%, 11 beyond; TW-0301 Cpk 0.81, TW-0141 Cpk 1.52"
+   "detail": "642 readings: Cp 0.88, Cpk 0.82 (NOT_CAPABLE); chart -11.76..9.64%, 11 beyond; TW-0301 Cpk 0.81, TW-0141 Cpk 1.52"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5170,7 +5170,7 @@
    ],
    "title": "Cost of poor quality is counted with the two rates the plant itself has set, and says whose rates they are",
    "pass": true,
-   "detail": "5943 SAR in 30 days at 85 SAR/h and 45 SAR/kg (set by Nora Al-Otaibi): REWORK_LABOUR 255, REWORK_MATERIAL 0, SCRAP 5688, NCR_DIRECT 0"
+   "detail": "6334 SAR in 30 days at 85 SAR/h and 45 SAR/kg (set by Nora Al-Otaibi, نورة العتيبي): REWORK_LABOUR 255, REWORK_MATERIAL 0, SCRAP 6079, NCR_DIRECT 0"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5218,7 +5218,18 @@
    ],
    "title": "Delivery forecast of every open order with its risk, and its proof: forecasts made from the past set against what really happened",
    "pass": true,
-   "detail": "12 orders forecast, 2 late, 0 at risk; proof: 159 past forecasts, 92% within one working day (standard times alone 42%)"
+   "detail": "12 orders forecast, 2 late, 0 at risk; proof: 159 past forecasts, 93% within one working day (standard times alone 40%)"
+  },
+  {
+   "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
+   "ids": [
+    "D2-AI",
+    "D2-SCHEDULE",
+    "UC-094"
+   ],
+   "title": "An order that ends late because its FAT is booked after its planned end is told so: the AI centre names the booked test, and names none where that is not the reason",
+   "pass": true,
+   "detail": "1 booked test(s) ahead; 3 late-order line(s), 1 name a test booked after the planned end (WO-26-0193: FAT-0021 on 2027-01-12, planned end 2027-01-09)"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5229,7 +5240,7 @@
    ],
    "title": "Quality risk of the steps ahead, per unit, from a model whose score against the past is shown with it",
    "pass": true,
-   "detail": "learned from 2283 checks, tested on 2083: AUC 0.81, the riskiest fifth holds 71.9% of the failures; 15 steps ranked, first 12590M001 step 120 at 61.4%"
+   "detail": "learned from 2283 checks, tested on 2083: AUC 0.812, the riskiest fifth holds 72.3% of the failures; 15 steps ranked, first 12590M001 step 120 at 61.3%"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5239,7 +5250,7 @@
    ],
    "title": "The work cycle from the production package to shipping: nine phases in order, what stands at each and on whom it waits, and how long the cycle takes by part",
    "pass": true,
-   "detail": "34 orders and 18 units in the cycle: package 5, material 2, release 3, build 12, inspection 0, test 1, fat 2, databook 3, shipping 0; median 15.4 days over 69 shipped units"
+   "detail": "34 orders and 18 units in the cycle: package 5, material 2, release 3, build 12, inspection 0, test 1, fat 2, databook 3, shipping 0; median 16 days over 69 shipped units"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5259,7 +5270,7 @@
    ],
    "title": "A supervisor stores the clip of a safety alert; a file that is not a video is refused; the clip is kept until the retention of its camera ends",
    "pass": true,
-   "detail": "SA-0004: 280 kB stored by Yousef Al-Dossary, kept 30 days; text file 400"
+   "detail": "SA-0004: 608 kB stored by Yousef Al-Dossary, kept 30 days; text file 400"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5269,7 +5280,7 @@
    ],
    "title": "Who may see cameras watches the clip; it is not left in a cache, and the opening is in the audit trail",
    "pass": true,
-   "detail": "viewer 200, 287106 bytes, cache-control private, no-store"
+   "detail": "viewer 200, 622832 bytes, cache-control private, no-store"
   },
   {
    "chapter": "20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)",
@@ -5300,6 +5311,173 @@
    "title": "HSE removes a clip before its time; the removal is in the audit trail",
    "pass": true,
    "detail": "200 OK"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "SOR-17"
+   ],
+   "title": "The assistant of this run talks to the stand-in model of the checks: no key is needed and nothing goes to a provider",
+   "pass": true,
+   "detail": "connected through 127.0.0.1:4010, model name claude-opus-5-6, 17 readings on offer, 1000 questions a minute for one person"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "SOR-17",
+    "SOR-9"
+   ],
+   "title": "Asking needs its own permission, which an operator account does not hold; an empty or overlong question is refused; none of them reaches the model",
+   "pass": true,
+   "detail": "operator: status 403, question 403; empty 400 \"Write a question first\"; overlong 400; requests to the model 0"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "UC-094"
+   ],
+   "title": "A question in plain words is answered from the production plan as it stands: the browser is told what is being read, then the answer, then the screen it was read from",
+   "pass": true,
+   "detail": "DONE: The plan has 5 late order(s): WO-14552-002, WO-12579-003, WO-26-0193, WO-12579-002, WO-26-0194.; the plan route says 5 late (WO-14552-002, WO-26-0193, WO-12579-002, WO-12579-003); events start > reading > read > text > sources > done; read from /schedule"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "SOR-17"
+   ],
+   "title": "What goes to the model with a question: the question, the asker’s role, the hour at the plant, the screen they came from and the reading; the question is not stamped with the asker’s name or e-mail or with the plant’s name, and the reading carries no record id",
+   "pass": true,
+   "detail": "stamp: Time at the plant: 2026-12-31 05:55, Thursday (Asia/Riyadh) | Asked by: plant manager | Answer in: English | Screen open: /orders; 7 names looked for in the request, found 0; reading handed over 2306 characters, ids in it: none"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI"
+   ],
+   "title": "The model is offered the system’s readings and nothing that changes a record; requests ask for caching, a medium effort, leave thinking to the model, set no sampling value and switch on the provider’s fallback for a declined answer",
+   "pass": true,
+   "detail": "17 readings offered (ai_centre, auto_schedule, forecast, job_journey, kpis, …); 2 requests for the question; effort medium, cache true, fallbacks default, beta server-side-fallback-2026-07-01"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "SOR-17",
+    "SOR-12.2"
+   ],
+   "title": "The conversation is kept in the plant’s own database for its asker alone: another account cannot open it or ask in it, and the records browser does not show conversations even to an administrator",
+   "pass": true,
+   "detail": "kept: \"Which orders are late in the plan?\", 1 question; another account: open 404, ask 404; records browser 404, 404"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "UC-093",
+    "TWIN-10"
+   ],
+   "title": "A follow-up question in the same conversation is answered from the delivery forecast, and the model gets the earlier question and answer with it",
+   "pass": true,
+   "detail": "DONE: The forecast sees 2 late and 23 on time of 25 orders.; the forecast route says 2 late, 23 on time of 25; the request carried 7 messages, 2 of them questions"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "D2-QUALITY"
+   ],
+   "title": "A question in Arabic is answered in Arabic from the quality analysis: the cost of poor quality and the rates it was counted with are the ones the quality screen shows",
+   "pass": true,
+   "detail": "DONE: تكلفة الجودة الرديئة 6334 ريال بسعر 85 ريال للساعة و45 ريال للكيلوجرام.; the quality route says 6334 SAR at 85 and 45"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "SOR-17",
+    "SOR-9"
+   ],
+   "title": "The assistant reads in the asker’s name: a reading their account does not open is not made, the model is told why, and no figure of it leaves the plant",
+   "pass": true,
+   "detail": "HSE officer: quality route 403; 3 readings closed (quality_analysis, quality_cases, materials_readiness); reading made: false; the model was told: \"The person asking has no permission for this reading (it needs quality:read). Their account does not open this part of t\"; DONE: That reading was not available: The person asking has no permission for this reading (it needs quality:read). "
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI"
+   ],
+   "title": "A reading asked for with an input that does not fit is not made and the model is told what is wrong; a reading that does not exist is refused and shown to nobody",
+   "pass": true,
+   "detail": "wrong input: readings refused, made; DONE: After a refused input, the second reading gave first-time pass 96.6%. | unknown: DONE: The reading was refused: There is no reading called \"delete_everything\"."
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI"
+   ],
+   "title": "Stopping an answer keeps what was written, marked as stopped, and the next question is taken at once",
+   "pass": true,
+   "detail": "stopped after 5 words; kept as STOPPED with 6 words; then DONE: 18 units are in work."
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI"
+   ],
+   "title": "When the model declines or the provider is busy, the person is told so in both languages and can ask again; the system does not make up an answer",
+   "pass": true,
+   "detail": "declined: REFUSED \"The AI model declined to answer this question.\"; busy: FAILED \"The AI provider is busy right now. Try again in a minute.\"; then DONE: 18 units are in work."
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "SOR-17",
+    "SOR-12.2"
+   ],
+   "title": "Each question is in the audit trail with who asked, how it ended and which readings it used, and without its words",
+   "pass": true,
+   "detail": "2 entries for the conversation: DONE [forecast]; DONE [orders_and_plan]"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "SOR-17",
+    "SOR-12.2"
+   ],
+   "title": "A person removes a conversation of their own with its questions and answers; the removal is in the audit trail",
+   "pass": true,
+   "detail": "200 OK; opening it again 404; audit entries 1"
+  },
+  {
+   "chapter": "21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)",
+   "ids": [
+    "D2-ASSIST",
+    "D2-AI",
+    "SOR-17"
+   ],
+   "title": "The plant can switch the assistant off (Administration, Modules): nobody can ask and nothing is sent until it is switched on again; only an administrator holds the switch",
+   "pass": true,
+   "detail": "off: status enabled false, question 403 \"The AI chat assistant is switched off for this plant\", requests to the model 0; on again: enabled true; a viewer at the switch 403"
   }
  ]
 }

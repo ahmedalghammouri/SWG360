@@ -65,6 +65,20 @@ async function call(token, method, path, body) {
   }
   throw new Error(`Rate limited on ${path}`);
 }
+/**
+ * The audit trail, read once the rows of the named actions are in it. A route marked for the audit trail
+ * writes its row after it has answered, so that the write can never hold an answer back; the row of the last
+ * change can therefore be a moment behind the answer. A check that asks at once waits for it, a few seconds
+ * at most, and then judges what it read.
+ */
+async function trailWith(who, actions, pageSize = 50, ms = 5000) {
+  for (const until = Date.now() + ms; ;) {
+    const res = await who.get(`/data/audit-logs?pageSize=${pageSize}&sort=createdAt:desc`);
+    const rows = res.data?.rows ?? [];
+    if (actions.every((a) => rows.some((r) => r.action === a)) || Date.now() > until) return res;
+    await sleep(200);
+  }
+}
 const session = (token) => ({
   token,
   get: (p) => call(token, 'GET', p),
@@ -197,7 +211,8 @@ async function fresh() {
   check((await admin.post(`/users/${plannerId}/pin`, { pin: '12' })).status === 400, 'A PIN shorter than four digits is refused');
   const nopin = await admin.get('/users?status=nopin');
   check(nopin.ok && !nopin.data.data.some((u) => u.id === plannerId), 'The "no signature PIN" list no longer shows that user');
-  const audit = await admin.get('/data/audit-logs?pageSize=200&sort=createdAt:desc');
+  // the rows that could carry them: the sign-in that was created with a password, and the PIN that was set
+  const audit = await trailWith(admin, ['USER_CREATE', 'USER_PIN_SET'], 200);
   const auditText = JSON.stringify(audit.data?.rows ?? []);
   check(audit.ok && audit.data.rows.length > 0 && !auditText.includes('"2468"') && !auditText.includes('Plan!2026x') && !auditText.includes(ADMIN.password) && !auditText.includes('"4321"'), 'The audit trail records these actions without the PIN or the password', `${audit.data?.rows?.length} entries`);
   check(audit.data.rows.some((a) => a.action === 'SETUP_COMPLETE' || /SETUP/.test(a.action)), 'The setup itself is in the audit trail', [...new Set(audit.data.rows.map((a) => a.action))].slice(0, 8).join(', '));
@@ -374,14 +389,35 @@ async function demo() {
   check(reset.ok && !viewerStdNow.includes(usersRead.id) && viewerStdNow.length === std.length, 'And put back to its standard set', `${reset.status} ${reset.error}`);
   // Leave the role exactly as it was found, in case this plant had its own choice for it.
   if (JSON.stringify([...viewerBefore].sort()) !== JSON.stringify([...viewerStdNow].sort())) await admin.put('/rbac/roles/VIEWER', { permissionIds: viewerBefore });
-  const audit = await admin.get('/data/audit-logs?pageSize=50&sort=createdAt:desc');
-  check(audit.data.rows.some((a) => a.action === 'ROLE_PERMISSIONS_SET') && audit.data.rows.some((a) => a.action === 'ROLE_PERMISSIONS_RESET'), 'Both changes are in the audit trail');
+  const audit = await trailWith(admin, ['ROLE_PERMISSIONS_SET', 'ROLE_PERMISSIONS_RESET']);
+  const auditRows = audit.data?.rows ?? [];
+  check(auditRows.some((a) => a.action === 'ROLE_PERMISSIONS_SET') && auditRows.some((a) => a.action === 'ROLE_PERMISSIONS_RESET'), 'Both changes are in the audit trail', [...new Set(auditRows.map((a) => a.action))].slice(0, 6).join(', '));
+
+  section('The AI chat assistant waits for a key and for the plant');
+  const { s: boss } = await who('plant.manager');
+  const assistant = await boss.get('/assistant/status');
+  if (assistant.ok && assistant.data.connected) {
+    // a run against a server that holds a key (the stand-in of the checks, or a real one): nothing is asked of it here
+    check(true, 'This server holds a key for the assistant, so the checks of a server without one are left out', `requests go to ${assistant.data.via ?? 'the provider itself'}`);
+  } else {
+    check(assistant.ok && assistant.data.connected === false && assistant.data.enabled === false && assistant.data.switchedOff === false, 'Without a key on the server the assistant says it is not connected', `${assistant.status} ${JSON.stringify({ connected: assistant.data?.connected, enabled: assistant.data?.enabled })}`);
+    const before = await boss.get('/assistant/conversations');
+    const asked = await boss.post('/assistant/chat', { question: 'How is the plant today?' });
+    check(asked.status === 503, 'A question is refused before anything is read or sent', `${asked.status} ${asked.error}`);
+    const kept = await boss.get('/assistant/conversations');
+    check(before.ok && kept.ok && Array.isArray(kept.data) && kept.data.length === before.data.length, 'And nothing is kept of it', `${before.data?.length} conversation(s) before, ${kept.data?.length} after`);
+  }
+  check((await op.get('/assistant/status')).status === 403 && (await op.post('/assistant/chat', { question: 'How is the plant today?' })).status === 403, 'An operator account does not hold the permission to ask');
+  const mayAsk = Object.entries(cat.data.defaults).filter(([, keys]) => keys.includes('assistant:use')).map(([role]) => role);
+  check(perms.some((p) => p.key === 'assistant:use') && mayAsk.includes('VIEWER') && mayAsk.includes('PLANT_MANAGER') && !mayAsk.includes('OPERATOR'), 'Asking is a permission of its own in the role matrix, which the standard operator role does not hold', `${mayAsk.length} standard roles may ask`);
+  const moduleRow = (await admin.get('/plant/settings')).data.modules.find((m) => m.key === 'assistant');
+  check(!!moduleRow && moduleRow.routes.includes('/assistant') && /provider/.test(moduleRow.description), 'The plant has its own switch for the assistant among the modules, and the switch says that questions go to the model’s provider', moduleRow ? `${moduleRow.name}: ${moduleRow.enabled ? 'on' : 'off'}` : 'no such module');
 
   section('The signature PIN never reaches the audit trail');
   const myPin = await admin.patch('/users/me/pin', { currentPassword: DEMO_PASSWORD, pin: '864213' });
   check(myPin.ok, 'A person sets their own PIN with their password', `${myPin.status} ${myPin.error}`);
   check((await admin.patch('/users/me/pin', { currentPassword: 'Wrong!2026x', pin: '864213' })).status >= 400, 'Not without the password');
-  const trail = JSON.stringify((await admin.get('/data/audit-logs?pageSize=100&sort=createdAt:desc')).data.rows);
+  const trail = JSON.stringify((await trailWith(admin, ['USER_PIN_SELF'], 100)).data.rows);
   check(!trail.includes('864213') && !trail.includes(DEMO_PASSWORD), 'Neither the PIN nor the password is written to the audit trail');
   await admin.patch('/users/me/pin', { currentPassword: DEMO_PASSWORD, pin: process.env.SEED_PIN ?? '1234' });
 

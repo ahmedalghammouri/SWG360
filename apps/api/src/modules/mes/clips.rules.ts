@@ -22,7 +22,7 @@ export const CLIP_TARGET: Record<FootageEntity, ClipTarget> = { SafetyAlert: 'al
 /** A clip is the seconds around one event, not a recording of the shift. */
 export const CLIP_MAX_BYTES = 60 * 1024 * 1024;
 
-/** What marks a clip of the sample plant: a drawn camera view from the library, footage of nobody. */
+/** What marks a clip of the sample plant: a generated scene from the library, footage of no real place and of nobody. */
 export const SAMPLE_NOTE = 'SAMPLE';
 
 export interface ClipType { ext: 'mp4' | 'webm'; mime: 'video/mp4' | 'video/webm' }
@@ -91,3 +91,6 @@ export function sampleFile(target: ClipTarget, alertType?: string | null, severi
   if (alertType === 'PPE_MISSING') return 'clip-ppe-missing.mp4';
   return null;
 }
+
+/** Every clip the library holds: the names a stored sample can carry. */
+export const SAMPLE_FILES = ['clip-zone-intrusion.mp4', 'clip-ppe-missing.mp4', 'clip-vision-device.mp4'] as const;

@@ -74,6 +74,18 @@ function persistedRefreshToken(): string | null {
   }
 }
 
+/**
+ * The address of the API and the session's header, for the one kind of
+ * request axios cannot make in a browser: an answer that arrives piece by
+ * piece and is shown as it comes (the AI chat assistant). Such a request is
+ * made with fetch; everything else goes through `api` below.
+ */
+export const apiBase = `${API_URL}${API_VERSION}`;
+export function authHeader(): Record<string, string> {
+  const accessToken = currentAccessToken();
+  return accessToken ? { Authorization: `Bearer ${accessToken}` } : {};
+}
+
 // Request interceptor — inject auth token
 apiClient.interceptors.request.use(
   (config) => {

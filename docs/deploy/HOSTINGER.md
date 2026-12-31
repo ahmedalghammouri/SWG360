@@ -160,6 +160,55 @@ A real plant starts on an empty database. Before the first start set `SEED_DEMO=
 
 ---
 
+## مساعد المحادثة الذكي / The AI chat assistant
+
+مساعد المحادثة الذكي (في القائمة تحت «الأداء») بيجاوب على سؤال مكتوب بالكلام العادي من أرقام النظام نفسه. الإجابة بيكتبها نموذج لغوي عند مزوّده، **فالسؤال والأرقام اللي بتتقرا له بتخرج من السيرفر للمزوّد**. عشان كده هو واقف لحد ما تحط مفتاحك: من غير مفتاح مفيش أي حاجة بتتبعت، والصفحة بتقول إنه «غير موصول»، وباقي النظام شغال زي ما هو. محركات مركز الذكاء الاصطناعي الخمسة (توقع التسليم، مخاطر الجودة، التوصيات…) ملهاش علاقة بيه: شغالة على السيرفر وما بتبعتش حاجة.
+
+**اللي بيتبعت مع كل سؤال:** نص السؤال والمحادثة اللي قبله، دور السائل (مش اسمه)، وقت المصنع، مسار الشاشة اللي اتسأل منها، والقراءات اللي النموذج طلبها من النظام في حدود صلاحيات السائل. القراءة هي نفس اللي الشاشة بتعرضه، فممكن يكون فيها أسماء أشخاص وعملاء وأوامر زي ما هي مسجلة.
+**اللي ما بيتبعتش:** السؤال ما بيتكتبش عليه اسم السائل ولا اسم المصنع، وكلمات السر ورموز التوقيع والرسومات والملفات ولقطات الكاميرات ما بتتبعتش أبدًا، ولا أي حاجة حساب السائل مش مسموح له يشوفها. المساعد بيقرا بس وما يقدرش يغيّر أي سجل.
+
+**1. التوصيل.** المفتاح بيتكتب على السيرفر بس. ما تبعتوش في شات ولا إيميل وما تحطوش في git. الأمر ده بيسألك عن المفتاح من غير ما يظهر على الشاشة ولا يتسجل في تاريخ الأوامر، وبعدها بيعيد تشغيل الخدمة. الصقه كله مرة واحدة، ولما يسألك الصق المفتاح واضغط Enter. لو ضغطت Enter من غير مفتاح مش بيغيّر حاجة:
+```bash
+cd /opt/swg360
+read -rsp "Assistant API key: " K && echo \
+  && [ -n "$K" ] \
+  && sed -i '/^ASSISTANT_API_KEY=/d' .env.hostinger \
+  && printf 'ASSISTANT_API_KEY=%s\n' "$K" >> .env.hostinger \
+  && unset K \
+  && docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger up -d api
+```
+المفتاح بيتعمل من حساب المصنع عند مزوّد النموذج (Claude Console ← API keys). الاستهلاك بيتحسب على الحساب ده.
+
+**2. النموذج (اختياري).** الافتراضي `claude-opus-5-6`، وده محتاج إن حساب المزوّد يكون بيحتفظ بالبيانات 30 يوم. لو الحساب متفق على عدم الاحتفاظ بالبيانات (zero data retention) اكتب:
+```bash
+echo "ASSISTANT_MODEL=claude-opus-5-5" >> .env.hostinger
+```
+مدة احتفاظ المزوّد بالبيانات واستخدامه ليها بيحكمها اتفاق المصنع مع المزوّد، مش النظام.
+
+**3. التجربة.** ادخل بحساب له صلاحية السؤال (كل الأدوار ما عدا المشغّل)، افتح «مساعد المحادثة الذكي» واضغط سؤال من المقترحات. لو رجع رد وتحته «قُرئت من» واسم الشاشة يبقى المفتاح شغال. ولو ظهرت رسالة:
+
+| الرسالة | السبب |
+|---|---|
+| المزوّد رفض مفتاح المصنع | المفتاح غلط أو اتلغى أو مالوش صلاحية: اعمل الخطوة 1 تاني بمفتاح سليم |
+| النموذج المكتوب في الإعدادات مش موجود | `ASSISTANT_MODEL` فيه اسم غلط، أو الحساب مالوش النموذج ده |
+| السيرفر مش قادر يوصل للمزوّد | السيرفر مش طالع على الإنترنت لعنوان المزوّد (`api.anthropic.com` على 443) |
+| المزوّد مشغول | حد الاستخدام أو ضغط عند المزوّد: جرّب بعد دقيقة |
+
+السبب بالتفصيل (من غير نص السؤال) في: `docker logs swg-api-prod 2>&1 | grep "Assistant:"`. و `bash scripts/demo-check.sh` بيقول في آخره هل السيرفر عليه مفتاح وهل المساعد جاوب قبل كده، من غير ما يطبع المفتاح ولا يسأل النموذج.
+
+**4. الإيقاف.** مدير النظام يقدر يوقف المساعد للمصنع من **الإدارة ← وحدات النظام** في أي وقت: بيختفي من القوائم والـ API بيرفض أي سؤال، ومفيش حاجة بتتبعت. ولإيقافه من السيرفر كله امسح سطر `ASSISTANT_API_KEY` واعمل `up -d api`.
+
+**5. الحدود والسجل.** لكل مستخدم 6 أسئلة في الدقيقة و60 في الساعة (`ASSISTANT_PER_MINUTE` و `ASSISTANT_PER_HOUR`). المحادثات بتتحفظ في قاعدة بيانات المصنع لصاحبها بس وهو اللي يقدر يمسحها. سجل المراجعة بيسجّل إن فيه سؤال اتسأل، بأي نموذج، وأي قراءات، وعدد الرموز، من غير نص السؤال.
+
+The AI chat assistant answers a question typed in plain words from the figures of this system. The answer is written by a language model at its provider, so **the question and the figures read for it leave the server**. It therefore stays off until you set your own key: without a key nothing is sent, the page says it is not connected, and the rest of the system works as before. The five engines of the AI centre do not use it and send nothing.
+
+- **Sent with each question:** the question and the conversation before it, the asker's role (not their name), the time at the plant, the path of the screen it was asked from, and the readings the model asked for, within the asker's permissions. A reading is what the screen itself shows, so it can carry names of people, customers and orders as they are recorded. **Not sent:** the question is not stamped with the asker's name or the plant's name; passwords and signing PINs, drawings and files, camera footage and anything the asker's account may not see are never sent. The assistant only reads; it cannot change a record.
+- **Connect:** the command above asks for the key without showing it or leaving it in the shell history, writes `ASSISTANT_API_KEY` to `.env.hostinger` and restarts the api. Paste it whole, then paste the key at the prompt and press Enter; Enter with no key changes nothing. Create the key in the plant's own account at the model provider; usage is billed to that account. Never send the key by chat or mail and never commit it.
+- **Model:** `ASSISTANT_MODEL` defaults to `claude-opus-5-6`, which needs the provider account to keep data for 30 days; an account under zero data retention sets `claude-opus-5-5`. How long the provider keeps data and what it may do with it follows the plant's agreement with the provider, not this system.
+- **Try it:** sign in with any role but the operator, open "AI chat assistant" and press a suggested question. An answer with a screen named under "Read from" proves the key. Otherwise the page says which of four things failed (key refused, model not found, provider unreachable, provider busy), and `docker logs swg-api-prod 2>&1 | grep "Assistant:"` gives the reason without the question's words. `bash scripts/demo-check.sh` ends with whether the server holds a key and whether the assistant has answered here; it never prints the key and never asks the model.
+- **Switch off:** the administrator switches it off for the plant in Administration → Modules: it leaves the menus, the API refuses every question, nothing is sent. Removing the `ASSISTANT_API_KEY` line and `up -d api` switches it off for the whole server.
+- **Limits and records:** 6 questions a minute and 60 an hour for each person (`ASSISTANT_PER_MINUTE`, `ASSISTANT_PER_HOUR`). Conversations are kept in the plant's database for their asker alone, who can delete them. The audit log records that a question was asked, the model, the readings and the token counts, never the question's words.
+
 ## التحديث لاحقًا / Updating
 
 ```bash
@@ -250,4 +299,5 @@ networks:
 | Images | `swg360-api:hostinger`, `swg360-web:hostinger` (built on the VPS) |
 | Volumes | `postgres_data`, `uploads_data`, `api_logs` |
 | Health | `docker exec swg-api-prod wget -qO- http://localhost:3001/health` |
+| AI chat assistant | off until `ASSISTANT_API_KEY` is in `.env.hostinger`; see "The AI chat assistant" above |
 | API docs (Swagger) | `https://APP_DOMAIN/api/v1/docs` |

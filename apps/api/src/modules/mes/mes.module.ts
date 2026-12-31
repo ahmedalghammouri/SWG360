@@ -46,6 +46,9 @@ import { GuideService } from './guide.service';
 import { StepGuideAdminController, StepGuideController } from './guide.controllers';
 import { ClipsService } from './clips.service';
 import { ClipsController } from './clips.controllers';
+import { AssistantModel } from './assistant.model';
+import { AssistantService } from './assistant.service';
+import { AssistantController } from './assistant.controllers';
 import { ConnectionsService } from './integration/connections.service';
 import { MasterDataService } from './integration/master-data.service';
 import { MasterDataExcel } from './integration/master-data.excel';
@@ -67,14 +70,14 @@ import {
     PrepController, CopperController, EquipmentController, FloorController, FatController, ShippingController, AnalyticsController, ErpController,
     ScheduleController, ShopFloorController, GenealogyController, DashboardController, TwinController, OrdersController, QualityCentreController, EcnController,
     ErpMasterDataController, IntegrationSetupController,
-    InboxController, JourneyController, OeeController, ScreensController, StepGuideController, StepGuideAdminController, ClipsController,
+    InboxController, JourneyController, OeeController, ScreensController, StepGuideController, StepGuideAdminController, ClipsController, AssistantController,
   ],
   providers: [
     MesCore, ProductionService, QualityService, TestService, TraceService, DossierService, SafetyService, KpiService, IntegrationService,
     PrepService, CopperService, FloorService, ShippingService, AnalyticsService, OeeService, ErpService, WatchdogService, DemoFlowService,
     ScheduleService, CapacityService, ShopFloorService, DispatchService, GenealogyService, DashboardService, TwinService, TwinModelsService, ForecastService, OrdersService, QualityCentreService, QualityAnalyticsService, AiService, EcnService,
     MasterDataService, MasterDataExcel, ConnectionsService,
-    InboxService, JourneyService, ScreensService, GuideService, ClipsService,
+    InboxService, JourneyService, ScreensService, GuideService, ClipsService, AssistantModel, AssistantService,
   ],
   exports: [KpiService, MesCore, AnalyticsService, OeeService, ScheduleService],
 })

@@ -600,7 +600,7 @@
     "{{done}} of {{total}} required items are in place": "{{done}} من {{total}} من البنود المطلوبة مكتملة",
     "{{fields}} is already used. Choose another value.": "{{fields}} مستخدم بالفعل. اختر قيمة أخرى.",
     "{{hours}} working hours a day, {{days}} days a week": "{{hours}} ساعة عمل في اليوم، {{days}} أيام في الأسبوع",
-    "{{name}} is switched off": "{{name}} متوقفة",
+    "{{name}} is switched off": "وحدة {{name}} متوقفة",
     "{{name}} types this PIN to sign inspections, tests and approvals. The person can change it from My account.": "{{name}} يكتب هذا الرمز لتوقيع الفحوص والاختبارات والاعتمادات، ويمكنه تغييره من حسابي.",
     "{{name}} will be signed out everywhere and must sign in with the new password. Hand it over in person.": "سيتم تسجيل خروج {{name}} من كل الأجهزة وعليه الدخول بكلمة المرور الجديدة. سلّمها له شخصياً.",
     "{{name}} will be signed out now and cannot sign in until the account is activated again. Nothing is deleted.": "سيتم تسجيل خروج {{name}} الآن ولن يستطيع الدخول حتى يُفعَّل الحساب مرة أخرى. لا يُحذف أي شيء.",

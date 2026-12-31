@@ -100,7 +100,7 @@
    "key": "analytics",
    "title": "17. KPIs and analytics",
    "titleAr": "مؤشرات الأداء والتحليلات",
-   "desc": "The client KPI catalogue (definition, formula, target, owner, dashboard) and computed KPI snapshots per period."
+   "desc": "The client KPI catalogue (definition, formula, target, owner, dashboard), computed KPI snapshots per period, and the conversations of the AI assistant."
   }
  ],
  "enums": {

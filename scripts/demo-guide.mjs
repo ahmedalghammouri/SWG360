@@ -26,6 +26,7 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -47,23 +48,23 @@ const GUIDE = '[data-demo-guide]';
 const CARD = '[data-demo-guide="card"]';
 const RING = '[data-demo-guide="ring"]';
 
-async function settle(page, ms = 600) {
+export async function settle(page, ms = 600) {
   try { await page.waitForLoadState('networkidle', { timeout: 15000 }); } catch { /* live pages keep polling */ }
   await page.waitForTimeout(ms);
 }
-async function shot(page, name) {
+export async function shot(page, name) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: join(SHOTS, `${name}.png`) }).catch(() => undefined);
 }
-async function newContext(browser, { width = 1440, height = 900, lang = 'ar', mobile = false } = {}) {
+export async function newContext(browser, { width = 1440, height = 900, lang = 'ar', mobile = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, locale: 'en-GB', timezoneId: 'Asia/Riyadh', isMobile: mobile, hasTouch: mobile });
   await ctx.addCookies([{ name: 'locale', value: lang, url: WEB }]);
   // Map tiles and web fonts are not part of this check: answer at once instead of waiting on the network.
   await ctx.route((url) => !url.href.startsWith(WEB) && !/^(data|blob):/.test(url.href), (r) => r.abort());
   return ctx;
 }
-async function signIn(page, who) {
+export async function signIn(page, who) {
   if (!new URL(page.url()).pathname.startsWith('/login')) await page.goto(`${WEB}/login?factory=DMM`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('button[type="submit"]:not([disabled])', { timeout: 30000 });
   await page.fill('input[type="email"]', `${who}@swg360.demo`);
@@ -88,6 +89,23 @@ async function walk(page) {
 const act = (page, name) => page.locator(`${GUIDE} [data-guide-act="${name}"]`).first();
 const stored = (page) => page.evaluate((k) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return 'unreadable'; } }, KEY);
 const press = (page, name) => act(page, name).click();
+/**
+ * Whether the ring stands on what the step points at. The ring follows its step a moment after the card
+ * does: it is placed once the page has drawn the step, and it looks again every 0.7 s, so on a page that is
+ * still receiving its figures one reading taken at once after a press can still find the ring of the step
+ * before. What the guide promises is that the ring arrives on the target, so that is waited for, for a few
+ * of its looks at most.
+ */
+async function ringOn(page, target, ms = 5000) {
+  for (const until = Date.now() + ms; ;) {
+    const ring = await page.locator(RING).first().boundingBox({ timeout: 800 }).catch(() => null);
+    const box = await target.boundingBox({ timeout: 800 }).catch(() => null);
+    const on = !!ring && !!box && Math.abs(ring.x - box.x) < 12 && Math.abs(ring.y - box.y) < 12;
+    if (on || Date.now() > until) return { on, ring, box };
+    await page.waitForTimeout(100);
+  }
+}
+const where = (b) => (b ? `${Math.round(b.x)},${Math.round(b.y)}` : 'not found');
 
 async function main() {
   const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
@@ -155,9 +173,8 @@ async function main() {
   await press(page, 'scenes');
   await page.locator(`${CARD} [data-guide-scene="1"]`).click();
   await page.waitForSelector(RING, { timeout: 8000 }).catch(() => undefined);
-  const ring = await page.locator(RING).first().boundingBox().catch(() => null);
-  const entry = await page.locator('aside a[href="/cycle"]').first().boundingBox().catch(() => null);
-  check('a ring is drawn around the menu entry of the step', !!ring && !!entry && Math.abs(ring.x - entry.x) < 12 && Math.abs(ring.y - entry.y) < 12, ring && entry ? `ring ${Math.round(ring.x)},${Math.round(ring.y)} entry ${Math.round(entry.x)},${Math.round(entry.y)}` : 'not found');
+  const { on: onEntry, ring, box: entry } = await ringOn(page, page.locator('aside a[href="/cycle"]').first());
+  check('a ring is drawn around the menu entry of the step', onEntry, ring && entry ? `ring ${Math.round(ring.x)},${Math.round(ring.y)} entry ${Math.round(entry.x)},${Math.round(entry.y)}` : 'not found');
   check('the ring takes no clicks', (await page.locator(RING).first().evaluate((el) => getComputedStyle(el).pointerEvents).catch(() => '')) === 'none');
   const text = await page.locator(CARD).innerText();
   check('the account of the scene is recognised', text.includes('plant.manager'));
@@ -169,7 +186,7 @@ async function main() {
   await press(page, 'restart');
   const before = page.url();
   const focused = await walk(page);
-  check('Next walks all 38 steps of the focused tour to its closing', focused === 38 && (await stepLabel(page)) === '8-1', `${focused} steps, at ${await stepLabel(page)}`);
+  check('Next walks all 40 steps of the focused tour to its closing', focused === 40 && (await stepLabel(page)) === '8-1', `${focused} steps, at ${await stepLabel(page)}`);
   check('walking the steps does not move the page', page.url() === before, page.url().replace(WEB, ''));
   check('walking the steps sends no write to the API', writes.length === 0, writes.slice(0, 3).join(' ; '));
 
@@ -192,7 +209,7 @@ async function main() {
     check('and back again', (await stepLabel(page)) === '13-1' && (await tourName(page)) === 'full', `${await tourName(page)} ${await stepLabel(page)}`);
     await press(page, 'restart');
     const complete = await walk(page);
-    check('Next walks all 93 steps of the complete tour to its closing', complete === 93 && (await stepLabel(page)) === '15-1', `${complete} steps, at ${await stepLabel(page)}`);
+    check('Next walks all 95 steps of the complete tour to its closing', complete === 95 && (await stepLabel(page)) === '15-1', `${complete} steps, at ${await stepLabel(page)}`);
     check('the complete tour moves no page and sends no write either', page.url() === before && writes.length === 0, `${page.url().replace(WEB, '')} ${writes.slice(0, 3).join(' ; ')}`);
   }
 
@@ -297,7 +314,6 @@ async function main() {
     const c6 = await newContext(browser);
     const p6 = await c6.newPage();
     watch(p6);
-    const near = (a, b) => !!a && !!b && Math.abs(a.x - b.x) < 12 && Math.abs(a.y - b.y) < 12;
     await p6.goto(`${WEB}/login?factory=DMM`, { waitUntil: 'domcontentloaded' });
     await signIn(p6, 'hse.officer');
     await p6.goto(`${WEB}/safety?guide=on`, { waitUntil: 'domcontentloaded' });
@@ -306,14 +322,15 @@ async function main() {
     const tab = p6.getByRole('tab', { name: /التنبيهات|Alerts/ }).first();
     await tab.waitFor({ timeout: 20000 }).catch(() => undefined);
     await p6.waitForSelector(RING, { timeout: 8000 }).catch(() => undefined);
-    check('it points at the tab that lists the alerts', near(await p6.locator(RING).first().boundingBox().catch(() => null), await tab.boundingBox().catch(() => null)));
+    const onTab = await ringOn(p6, tab);
+    check('it points at the tab that lists the alerts', onTab.on, onTab.on ? '' : `ring ${where(onTab.ring)} tab ${where(onTab.box)}`);
     await tab.click();
     const clip = p6.locator('[data-guide="clip-open"]').first();
     await clip.waitFor({ timeout: 20000 }).catch(() => undefined);
     // The card stands over the end of the table, where the clips are: it points at nothing it covers.
     await press(p6, 'side');
-    await p6.waitForTimeout(1800); // the ring looks again every 0.7 s
-    check('then at the clip of an alert, once the alerts are listed and the card is out of the way', near(await p6.locator(RING).first().boundingBox().catch(() => null), await clip.boundingBox().catch(() => null)));
+    const onClip = await ringOn(p6, clip);
+    check('then at the clip of an alert, once the alerts are listed and the card is out of the way', onClip.on, onClip.on ? '' : `ring ${where(onClip.ring)} clip ${where(onClip.box)}`);
     await shot(p6, '04b-safety-clip');
     await c6.close();
   }
@@ -338,10 +355,8 @@ async function main() {
     await press(p5, 'next'); await press(p5, 'next'); await press(p5, 'next');
     const raise = p5.locator('main button', { hasText: /Raise an NCR|فتح تقرير عدم مطابقة/ }).first();
     await raise.waitFor({ timeout: 20000 }).catch(() => undefined);
-    await p5.waitForSelector(RING, { timeout: 8000 }).catch(() => undefined);
-    const r5 = await p5.locator(RING).first().boundingBox().catch(() => null);
-    const b5 = await raise.boundingBox().catch(() => null);
-    check('step 7-4 points at the button that raises an NCR', (await stepLabel(p5)) === '7-4' && !!r5 && !!b5 && Math.abs(r5.x - b5.x) < 12 && Math.abs(r5.y - b5.y) < 12, r5 && b5 ? '' : 'not found');
+    const onRaise = await ringOn(p5, raise);
+    check('step 7-4 points at the button that raises an NCR', (await stepLabel(p5)) === '7-4' && onRaise.on, onRaise.on ? '' : `ring ${where(onRaise.ring)} button ${where(onRaise.box)}`);
     await raise.click();
     const dialog = p5.locator('[role="dialog"]').first();
     const opened = await dialog.waitFor({ timeout: 8000 }).then(() => true).catch(() => false);
@@ -391,4 +406,5 @@ async function main() {
   process.exit(failed ? 1 : 0);
 }
 
-main().catch((e) => { console.error(c.r('FAILED'), e); process.exit(1); });
+// run as a script; another browser check takes the helpers above (opening a browser as the checks do, signing in) by import
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((e) => { console.error(c.r('FAILED'), e); process.exit(1); });

@@ -21,7 +21,7 @@
  *    itself, so the guide always quotes what the screen shows. `[[nav:…]]` is a menu entry.
  *    scenario.spec.ts fails when a label has no Arabic translation.
  */
-import { AI_CENTRE, AUTO, CYCLE, FOCUS_CLOSING, FOCUS_OPENING, PLAN, QUALITY_ANALYSIS, QUALITY_NOW, REPORTS, VIDEO } from './scenario.additions';
+import { AI_CENTRE, ASSISTANT, AUTO, CYCLE, FOCUS_CLOSING, FOCUS_OPENING, PLAN, QUALITY_ANALYSIS, QUALITY_NOW, REPORTS, VIDEO } from './scenario.additions';
 
 export interface L { ar: string; en: string }
 
@@ -927,10 +927,10 @@ const FULL: GuideScene[] = numbered([
     steps: VIDEO,
   },
   {
-    minutes: 8, account: 'plant.manager', who: v13(1).who,
-    title: L('مركز الذكاء الاصطناعي', 'The AI centre'),
-    message: L('الذكاء الاصطناعي يقرأ سجلات المصنع، يتوقع ويوصي، ويعرض دليل دقته، والقرار للإنسان.', 'AI reads the plant\'s records, forecasts and recommends, shows the proof of its accuracy, and leaves the decision to people.'),
-    steps: AI_CENTRE,
+    minutes: 11, account: 'plant.manager', who: v13(1).who,
+    title: L('مركز الذكاء الاصطناعي ومساعد المحادثة', 'The AI centre and the chat assistant'),
+    message: L('الذكاء الاصطناعي يقرأ سجلات المصنع، يتوقع ويوصي، ويعرض دليل دقته، ويجيب عن السؤال المكتوب بالكلمات العادية، والقرار للإنسان.', 'AI reads the plant\'s records, forecasts and recommends, shows the proof of its accuracy, answers a question typed in plain words, and leaves the decision to people.'),
+    steps: [...AI_CENTRE, ...ASSISTANT],
   },
   v13(10),
   v13(11),
@@ -982,10 +982,10 @@ const FOCUS: GuideScene[] = numbered([
     steps: VIDEO,
   },
   {
-    minutes: 8, account: 'plant.manager', who: v13(1).who,
-    title: L('مركز الذكاء الاصطناعي', 'The AI centre'),
-    message: L('الذكاء الاصطناعي يقرأ سجلات المصنع، يتوقع ويوصي، ويعرض دليل دقته، والقرار للإنسان.', 'AI reads the plant\'s records, forecasts and recommends, shows the proof of its accuracy, and leaves the decision to people.'),
-    steps: AI_CENTRE,
+    minutes: 11, account: 'plant.manager', who: v13(1).who,
+    title: L('مركز الذكاء الاصطناعي ومساعد المحادثة', 'The AI centre and the chat assistant'),
+    message: L('الذكاء الاصطناعي يقرأ سجلات المصنع، يتوقع ويوصي، ويعرض دليل دقته، ويجيب عن السؤال المكتوب بالكلمات العادية، والقرار للإنسان.', 'AI reads the plant\'s records, forecasts and recommends, shows the proof of its accuracy, answers a question typed in plain words, and leaves the decision to people.'),
+    steps: [...AI_CENTRE, ...ASSISTANT],
   },
   {
     minutes: 2, account: null, who: v13(11).who,

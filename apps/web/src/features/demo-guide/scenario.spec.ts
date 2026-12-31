@@ -69,18 +69,18 @@ function isPage(route: string): boolean {
 describe('demo guide scenario', () => {
   const ar = arabic();
 
-  it('holds the complete tour: scenes 0 to 15, 93 steps, 120 minutes', () => {
+  it('holds the complete tour: scenes 0 to 15, 95 steps, 123 minutes', () => {
     expect(FULL.scenes.map((s) => s.no)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-    expect(FULL.steps.length).toBe(93);
-    expect(FULL.minutes).toBe(120);
+    expect(FULL.steps.length).toBe(95);
+    expect(FULL.minutes).toBe(123);
     expect(FULL.steps[0].label).toBe('0-1');
     expect(FULL.steps[FULL.steps.length - 1].label).toBe('15-1');
   });
 
-  it('holds the focused tour: the eight questions in scenes 0 to 8, 38 steps, 56 minutes', () => {
+  it('holds the focused tour: the eight questions in scenes 0 to 8, 40 steps, 59 minutes', () => {
     expect(FOCUS.scenes.map((s) => s.no)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(FOCUS.steps.length).toBe(38);
-    expect(FOCUS.minutes).toBe(56);
+    expect(FOCUS.steps.length).toBe(40);
+    expect(FOCUS.minutes).toBe(59);
     // the client's questions in the order of the work, not the order they were asked: work cycle, scheduling, auto-schedule, quality, reports and export, video, AI
     expect(FOCUS.scenes.slice(1, 8).map((s) => s.steps[0].id)).toEqual(['cycle-page', 'schedule', 'auto-open', 'quality', 'reports', 'twin-record', 'ai-briefing']);
     expect(FOCUS.steps[FOCUS.steps.length - 1].label).toBe('8-1');

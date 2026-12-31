@@ -1,4 +1,4 @@
-import { alertOpen, keptUntil, overdue, sampleFile, sniffClip, type ClipFacts, type Retention } from './clips.rules';
+import { SAMPLE_FILES, alertOpen, keptUntil, overdue, sampleFile, sniffClip, type ClipFacts, type Retention } from './clips.rules';
 
 const bytes = (...parts: Array<string | number[]>) => Uint8Array.from(parts.flatMap((p) => (typeof p === 'string' ? [...Buffer.from(p, 'latin1')] : p)));
 const ftyp = (brand: string) => bytes([0, 0, 0, 0x1c], 'ftyp', brand, [0, 0, 2, 0], 'isomiso2mp41');
@@ -70,5 +70,10 @@ describe('the sample library', () => {
   it('has no clip for an entry under a permit: its zone clip shows an entry with no permit in force', () => {
     expect(sampleFile('alert', 'ZONE_INTRUSION', 'CRITICAL')).toBe('clip-zone-intrusion.mp4');
     expect(sampleFile('alert', 'ZONE_INTRUSION', 'INFO')).toBeNull();
+  });
+
+  it('lists every file it can hand out, so a stored sample is known by its name', () => {
+    const handed = [sampleFile('inspection'), sampleFile('alert', 'ZONE_INTRUSION'), sampleFile('alert', 'PPE_MISSING')];
+    expect([...SAMPLE_FILES].sort()).toEqual([...handed].sort());
   });
 });

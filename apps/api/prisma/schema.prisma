@@ -303,6 +303,7 @@ model Factory {
   maintenanceRecords     MaintenanceRecord[]     @relation("MaintenanceRecord_factory")
   kpiDefinitions         KpiDefinition[]         @relation("KpiDefinition_factory")
   kpiSnapshots           KpiSnapshot[]           @relation("KpiSnapshot_factory")
+  assistantConversations AssistantConversation[] @relation("AssistantConversation_factory")
 
   @@index([enterpriseId])
   @@map("factories")
@@ -564,6 +565,7 @@ model User {
   scrapRequestsAsApprovedBy             ScrapRequest[]           @relation("ScrapRequest_approvedBy")
   scrapRequestsAsQualityBy              ScrapRequest[]           @relation("ScrapRequest_qualityBy")
   machineDowntimes                      MachineDowntime[]        @relation("MachineDowntime_reportedBy")
+  assistantConversations                AssistantConversation[]  @relation("AssistantConversation_user")
 
   @@index([enterpriseId])
   @@index([email])
@@ -6557,7 +6559,7 @@ model MaintenanceRecord {
 
 // ============================================================================
 // 17. KPIs and analytics
-// The client KPI catalogue (definition, formula, target, owner, dashboard) and computed KPI snapshots per period.
+// The client KPI catalogue (definition, formula, target, owner, dashboard), computed KPI snapshots per period, and the conversations of the AI assistant.
 // ============================================================================
 
 enum KpiFrequency {
@@ -6625,5 +6627,52 @@ model KpiSnapshot {
   @@index([kpiId, periodStart])
   @@index([factoryId])
   @@map("kpi_snapshots")
+}
+
+/// A conversation of one person with the AI assistant, kept in the plant. Only that person reads it.
+model AssistantConversation {
+  id         String   @id @default(uuid())
+  factoryId  String
+  userId     String
+  title      String
+  language   String   @default("en")
+  model      String? // the model that answered last
+  bound      String? // fingerprint of the instructions, the tools and the model the transcript was made with
+  transcript String   @default("[]") // the conversation in the form the model takes it back: appended to, never rewritten
+  turns      Int      @default(0)
+  lastAt     DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  factory        Factory         @relation("AssistantConversation_factory", fields: [factoryId], references: [id], onDelete: Restrict)
+  user           User            @relation("AssistantConversation_user", fields: [userId], references: [id], onDelete: Cascade)
+  assistantTurns AssistantTurn[] @relation("AssistantTurn_conversation")
+
+  @@index([userId, lastAt])
+  @@index([factoryId])
+  @@map("assistant_conversations")
+}
+
+/// One question to the AI assistant and its answer as the person saw them, with what the assistant read and what it cost.
+model AssistantTurn {
+  id             String   @id @default(uuid())
+  conversationId String
+  question       String
+  answer         String   @default("")
+  status         String   @default("DONE") // DONE, STOPPED by the person, REFUSED by the model, CUT at the length limit, FAILED
+  sources        Json     @default("[]") // the screens the answer was read from
+  tools          Json     @default("[]") // each reading: tool, what was asked of it, whether it answered, how long it took
+  model          String?
+  inputTokens    Int      @default(0)
+  outputTokens   Int      @default(0)
+  cachedTokens   Int      @default(0)
+  ms             Int      @default(0)
+  screen         String? // the screen the question was asked from
+  createdAt      DateTime @default(now())
+
+  conversation AssistantConversation @relation("AssistantTurn_conversation", fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("assistant_turns")
 }
 

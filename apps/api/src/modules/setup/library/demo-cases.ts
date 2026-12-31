@@ -14,7 +14,7 @@
  */
 import type { Prisma, PrismaClient } from '@prisma/client';
 
-import { attachSampleClips } from './sample-clips';
+import { attachSampleClips, refreshSampleClips } from './sample-clips';
 
 type Db = PrismaClient;
 
@@ -215,7 +215,9 @@ export async function loadDemoCases(db: Db, factoryId: string, now = Date.now())
     }
   }
 
-  // ── the clips the plant's cameras would have kept: drawn samples from the library
+  // ── the clips the plant's cameras would have kept: samples from the library, and the stored ones follow it
+  const renewed = await refreshSampleClips(db, factoryId);
+  if (renewed) added.push(`${renewed} sample camera clips renewed from the library`);
   const clips = await attachSampleClips(db, factoryId);
   if (clips) added.push(`${clips} sample camera clips`);
   return added;

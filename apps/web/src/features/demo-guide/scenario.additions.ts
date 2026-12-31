@@ -337,7 +337,7 @@ export const VIDEO: GuideStep[] = [
       L('شغّل المقطع واقرأ بياناته بجانبه.', 'Play the clip and read its facts beside it.'),
     ],
     shows: L('الدليل المصوَّر محفوظ مع الحدث نفسه، ولا يُبحث عنه في نظام آخر.', 'The video evidence is kept with the event itself, not searched for in another system.'),
-    note: L('مقاطع بيانات العرض مشاهد مرسومة للتوضيح، وليست تصويرا حقيقيا.', 'The clips of the demo data are drawn views for illustration, not real footage.'),
+    note: L('مقاطع بيانات العرض مشاهد مولَّدة بالذكاء الاصطناعي للتوضيح وعليها علامة عيّنة، وليست تصويرا لمصنع حقيقي.', 'The clips of the demo data are scenes made with an AI video generator and marked as samples, not footage of a real plant.'),
     point: ['css:[data-guide="clip-open"]', 'text:Alerts', 'nav:/safety'],
   },
   {
@@ -426,6 +426,35 @@ export const AI_CENTRE: GuideStep[] = [
   },
 ];
 
+// ─────────────────────────────────────────────────────────── the AI chat assistant
+export const ASSISTANT: GuideStep[] = [
+  {
+    id: 'assistant-ask', route: '/assistant',
+    title: L('مساعد المحادثة الذكي: اسأل بكلماتك', 'The AI chat assistant: ask in your own words'),
+    say: L('[[nav:AI chat assistant]] يجيب عن سؤال مكتوب بالكلمات العادية، بالعربية أو الإنجليزية. يقرأ من خدمات النظام نفسها التي تقرأ منها الشاشات، وباسم صاحب السؤال: ما لا يفتحه حسابه لا يُقرأ له. أثناء الإجابة يظهر ما يقرؤه، وتحت كل إجابة [[Read from]] تسمّي الشاشات التي قُرئت منها.', 'The [[nav:AI chat assistant]] answers a question typed in plain words, in Arabic or English. It reads from the same services the screens read from, in the name of the person asking: what their account does not open is not read for them. While it answers it shows what it is reading, and under each answer [[Read from]] names the screens it was read from.'),
+    do: [
+      L('من القائمة افتح [[nav:AI chat assistant]].', 'From the menu open [[nav:AI chat assistant]].'),
+      L('اضغط أحد الأسئلة المقترحة، أو اكتب سؤالك واضغط Enter.', 'Press one of the suggested questions, or type your own and press Enter.'),
+      L('اضغط اسم الشاشة تحت [[Read from]]: تفتح وعليها الرقم نفسه.', 'Press the screen named under [[Read from]]: it opens with the same figure on it.'),
+      L('اكتب سؤالا تاليا في المحادثة نفسها: يُفهم مما سبقه.', 'Type a follow-up question in the same conversation: it is understood from what came before.'),
+    ],
+    shows: L('سؤال بالكلمات العادية يُجاب من أرقام النظام الحية، ومعه الشاشة التي يُراجَع عليها.', 'A question in plain words, answered from the live figures of the system, with the screen to check it on.'),
+    note: L('الإجابة يكتبها نموذج لغوي وقد يخطئ: يُراجَع الرقم على الشاشة المذكورة قبل أي قرار.', 'The answer is written by a language model and can be wrong: check the figure on the named screen before a decision.'),
+    point: ['nav:/assistant', 'css:[data-guide="assistant-box"]'],
+  },
+  {
+    id: 'assistant-sent', route: '/assistant',
+    title: L('ما الذي يُرسل وما الذي يبقى في المصنع', 'What is sent and what stays in the plant'),
+    say: L('هذا الجزء يختلف عن مركز الذكاء الاصطناعي: الإجابة يكتبها نموذج لغوي عند مزوّده، فيذهب إليه السؤال والأرقام التي تُقرأ له. زر [[What is sent]] يذكر ذلك بالتحديد: يُرسل السؤال ودور صاحبه ووقت المصنع والقراءات المطلوبة، وهي ما تعرضه الشاشات نفسها وقد تحمل أسماء أشخاص وعملاء وأوامر. ولا يُرفق اسم السائل بالسؤال، ولا تُرسل كلمات المرور ولا الملفات ولا لقطات الكاميرات ولا ما لا يفتحه حسابه. المساعد يقرأ فقط ولا يغيّر أي سجل. ويعمل بمفتاح المصنع نفسه، وللمصنع أن يوقفه من الإدارة.', 'This part differs from the AI centre: the answer is written by a language model at its provider, so the question and the figures read for it go there. The button [[What is sent]] states it exactly: the question, the role of the asker, the time at the plant and the readings asked for are sent, and the readings are what the screens themselves show, so they can carry names of people, customers and orders. The asker\'s name is not attached to the question, and passwords, files, camera footage and anything their account does not open are not sent. The assistant only reads and changes no record. It works with the plant\'s own key, and the plant can switch it off in Administration.'),
+    do: [
+      L('اضغط [[What is sent]] واقرأ البنود الأربعة.', 'Press [[What is sent]] and read the four blocks.'),
+      L('[[Your conversations]] تحفظ المحادثات لصاحبها وحده، وله أن يحذفها.', '[[Your conversations]] keeps the conversations for their asker alone, who can delete them.'),
+    ],
+    shows: L('المصنع يعرف بالتحديد ما يخرج منه، والمفتاح بيده.', 'The plant knows exactly what leaves it, and holds the switch.'),
+    point: ['css:[data-guide="assistant-sent"]'],
+  },
+];
+
 // ─────────────────────────────────────────── the focused tour's opening and closing
 export const FOCUS_OPENING: GuideStep = {
   id: 'focus-opening', where: 'talk', route: '/',
@@ -439,7 +468,7 @@ export const FOCUS_OPENING: GuideStep = {
     L('التقارير: فهرس واحد لكل تقارير المصنع.', 'Reports: one catalogue for all the plant\'s reports.'),
     L('تصدير التقارير: وثيقة احترافية إلى PDF و Excel و CSV والطباعة.', 'Report export: a professional document to PDF, Excel, CSV and print.'),
     L('تصدير الفيديو: تسجيل التوأم الرقمي، ومقطع الكاميرا المرتبط بتنبيه.', 'Video export: a recording of the digital twin, and the camera clip tied to an alert.'),
-    L('الذكاء الاصطناعي: توقع التسليم ومخاطر الجودة والتوصيات، مع دليل دقتها.', 'AI: delivery forecast, quality risk and recommendations, with the proof of their accuracy.'),
+    L('الذكاء الاصطناعي: توقع التسليم ومخاطر الجودة والتوصيات مع دليل دقتها، ومساعد محادثة يجيب من أرقام النظام.', 'AI: delivery forecast, quality risk and recommendations with the proof of their accuracy, and a chat assistant that answers from the figures of the system.'),
   ],
   do: [],
   shows: L('ثمانية أسئلة، ونظام واحد، وبيانات واحدة من أول الجولة لآخرها.', 'Eight questions, one system, and the same data from the start of the tour to its end.'),
@@ -457,7 +486,7 @@ export const FOCUS_CLOSING: GuideStep = {
     L('كل تقرير وثيقة احترافية من بيانات التنفيذ مباشرة.', 'Every report is a professional document straight from the execution data.'),
     L('التصدير إلى PDF و Excel و CSV والطباعة بضغطة.', 'Export to PDF, Excel, CSV and print in one click.'),
     L('الفيديو يخرج من التوأم الرقمي ومن كاميرات الحدث، موثقا بمن أخرجه.', 'Video comes out of the digital twin and of the event cameras, documented with who took it out.'),
-    L('الذكاء الاصطناعي يتوقع ويوصي بأرقام مقاسة، ويعمل داخل المصنع، والقرار للإنسان.', 'AI forecasts and recommends with measured figures, runs inside the plant, and leaves the decision to people.'),
+    L('الذكاء الاصطناعي يتوقع ويوصي بأرقام مقاسة داخل المصنع، ومساعد المحادثة يجيب من الأرقام نفسها ويسمّي مصدرها، والقرار للإنسان.', 'AI forecasts and recommends with measured figures inside the plant, the chat assistant answers from the same figures and names where it read them, and the decision stays with people.'),
   ],
   do: [],
 };

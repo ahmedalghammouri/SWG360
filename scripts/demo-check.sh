@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
 # Is the demo plant on this server ready for the demo scenario? Reads only: it changes nothing.
 #
-# It answers four questions before a demo:
+# It answers five questions before a demo:
 #   1. the clock: the containers run on plant time (Asia/Riyadh) and agree with the host;
 #   2. the live floor: people are clocked in today and the floor moved in the last minutes;
 #   3. the records the scenario stands on are in their starting state (the tablet and NCR
 #      scenes change data and run once per data load);
 #   4. the records the scenes of the second demonstration name are there, and no
-#      auto-schedule sequence is approved yet.
+#      auto-schedule sequence is approved yet;
+#   5. the AI chat assistant: whether this server holds a key, whether the plant keeps it
+#      switched on, and whether it has answered a question here. It never prints the key
+#      and never asks the model anything. A server without a key is a NOTE, not a FAIL:
+#      the other scenes do not need it.
 #
 # Usage, on the server, from the application folder (/opt/swg360):
 #   bash scripts/demo-check.sh
@@ -145,6 +149,38 @@ case "$ranked" in
   ''|*[!0-9]*) bad "the loading sequence could not be read: $ranked" ;;
   *) bad "an auto-schedule sequence is approved ($ranked orders ranked): press \"Back to the standard rule\" in the auto-schedule window as the planner; no data reload is needed" ;;
 esac
+
+# ── 5. the AI chat assistant ────────────────────────────────────────────────────────────
+# Reads only: the key is tested for presence inside the API container and never printed,
+# and the model is never asked anything from here.
+echo
+echo "AI chat assistant"
+keyed=unknown
+if [ -z "${DEMO_CHECK_PSQL:-}" ]; then
+  if docker exec "$API_CONTAINER" sh -c 'test -n "${ASSISTANT_API_KEY:-}"' 2>/dev/null; then keyed=yes; else keyed=no; fi
+elif [ -n "${ASSISTANT_API_KEY:-}" ]; then keyed=yes; else keyed=no; fi
+asked="$(sql "select count(*) filter (where status='DONE') || ' ' || count(*) from assistant_turns")"
+case "$asked" in
+  [0-9]*' '[0-9]*) done_n="${asked%% *}"; all_n="${asked##* }" ;;
+  *) done_n=''; all_n='' ;;
+esac
+if [ -z "$all_n" ]; then
+  note "the assistant's tables are not in this database yet: update the server first (git pull, build, up), then run this check again"
+elif [ "$keyed" = no ]; then
+  note "the AI chat assistant is not connected: no ASSISTANT_API_KEY on this server. Its page says so and the other scenes do not need it (docs/deploy/HOSTINGER.md, \"AI chat assistant\")"
+else
+  ok "the server holds a key for the AI chat assistant (not shown)"
+  off="$(sql "select count(*) from factories where settings->'modules'->>'assistant' = 'false'")"
+  case "$off" in
+    0) ok "the plant keeps the assistant switched on (Administration, Modules)" ;;
+    ''|*[!0-9]*) note "the plant's switch of the assistant could not be read: $off" ;;
+    *) note "the assistant is switched off for $off plant(s): switch it on in Administration, Modules, as the administrator" ;;
+  esac
+  if [ "${done_n:-0}" -gt 0 ] 2>/dev/null; then ok "the assistant has answered here: $done_n of $all_n question(s) reached their answer"
+  elif [ "${all_n:-0}" -gt 0 ] 2>/dev/null; then note "no question reached its answer yet ($all_n asked): open the assistant, ask one, and read the message it shows; the reason is in: docker logs $API_CONTAINER 2>&1 | grep 'Assistant:'"
+  else note "the key was never tried on this server: open the assistant as plant.manager and ask one suggested question before the demo"
+  fi
+fi
 
 echo
 if [ "$fail" -eq 0 ]; then
