@@ -112,8 +112,30 @@ async function main() {
   check('scrolled to its end, a list keeps its page numbers clear of the button', !!clear && clear.scrolls && clear.room && clear.under.length === 0, JSON.stringify(clear));
   check('its button wears the assistant’s own mark and says what it opens', (await button.locator('svg.aim').count()) === 1 && ((await button.getAttribute('aria-label')) ?? '').length > 5, (await button.getAttribute('aria-label')) ?? '');
   // a laptop in a browser window: the welcome is taller than the room it has there
-  await page.setViewportSize({ width: 1366, height: 650 });
+  // Pressed, the button opens the chat as a window over the screen: the person stays where they were.
+  const POP = id('popup');
   await button.click();
+  await page.waitForSelector(POP, { timeout: 15000 }); await settle(page, 500);
+  const pop = await page.evaluate(([sel, btn]) => {
+    const r = document.querySelector(sel).getBoundingClientRect(), b = document.querySelector(btn).getBoundingClientRect();
+    return { path: location.pathname, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, aboveButton: r.bottom <= b.top + 1, wide: Math.round(r.width), tall: Math.round(r.height),
+      focused: document.activeElement?.getAttribute('data-testid') === 'assistant-input', expanded: document.querySelector(btn).getAttribute('aria-expanded') };
+  }, [POP, id('button')]);
+  check('pressed, it opens the chat as a window over the screen, and the person stays on their screen',
+    pop.path === '/orders' && pop.inside && pop.aboveButton && pop.wide >= 320 && pop.tall >= 380 && pop.expanded === 'true', JSON.stringify(pop));
+  check('the window is ready to type in and offers questions to start from', pop.focused && (await page.locator(`${POP} ${id('suggestion')}`).count()) >= 3, `${await page.locator(`${POP} ${id('suggestion')}`).count()} questions`);
+  check('the screen under the window stays in use', await page.evaluate(() => { const m = document.querySelector('main'); const el = document.elementFromPoint(m.getBoundingClientRect().left + m.clientWidth / 2, m.getBoundingClientRect().top + 60); return !!el && m.contains(el); }));
+  await shot(page, 'assistant-0-window');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check('Escape closes the window and gives the button back the keyboard', (await page.locator(POP).count()) === 0 && await page.evaluate((btn) => document.activeElement === document.querySelector(btn), id('button')));
+  await button.click(); await page.waitForSelector(POP, { timeout: 10000 });
+  await button.click(); await page.waitForTimeout(300);
+  check('pressed again, the button closes it', (await page.locator(POP).count()) === 0);
+  // The full screen, with the earlier conversations, is one press away in the window's head.
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await button.click(); await page.waitForSelector(POP, { timeout: 10000 });
+  await page.locator(id('popup-full')).click();
   await page.waitForSelector(id('page'), { timeout: 30000 }); await settle(page, 800);
   const low = await page.evaluate(([thread, mark]) => {
     const t = document.querySelector(thread)?.getBoundingClientRect(), m = document.querySelector(mark)?.getBoundingClientRect();
@@ -123,7 +145,7 @@ async function main() {
   await page.setViewportSize({ width: 1440, height: 900 });
   await settle(page, 300);
   const at = new URL(page.url());
-  check('it opens the assistant and remembers the screen the person came from', at.pathname === '/assistant' && at.searchParams.get('from') === '/orders', `${at.pathname}${at.search}`);
+  check('the window’s head opens the assistant’s full screen and remembers the screen the person came from', at.pathname === '/assistant' && at.searchParams.get('from') === '/orders', `${at.pathname}${at.search}`);
   check('the assistant does not offer itself on its own screen', (await page.locator(id('button')).count()) === 0);
   const suggestions = await page.locator(id('suggestion')).count();
   check('an empty conversation offers questions to start from', (await page.locator(id('welcome')).count()) === 1 && suggestions >= 4, `${suggestions} questions`);
@@ -240,6 +262,27 @@ async function main() {
   await page.locator('[role="dialog"] button[class*="destructive"]').last().click();
   await page.waitForFunction(([sel, n]) => document.querySelectorAll(sel).length === n, [`${id('conversations')} ${id('conversation')}`, before - 1], { timeout: 15000 }).catch(() => undefined);
   check('the person removes a conversation of their own, after being asked once', (await rows.count()) === before - 1, `${before} kept before, ${await rows.count()} after`);
+
+  // ── 8b. asked from the window, without leaving the screen ───────────────────────────
+  console.log(c.b('\nAsked from the window'));
+  await page.goto(`${WEB}/orders`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector(id('button'), { timeout: 30000 }); await settle(page, 800);
+  await page.locator(id('button')).click();
+  await page.waitForSelector(id('popup'), { timeout: 15000 });
+  if (await page.locator(id('popup-new')).count()) { await page.locator(id('popup-new')).click(); await page.waitForTimeout(300); }
+  await page.locator(`${id('popup')} ${INPUT}`).fill('Which orders are late?');
+  await page.keyboard.press('Enter');
+  await answered(page, 1);
+  const inWindow = await page.evaluate(([pop, turn, ans]) => {
+    const w = document.querySelector(pop), t = w?.querySelectorAll(turn) ?? [];
+    const r = w?.getBoundingClientRect();
+    return { path: location.pathname, turns: t.length, status: t[0]?.getAttribute('data-status'), answer: (t[0]?.querySelector(ans)?.textContent ?? '').trim().length,
+      spills: w ? [...w.querySelectorAll('*')].some((e) => { const b = e.getBoundingClientRect(); return b.width > 0 && (b.right > r.right + 1 || b.left < r.left - 1) && getComputedStyle(e).position !== 'fixed' && !e.closest('[class*="overflow-x-auto"]'); }) : true };
+  }, [id('popup'), TURN, id('answer')]);
+  check('a question asked in the window is answered there, on the same screen', inWindow.path === '/orders' && inWindow.turns === 1 && inWindow.status === 'DONE' && inWindow.answer > 20, JSON.stringify(inWindow));
+  check('nothing of the answer spills off the window’s side', !inWindow.spills);
+  await shot(page, 'assistant-7-window-answer');
+  await page.goto(`${WEB}/wip`, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
   // The phone below carries this session instead of signing in again (the sign-in limit, above).
   const session = await page.evaluate(() => Object.entries(window.localStorage));
   await ctx.close();
@@ -268,6 +311,16 @@ async function main() {
     await p2.waitForTimeout(500);
     check('the earlier conversations open over the thread', await p2.locator(id('conversations')).last().isVisible() && await p2.locator(id('new')).last().isVisible());
     await shot(p2, 'assistant-6-phone');
+    await p2.goto(`${WEB}/orders`, { waitUntil: 'domcontentloaded' });
+    await p2.waitForSelector(id('button'), { timeout: 30000 }); await settle(p2, 800);
+    await p2.locator(id('button')).click();
+    await p2.waitForSelector(id('popup'), { timeout: 15000 }); await settle(p2, 400);
+    const small = await p2.evaluate(([pop, input]) => {
+      const r = document.querySelector(pop).getBoundingClientRect(), b = document.querySelector(`${pop} ${input}`)?.getBoundingClientRect();
+      return { left: Math.round(r.left), right: Math.round(innerWidth - r.right), top: Math.round(r.top), boxBottom: b ? Math.round(b.bottom) : -1, height: innerHeight, wide: document.documentElement.scrollWidth, screen: innerWidth };
+    }, [id('popup'), INPUT]);
+    check('on a phone the window takes the width of the screen and its question box stands on it', small.left >= 0 && small.right >= 0 && small.top >= 0 && small.boxBottom > 0 && small.boxBottom <= small.height && small.wide <= small.screen + 1, JSON.stringify(small));
+    await shot(p2, 'assistant-8-phone-window');
     await c2.close();
   }
 

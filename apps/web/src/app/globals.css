@@ -225,7 +225,12 @@
 }
 .aim-launcher { animation: aim-launch-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
 .aim-launcher-body { animation: aim-launch-float 3.6s ease-in-out 0.5s infinite; }
-.aim-launcher:hover .aim-launcher-body, .aim-launcher:focus-visible .aim-launcher-body { animation-play-state: paused; }
+.aim-launcher:hover .aim-launcher-body, .aim-launcher:focus-visible .aim-launcher-body, .aim-launcher[data-open] .aim-launcher-body { animation-play-state: paused; }
+/* its chat window grows out of the button's corner */
+@keyframes aim-pop-in { from { opacity: 0; transform: translateY(10px) scale(0.94); } to { opacity: 1; transform: none; } }
+.aim-pop { transform-origin: bottom right; animation: aim-pop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+[dir='rtl'] .aim-pop { transform-origin: bottom left; }
+.aim-launcher[data-open] .aim-launcher-label { max-width: 0 !important; opacity: 0 !important; padding: 0 !important; }
 .aim-launcher-face { position: relative; }
 .aim-launcher-face::after {
   content: '';
@@ -264,7 +269,7 @@ main[data-launcher-room]::after {
 
 @media (prefers-reduced-motion: reduce) {
   .aim, .aim * { animation: none !important; transition: none !important; }
-  .aim-launcher, .aim-launcher-body, .aim-launcher-face::after { animation: none !important; }
+  .aim-launcher, .aim-launcher-body, .aim-launcher-face::after, .aim-pop { animation: none !important; }
   .aim-launcher-label { transition: none !important; }
 }
 

@@ -70,22 +70,23 @@ function Dots() {
 /* Before the first question                                          */
 /* ------------------------------------------------------------------ */
 
-export function Welcome({ suggestions, onAsk, disabled }: { suggestions: Suggestion[]; onAsk: (q: string) => void; disabled?: boolean }) {
+export function Welcome({ suggestions, onAsk, disabled, compact }: { suggestions: Suggestion[]; onAsk: (q: string) => void; disabled?: boolean; compact?: boolean }) {
   const { tx, lang } = useTx();
   return (
     // on a low screen (a laptop in a browser window) the head of the welcome takes less room, so that the questions under it stay in view
-    <div className="mx-auto flex w-full max-w-3xl flex-col items-center px-4 pb-6 pt-[7vh] text-center [@media(max-height:800px)]:pt-4" data-testid="assistant-welcome">
+    // compact: inside the window opened from the floating button, where the room is a narrow column
+    <div className={cn('mx-auto flex w-full max-w-3xl flex-col items-center text-center', compact ? 'px-3 pb-4 pt-4' : 'px-4 pb-6 pt-[7vh] [@media(max-height:800px)]:pt-4')} data-testid="assistant-welcome">
       {/* the assistant itself: it floats, blinks and signals, and greets the pointer */}
-      <span className="aim-host relative grid h-[88px] w-[88px] place-items-center [@media(max-height:800px)]:h-[66px] [@media(max-height:800px)]:w-[66px]" data-testid="assistant-mark">
+      <span className={cn('aim-host relative grid place-items-center', compact ? 'h-[60px] w-[60px]' : 'h-[88px] w-[88px] [@media(max-height:800px)]:h-[66px] [@media(max-height:800px)]:w-[66px]')} data-testid="assistant-mark">
         <span className="absolute inset-1 rounded-full bg-[radial-gradient(closest-side,rgba(31,138,92,0.2),transparent)] dark:bg-[radial-gradient(closest-side,rgba(76,187,140,0.22),transparent)]" aria-hidden />
-        <AssistantMark size={64} state="live" float enter className="relative drop-shadow-[0_6px_10px_rgba(11,81,52,0.22)] [@media(max-height:800px)]:h-12 [@media(max-height:800px)]:w-12" />
+        <AssistantMark size={compact ? 44 : 64} state="live" float enter className={cn('relative drop-shadow-[0_6px_10px_rgba(11,81,52,0.22)]', !compact && '[@media(max-height:800px)]:h-12 [@media(max-height:800px)]:w-12')} />
       </span>
-      <h2 className="mt-3 text-[22px] font-bold tracking-tight text-foreground [@media(max-height:800px)]:mt-2 [@media(max-height:800px)]:text-xl">{tx('Ask about the plant in your own words')}</h2>
-      <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">
+      <h2 className={cn('font-bold tracking-tight text-foreground', compact ? 'mt-1.5 text-[17px]' : 'mt-3 text-[22px] [@media(max-height:800px)]:mt-2 [@media(max-height:800px)]:text-xl')}>{tx('Ask about the plant in your own words')}</h2>
+      <p className={cn('max-w-xl leading-relaxed text-muted-foreground', compact ? 'mt-1 text-[12px]' : 'mt-1.5 text-sm')}>
         {tx('Every answer is read from the figures of this system at that moment, within what your account may see, and names the screens it was read from.')}
       </p>
       {suggestions.length > 0 && (
-        <div className="mt-7 grid w-full gap-2.5 text-start sm:grid-cols-2 [@media(max-height:800px)]:mt-4">
+        <div className={cn('grid w-full text-start', compact ? 'mt-3 gap-2' : 'mt-7 gap-2.5 sm:grid-cols-2 [@media(max-height:800px)]:mt-4')}>
           {suggestions.map((s) => {
             const Icon = SUGGESTION_ICON[s.icon];
             return (
