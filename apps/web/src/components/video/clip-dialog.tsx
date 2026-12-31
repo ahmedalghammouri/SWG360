@@ -368,7 +368,7 @@ export function ClipDialog({ subject, clip, open, onOpenChange }: { subject: Cli
             {clip.sample && (
               <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200" data-guide="clip-sample">
                 <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{tx('Sample clip of the demonstration plant: a drawn camera view, not real footage. In a plant, the clip comes from its own cameras.')}</span>
+                <span>{tx('Sample clip of the demonstration plant: a scene made with an AI video generator, not footage of a real plant. In a plant, the clip comes from its own cameras.')}</span>
               </div>
             )}
 

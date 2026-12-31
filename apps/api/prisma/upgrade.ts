@@ -14,6 +14,7 @@
  *    and drawing sheets on the unit GA, wire marker table and busbar drawings that have no file yet
  *  - What waits for a person when the plant is opened: two NCRs to decide, a corrective action plan in work,
  *    three camera inspections, the sample clips of its camera alerts, and the cost rates of poor quality
+ *  - Sample clips stored from an earlier release are written again from the library when their file changed
  *
  * It acts on the demo plant only (the plant of the ...@swg360.demo sign-ins) and leaves a real plant alone.
  *
