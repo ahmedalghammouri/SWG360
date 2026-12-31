@@ -10,7 +10,7 @@ import Link from 'next/link';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity, AlertTriangle, ArrowUp, ArrowUpRight, Box, Brain, CalendarClock, ChartGantt, Check, ClipboardList, Copy, FileBarChart, Gauge, HardHat, Inbox,
-  LineChart, Loader2, Lock, MessageSquarePlus, PackageSearch, PlugZap, RotateCcw, Route, Scissors, ShieldAlert, ShieldCheck, Sparkles, Square, Target, Trash2,
+  LineChart, Loader2, Lock, MessageSquarePlus, PackageSearch, RotateCcw, Route, Scissors, ShieldAlert, ShieldCheck, Square, Target, Trash2,
   Wand2, Waypoints,
 } from 'lucide-react';
 
@@ -22,6 +22,7 @@ import { parseMarkdown, plainOf } from '@/features/assistant/markdown';
 import type { ChatReading, ChatTurn, Source } from '@/features/assistant/stream';
 import type { Suggestion } from '@/features/assistant/suggestions';
 
+import { AssistantMark } from './mark';
 import { MarkdownView } from './markdown-view';
 
 export interface AssistantStatus {
@@ -44,15 +45,6 @@ export interface ConversationRow { id: string; title: string; turns: number; las
 /* ------------------------------------------------------------------ */
 /* Small parts                                                        */
 /* ------------------------------------------------------------------ */
-
-/** The assistant's own mark, beside what it writes. */
-export function AssistantMark({ className, busy }: { className?: string; busy?: boolean }) {
-  return (
-    <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-brand-700 text-white shadow-sm', className)} aria-hidden>
-      <Sparkles className={cn('h-3.5 w-3.5', busy && 'animate-pulse')} />
-    </span>
-  );
-}
 
 const SUGGESTION_ICON: Record<Suggestion['icon'], React.ElementType> = {
   late: CalendarClock, auto: Wand2, quality: LineChart, cycle: Waypoints, forecast: Box, inbox: Inbox, plant: Gauge, ai: Brain, report: FileBarChart, materials: PackageSearch,
@@ -81,14 +73,19 @@ function Dots() {
 export function Welcome({ suggestions, onAsk, disabled }: { suggestions: Suggestion[]; onAsk: (q: string) => void; disabled?: boolean }) {
   const { tx, lang } = useTx();
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col items-center px-4 pb-6 pt-[7vh] text-center" data-testid="assistant-welcome">
-      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-brand-700 text-white shadow-md"><Sparkles className="h-6 w-6" /></span>
-      <h2 className="mt-4 text-[22px] font-bold tracking-tight text-foreground">{tx('Ask about the plant in your own words')}</h2>
+    // on a low screen (a laptop in a browser window) the head of the welcome takes less room, so that the questions under it stay in view
+    <div className="mx-auto flex w-full max-w-3xl flex-col items-center px-4 pb-6 pt-[7vh] text-center [@media(max-height:800px)]:pt-4" data-testid="assistant-welcome">
+      {/* the assistant itself: it floats, blinks and signals, and greets the pointer */}
+      <span className="aim-host relative grid h-[88px] w-[88px] place-items-center [@media(max-height:800px)]:h-[66px] [@media(max-height:800px)]:w-[66px]" data-testid="assistant-mark">
+        <span className="absolute inset-1 rounded-full bg-[radial-gradient(closest-side,rgba(31,138,92,0.2),transparent)] dark:bg-[radial-gradient(closest-side,rgba(76,187,140,0.22),transparent)]" aria-hidden />
+        <AssistantMark size={64} state="live" float enter className="relative drop-shadow-[0_6px_10px_rgba(11,81,52,0.22)] [@media(max-height:800px)]:h-12 [@media(max-height:800px)]:w-12" />
+      </span>
+      <h2 className="mt-3 text-[22px] font-bold tracking-tight text-foreground [@media(max-height:800px)]:mt-2 [@media(max-height:800px)]:text-xl">{tx('Ask about the plant in your own words')}</h2>
       <p className="mt-1.5 max-w-xl text-sm leading-relaxed text-muted-foreground">
         {tx('Every answer is read from the figures of this system at that moment, within what your account may see, and names the screens it was read from.')}
       </p>
       {suggestions.length > 0 && (
-        <div className="mt-7 grid w-full gap-2.5 text-start sm:grid-cols-2">
+        <div className="mt-7 grid w-full gap-2.5 text-start sm:grid-cols-2 [@media(max-height:800px)]:mt-4">
           {suggestions.map((s) => {
             const Icon = SUGGESTION_ICON[s.icon];
             return (
@@ -170,7 +167,8 @@ export function TurnView({ turn, last, onAgain, canAsk }: { turn: ChatTurn; last
 
       {/* the answer */}
       <div className="flex gap-3">
-        <AssistantMark busy={asking} className="mt-0.5" />
+        {/* the assistant beside what it writes: reading while the answer is on its way, still once it is there */}
+        <AssistantMark size={30} state={asking ? 'busy' : 'still'} className="-mt-0.5" />
         <div className="min-w-0 flex-1 space-y-3">
           {asking && turn.readings.length > 0 && <Readings readings={turn.readings} />}
           {asking && !turn.answer && !turn.readings.some((r) => r.state === 'reading') && (
@@ -359,7 +357,7 @@ export function Disconnected() {
   const { tx } = useTx();
   return (
     <div className="mx-auto flex max-w-xl flex-col items-center px-4 pt-[12vh] text-center" data-testid="assistant-off">
-      <span className="grid h-12 w-12 place-items-center rounded-2xl border border-border bg-muted text-muted-foreground"><PlugZap className="h-6 w-6" /></span>
+      <AssistantMark size={60} state="off" />
       <h2 className="mt-4 text-lg font-bold tracking-tight text-foreground">{tx('The AI chat assistant is not connected on this server')}</h2>
       <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
         {tx('It answers questions about the plant from the figures of this system, through an AI model reached with the plant’s own key. Until a key is set, nothing is sent anywhere.')}

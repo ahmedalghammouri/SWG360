@@ -7,10 +7,11 @@
  * its accuracy was measured on the plant's own history.
  */
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight, BarChart3, BrainCircuit, CalendarClock, Gauge, ListOrdered, MessagesSquare, Scale, ScanEye, ShieldAlert, Siren } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BarChart3, BrainCircuit, CalendarClock, Gauge, ListOrdered, Scale, ScanEye, ShieldAlert, Siren } from 'lucide-react';
 
 import { fmtDate, fmtNum, useTx } from '@/lib/swg';
 import { cn } from '@/lib/utils';
+import { AssistantGlyph } from '@/components/assistant/mark';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { type CheckKind, KIND_LABEL, N, type Named, useNamed, type Verdict } from '@/components/quality/analysis';
@@ -334,7 +335,7 @@ export function AiMethodDialog({ open, onOpenChange, d }: { open: boolean; onOpe
         : tx('Cameras check the work and watch the safety zones. A finding becomes a nonconformance only when a person confirms it.'),
     },
     {
-      icon: MessagesSquare, title: tx('The AI chat assistant is a separate part'),
+      icon: AssistantGlyph, title: tx('The AI chat assistant is a separate part'),
       text: tx("Questions typed in plain words are answered by a language model at its provider, from readings of this system: the question and the figures read for it go to that provider. So it works only with the plant's own key, and the plant can switch it off. The engines above do not use it and send nothing."),
     },
     {

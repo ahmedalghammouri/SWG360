@@ -5,6 +5,7 @@
  * The acceptance run (chapter 21) holds the assistant's API to its promises.
  * These checks hold the screen to its own:
  *   - one click from any screen opens it, and the question carries the screen the person came from;
+ *   - it wears its own mark (its button, the head of its screen, beside an answer), which shows when an answer is being written;
  *   - before a question is typed, the person can read what is sent and what stays in the plant;
  *   - an answer arrives as it is written, names the screen it was read from, and can be stopped;
  *   - what a model writes is drawn as text, tables and lists, never as a page: no link, no script;
@@ -89,13 +90,24 @@ async function main() {
   await page.goto(`${WEB}/orders`, { waitUntil: 'domcontentloaded' }); await settle(page, 1200);
   const button = page.locator(id('button'));
   check('the top bar of a screen offers the assistant', (await button.count()) === 1);
+  check('its button wears the assistant’s own mark and says what it opens', (await button.locator('svg.aim').count()) === 1 && ((await button.getAttribute('aria-label')) ?? '').length > 5, (await button.getAttribute('aria-label')) ?? '');
+  // a laptop in a browser window: the welcome is taller than the room it has there
+  await page.setViewportSize({ width: 1366, height: 650 });
   await button.click();
   await page.waitForSelector(id('page'), { timeout: 30000 }); await settle(page, 800);
+  const low = await page.evaluate(([thread, mark]) => {
+    const t = document.querySelector(thread)?.getBoundingClientRect(), m = document.querySelector(mark)?.getBoundingClientRect();
+    return t && m ? { top: Math.round(m.top - t.top), scrolled: document.querySelector(thread).scrollTop, taller: document.querySelector(thread).scrollHeight > document.querySelector(thread).clientHeight } : null;
+  }, [id('thread'), id('mark')]);
+  check('on a low screen an empty conversation is shown from its top, with the assistant’s mark in view', !!low && low.top >= 0 && low.scrolled === 0, low ? `mark ${low.top}px under the top of the thread, scrolled ${low.scrolled}px${low.taller ? ', the welcome is taller than its room' : ''}` : 'no welcome');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await settle(page, 300);
   const at = new URL(page.url());
   check('it opens the assistant and remembers the screen the person came from', at.pathname === '/assistant' && at.searchParams.get('from') === '/orders', `${at.pathname}${at.search}`);
   check('the assistant does not offer itself on its own screen', (await page.locator(id('button')).count()) === 0);
   const suggestions = await page.locator(id('suggestion')).count();
   check('an empty conversation offers questions to start from', (await page.locator(id('welcome')).count()) === 1 && suggestions >= 4, `${suggestions} questions`);
+  check('the head of its screen carries the same mark, and nothing of the tour guide’s', (await page.locator(`${id('mark')} svg.aim`).count()) === 1 && (await page.locator('svg.tgm').count()) === 0);
   check('the screen names the model that answers', ((await page.locator(id('model')).textContent().catch(() => '')) ?? '').trim().length > 5, (await page.locator(id('model')).textContent().catch(() => '')) ?? '');
   await shot(page, 'assistant-1-welcome');
 
@@ -160,9 +172,12 @@ async function main() {
   await page.waitForSelector(id('stop'), { timeout: 15000 });
   await page.waitForFunction((sel) => (document.querySelector(sel)?.textContent ?? '').includes('word3'), `${TURN}:last-of-type ${id('answer')}`, { timeout: 20000 }).catch(() => undefined);
   const whileWriting = ((await lastAnswer(page).textContent().catch(() => '')) ?? '').trim();
+  const markOf = () => page.locator(TURN).last().locator('svg.aim').first().getAttribute('data-state').catch(() => null);
+  const markWhileWriting = await markOf();
   await page.locator(id('stop')).click();
   await answered(page, 3);
   const stopped = ((await lastAnswer(page).textContent()) ?? '').trim();
+  check('the mark beside an answer shows that it is being written, and rests once it ended', markWhileWriting === 'busy' && (await markOf()) === 'still', `${markWhileWriting}, then ${await markOf()}`);
   check('the answer shows as it is written, with a button to stop it', whileWriting.startsWith('word1') && whileWriting.split(/\s+/).length < 60, `${whileWriting.split(/\s+/).length} words on screen when stopped`);
   check('a stopped answer keeps what was written and says it was stopped', (await statuses(page)).at(-1) === 'STOPPED' && stopped.startsWith('word1') && stopped.split(/\s+/).length < 60 && (await page.locator(TURN).last().locator(id('note')).count()) === 1,
     `${stopped.split(/\s+/).length} words kept`);

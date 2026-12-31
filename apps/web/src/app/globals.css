@@ -105,6 +105,112 @@
   to { transform: rotate(360deg); }
 }
 
+/* ══════════════════════════════════════════════
+   The AI chat assistant's mark (components/assistant/mark.tsx)
+   A bot's face that is a speech bubble, the brand's amber node on its
+   antenna. Colours follow the theme; the motion says what it is doing.
+   ══════════════════════════════════════════════ */
+.aim {
+  --aim-head-1: #1f8a5c;
+  --aim-head-2: #0b5134;
+  --aim-stem: #126c48;
+  --aim-node: #f5b800;
+  --aim-face: #ffffff;
+  flex: none;
+  overflow: visible;
+}
+.dark .aim {
+  --aim-head-1: #4cbb8c;
+  --aim-head-2: #1f8a5c;
+  --aim-stem: #3fa679;
+  --aim-node: #ffc81f;
+}
+/* asleep: the assistant is not connected */
+.aim.aim-off {
+  --aim-head-1: #a9b3b0;
+  --aim-head-2: #7f8a87;
+  --aim-stem: #8f9996;
+  --aim-node: #b9c1be;
+}
+.dark .aim.aim-off {
+  --aim-head-1: #5a6762;
+  --aim-head-2: #3d4944;
+  --aim-stem: #4b5752;
+  --aim-node: #66726d;
+}
+.aim-stop-1 { stop-color: var(--aim-head-1); }
+.aim-stop-2 { stop-color: var(--aim-head-2); }
+.aim-stem { stroke: var(--aim-stem); }
+.aim-node { fill: var(--aim-node); }
+.aim-ring { fill: none; stroke: var(--aim-node); stroke-width: 1.5; opacity: 0; }
+.aim-node, .aim-ring, .aim-eye { transform-box: fill-box; transform-origin: center; }
+.aim-shine { stroke: #ffffff; stroke-opacity: 0.16; }
+.aim-eye { fill: var(--aim-face); transition: opacity 0.15s ease; }
+.aim-glad { fill: none; stroke: var(--aim-face); stroke-width: 2.7; stroke-linecap: round; opacity: 0; transition: opacity 0.15s ease; }
+.aim-body { transform-box: view-box; transform-origin: 24px 40px; }
+.aim-off .aim-eye { transform: scaleY(0.14); }
+
+@keyframes aim-blink {
+  0%, 27%, 31%, 74%, 78%, 82%, 100% { transform: scaleY(1); }
+  29%, 76%, 80% { transform: scaleY(0.1); }
+}
+@keyframes aim-signal {
+  0% { transform: scale(1); opacity: 0.75; }
+  70%, 100% { transform: scale(2.7); opacity: 0; }
+}
+/* one signal, then a long quiet: for a mark that is on the screen all day */
+@keyframes aim-signal-rare {
+  0% { transform: scale(1); opacity: 0.75; }
+  20%, 100% { transform: scale(2.7); opacity: 0; }
+}
+@keyframes aim-glow {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.16); }
+}
+@keyframes aim-scan {
+  0%, 100% { transform: translateX(-3.2px); }
+  50% { transform: translateX(3.2px); }
+}
+@keyframes aim-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3.5px); }
+}
+@keyframes aim-greet {
+  0% { transform: rotate(0); }
+  25% { transform: rotate(-10deg); }
+  55% { transform: rotate(7deg); }
+  80% { transform: rotate(-3deg); }
+  100% { transform: rotate(0); }
+}
+@keyframes aim-in {
+  from { transform: scale(0.6); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.aim-calm .aim-eye { animation: aim-blink 7s infinite; }
+.aim-calm .aim-ring { animation: aim-signal-rare 10s ease-out infinite; }
+.aim-live .aim-eye { animation: aim-blink 6s infinite; }
+.aim-live .aim-ring { animation: aim-signal 2.8s ease-out infinite; }
+.aim-live .aim-node { animation: aim-glow 2.8s ease-in-out infinite; }
+.aim-busy .aim-eye { animation: aim-scan 1.2s ease-in-out infinite; }
+.aim-busy .aim-ring { animation: aim-signal 0.95s ease-out infinite; }
+.aim-busy .aim-node { animation: aim-glow 0.95s ease-in-out infinite; }
+.aim-float { animation: aim-float 4.6s ease-in-out infinite; }
+.aim-enter { animation: aim-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.aim-enter.aim-float { animation: aim-in 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) both, aim-float 4.6s ease-in-out 0.5s infinite; }
+
+/* a greeting when the pointer or the keyboard reaches what holds the mark */
+.aim-host:hover .aim:not(.aim-off) .aim-body,
+.aim-host:focus-visible .aim:not(.aim-off) .aim-body { animation: aim-greet 0.6s ease-in-out; }
+.aim-host:hover .aim:not(.aim-off):not(.aim-busy) .aim-eye,
+.aim-host:focus-visible .aim:not(.aim-off):not(.aim-busy) .aim-eye { opacity: 0; }
+.aim-host:hover .aim:not(.aim-off):not(.aim-busy) .aim-glad,
+.aim-host:focus-visible .aim:not(.aim-off):not(.aim-busy) .aim-glad { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .aim, .aim * { animation: none !important; transition: none !important; }
+}
+
 /* ============================================
    SWG360 - Design System CSS Variables
    ============================================ */

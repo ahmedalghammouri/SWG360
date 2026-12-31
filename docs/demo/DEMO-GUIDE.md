@@ -1,9 +1,17 @@
-# Demo guide ("Your smart assistant")
+# Demo guide ("Tour guide")
 
-A small card, named "Your smart assistant" on the screen, that walks through the platform
+A small card, named "Tour guide" («مرشد الجولة») on the screen, that walks through the platform
 step by step on top of its screens, as a product tour does: what the screen is and does, how
 to try it, and the one thing to take from it, with Back, Next, Skip part, tour contents, fold
 and close. It draws a ring around the menu entry or the button the step is about.
+
+It is not the AI chat assistant, and the screen keeps the two apart. The guide shows a tour
+that was written beforehand and answers nothing; its mark is a compass on dark green, and
+nothing in its card calls it an assistant. The AI chat assistant answers questions from the
+plant's figures; its mark is a bot's face in a green speech bubble, in the top bar, in the
+menu and on its own screen (`apps/web/src/components/assistant/mark.tsx`). Until the end of
+December 2026 the guide was named "Your smart assistant" and wore a spark, which read as the
+same thing as the chat assistant once that was added.
 
 The client may read it, so every text explains the system, short and to the point; none of it
 is a script for a presenter. The card is dragged by its header (the place is kept; the side
