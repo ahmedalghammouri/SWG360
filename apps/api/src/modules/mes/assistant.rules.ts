@@ -108,6 +108,20 @@ export function questionOf(stamped: string): string {
   return at < 0 ? stamped : stamped.slice(at + '\n[Question]\n'.length);
 }
 
+/**
+ * True when a sentence that came from outside (the provider's account of a refused request) carries a piece of the
+ * question: a run of the question's own characters, 24 by default, or the whole of a shorter question. The words of
+ * a question are kept in the conversation only, so such a sentence is not written into a log or a note.
+ */
+export function repeats(sentence: string, question: string, run = 24): boolean {
+  const one = (t: string) => t.replace(/\s+/g, ' ').trim().toLowerCase();
+  const s = one(sentence), q = one(question);
+  if (q.length < 12 || s.length < 12) return false;
+  if (q.length <= run) return s.includes(q);
+  for (let i = 0; i + run <= q.length; i++) if (s.includes(q.slice(i, i + run))) return true;
+  return false;
+}
+
 /* ------------------------------------------------------------------ */
 /* A reading, cut down for the model                                  */
 /* ------------------------------------------------------------------ */
