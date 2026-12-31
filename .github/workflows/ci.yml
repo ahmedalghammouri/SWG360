@@ -29,6 +29,10 @@ concurrency:
 env:
   NEXT_TELEMETRY_DISABLED: '1'
   TURBO_TELEMETRY_DISABLED: '1'
+  # The API's unit tests are type-checked as they run, and on a cold cache a test worker holds
+  # close to 2 GB, node's default limit here: one more large test file tips a worker over it and
+  # the run stops with "heap out of memory" although no test failed. Give node room to finish.
+  NODE_OPTIONS: --max-old-space-size=4096
 
 jobs:
   build:
