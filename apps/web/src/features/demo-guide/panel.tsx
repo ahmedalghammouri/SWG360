@@ -1,10 +1,15 @@
 'use client';
 
 /**
- * The smart assistant: a small card that walks through the platform step by
+ * The tour guide: a small card that walks through the platform step by
  * step, on top of whatever screen is open, and explains each screen as a
  * product tour would. The client may read it, so it explains the system and
  * never reads as a script for the presenter.
+ *
+ * It is not the AI chat assistant and must not be taken for it: the guide
+ * shows a tour that was written beforehand and answers nothing, the assistant
+ * answers questions from the plant's figures. So the guide has a name and a
+ * mark of its own, a compass, and nowhere calls itself an assistant.
  *
  * It points and explains, and that is all: it never clicks, types, scans, signs
  * or saves anything. "Open the screen" is an ordinary link the reader presses.
@@ -12,12 +17,12 @@
  * and in again as the tour moves from one account to the next. The card can be
  * dragged by its header, and its place is kept too.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowLeftRight, Check, ChevronLeft, ChevronRight, ChevronsRight, ExternalLink, Eye, EyeOff, GripVertical, Lightbulb, List, Minus, MonitorSmartphone,
-  MousePointerClick, RotateCcw, Smartphone, Sparkles, Tablet, Telescope, UserRound, X,
+  ArrowLeftRight, Check, ChevronLeft, ChevronRight, ChevronsRight, ExternalLink, Eye, EyeOff, Flag, GripVertical, Lightbulb, List, Minus, MonitorSmartphone,
+  MousePointerClick, RotateCcw, Smartphone, Tablet, Telescope, UserRound, X,
 } from 'lucide-react';
 
 import i18n from '@/lib/i18n';
@@ -33,23 +38,23 @@ type Lang = 'ar' | 'en';
 
 const UI: Record<Lang, Record<string, string>> = {
   ar: {
-    guide: 'مساعدك الذكي', scene: 'الجزء', step: 'الخطوة', of: 'من', minutes: 'د',
+    guide: 'مرشد الجولة', scene: 'الجزء', step: 'الخطوة', of: 'من', minutes: 'د',
     do: 'جرّب بنفسك', shows: 'الخلاصة', note: 'معلومة',
     next: 'التالي', back: 'السابق', skip: 'تخطي الجزء', open: 'افتح الشاشة', finish: 'إنهاء الجولة',
-    scenes: 'محتوى الجولة', fold: 'تصغير', unfold: 'افتح المساعد', end: 'إغلاق المساعد', side: 'انقل للجهة الأخرى', drag: 'اسحب لتحريك المساعد',
+    scenes: 'محتوى الجولة', fold: 'تصغير', unfold: 'افتح المرشد', end: 'إغلاق المرشد', side: 'انقل للجهة الأخرى', drag: 'اسحب لتحريك المرشد',
     restart: 'ابدأ من البداية', backToStep: 'رجوع للخطوة', hideText: 'إخفاء الشرح', showText: 'إظهار الشرح',
     account: 'بحساب', youAre: 'أنت الآن بحساب', myScenes: 'اذهب إلى الجزء الخاص بهذا الحساب',
-    onTablet: 'على التابلت', onPhone: 'على الجوال', talk: 'نظرة عامة', pointsOnly: 'المساعد يشرح فقط، ولا ينفّذ أي إجراء.',
+    onTablet: 'على التابلت', onPhone: 'على الجوال', talk: 'نظرة عامة', pointsOnly: 'المرشد يشرح فقط، ولا ينفّذ أي إجراء.',
     tours: 'اختر الجولة', steps: 'خطوة',
   },
   en: {
-    guide: 'Your smart assistant', scene: 'Part', step: 'Step', of: 'of', minutes: 'min',
+    guide: 'Tour guide', scene: 'Part', step: 'Step', of: 'of', minutes: 'min',
     do: 'Try it', shows: 'Key point', note: 'Good to know',
     next: 'Next', back: 'Back', skip: 'Skip part', open: 'Open the screen', finish: 'End the tour',
-    scenes: 'Tour contents', fold: 'Fold', unfold: 'Open the assistant', end: 'Close the assistant', side: 'Move to the other side', drag: 'Drag to move the assistant',
+    scenes: 'Tour contents', fold: 'Fold', unfold: 'Open the guide', end: 'Close the guide', side: 'Move to the other side', drag: 'Drag to move the guide',
     restart: 'Start from the beginning', backToStep: 'Back to the step', hideText: 'Hide the explanation', showText: 'Show the explanation',
     account: 'Account', youAre: 'You are signed in as', myScenes: 'Go to this account\'s part',
-    onTablet: 'On the tablet', onPhone: 'On a phone', talk: 'Overview', pointsOnly: 'The assistant only explains. It carries out no action.',
+    onTablet: 'On the tablet', onPhone: 'On a phone', talk: 'Overview', pointsOnly: 'The guide only explains. It carries out no action.',
     tours: 'Choose the tour', steps: 'steps',
   },
 };
@@ -115,20 +120,18 @@ function Ring({ pointers }: { pointers: string[] | undefined }) {
   );
 }
 
-/** The assistant's own motion, kept with it so it needs nothing from the rest of the app. */
+/** The guide's own motion, kept with it so it needs nothing from the rest of the app. */
 const MOTION = `
-@keyframes swgai-spin { to { transform: rotate(360deg); } }
-@keyframes swgai-breathe { 0% { transform: scale(1); opacity: .5; } 70%, 100% { transform: scale(1.7); opacity: 0; } }
-@keyframes swgai-twinkle { 0%, 100% { transform: scale(1) rotate(0deg); } 50% { transform: scale(1.2) rotate(14deg); } }
+@keyframes tgm-turn { from { transform: rotate(-200deg); } to { transform: rotate(0); } }
+@keyframes tgm-sway { 0%, 52%, 100% { transform: rotate(0); } 60% { transform: rotate(-24deg); } 70% { transform: rotate(15deg); } 80% { transform: rotate(-8deg); } 90% { transform: rotate(3deg); } }
+@keyframes tgm-halo { 0% { transform: scale(1); opacity: .45; } 70%, 100% { transform: scale(1.5); opacity: 0; } }
 @keyframes swgai-in { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes swgai-step { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes swgai-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -4px; } }
 @keyframes swgai-sheen { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-.swgai-orb { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; border-radius: 9999px; isolation: isolate; color: #fff; }
-.swgai-orb::before { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: -2; background: conic-gradient(from 0deg, #F5B800, #34d399, #38bdf8, #a78bfa, #F5B800); animation: swgai-spin 3.6s linear infinite; }
-.swgai-orb::after { content: ''; position: absolute; inset: 2px; border-radius: inherit; z-index: -1; background: radial-gradient(circle at 30% 25%, #27a06c, #0B5134 62%, #06301f); }
-.swgai-halo { position: absolute; inset: 0; border-radius: inherit; z-index: -3; background: rgba(245, 184, 0, .55); animation: swgai-breathe 2.4s ease-out infinite; }
-.swgai-spark { animation: swgai-twinkle 2.4s ease-in-out infinite; color: #FFD75E; }
+.tgm { flex: none; overflow: visible; }
+.tgm-needle { transform-box: view-box; transform-origin: 24px 24px; animation: tgm-turn .9s cubic-bezier(.2, 1.3, .4, 1) both, tgm-sway 6s ease-in-out .9s infinite; }
+.tgm-halo { transform-box: fill-box; transform-origin: center; opacity: 0; animation: tgm-halo 3s ease-out infinite; }
 .swgai-card { animation: swgai-in .3s cubic-bezier(.2, .8, .2, 1) both; }
 .swgai-step { animation: swgai-step .28s ease-out both; }
 .swgai-chip { animation: swgai-in .28s ease-out both, swgai-float 3.2s ease-in-out .4s infinite; }
@@ -138,18 +141,38 @@ const MOTION = `
 .swgai-dragging, .swgai-dragging .swgai-drag { cursor: grabbing; }
 .swgai-dragging { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .swgai-orb::before, .swgai-halo, .swgai-spark, .swgai-card, .swgai-step, .swgai-chip, .swgai-name { animation: none !important; }
+  .tgm-needle, .tgm-halo, .swgai-card, .swgai-step, .swgai-chip, .swgai-name { animation: none !important; }
   .swgai-name { color: #fff; background: none; }
 }
 `;
 
-/** The assistant's face: a small glowing orb with a spark, alive but quiet. */
-function Orb({ size }: { size: number }) {
+/**
+ * The guide's own mark: a compass, because the guide points the way through the tour. The needle turns to its place
+ * when a step opens and sways a little while it waits. It is drawn for the guide's dark green chip and header, which
+ * are the same in both themes.
+ */
+function GuideMark({ size, step }: { size: number; step?: string }) {
+  const gradient = `tgm${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
   return (
-    <span className="swgai-orb" style={{ width: size, height: size }} aria-hidden>
-      <span className="swgai-halo" />
-      <Sparkles className="swgai-spark" style={{ width: size * 0.52, height: size * 0.52 }} strokeWidth={2.2} />
-    </span>
+    <svg className="tgm" width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden focusable="false">
+      <defs>
+        <radialGradient id={gradient} cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(18 15) scale(34)">
+          <stop stopColor="#1A7A52" /><stop offset=".62" stopColor="#0B5134" /><stop offset="1" stopColor="#06301F" />
+        </radialGradient>
+      </defs>
+      <circle className="tgm-halo" cx="24" cy="24" r="21" fill="#F5B800" />
+      <circle cx="24" cy="24" r="21" fill={`url(#${gradient})`} />
+      <circle cx="24" cy="24" r="19.8" stroke="#F5B800" strokeWidth="2.4" />
+      <g stroke="#fff" strokeOpacity=".55" strokeWidth="1.8" strokeLinecap="round">
+        <path d="M24 8.2v2.6" /><path d="M24 37.2v2.6" /><path d="M8.2 24h2.6" /><path d="M37.2 24h2.6" />
+      </g>
+      {/* a new step is a new needle: it turns in again */}
+      <g className="tgm-needle" key={step}>
+        <path d="M33.2 14.8 27.3 27.3 20.7 20.7z" fill="#FFC81F" />
+        <path d="M14.8 33.2 20.7 20.7 27.3 27.3z" fill="#fff" fillOpacity=".92" />
+        <circle cx="24" cy="24" r="2.1" fill="#0B5134" />
+      </g>
+    </svg>
   );
 }
 
@@ -157,7 +180,7 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), M
 
 /**
  * Drag a floating box by its handle. Native listeners, because presses inside the
- * assistant are stopped before the page (and React's root) hears them. A press that
+ * guide are stopped before the page (and React's root) hears them. A press that
  * does not move stays an ordinary click; a drag never turns into one.
  */
 function useDrag(box: React.RefObject<HTMLElement | null>, handle: string, anywhere: boolean, drop: (p: { x: number; y: number }) => void, reset: () => void, key: string) {
@@ -339,8 +362,8 @@ export function GuidePanel() {
           className={cn('swgai-chip swgai-drag fixed z-[95] flex items-center gap-1 rounded-full border border-white/15 bg-brand-800 p-1 text-white shadow-2xl print:hidden', !chipAt && 'bottom-20', !chipAt && sideCls)}>
           <button type="button" data-guide-act="unfold" onClick={() => update({ min: false })} title={t.unfold} aria-label={t.unfold}
             className="flex items-center gap-2 rounded-full pe-2 text-xs font-semibold hover:bg-white/10">
-            <Orb size={36} />
-            <span className="swgai-name">{t.guide}</span>
+            <GuideMark size={36} step={cur.step.id} />
+            <span className="swgai-name" data-guide="name">{t.guide}</span>
             <span className="rounded-full bg-white/15 px-1.5 py-0.5 tabular-nums" dir="ltr">{cur.label}</span>
           </button>
           <button type="button" data-guide-act="next" onClick={() => go(index + 1)} disabled={last} title={`${t.next} (Alt+N)`} aria-label={t.next}
@@ -366,9 +389,9 @@ export function GuidePanel() {
       >
         {/* header: also the handle the card is dragged by */}
         <div data-guide-act="drag" title={t.drag} className="swgai-head swgai-drag flex items-center gap-2 px-2.5 py-2 text-white">
-          <Orb size={34} />
+          <GuideMark size={34} step={cur.step.id} />
           <div className="min-w-0 flex-1 leading-tight">
-            <div className="flex items-center gap-1 text-[13px] font-bold"><span className="swgai-name">{t.guide}</span><GripVertical className="h-3 w-3 text-white/35" aria-hidden /></div>
+            <div className="flex items-center gap-1 text-[13px] font-bold"><span className="swgai-name" data-guide="name">{t.guide}</span><GripVertical className="h-3 w-3 text-white/35" aria-hidden /></div>
             <div className="truncate text-[11px] text-white/75">
               {t.scene} {cur.scene.no} {t.of} {SCENES[SCENES.length - 1].no} · {t.step} <span dir="ltr" className="tabular-nums">{cur.label}</span>
             </div>
@@ -480,7 +503,7 @@ export function GuidePanel() {
 
             {!brief && cur.step.shows && (
               <div className="mt-2.5 flex gap-2 rounded-lg bg-brand-600/10 px-2.5 py-2 text-[12px] text-foreground/85 ring-1 ring-brand-600/15">
-                <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600 dark:text-brand-300" />
+                <Flag className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600 rtl:-scale-x-100 dark:text-brand-300" />
                 <span><span className="font-semibold">{t.shows}: </span><Text value={cur.step.shows} lang={lang} /></span>
               </div>
             )}

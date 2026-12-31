@@ -2531,6 +2531,19 @@ async function assistant() {
     a9.done?.status === 'REFUSED' && !!a9.done.note?.en && !!a9.done.note?.ar && a9.text === '' && a10.done?.status === 'FAILED' && /busy/i.test(a10.done.note?.en ?? '') && !!a10.done.note?.ar && a11.done?.status === 'DONE',
     `declined: ${a9.done?.status} "${a9.done?.note?.en}"; busy: ${a10.done?.status} "${a10.done?.note?.en}"; then ${said(a11)}`);
 
+  // ── a request the provider refuses: the account, or the form of the request
+  const quoted = 'The provider\'s message: "Stand-in: ';
+  const r1 = await askAssistant(boss, { question: 'no credit' });
+  const r2 = await askAssistant(P.planner, { question: 'no credit' });
+  const r3 = await askAssistant(boss, { question: 'not accepted' });
+  const r4 = await askAssistant(boss, { question: 'Give me an overview' });
+  t([...ID, 'SOR-17'], 'When the provider refuses a request, the person is told whether it is the plant\'s account or the request itself; an administrator also reads the provider\'s own sentence, anybody else is told whom to turn to',
+    r1.done?.status === 'FAILED' && /no credit/i.test(r1.done.note?.en ?? '') && (r1.done.note?.en ?? '').includes(`${quoted}the credit balance`) && (r1.done.note?.ar ?? '').includes('نص رسالة المزوّد')
+      && r2.done?.status === 'FAILED' && /no credit/i.test(r2.done.note?.en ?? '') && !(r2.done.note?.en ?? '').includes('Stand-in') && !(r2.done.note?.ar ?? '').includes('Stand-in')
+      && r3.done?.status === 'FAILED' && /did not accept the request/i.test(r3.done.note?.en ?? '') && (r3.done.note?.en ?? '').includes(`${quoted}output_config.effort`)
+      && r4.done?.status === 'DONE',
+    `no credit, plant manager: ${r1.done?.status} "${r1.done?.note?.en}"; planner: "${r2.done?.note?.en}"; not accepted, plant manager: "${r3.done?.note?.en}"; then ${said(r4)}`);
+
   // ── the audit trail
   const trail = (await rows('audit_logs', { action: 'ASSISTANT_QUESTION', entityId: id1 }));
   const trailText = JSON.stringify(trail);

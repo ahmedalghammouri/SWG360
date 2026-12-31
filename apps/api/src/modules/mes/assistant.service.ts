@@ -7,11 +7,11 @@ import { say } from '../../common/say';
 import { moduleStates } from '../setup/plant-modules';
 import { AiService } from './ai.service';
 import { AnalyticsService } from './analytics.service';
-import { AssistantModel, type ModelReply } from './assistant.model';
+import { AssistantModel, type ModelFailure, type ModelReply } from './assistant.model';
 import { ASSISTANT_SYSTEM } from './assistant.prompt';
 import {
   ASSISTANT_LIMITS, RateWindow, type AssistantEvent, type Block, type Lang, type Source, type Turn, type TurnStatus,
-  checkInput, compact, echoOf, fingerprint, hasThinking, languageOf, parseTranscript, readingsOf, schemaOf, screenOf, stampOf, textOf, titleOf, withoutThinking,
+  checkInput, compact, echoOf, fingerprint, hasThinking, languageOf, parseTranscript, readingsOf, repeats, schemaOf, screenOf, stampOf, textOf, titleOf, withoutThinking,
 } from './assistant.rules';
 import { ASSISTANT_TOOLS, type Readers, type ToolContext, toolByName } from './assistant.tools';
 import { ClipsService } from './clips.service';
@@ -36,12 +36,17 @@ const NOTES = {
   refused: { en: 'The AI model declined to answer this question.', ar: 'امتنع نموذج الذكاء الاصطناعي عن إجابة هذا السؤال.' },
   cut: { en: 'The answer was cut at the length limit. Ask for the rest, or for a narrower answer.', ar: 'قُطعت الإجابة عند حد الطول. اطلب الباقي أو اطلب إجابة أضيق.' },
   key: { en: 'The AI provider refused the key of this plant. The administrator needs to check the assistant\'s key on the server.', ar: 'رفض مزوّد الذكاء الاصطناعي مفتاح هذا المصنع. على مدير النظام مراجعة مفتاح المساعد على الخادم.' },
+  credit: { en: 'The plant\'s account at the AI provider has no credit to use, or has reached its spending limit. The administrator needs to check the account at the provider.', ar: 'حساب المصنع لدى مزوّد الذكاء الاصطناعي ليس به رصيد متاح، أو بلغ حدّ الإنفاق. على مدير النظام مراجعة الحساب لدى المزوّد.' },
   busy: { en: 'The AI provider is busy right now. Try again in a minute.', ar: 'مزوّد الذكاء الاصطناعي مشغول الآن. حاول بعد دقيقة.' },
   offline: { en: 'The plant\'s server could not reach the AI provider. Check the server\'s connection to the internet.', ar: 'تعذّر على خادم المصنع الوصول إلى مزوّد الذكاء الاصطناعي. راجع اتصال الخادم بالإنترنت.' },
   model: { en: 'The AI model named in the settings was not found. The administrator needs to check the model\'s name on the server.', ar: 'لم يُعثر على نموذج الذكاء الاصطناعي المسمّى في الإعدادات. على مدير النظام مراجعة اسم النموذج على الخادم.' },
   long: { en: 'This conversation has become too long for the model. Start a new one.', ar: 'أصبحت هذه المحادثة أطول مما يقرؤه النموذج. ابدأ محادثة جديدة.' },
+  request: { en: 'The AI provider did not accept the request. The reason is written in the server\'s log for the administrator.', ar: 'لم يقبل مزوّد الذكاء الاصطناعي الطلب. السبب مكتوب في سجل الخادم لمدير النظام.' },
   failed: { en: 'The assistant could not answer. Try again.', ar: 'تعذّر على المساعد الإجابة. حاول مرة أخرى.' },
 } satisfies Record<string, Note>;
+
+/** What a refused request is called on the screen, by the kind of refusal. */
+const REFUSALS: Partial<Record<ModelFailure, Note>> = { key: NOTES.key, credit: NOTES.credit, busy: NOTES.busy, offline: NOTES.offline, model: NOTES.model, request: NOTES.request };
 
 interface Reading { tool: string; input: Record<string, unknown>; ok: boolean; ms: number }
 
@@ -105,6 +110,15 @@ export class AssistantService {
   private get prisma() { return this.core.prisma; }
 
   private bound() { return fingerprint(ASSISTANT_SYSTEM, this.offered, this.model.settings().model); }
+
+  /**
+   * The sentence the provider wrote about a request it refused, when it can be written down: never one that
+   * repeats words of the question, which stay in the conversation alone.
+   */
+  private saidOf(e: unknown, question: string): string | null {
+    const said = this.model.reasonOf(e)?.said ?? null;
+    return said && !repeats(said, question) ? said : null;
+  }
 
   // ───────────────────────────────────────────────────────────── reading
 
@@ -276,7 +290,8 @@ export class AssistantService {
             history = withoutThinking(history).turns;
             await this.prisma.assistantConversation.update({ where: { id: conv.id }, data: { transcript: JSON.stringify(history) } }).catch(() => undefined);
             if (written) tell({ type: 'retract' });
-            this.logger.warn(`Assistant: the provider refused conversation ${conv.id} as it was kept; its earlier thinking was removed and the question is asked once more`);
+            const said = this.saidOf(e, job.question);
+            this.logger.warn(`Assistant: the provider refused conversation ${conv.id} as it was kept${said ? ` (${said})` : ''}; its earlier thinking was removed and the question is asked once more`);
             round -= 1;
             continue;
           }
@@ -335,13 +350,23 @@ export class AssistantService {
       }
     } catch (e) {
       const f = this.model.failureOf(e);
+      const why = this.model.reasonOf(e);
+      const said = this.saidOf(e, job.question);
       answer = written;
       if (f.kind === 'stopped') { status = 'STOPPED'; note = NOTES.stopped; }
       else {
         status = 'FAILED';
-        note = f.kind === 'key' ? NOTES.key : f.kind === 'busy' ? NOTES.busy : f.kind === 'offline' ? NOTES.offline : f.kind === 'model' ? NOTES.model : NOTES.failed;
-        // never the key, never the question: the kind of failure and what the provider needs to find the request
-        this.logger.warn(`Assistant: request to the model failed (${f.kind}${f.status ? ` ${f.status}` : ''}${f.requestId ? `, request ${f.requestId}` : ''}): ${e instanceof Error ? e.name : 'error'}`);
+        const usual = REFUSALS[f.kind] ?? NOTES.failed;
+        // The provider's own sentence tells one refusal from another (no credit, a field it does not take, a key
+        // without access): an administrator reads it here, everybody else is told whom to turn to. It is quoted as
+        // the provider wrote it, kept in one piece inside the Arabic line.
+        note = said && can(job.user, 'admin:read')
+          ? { en: `${usual.en} The provider's message: "${said}"`, ar: `${usual.ar} نص رسالة المزوّد: «\u2068${said}\u2069»` }
+          : usual;
+        // never the key, never the question: the kind of failure, the provider's names for it, what the provider
+        // needs to find the request, and the sentence the provider wrote about it
+        const names = [`${f.kind}${f.status ? ` ${f.status}` : ''}`, why?.type, why?.code, f.requestId ? `request ${f.requestId}` : null].filter(Boolean).join(', ');
+        this.logger.warn(`Assistant: request to the model failed (${names}): ${said ?? (why?.said ? 'the provider\'s sentence is left out, it repeats words of the question' : e instanceof Error ? e.name : 'error')}`);
       }
     }
 

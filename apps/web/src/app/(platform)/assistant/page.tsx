@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { History, MessageSquarePlus, MessagesSquare, ShieldCheck, X } from 'lucide-react';
+import { History, MessageSquarePlus, ShieldCheck, X } from 'lucide-react';
 
 import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
@@ -30,6 +30,7 @@ import {
 import { ask, newConversation, openConversation, stop, useAssistantChat } from '@/features/assistant/chat-store';
 import { screenPath } from '@/features/assistant/stream';
 import { suggestionsFor } from '@/features/assistant/suggestions';
+import { AssistantGlyph } from '@/components/assistant/mark';
 
 export default function AssistantPage() {
   const { tx } = useTx();
@@ -65,7 +66,10 @@ export default function AssistantPage() {
   };
   useEffect(() => {
     const el = thread.current;
-    if (el && follow.current) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    // an empty conversation is read from its top: on a low screen the welcome is taller than the room it has
+    if (!chat.turns.length) el.scrollTop = 0;
+    else if (follow.current) el.scrollTop = el.scrollHeight;
   }, [chat.turns]);
 
   const send = useCallback((q: string) => {
@@ -95,7 +99,7 @@ export default function AssistantPage() {
         <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-background/70 px-4 py-3 backdrop-blur lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-brand-700/15 bg-brand-700/10 dark:bg-brand-400/10">
-              <MessagesSquare className="h-5 w-5 text-brand-700 dark:text-brand-300" />
+              <AssistantGlyph className="h-5 w-5 text-brand-700 dark:text-brand-300" />
             </div>
             <div className="min-w-0">
               <div className="mb-0.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{tx('Performance')}</div>

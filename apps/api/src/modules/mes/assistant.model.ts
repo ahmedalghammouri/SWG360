@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import Anthropic, {
   APIConnectionError, APIError, APIUserAbortError, AuthenticationError, BadRequestError, InternalServerError, NotFoundError,
-  PermissionDeniedError, RateLimitError,
+  PaymentRequiredError, PermissionDeniedError, RateLimitError,
 } from '@anthropic-ai/sdk';
 
 import { ASSISTANT_LIMITS, type Block, type Turn } from './assistant.rules';
@@ -28,12 +28,24 @@ export interface ModelReply {
 }
 
 /** Why a request to the model did not come back with an answer. */
-export type ModelFailure = 'stopped' | 'key' | 'busy' | 'offline' | 'model' | 'request' | 'other';
+export type ModelFailure = 'stopped' | 'key' | 'credit' | 'busy' | 'offline' | 'model' | 'request' | 'other';
+
+/** The provider's own account of a refusal: its names for the error and the sentence it wrote about it. */
+export interface ModelReason { type: string | null; code: string | null; said: string | null }
 
 export interface ModelSettings {
   enabled: boolean; model: string; provider: string;
   /** The address the requests go to when it is not the provider's own: a gateway of the plant, or the stand-in of the checks. */
   via: string | null;
+}
+
+/**
+ * A key is never written anywhere. A sentence that comes from outside is not trusted to keep to that: this plant's
+ * own key and anything shaped like a provider's key are taken out of it before it is kept or shown.
+ */
+export function withoutKeys(text: string, own = ''): string {
+  const plain = own.length >= 8 ? text.split(own).join('[key]') : text;
+  return plain.replace(/\bsk-[A-Za-z0-9_-]{8,}/g, '[key]');
 }
 
 /**
@@ -137,11 +149,29 @@ export class AssistantModel {
   failureOf(e: unknown): { kind: ModelFailure; status?: number; requestId?: string | null } {
     if (e instanceof APIUserAbortError) return { kind: 'stopped' };
     if (e instanceof AuthenticationError || e instanceof PermissionDeniedError) return { kind: 'key', status: e.status, requestId: e.requestID };
+    // An account with a billing problem, or one that has spent what its tier allows for the month: asking again
+    // does not help until somebody sees to the account, so it is not called "busy".
+    if (e instanceof PaymentRequiredError || (e instanceof RateLimitError && e.errorCode === 'enforced_spend_limit_reached')) {
+      return { kind: 'credit', status: e.status, requestId: e.requestID };
+    }
     if (e instanceof RateLimitError || e instanceof InternalServerError) return { kind: 'busy', status: e.status, requestId: e.requestID };
     if (e instanceof NotFoundError) return { kind: 'model', status: e.status, requestId: e.requestID };
     if (e instanceof BadRequestError) return { kind: 'request', status: e.status, requestId: e.requestID };
     if (e instanceof APIConnectionError) return { kind: 'offline' };
     if (e instanceof APIError) return { kind: 'other', status: e.status, requestId: e.requestID };
     return { kind: 'other' };
+  }
+
+  /**
+   * The provider's own account of a refusal, for the server's log and for an administrator: the names it gives the
+   * error and the sentence it wrote. The sentence speaks of the form of the request or of the account ("credit
+   * balance is too low", a field it does not take), which is what tells one refused request from another. Its
+   * wording can change, so nothing is decided by it: the kind of failure comes from failureOf alone. Only a
+   * refusal (an answer in the 400s) has one. Anything in it that is shaped like a key is masked.
+   */
+  reasonOf(e: unknown): ModelReason | null {
+    if (!(e instanceof APIError) || typeof e.status !== 'number' || e.status < 400 || e.status > 499) return null;
+    const said = typeof e.apiMessage === 'string' ? withoutKeys(e.apiMessage.replace(/\s+/g, ' ').trim(), this.env().key).slice(0, 300) : '';
+    return { type: e.type ?? null, code: e.errorCode ?? null, said: said || null };
   }
 }

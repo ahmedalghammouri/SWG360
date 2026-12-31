@@ -38,8 +38,10 @@
  *   takes over               an answer a fallback model finished (a "fallback" block in the middle)
  *   decline                  the model declines (stop reason "refusal")
  *   cut short                the answer stops at the length limit
- *   slowly                   a long answer, written slowly (for the stop button)
+ *   slowly / ببطء            a long answer, written slowly (for the stop button); in Arabic when the question is
  *   provider busy            the provider answers 529 every time
+ *   no credit                the provider answers 402 "billing_error" every time, with a sentence about the account
+ *   not accepted             the provider answers 400 "invalid_request_error" every time, with a sentence about the request
  *   markdown                 an answer with a list, a table and bold text
  *   read <name> {input}      the reading of that name with that input (JSON, optional); the answer says how long it was and what it holds
  *   anything else            a plain answer, no reading
@@ -141,9 +143,11 @@ function script(body) {
   const refused = last?.is_error ? String(typeof last.content === 'string' ? last.content : '') : null;
 
   if (has('provider busy')) return { http: 529 };
+  if (has('no credit')) return { http: 402, type: 'billing_error', message: 'Stand-in: the credit balance of this account is too low to use the API.' };
+  if (has('not accepted')) return { http: 400, type: 'invalid_request_error', message: 'Stand-in: output_config.effort: this value is refused on purpose.' };
   if (has('decline')) return { blocks: [], stop: 'refusal', details: { type: 'refusal', category: 'general_harms', explanation: 'Stand-in: declined on purpose.' } };
   if (has('cut short')) return { blocks: [{ type: 'text', text: 'This answer begins and then stops at the length limit because the stand-in was told to cut it' }], stop: 'max_tokens' };
-  if (has('slowly')) return { blocks: [{ type: 'text', text: Array.from({ length: 60 }, (_, i) => `word${i + 1}`).join(' ') }], stop: 'end_turn', delay: 120 };
+  if (has('slowly', 'ببطء')) return { blocks: [{ type: 'text', text: Array.from({ length: 60 }, (_, i) => `${ar ? 'كلمة' : 'word'}${i + 1}`).join(' ') }], stop: 'end_turn', delay: 120 };
   if (has('markdown')) {
     return say(['Here is the **short answer** first.', '', '- first point with `WO-12579-002`', '- second point', '', '| Order | Late |', '|---|---|', '| WO-26-0193 | yes |', '| WO-12552-001 | no |', '', '1. one', '2. two', '', '<script>alert(1)</script> and [a link](https://example.com) stay plain text.'].join('\n'));
   }
@@ -316,7 +320,7 @@ export function startStandIn(port = 4010, { key = STAND_IN_KEY } = {}) {
       const why = judge(req, body);
       if (why) { entry.refused = why; return refuse(res, 400, 'invalid_request_error', why); }
       const plan = script(body);
-      if (plan.http) return refuse(res, plan.http, 'overloaded_error', 'Overloaded');
+      if (plan.http) return refuse(res, plan.http, plan.type ?? 'overloaded_error', plan.message ?? 'Overloaded');
       const prefix = sha([body.system ?? '', toolsKey(body.tools)]);
       const seen = seenPrefix.get(prefix) ?? 0;
       seenPrefix.set(prefix, Math.ceil(JSON.stringify([body.system, body.tools]).length / 4));

@@ -1,6 +1,6 @@
 import {
   ASSISTANT_LIMITS, type Block, RateWindow, type Turn,
-  checkInput, compact, echoOf, fingerprint, frame, hasThinking, languageOf, parseTranscript, plantTime, questionOf, readingsOf, schemaOf, screenOf, stampOf, textOf, titleOf, withoutThinking,
+  checkInput, compact, echoOf, fingerprint, frame, hasThinking, languageOf, parseTranscript, plantTime, questionOf, readingsOf, repeats, schemaOf, screenOf, stampOf, textOf, titleOf, withoutThinking,
 } from './assistant.rules';
 
 const TZ = 'Asia/Riyadh';
@@ -68,6 +68,29 @@ describe('what stands in front of a question', () => {
   });
   it('tells a moment in the plant’s zone', () => {
     expect(plantTime(new Date('2026-12-31T21:30:00.000Z'), TZ)).toBe('2027-01-01 00:30');
+  });
+});
+
+describe('a sentence from outside that repeats the question', () => {
+  const question = 'How many orders are late at Orbit Works this week?';
+
+  it('is found by a run of the question\'s own characters, whatever the case and the spacing', () => {
+    expect(repeats('messages.0.content: "how many orders   are late at orbit works" is not accepted', question)).toBe(true);
+    expect(repeats(`prompt: ${question}`, question)).toBe(true);
+    expect(repeats('كم أمراً متأخراً عند العميل الأول هذا الأسبوع: غير مقبول', 'كم أمراً متأخراً عند العميل الأول هذا الأسبوع؟')).toBe(true);
+  });
+
+  it('a sentence about the account or the form of the request does not repeat it', () => {
+    expect(repeats('Your credit balance is too low to access the API.', question)).toBe(false);
+    expect(repeats('tools.3.custom.input_schema: not valid', question)).toBe(false);
+    // a few words in common are not a piece of the question
+    expect(repeats('How many tokens are allowed this week is set by the tier.', question)).toBe(false);
+  });
+
+  it('a short question counts when the whole of it is there, and a very short one never does', () => {
+    expect(repeats('content "late orders today" refused', 'Late orders today')).toBe(true);
+    expect(repeats('content "late orders" refused', 'Late orders today')).toBe(false);
+    expect(repeats('the plan is not accepted', 'plan')).toBe(false);
   });
 });
 

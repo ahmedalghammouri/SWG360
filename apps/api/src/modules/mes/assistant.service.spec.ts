@@ -1,6 +1,6 @@
 import { ForbiddenException, HttpException, Logger } from '@nestjs/common';
 
-import type { AssistantModel, ModelCall, ModelReply } from './assistant.model';
+import type { AssistantModel, ModelCall, ModelReason, ModelReply } from './assistant.model';
 import { ASSISTANT_SYSTEM } from './assistant.prompt';
 import { ASSISTANT_LIMITS, type AssistantEvent, type Block, type Turn, hasThinking } from './assistant.rules';
 import { AssistantService } from './assistant.service';
@@ -67,7 +67,8 @@ class ScriptedModel {
     if (!step) throw new Error('the script of the test ran out');
     return step(call, on, signal);
   }
-  failureOf(e: unknown) { return { kind: (e as { kind?: string })?.kind ?? 'other' } as ReturnType<AssistantModel['failureOf']>; }
+  failureOf(e: unknown) { return { kind: (e as { kind?: string })?.kind ?? 'other', ...(e as { at?: object })?.at } as ReturnType<AssistantModel['failureOf']>; }
+  reasonOf(e: unknown): ModelReason | null { return (e as { why?: ModelReason })?.why ?? null; }
 }
 
 const reply = (content: Block[], stopReason: string, over: Partial<ModelReply> = {}): ModelReply =>
@@ -80,8 +81,8 @@ const use = (id: string, name: string, input: unknown = {}): Block => ({ type: '
 const answers = (text: string, ...before: Block[]): Step => (_c, on) => { on.text(text); return reply([...before, words(text)], 'end_turn'); };
 /** The model stops to ask for readings. */
 const asks = (...blocks: Block[]): Step => () => reply(blocks, 'tool_use');
-/** The request fails the way the door names it. */
-const fails = (kind: string): Step => () => { throw Object.assign(new Error(`model ${kind}`), { kind }); };
+/** The request fails the way the door names it; a refusal can carry the provider's own account of it. */
+const fails = (kind: string, why?: ModelReason, at?: { status: number; requestId: string }): Step => () => { throw Object.assign(new Error(`model ${kind}`), { kind, why, at }); };
 
 const ALL = ['assistant:use', 'cockpit:read', 'production:read', 'quality:read', 'prep:read', 'safety:read', 'vision:read'];
 
@@ -481,6 +482,15 @@ describe('the AI assistant: a conversation that goes on', () => {
     expect(p.conversations[0].turns).toBe(2);
   });
 
+  it('the log of that second try carries what the provider wrote about the conversation', async () => {
+    const p = plant();
+    const warn = jest.spyOn((p.service as unknown as { logger: Logger }).logger, 'warn');
+    p.model.script.push(answers('17 units.', thought(1)), fails('request', { type: 'invalid_request_error', code: null, said: 'messages.1.content.0: the thinking block cannot be read with this key' }), answers('Yes.'));
+    const one = await p.ask('How is the plant?');
+    await p.ask('Is that good?', one.conversationId);
+    expect(warn).toHaveBeenCalledWith(`Assistant: the provider refused conversation ${one.conversationId} as it was kept (messages.1.content.0: the thinking block cannot be read with this key); its earlier thinking was removed and the question is asked once more`);
+  });
+
   it('asks once more only once, and not at all when there is no thinking to remove', async () => {
     const p = plant();
     p.model.script.push(answers('17 units.', thought(1)), fails('request'), fails('request'));
@@ -568,6 +578,8 @@ describe('the AI assistant: an answer that does not come whole', () => {
 
   it.each([
     ['key', 'The AI provider refused the key of this plant'],
+    ['credit', 'has no credit to use, or has reached its spending limit'],
+    ['request', 'The AI provider did not accept the request'],
     ['busy', 'The AI provider is busy right now'],
     ['offline', 'could not reach the AI provider'],
     ['model', 'The AI model named in the settings was not found'],
@@ -581,6 +593,59 @@ describe('the AI assistant: an answer that does not come whole', () => {
     expect(r.done.note?.ar).toBeTruthy();
     expect(p.turns[0]).toMatchObject({ status: 'FAILED', question: 'How is the plant?' });
     expect(p.conversations[0]).toMatchObject({ turns: 0, transcript: '[]' });
+  });
+
+  describe('a request the provider refused', () => {
+    const low: ModelReason = { type: 'invalid_request_error', code: null, said: 'Your credit balance is too low to access the Anthropic API.' };
+
+    it('an administrator reads the provider\'s own sentence on the screen, in one piece inside the Arabic line', async () => {
+      const p = plant({ permissions: [...ALL, 'admin:read'] });
+      p.model.script.push(fails('request', low));
+      const r = await p.ask('How is the plant?');
+      expect(r.done.status).toBe('FAILED');
+      expect(r.done.note?.en).toBe(`The AI provider did not accept the request. The reason is written in the server's log for the administrator. The provider's message: "${low.said}"`);
+      expect(r.done.note?.ar).toContain(`نص رسالة المزوّد: «\u2068${low.said}\u2069»`);
+    });
+
+    it('anybody else is told whom to turn to, without the provider\'s sentence', async () => {
+      const p = plant();
+      p.model.script.push(fails('request', low));
+      const r = await p.ask('How is the plant?');
+      expect(r.done.note).toEqual({ en: 'The AI provider did not accept the request. The reason is written in the server\'s log for the administrator.', ar: 'لم يقبل مزوّد الذكاء الاصطناعي الطلب. السبب مكتوب في سجل الخادم لمدير النظام.' });
+    });
+
+    it('a refusal without a sentence leaves the administrator the usual note', async () => {
+      const p = plant({ permissions: [...ALL, 'admin:read'] });
+      p.model.script.push(fails('key', { type: 'permission_error', code: null, said: null }));
+      expect((await p.ask('How is the plant?')).done.note?.en).toBe('The AI provider refused the key of this plant. The administrator needs to check the assistant\'s key on the server.');
+    });
+
+    it('the server\'s log names the refusal and carries the provider\'s sentence, and never the question', async () => {
+      const p = plant();
+      const warn = jest.spyOn((p.service as unknown as { logger: Logger }).logger, 'warn');
+      p.model.script.push(fails('credit', { type: 'rate_limit_error', code: 'enforced_spend_limit_reached', said: 'You have reached your API usage limits.' }, { status: 429, requestId: 'req_7' }));
+      await p.ask('How many orders are late at Orbit Works?');
+      expect(warn).toHaveBeenCalledWith('Assistant: request to the model failed (credit 429, rate_limit_error, enforced_spend_limit_reached, request req_7): You have reached your API usage limits.');
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('Orbit');
+    });
+
+    it('a sentence that repeats words of the question is neither shown nor logged', async () => {
+      const p = plant({ permissions: [...ALL, 'admin:read'] });
+      const warn = jest.spyOn((p.service as unknown as { logger: Logger }).logger, 'warn');
+      p.model.script.push(fails('request', { type: 'invalid_request_error', code: null, said: 'messages.0.content: "How many orders are late at Orbit Works?" is not accepted' }, { status: 400, requestId: 'req_8' }));
+      const r = await p.ask('How many orders are late at Orbit Works?');
+      expect(r.done.note?.en).toBe('The AI provider did not accept the request. The reason is written in the server\'s log for the administrator.');
+      expect(warn).toHaveBeenCalledWith('Assistant: request to the model failed (request 400, invalid_request_error, request req_8): the provider\'s sentence is left out, it repeats words of the question');
+      expect(warn.mock.calls.flat().join(' ')).not.toContain('Orbit');
+    });
+
+    it('a failure that is no refusal is logged by its name alone', async () => {
+      const p = plant();
+      const warn = jest.spyOn((p.service as unknown as { logger: Logger }).logger, 'warn');
+      p.model.script.push(fails('offline'));
+      await p.ask('How is the plant?');
+      expect(warn).toHaveBeenCalledWith('Assistant: request to the model failed (offline): Error');
+    });
   });
 
   it('a conversation too long for the model: says to start a new one', async () => {

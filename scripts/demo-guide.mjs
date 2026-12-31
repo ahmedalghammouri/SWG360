@@ -149,6 +149,11 @@ async function main() {
   check('it starts at the opening, step 0-1', (await stepLabel(page)) === '0-1', await stepLabel(page));
   check('a browser that never chose a tour follows the focused one', (await tourName(page)) === 'focus', await tourName(page));
   check('the card is drawn right to left in Arabic', (await page.locator(CARD).getAttribute('dir')) === 'rtl');
+  // The guide and the AI chat assistant are two things: the guide has its own name and its own mark (a compass),
+  // and wears nothing of the assistant's (its face in a speech bubble).
+  const named = ((await page.locator(`${CARD} [data-guide="name"]`).textContent().catch(() => '')) ?? '').trim();
+  check('the guide names itself a tour guide and wears its own mark, not the chat assistant’s',
+    named === 'مرشد الجولة' && (await page.locator(`${CARD} svg.tgm`).count()) === 1 && (await page.locator(`${GUIDE} svg.aim`).count()) === 0, named);
   await shot(page, '01-map-guide-on');
   await press(page, 'next');
   check('Next moves to step 0-2', (await stepLabel(page)) === '0-2', await stepLabel(page));

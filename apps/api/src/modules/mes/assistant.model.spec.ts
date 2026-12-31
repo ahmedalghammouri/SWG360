@@ -3,7 +3,7 @@ import type { AddressInfo } from 'net';
 
 import { APIConnectionError, APIError, APIUserAbortError } from '@anthropic-ai/sdk';
 
-import { AssistantModel, type ModelCall } from './assistant.model';
+import { AssistantModel, type ModelCall, withoutKeys } from './assistant.model';
 
 /**
  * The door to the model, tried against a few lines of server that speak the
@@ -41,7 +41,7 @@ const toolReply = (json: string[]): Events => [
 ];
 
 /** A server that answers each request with the next reply of its list and keeps what it was sent. */
-async function provider(replies: Array<Events | { status: number }>) {
+async function provider(replies: Array<Events | { status: number; error?: Record<string, unknown> }>) {
   const got: Got[] = [];
   const server: Server = createServer((req, res) => {
     let raw = '';
@@ -51,7 +51,7 @@ async function provider(replies: Array<Events | { status: number }>) {
       const next = replies.shift() ?? { status: 500 };
       if (!Array.isArray(next)) {
         res.writeHead(next.status, { 'content-type': 'application/json', 'request-id': 'req_test', 'retry-after-ms': '1' });
-        res.end(JSON.stringify({ type: 'error', error: { type: 'error', message: 'refused by the test' } }));
+        res.end(JSON.stringify({ type: 'error', error: next.error ?? { type: 'error', message: 'refused by the test' } }));
         return;
       }
       res.writeHead(200, { 'content-type': 'text/event-stream', 'request-id': 'req_test' });
@@ -203,15 +203,60 @@ describe('the door to the AI model: what went wrong, by the kind of error', () =
   const door = new AssistantModel();
 
   it.each([
-    [401, 'key'], [403, 'key'], [404, 'model'], [400, 'request'], [413, 'other'], [429, 'busy'], [500, 'busy'], [529, 'busy'],
+    [401, 'key'], [403, 'key'], [402, 'credit'], [404, 'model'], [400, 'request'], [413, 'other'], [429, 'busy'], [500, 'busy'], [529, 'busy'],
   ])('an answer of %i from the provider is "%s"', (status, kind) => {
     expect(door.failureOf(made(status))).toEqual({ kind, status, requestId: 'req_9' });
+  });
+  it('the month\'s spending cap is an account without credit, not a busy provider', () => {
+    const capped = APIError.generate(429, { type: 'error', error: { type: 'rate_limit_error', message: 'You have reached your API usage limits.', details: { error_code: 'enforced_spend_limit_reached' } } }, undefined, new Headers({ 'request-id': 'req_9' }));
+    expect(door.failureOf(capped)).toEqual({ kind: 'credit', status: 429, requestId: 'req_9' });
+    // any other cause of a 429 is still a provider to try again in a minute
+    const ramp = APIError.generate(429, { type: 'error', error: { type: 'rate_limit_error', message: 'slow down', details: { error_code: 'ramp_limit_exceeded' } } }, undefined, new Headers({ 'request-id': 'req_9' }));
+    expect(door.failureOf(ramp).kind).toBe('busy');
   });
   it('a stop by the person, a line that does not connect, and anything else', () => {
     expect(door.failureOf(new APIUserAbortError())).toEqual({ kind: 'stopped' });
     expect(door.failureOf(new APIConnectionError({ message: 'no route' }))).toEqual({ kind: 'offline' });
     expect(door.failureOf(new Error('anything'))).toEqual({ kind: 'other' });
     expect(door.failureOf('text')).toEqual({ kind: 'other' });
+  });
+
+  describe('the provider\'s own account of a refusal', () => {
+    const refused = (status: number, error: Record<string, unknown>) => APIError.generate(status, { type: 'error', error }, undefined, new Headers({ 'request-id': 'req_9' }));
+
+    it('gives the provider\'s names for the error and the sentence it wrote', () => {
+      expect(door.reasonOf(refused(400, { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' })))
+        .toEqual({ type: 'invalid_request_error', code: null, said: 'Your credit balance is too low to access the Anthropic API.' });
+      expect(door.reasonOf(refused(429, { type: 'rate_limit_error', message: 'You have reached your API usage limits.', details: { error_code: 'enforced_spend_limit_reached' } })))
+        .toEqual({ type: 'rate_limit_error', code: 'enforced_spend_limit_reached', said: 'You have reached your API usage limits.' });
+    });
+    it('keeps the sentence on one line and short', () => {
+      const r = door.reasonOf(refused(400, { type: 'invalid_request_error', message: `tools.3.custom.input_schema:\n   not valid\t${'x'.repeat(400)}` }));
+      expect(r?.said).toHaveLength(300);
+      expect(r?.said?.startsWith('tools.3.custom.input_schema: not valid x')).toBe(true);
+    });
+    it('has no sentence where the provider wrote none', () => {
+      expect(door.reasonOf(refused(403, { type: 'permission_error' }))).toEqual({ type: 'permission_error', code: null, said: null });
+    });
+    it('masks anything shaped like a key, and this plant\'s own key, before the sentence is kept or shown', () => {
+      // built here so that no text shaped like a key stands in the file
+      const shaped = ['sk', 'ant', 'api03', 'Zm9vYmFyMTIzNDU2Nzg5MA'].join('-');
+      process.env.ASSISTANT_API_KEY = 'plant-key-0123456789';
+      const mine = new AssistantModel();
+      expect(mine.reasonOf(refused(401, { type: 'authentication_error', message: `invalid x-api-key: ${shaped}` }))?.said).toBe('invalid x-api-key: [key]');
+      expect(mine.reasonOf(refused(401, { type: 'authentication_error', message: 'the key plant-key-0123456789 has no access' }))?.said).toBe('the key [key] has no access');
+      expect(withoutKeys('nothing to hide: sk-1 and task-force-0123456789 stay')).toBe('nothing to hide: sk-1 and task-force-0123456789 stay');
+      // a key too short to be one is not looked for, so that ordinary words are not cut out of a sentence
+      expect(withoutKeys('the key is short', 'key')).toBe('the key is short');
+    });
+    it('is only for a refusal: not for a provider in trouble, a stop, a lost line or anything else', () => {
+      expect(door.reasonOf(refused(500, { type: 'api_error', message: 'internal' }))).toBeNull();
+      expect(door.reasonOf(refused(529, { type: 'overloaded_error', message: 'overloaded' }))).toBeNull();
+      expect(door.reasonOf(new APIUserAbortError())).toBeNull();
+      expect(door.reasonOf(new APIConnectionError({ message: 'no route' }))).toBeNull();
+      expect(door.reasonOf(new Error('anything'))).toBeNull();
+      expect(door.reasonOf('text')).toBeNull();
+    });
   });
 
   it('a refused key comes back as that, at once and without a second try', async () => {
@@ -222,6 +267,36 @@ describe('the door to the AI model: what went wrong, by the kind of error', () =
       const d = new AssistantModel();
       const e = await d.ask(call(), quiet, never()).catch((x: unknown) => x);
       expect(d.failureOf(e)).toMatchObject({ kind: 'key', status: 401 });
+      expect(p.got).toHaveLength(1);
+    } finally {
+      await p.close();
+    }
+  });
+
+  it('an account without credit comes back as that, with the provider\'s sentence, at once and without a second try', async () => {
+    const p = await provider([{ status: 402, error: { type: 'billing_error', message: 'Your credit balance is too low to access the API.' } }]);
+    try {
+      process.env.ASSISTANT_API_KEY = 'product-key';
+      process.env.ASSISTANT_BASE_URL = p.address;
+      const d = new AssistantModel();
+      const e = await d.ask(call(), quiet, never()).catch((x: unknown) => x);
+      expect(d.failureOf(e)).toEqual({ kind: 'credit', status: 402, requestId: 'req_test' });
+      expect(d.reasonOf(e)).toEqual({ type: 'billing_error', code: null, said: 'Your credit balance is too low to access the API.' });
+      expect(p.got).toHaveLength(1);
+    } finally {
+      await p.close();
+    }
+  });
+
+  it('a request the provider does not accept comes back with the sentence that says why', async () => {
+    const p = await provider([{ status: 400, error: { type: 'invalid_request_error', message: 'Unexpected value(s) `x` for the `anthropic-beta` header.' } }]);
+    try {
+      process.env.ASSISTANT_API_KEY = 'product-key';
+      process.env.ASSISTANT_BASE_URL = p.address;
+      const d = new AssistantModel();
+      const e = await d.ask(call(), quiet, never()).catch((x: unknown) => x);
+      expect(d.failureOf(e)).toEqual({ kind: 'request', status: 400, requestId: 'req_test' });
+      expect(d.reasonOf(e)).toEqual({ type: 'invalid_request_error', code: null, said: 'Unexpected value(s) `x` for the `anthropic-beta` header.' });
       expect(p.got).toHaveLength(1);
     } finally {
       await p.close();

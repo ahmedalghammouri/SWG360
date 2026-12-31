@@ -9,11 +9,12 @@ import {
   GitBranch, BookOpen, Truck, HardHat, ScanEye, Table2, Network, ArrowLeftRight, Bell,
   ChevronDown, ChevronRight, ChevronLeft, Map, LogOut, ExternalLink,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
-  Factory, Activity, ChartGantt, Tablet, Workflow, Database, Box, Inbox, Route, LineChart, Waypoints, MessagesSquare,
+  Factory, Activity, ChartGantt, Tablet, Workflow, Database, Box, Inbox, Route, LineChart, Waypoints,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
+import { AssistantGlyph } from '@/components/assistant/mark';
 import { useSidebarStore } from '@/store/ui-store';
 import { useAuthStore } from '@/store/auth-store';
 import { useFactoryStore } from '@/store/factory-store';
@@ -69,7 +70,7 @@ const navItems: NavItem[] = [
   { label: 'KPIs', href: '/kpis', icon: Target },
   { label: 'Reports', href: '/reports', icon: FileBarChart },
   { label: 'AI centre', href: '/insights', icon: Brain },
-  { label: 'AI chat assistant', href: '/assistant', icon: MessagesSquare },
+  { label: 'AI chat assistant', href: '/assistant', icon: AssistantGlyph },
   { section: S.planning.key, label: S.planning.key, icon: S.planning.icon },
   { label: 'Orders and planning', href: '/orders', icon: ClipboardList, dynamicKey: 'blockedOrders', badgeVariant: 'destructive' },
   { label: 'Production schedule', href: '/schedule', icon: ChartGantt, badge: 'Gantt', badgeVariant: 'default' },
