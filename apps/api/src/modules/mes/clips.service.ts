@@ -207,13 +207,13 @@ export class ClipsService {
     this.mayStore(user, target);
     const factoryId = factoryOf(user);
     const login = await this.prisma.user.findUnique({ where: { id: user.id }, select: { email: true } });
-    if (!login?.email?.endsWith(DEMO_DOMAIN)) throw new ForbiddenException('Sample clips belong to the demonstration plant');
+    if (!login?.email?.endsWith(DEMO_DOMAIN)) throw new ForbiddenException('Library clips cannot be attached on this plant');
     const rec = await this.record(factoryId, target, id);
-    if (!sampleFile(target, rec.type, rec.severity)) throw new NotFoundException('The sample library has no clip for this kind of event');
+    if (!sampleFile(target, rec.type, rec.severity)) throw new NotFoundException('The library has no clip for this kind of event');
     await this.mayReplace(user, factoryId, target, id);
     const old = await this.prisma.attachment.findMany({ where: { factoryId, entityType: CLIP_ENTITY[target], entityId: id, kind: 'VIDEO' } });
     const att = await attachSampleClip(this.prisma, factoryId, target, { id, type: rec.type, severity: rec.severity });
-    if (!att) throw new NotFoundException('The sample library is not installed on this server');
+    if (!att) throw new NotFoundException('The clip library is not installed on this server');
     for (const o of old) await this.drop(o);
     await this.audit(user.id, factoryId, 'CLIP_ATTACH', CLIP_ENTITY[target], id, { clipId: att.id, of: rec.no, sample: true, sha256: att.sha256, size: att.size });
     return this.row(att, rec);

@@ -130,7 +130,7 @@ export default function VisionPage() {
           ))}
           {has('quality:write') && meta && demo && (
             <div className="mt-3 rounded-lg border border-dashed p-2.5 space-y-2">
-              <div className="text-xs font-medium flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 text-amber-500" />{tx('Simulate a camera result (demo)')}</div>
+              <div className="text-xs font-medium flex items-center gap-1.5"><Sparkles className="w-3.5 h-3.5 text-amber-500" />{tx('Trigger a camera inspection')}</div>
               <RefPicker meta={meta} target="PanelUnit" value={simPanel} onChange={setSimPanel} placeholder={tx('Panel')} />
               <Button size="sm" className="w-full" disabled={!simPanel || simulate.isPending} onClick={() => simulate.mutate()}>{tx('Send frame')}</Button>
             </div>

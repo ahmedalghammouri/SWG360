@@ -235,7 +235,7 @@ function Safety() {
             ]} />
             {demo && has('safety:write') && (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-2.5 text-sm" data-guide="alert-simulate">
-                <span className="flex items-center gap-1.5 text-xs font-medium"><Sparkles className="h-3.5 w-3.5 text-amber-500" />{tx('Simulate a camera alert (demo)')}</span>
+                <span className="flex items-center gap-1.5 text-xs font-medium"><Sparkles className="h-3.5 w-3.5 text-amber-500" />{tx('Trigger a camera alert')}</span>
                 <SelectMenu size="sm" value={sample} onValueChange={setSample} options={SAMPLE_ALERTS.map((x) => ({ value: x.type, label: tx(humanize(x.type)) }))} />
                 <Button size="sm" disabled={simulate.isPending} onClick={() => simulate.mutate()}>{tx('Send alert')}</Button>
               </div>

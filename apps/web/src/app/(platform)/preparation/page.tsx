@@ -60,7 +60,7 @@ function Preparation() {
         info={tx('From the released job to a work order that is ready for production: package review, material availability, Short Material Report and approval')}
         actions={has('master:write') && demo ? (
           <Button size="sm" variant="outline" disabled={receive.isPending} onClick={() => receive.mutate()}>
-            <Download className="w-4 h-4 me-1.5" />{tx('Receive job from ERP (simulated)')}
+            <Download className="w-4 h-4 me-1.5" />{tx('Receive job from ERP')}
           </Button>
         ) : undefined} />
 

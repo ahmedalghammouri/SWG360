@@ -34,7 +34,7 @@ const CHECKS: Record<string, { label: string; detail?: string }> = {
   'erp-mapped': { label: 'Every MES event is mapped for that ERP', detail: '{{n}} of {{of}} events mapped' },
   endpoint: { label: 'The ERP connection has an address', detail: '{{name}}' },
   connection: { label: 'Connection test passed in the last 24 hours' },
-  live: { label: 'Messages are posted live, not simulated', detail: 'Now: {{mode}}' },
+  live: { label: 'Messages are posted live', detail: 'Now: {{mode}}' },
   outbox: { label: 'Outbox healthy: nothing parked or stuck', detail: '{{parked}} parked, {{stuck}} failing for over an hour' },
   'item-classes': { label: 'Item classes loaded', detail: '{{n}} records' },
   items: { label: 'Items loaded from the ERP', detail: '{{n}} records' },
@@ -54,7 +54,7 @@ export function ReadinessSection({ data }: { data?: Readiness }) {
   const open = data.checks.filter((c) => !c.ok);
   return (
     <Section icon={CheckCircle2} title={tx('Integration readiness')}
-      info={tx('What the plant still needs before the ERP link goes live. Real addresses and credentials come from the client\'s ERP team; until then everything stays simulated.')}
+      info={tx('What the plant still needs before the ERP link goes live. Real addresses and credentials come from the client\'s ERP team; until then the link runs in test mode.')}
       actions={<StatusPill tone={data.ready ? 'good' : 'warn'} label={data.ready ? tx('Ready for go-live') : tx('{{n}} open', { n: open.length })} />}>
       <ul className="divide-y">
         {data.checks.map((c) => {
@@ -65,7 +65,7 @@ export function ReadinessSection({ data }: { data?: Readiness }) {
               <div className="min-w-0 flex-1">
                 <div className="text-sm">{tx(def.label)}</div>
                 <div className="text-xs text-muted-foreground">
-                  {def.detail ? tx(def.detail, c.vars ?? {}) : null}
+                  {def.detail ? tx(def.detail, c.key === 'live' ? { mode: tx(c.vars?.mode === 'live' ? 'Live' : c.vars?.mode === 'folder' ? 'Folder' : 'Test mode') } : c.vars ?? {}) : null}
                   {c.key === 'connection' && c.vars?.at ? `${tx('last test')} ${fmtAgo(c.vars.at)}` : null}
                   {c.key === 'stock' && c.vars?.at ? ` · ${tx('as of')} ${fmtDate(c.vars.at, true)}` : null}
                   {c.detail && !['erp-chosen', 'endpoint', 'live', 'stock'].includes(c.key) ? <span> · {tx(c.detail)}</span> : null}
@@ -110,7 +110,7 @@ export function ConnectionsSection({ data }: { data?: Connections }) {
             <li key={e.id} className="rounded-lg border p-3 space-y-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium text-sm">{e.name}</span>
-                <span className="flex gap-1"><StatusPill tone="neutral" label={e.system} /><StatusPill tone={modeTone(c.mode)} label={tx(c.mode === 'live' ? 'Live' : c.mode === 'folder' ? 'Folder' : 'Simulated')} />{!e.isActive && <StatusPill tone="muted" label={tx('Off')} />}</span>
+                <span className="flex gap-1"><StatusPill tone="neutral" label={e.system} /><StatusPill tone={modeTone(c.mode)} label={tx(c.mode === 'live' ? 'Live' : c.mode === 'folder' ? 'Folder' : 'Test mode')} />{!e.isActive && <StatusPill tone="muted" label={tx('Off')} />}</span>
               </div>
               <div className="text-xs text-muted-foreground break-all">{e.baseUrl ?? c.path ?? tx('No address yet')}</div>
               <div className="text-xs text-muted-foreground">{tx(e.adapter?.label ?? '')}</div>
@@ -124,7 +124,7 @@ export function ConnectionsSection({ data }: { data?: Connections }) {
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   <Button size="sm" variant="outline" disabled={test.isPending || !e.baseUrl} onClick={() => test.mutate(e.id)}><Zap className="w-3.5 h-3.5" />{tx('Test connection')}</Button>
                   {c.mode === 'live'
-                    ? <Button size="sm" variant="outline" onClick={() => mode.mutate({ id: e.id, mode: 'simulate' })}>{tx('Back to simulated')}</Button>
+                    ? <Button size="sm" variant="outline" onClick={() => mode.mutate({ id: e.id, mode: 'simulate' })}>{tx('Back to test mode')}</Button>
                     : <Button size="sm" variant="outline" disabled={!t?.ok} onClick={() => mode.mutate({ id: e.id, mode: 'live' })}>{tx('Go live')}</Button>}
                   <Button size="sm" variant="ghost" onClick={() => setEdit(e)}>{tx('Edit')}</Button>
                   {c.poll?.enabled && <Button size="sm" variant="ghost" disabled={poll.isPending} onClick={() => poll.mutate(e.id)}><RefreshCw className="w-3.5 h-3.5" />{tx('Poll now')}</Button>}

@@ -346,7 +346,7 @@ export const VIDEO: GuideStep[] = [
     do: [
       L('في نافذة المقطع اضغط [[Export video]] وانتظر حتى يكتمل عرض المقطع.', 'In the clip window press [[Export video]] and wait until the clip has played through.'),
       L('افتح الملف المحفوظ: بيانات الحدث ظاهرة على الفيديو نفسه.', 'Open the saved file: the facts of the event are on the video itself.'),
-      L('اضغط [[Simulate a camera alert (demo)]] ثم [[Send alert]] لتجربة تنبيه جديد بمقطعه.', 'Press [[Simulate a camera alert (demo)]], then [[Send alert]], to try a new alert with its clip.'),
+      L('اضغط [[Trigger a camera alert]] ثم [[Send alert]] لتجربة تنبيه جديد بمقطعه.', 'Press [[Trigger a camera alert]], then [[Send alert]], to try a new alert with its clip.'),
     ],
     shows: L('فيديو جاهز للتحقيق أو للعميل، يحمل هويته ومن أخرجه.', 'A video ready for an investigation or for the customer, carrying its identity and who took it out.'),
     note: L('التصدير يستغرق مدة المقطع نفسها، ولا يحمل صوتا.', 'The export takes as long as the clip itself and carries no sound.'),
