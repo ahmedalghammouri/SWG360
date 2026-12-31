@@ -167,13 +167,15 @@ A real plant starts on an empty database. Before the first start set `SEED_DEMO=
 **اللي بيتبعت مع كل سؤال:** نص السؤال والمحادثة اللي قبله، دور السائل (مش اسمه)، وقت المصنع، مسار الشاشة اللي اتسأل منها، والقراءات اللي النموذج طلبها من النظام في حدود صلاحيات السائل. القراءة هي نفس اللي الشاشة بتعرضه، فممكن يكون فيها أسماء أشخاص وعملاء وأوامر زي ما هي مسجلة.
 **اللي ما بيتبعتش:** السؤال ما بيتكتبش عليه اسم السائل ولا اسم المصنع، وكلمات السر ورموز التوقيع والرسومات والملفات ولقطات الكاميرات ما بتتبعتش أبدًا، ولا أي حاجة حساب السائل مش مسموح له يشوفها. المساعد بيقرا بس وما يقدرش يغيّر أي سجل.
 
-**1. التوصيل.** المفتاح بيتكتب على السيرفر بس. ما تبعتوش في شات ولا إيميل وما تحطوش في git. الأمر ده بيسألك عن المفتاح من غير ما يظهر على الشاشة ولا يتسجل في تاريخ الأوامر:
+**1. التوصيل.** المفتاح بيتكتب على السيرفر بس. ما تبعتوش في شات ولا إيميل وما تحطوش في git. الأمر ده بيسألك عن المفتاح من غير ما يظهر على الشاشة ولا يتسجل في تاريخ الأوامر، وبعدها بيعيد تشغيل الخدمة. الصقه كله مرة واحدة، ولما يسألك الصق المفتاح واضغط Enter. لو ضغطت Enter من غير مفتاح مش بيغيّر حاجة:
 ```bash
 cd /opt/swg360
 read -rsp "Assistant API key: " K && echo \
+  && [ -n "$K" ] \
   && sed -i '/^ASSISTANT_API_KEY=/d' .env.hostinger \
-  && printf 'ASSISTANT_API_KEY=%s\n' "$K" >> .env.hostinger && unset K
-docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger up -d api
+  && printf 'ASSISTANT_API_KEY=%s\n' "$K" >> .env.hostinger \
+  && unset K \
+  && docker compose -f docker-compose.hostinger.yml --env-file .env.hostinger up -d api
 ```
 المفتاح بيتعمل من حساب المصنع عند مزوّد النموذج (Claude Console ← API keys). الاستهلاك بيتحسب على الحساب ده.
 
@@ -201,7 +203,7 @@ echo "ASSISTANT_MODEL=claude-opus-5-5" >> .env.hostinger
 The AI chat assistant answers a question typed in plain words from the figures of this system. The answer is written by a language model at its provider, so **the question and the figures read for it leave the server**. It therefore stays off until you set your own key: without a key nothing is sent, the page says it is not connected, and the rest of the system works as before. The five engines of the AI centre do not use it and send nothing.
 
 - **Sent with each question:** the question and the conversation before it, the asker's role (not their name), the time at the plant, the path of the screen it was asked from, and the readings the model asked for, within the asker's permissions. A reading is what the screen itself shows, so it can carry names of people, customers and orders as they are recorded. **Not sent:** the question is not stamped with the asker's name or the plant's name; passwords and signing PINs, drawings and files, camera footage and anything the asker's account may not see are never sent. The assistant only reads; it cannot change a record.
-- **Connect:** the command above asks for the key without showing it or leaving it in the shell history, writes `ASSISTANT_API_KEY` to `.env.hostinger` and restarts the api. Create the key in the plant's own account at the model provider; usage is billed to that account. Never send the key by chat or mail and never commit it.
+- **Connect:** the command above asks for the key without showing it or leaving it in the shell history, writes `ASSISTANT_API_KEY` to `.env.hostinger` and restarts the api. Paste it whole, then paste the key at the prompt and press Enter; Enter with no key changes nothing. Create the key in the plant's own account at the model provider; usage is billed to that account. Never send the key by chat or mail and never commit it.
 - **Model:** `ASSISTANT_MODEL` defaults to `claude-opus-5-6`, which needs the provider account to keep data for 30 days; an account under zero data retention sets `claude-opus-5-5`. How long the provider keeps data and what it may do with it follows the plant's agreement with the provider, not this system.
 - **Try it:** sign in with any role but the operator, open "AI chat assistant" and press a suggested question. An answer with a screen named under "Read from" proves the key. Otherwise the page says which of four things failed (key refused, model not found, provider unreachable, provider busy), and `docker logs swg-api-prod 2>&1 | grep "Assistant:"` gives the reason without the question's words. `bash scripts/demo-check.sh` ends with whether the server holds a key and whether the assistant has answered here; it never prints the key and never asks the model.
 - **Switch off:** the administrator switches it off for the plant in Administration → Modules: it leaves the menus, the API refuses every question, nothing is sent. Removing the `ASSISTANT_API_KEY` line and `up -d api` switches it off for the whole server.
