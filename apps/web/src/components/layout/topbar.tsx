@@ -48,6 +48,7 @@ import { useSidebarStore } from '@/store/ui-store';
 import { useIsNarrow } from '@/hooks/use-media-query';
 import { NotificationBell } from './notification-bell';
 import { InboxButton } from './inbox-button';
+import { AssistantButton } from './assistant-button';
 
 const breadcrumbLabels: Record<string, string> = {
   inbox: 'Waiting for me', jobs: 'Job journey', cycle: 'Work cycle',
@@ -59,7 +60,7 @@ const breadcrumbLabels: Record<string, string> = {
   users: 'Users', panel: 'Panel', account: 'My account',
   preparation: 'Production preparation', copper: 'Copper and busbar shop', approvals: 'Approvals and shift handover',
   equipment: 'Equipment and calibration', iqi: 'Integrated quality inspection', shipping: 'Shipping preparation',
-  dashboards: 'Department dashboards', kpis: 'KPIs', oee: 'OEE', resource: 'Machine or workstation', reports: 'Reports', insights: 'AI centre',
+  dashboards: 'Department dashboards', kpis: 'KPIs', oee: 'OEE', resource: 'Machine or workstation', reports: 'Reports', insights: 'AI centre', assistant: 'AI chat assistant',
   analytics: 'Quality analysis',
 };
 
@@ -283,6 +284,9 @@ export function Topbar() {
 
         {/* Theme */}
         <ThemeSwitcher />
+
+        {/* The AI chat assistant, when it is connected */}
+        <AssistantButton />
 
         {/* What waits for me */}
         <InboxButton />

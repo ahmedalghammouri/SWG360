@@ -14,7 +14,7 @@ import {
   Package, Building2, Camera, Archive, CalendarClock, Cable, Map,
   PackageSearch, Flame, Cog, ClipboardSignature, ScanSearch, PackageCheck, BarChart3, Target, FileBarChart, Brain,
   ChartGantt, Tablet, Workflow, SlidersHorizontal, KeyRound, Box, Activity, Inbox, Grip, FilePlus2,
-  Radar, CalendarRange, Hammer, ShieldCheck, Settings2, LineChart, Waypoints,
+  Radar, CalendarRange, Hammer, ShieldCheck, Settings2, LineChart, Waypoints, MessagesSquare,
 } from 'lucide-react';
 
 export interface QuickAction {
@@ -61,6 +61,7 @@ export const QUICK_ACTION_GROUPS: QuickActionGroup[] = [
     { label: 'KPIs', href: '/kpis', icon: Target, tone: 'text-emerald-600' },
     { label: 'Reports', href: '/reports', icon: FileBarChart, tone: 'text-sky-600' },
     { label: 'AI centre', href: '/insights', icon: Brain, tone: 'text-purple-600' },
+    { label: 'AI chat assistant', href: '/assistant', icon: MessagesSquare, tone: 'text-emerald-700' },
   ]),
   group(C.planning, [
     { label: 'Orders and planning', href: '/orders', icon: ClipboardList, tone: 'text-sky-600' },
