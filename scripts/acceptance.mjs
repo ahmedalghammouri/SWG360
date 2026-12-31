@@ -2442,7 +2442,7 @@ async function assistant() {
   const names = [who.name, who.nameAr, who.email, plantInfo.plant?.name, plantInfo.plant?.nameAr, plantInfo.company?.name, plantInfo.company?.nameAr].filter((x) => typeof x === 'string' && x.length > 3);
   const leaked = names.filter((n) => whole1.includes(n));
   const result1 = handed(req1)[0];
-  t([...ID, 'SOR-17'], 'What goes to the model with a question: the question, the asker’s role, the hour at the plant, the screen they came from and the reading; never the asker’s name or e-mail, the plant’s name, or a record id',
+  t([...ID, 'SOR-17'], 'What goes to the model with a question: the question, the asker’s role, the hour at the plant, the screen they came from and the reading; the question is not stamped with the asker’s name or e-mail or with the plant’s name, and the reading carries no record id',
     stamp1.includes(`\n[Question]\n${Q1}`) && /Asked by: plant manager/.test(stamp1) && /Time at the plant: \d{4}-\d\d-\d\d \d\d:\d\d/.test(stamp1) && stamp1.includes('Screen open: /orders')
       && names.length >= 4 && leaked.length === 0 && !!result1 && !UUID.test(String(result1.content)) && !/\d{4}-\d\d-\d\d/.test(system1),
     `stamp: ${stamp1.split('\n').slice(1, 5).join(' | ')}; ${names.length} names looked for in the request, found ${leaked.length}; reading handed over ${String(result1?.content ?? '').length} characters, ids in it: ${UUID.test(String(result1?.content)) ? 'yes' : 'none'}`);

@@ -1,6 +1,6 @@
 # SWG360 requirement acceptance run
 
-Run 2026-12-31 02:31 UTC against `http://localhost:3003/api/v1`, job 18127. **509 of 509 checks passed**, covering 389 requirement IDs.
+Run 2026-12-31 02:55 UTC against `http://localhost:3003/api/v1`, job 14552. **509 of 509 checks passed**, covering 389 requirement IDs.
 
 Each check drives the live API as the named role would and states the requirement IDs it proves (SOR sections, use cases, task steps, copper tasks, client answers Q-xx, alerts, reports, KPIs, and D2-xx: what the client asked to see at the second demonstration).
 
@@ -12,10 +12,10 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | --- | --- | --- | --- |
 | PASS | SOR-17 UC-085 | An operator cannot post an ERP release | 403 Missing permission master:write |
 | PASS | INT-001 UC-081 UC-001 PP-02 | A release with an unknown BOM item is refused whole | 400 Unknown item number(s) in the BOM: NOPE-1 |
-| PASS | INT-001 UC-001 UC-081 PP-01 | Job 18127 released by ERP is accepted | {"duplicate":false,"messageId":"fbf018b6-5f72-444e-82c0-41bd40b04698","prifNo":"PRIF-12585","orders":[{"orderNo":"WO-18127-001","itemNo":"001","id":"47eff30c-b378-4e7a-a58b-8c2d72b740c4","packageCompl |
-| PASS | INT-001 SOR-18 | The same release sent twice is recognised, not duplicated | {"duplicate":true,"messageId":"fbf018b6-5f72-444e-82c0-41bd40b04698","response":{"orders":[{"id":"47eff30c-b378-4e7a-a58 |
-| PASS | UC-002 Q-24 Q-25 | One work order per item number | WO-18127-001, WO-18127-002 |
-| PASS | UC-002 | Work orders are numbered by job and item (WO-<job>-<item>) | WO-18127-001, WO-18127-002 |
+| PASS | INT-001 UC-001 UC-081 PP-01 | Job 14552 released by ERP is accepted | {"duplicate":false,"messageId":"b49e87b0-ce9d-4e04-8df8-2d3ffff518b1","prifNo":"PRIF-12585","orders":[{"orderNo":"WO-14552-001","itemNo":"001","id":"16ff0f8b-edfa-439d-93a4-111d13d91802","packageCompl |
+| PASS | INT-001 SOR-18 | The same release sent twice is recognised, not duplicated | {"duplicate":true,"messageId":"b49e87b0-ce9d-4e04-8df8-2d3ffff518b1","response":{"orders":[{"id":"16ff0f8b-edfa-439d-93a |
+| PASS | UC-002 Q-24 Q-25 | One work order per item number | WO-14552-001, WO-14552-002 |
+| PASS | UC-002 | Work orders are numbered by job and item (WO-<job>-<item>) | WO-14552-001, WO-14552-002 |
 | PASS | INT-001 UC-006 PP-02 | BOM received with every line | 25 lines |
 | PASS | INT-001 UC-037 | Wire list received with the BOM | 30 wires |
 | PASS | INT-001 UC-006 UC-084 | Routing assigned from the product configuration | RT-MV-SWG |
@@ -24,7 +24,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | INT-001 CS-06 UC-041 | Name plate schedule received | 6 plates |
 | PASS | INT-001 UC-005 | Production dates carried (planned start and end) | 2027-01-10 → 2027-02-04 |
 | PASS | PP-01 UC-007 | The job waits for the supervisor’s package review | PACKAGE_REVIEW |
-| PASS | CS-01 UC-045 Q-13 Q-19 | Copper work orders generated per item for busbar fabrication | CWO-18127-001 DCN-18127-001-BB1, CWO-18127-002 DCN-18127-002-BB1 |
+| PASS | CS-01 UC-045 Q-13 Q-19 | Copper work orders generated per item for busbar fabrication | CWO-14552-001 DCN-14552-001-BB1, CWO-14552-002 DCN-14552-002-BB1 |
 | PASS | INT-001 UC-081 SOR-19.8 | Interface log keeps every inbound message | 100 messages in log |
 
 ## 2. Production preparation and release (PP-01..PP-11)
@@ -38,15 +38,15 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | SOR-17 | An operator cannot confirm warehouse availability | 403 Missing permission prep:write |
 | PASS | PP-05 PP-06 PP-07 PP-08 Q-02 | Warehouse coordinator confirms availability line by line | 2 request(s) |
 | PASS | PP-09 UC-007 | Material planner evaluates availability | 201 Created |
-| PASS | PP-09 Q-02 WH-05 | Short Material Report raised for the missing quantity | 5 short |
+| PASS | PP-09 Q-02 WH-05 | Short Material Report raised for the missing quantity | 2 short |
 | PASS | PP-09 RPT-SMR | Short Material Report lists the job | 2 rows |
 | PASS | PP-11 UC-007 Q-30 SOR-18 | Release is BLOCKED while material is short (failed check blocks) | 409 Readiness criteria are not met ["Steel and material availability confirmed, no open shortage"] |
 | PASS | PP-10 CS-20 | Material planner records the Purchase Request and ETA | 201 Created · ACTION_ASSIGNED |
 | PASS | PP-10 | Shortage resolved when the material arrives | 201 Created |
 | PASS | PP-11 UC-007 UC-002 | Readiness approved with PIN and the work order released | 201 Created |
 | PASS | UC-002 UC-004 | Work order status follows (RELEASED) | RELEASED |
-| PASS | Q-24 Q-31 UC-074 | Serial generated from job and item (e.g. 12579M001) | 18127M001 |
-| PASS | Q-32 UC-074 | Unit carries the ERP tag of its item | ACC-18127-SG-301 |
+| PASS | Q-24 Q-31 UC-074 | Serial generated from job and item (e.g. 12579M001) | 14552M001 |
+| PASS | Q-32 UC-074 | Unit carries the ERP tag of its item | ACC-14552-SG-301 |
 | PASS | UC-007 | Release gate shows every check passed | 10 checks passed: Routing approved, Design BOM released from CAD, Drawings approved for construction (customer code 1 or 2), Inspection and test plan approved, Test plan approved, Production package approved by the Production Supervisor, Material availability  |
 | PASS | Q-34 UC-002 | Material exchange between work orders requested | 201 Created · REQUESTED |
 | PASS | Q-34 SOR-17 | Only material planning can approve the exchange | 403 Missing permission prep:approve |
@@ -59,10 +59,10 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
 | PASS | IQI-01 Q-30 UC-028 UC-043 | IQI cannot start before manufacturing is complete | 409 Manufacturing is not complete (IQI-01) ["PCA-03 Assemble power cell structure and mechanical components (PCA-03, PCA-04): ready","PCA-05 Scan traceable components and record genealogy (PCA-05, PCA-06): waiting","PCA-07 Power cell CTQ verification and approval (PCA-07, PCA-08): waiting","LVC-03 Assemble LV compartment box and structural components (LVC-03, LVC-04): ready","LVC-05 Verify LV comp |
-| PASS | Q-33 UC-074 | A unit cannot start before quality adds the customer tag | 409 Quality must add the customer tag before the unit starts ["18127M001: customer tag not confirmed by quality"] |
+| PASS | Q-33 UC-074 | A unit cannot start before quality adds the customer tag | 409 Quality must add the customer tag before the unit starts ["14552M001: customer tag not confirmed by quality"] |
 | PASS | Q-32 | A customer tag already used on another unit is refused | 409 Tag G26-002-SG-134 is already on unit 12590M004 |
-| PASS | Q-32 Q-33 UC-074 | Quality adds the customer tag (one complete unit) | 201 Created · 18127M001 |
-| PASS | OP-01 PCA-01 UC-010 UC-002 | Operator logs in; the station terminal lists the released power cell work with its job and work order | MEC-03: WO-18127-001 18127M001 op 10 |
+| PASS | Q-32 Q-33 UC-074 | Quality adds the customer tag (one complete unit) | 201 Created · 14552M001 |
+| PASS | OP-01 PCA-01 UC-010 UC-002 | Operator logs in; the station terminal lists the released power cell work with its job and work order | MEC-03: WO-14552-001 14552M001 op 10 |
 | PASS | LVC-01 UC-022 UC-008 | The LV compartment work order reaches the same bay in parallel | MEC-03: op 40 LVC-03 |
 | PASS | OP-02 OP-03 OP-04 UC-011 | Operator cannot start before reviewing documents, tools and safety | 409 Operator preparation is not complete (OP-01..OP-04) ["Review the drawings, work instructions and CTQs","Verify tools and calibration","Acknowledge safety notices and PPE"] |
 | PASS | OP-02 PCA-02 LVC-02 AFL-02 UC-011 UC-012 UC-087 | Pre-check shows drawings, work instructions and CTQs at the point of use | 6 documents (DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST), 3 safety notices |
@@ -81,8 +81,8 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | UC-019 UC-003 | Operation paused with a waiting reason | 201 Created |
 | PASS | UC-003 | Operation resumed | 201 Created |
 | PASS | ME-10 EL-14 OP-02 PCA-02 ME-31 | The step shows its guide: instructions in order with their drawing or picture, what goes in and comes out, safety and quality points | PCA-03: 7 lines (3 with a picture), 5 drawings and pictures, 2 in, 1 out |
-| PASS | ME-31 SOR-17 Q-30 | The design engineer attaches the drawing file to the approved revision; it cannot be swapped afterwards, and an operator cannot attach one | 18127-001-GA rev 0: 201 Created; swap 409; operator 403 |
-| PASS | ME-31 BR-10 UC-015 | The approved drawing of the unit opens from the step, and the opening is recorded against the step | 18127-001-GA rev 0 (GA), 41583 bytes, 1 opening(s) recorded |
+| PASS | ME-31 SOR-17 Q-30 | The design engineer attaches the drawing file to the approved revision; it cannot be swapped afterwards, and an operator cannot attach one | 14552-001-GA rev 0: 201 Created; swap 409; operator 403 |
+| PASS | ME-31 BR-10 UC-015 | The approved drawing of the unit opens from the step, and the opening is recorded against the step | 14552-001-GA rev 0 (GA), 41583 bytes, 1 opening(s) recorded |
 | PASS | ME-16 AS-17 EL-17 SOR-18 | The step cannot be completed before the photo it asks for is taken | 409 Operation cannot be completed ["Photo needed: Power cell as built"] Photo needed: Power cell as built |
 | PASS | ME-16 SOR-17 | Only a real picture is taken as a photo of the work (a file named .jpg that is not one is refused) | 400 Only a photo (JPEG, PNG, WebP or HEIC) can be attached here |
 | PASS | ME-16 AS-17 EL-17 UC-063 SH-02 | The photo is kept on the step with who took it, when and its fingerprint, beside the picture of how it should look, and quality sees it on the unit | Power cell as built: 1 photo(s) by Rajesh Nair, reference The power cell when it is finished; unit 1/12 asked photos taken |
@@ -125,14 +125,14 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | PX-10 Q-07 QA-30 ME-38 UC-027 UC-090 | Torque with an expired-calibration wrench is refused | 409 TW-0304 is out of calibration (due 2026-12-28) and cannot be used |
 | PASS | PX-13 Q-05 Q-28 UC-026 ME-37 | Torque below tolerance is judged FAIL (value entered by hand) | 61.5 Nm vs 70 Nm → FAIL |
 | PASS | PX-14 Q-06 Q-30 SOR-18 UC-026 | The step cannot complete until the joint is re-torqued | 409 Operation cannot be completed ["Torque BB-J05 not in tolerance (61.5 Nm)","Photo needed: Torqued joints with paint marks"] |
-| PASS | PX-14 UC-026 UC-067 D2-QUALITY | The third failed reading on one joint opens an NCR for quality in the operator’s name, and the unit is not held for it | NCR-0608: 18127M001 joint BB-J09: torque failed 3 times |
+| PASS | PX-14 UC-026 UC-067 D2-QUALITY | The third failed reading on one joint opens an NCR for quality in the operator’s name, and the unit is not held for it | NCR-0608: 14552M001 joint BB-J09: torque failed 3 times |
 | PASS | PX-12 PX-15 UC-026 Q-05 | Torque checklist complete: every joint has its reading, wrench and result (entered by hand, client answer 5) | 16 readings on 12 joints, 4 re-torqued |
 | PASS | PX-11 PX-09 PX-10 PX-12 PX-13 PX-14 PX-15 UC-020 UC-026 UC-014 | PX-11, PX-09, PX-10, PX-12, PX-13, PX-14, PX-15 completed with its evidence | Torque tightening sequence against the checklist by operator2 |
 | PASS | EA-02 OP-02 UC-011 UC-037 | operator1: drawings, work instructions, wire marker table and CTQs reviewed before electrical work | DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST |
-| PASS | EA-01 OP-01 UC-010 UC-032 | Electrical operator logs in; the electrical station lists the assigned job, work order and working area | DEV-02: WO-18127-001 18127M001 op 130 |
-| PASS | EA-03 UC-003 | EA-03 started by operator1 at DEV-02 |  |
+| PASS | EA-01 OP-01 UC-010 UC-032 | Electrical operator logs in; the electrical station lists the assigned job, work order and working area | DEV-01: WO-14552-001 14552M001 op 130 |
+| PASS | EA-03 UC-003 | EA-03 started by operator1 at DEV-01 |  |
 | PASS | EA-03 UC-032 UC-034 UC-014 | EA-03 completed with its evidence | Verify electrical components by barcode scan by operator1 |
-| PASS | EA-04 UC-003 | EA-04 started by operator1 at DEV-02 |  |
+| PASS | EA-04 UC-003 | EA-04 started by operator1 at DEV-01 |  |
 | PASS | UC-013 UC-042 UC-062 EA-04 | Electrical CTQ failure is recorded (Electrical CTQ: device ratings, positions and labels match the drawing) | FAIL |
 | PASS | Q-30 UC-013 UC-042 SOR-18 | A failed electrical CTQ BLOCKS completion and the next step | 409 Operation cannot be completed ["Electrical CTQ: device ratings, positions and labels match the drawing: Fail","Photo needed: LV compartment with devices"] |
 | PASS | EA-04 EA-05 UC-032 UC-034 UC-014 | EA-04, EA-05 completed with its evidence | Assemble electrical devices in the compartment by operator1 |
@@ -167,20 +167,20 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | PX-21 UC-032 UC-041 UC-014 | PX-21 completed with its evidence | Install final panel name plates by operator1 |
 | PASS | EA-02 OP-02 UC-011 UC-037 | operator5: drawings, work instructions, wire marker table and CTQs reviewed before electrical work | DRAWING, WORK_INSTRUCTION, CTQ_LIST, WIRE_MARKER_TABLE, NAMEPLATE_SCHEDULE, TORQUE_CHECKLIST |
 | PASS | PX-22 UC-003 | PX-22 started by operator5 at FAS-WR |  |
-| PASS | PX-22 Q-11 Q-30 UC-041 | A wrong name plate blocks the step and Quality/Engineering are told to correct it | 409 Operation cannot be completed ["Name plate Unit rating plate: accuracy not verified","Name plate Earthing switch label: accuracy not verified","Name plate Feeder designation: accuracy not verified","Name plate Breaker compartment door: accuracy not verified","Name plate LV compartment door: accuracy not verified","Name plate CT identification plate: accuracy not verified"] / Name plate Feeder  |
+| PASS | PX-22 Q-11 Q-30 UC-041 | A wrong name plate blocks the step and Quality/Engineering are told to correct it | 409 Operation cannot be completed ["Name plate Breaker compartment door: accuracy not verified","Name plate LV compartment door: accuracy not verified","Name plate Unit rating plate: accuracy not verified","Name plate Earthing switch label: accuracy not verified","Name plate CT identification plate: accuracy not verified","Name plate Feeder designation: accuracy not verified"] / Name plate Feeder  |
 | PASS | PX-22 UC-032 UC-041 UC-014 | PX-22 completed with its evidence | Verify name plate accuracy by operator5 |
-| PASS | ST-01 UC-003 | ST-01 started by operator5 at QC-01 |  |
+| PASS | ST-01 UC-003 | ST-01 started by operator5 at FIN-01 |  |
 | PASS | ST-03 UC-016 UC-043 | Hold point cannot complete without QC verification | 409 Operation cannot be completed ["Hold point: QC verification required"] |
 | PASS | ST-03 SOR-17 | An operator cannot sign the QC hold point | 403 Missing permission quality:write |
-| PASS | ST-03 UC-043 UC-016 UC-063 | Quality inspector verifies CTQs and traceability at the hold point (PIN) | VERIFIED signature by qc.inspector@swg360.demo, record hash db05b62d2b09 |
+| PASS | ST-03 UC-043 UC-016 UC-063 | Quality inspector verifies CTQs and traceability at the hold point (PIN) | VERIFIED signature by qc.inspector@swg360.demo, record hash b51bcbe30675 |
 | PASS | ST-01 ST-02 ST-03 UC-032 UC-043 UC-044 UC-014 | ST-01, ST-02, ST-03 completed with its evidence | Scan completed assembly, verify identity, CTQs and traceability by operator5 |
 | PASS | UC-020 UC-032 SOR-19.3 | All 27 manufacturing operations completed in the client’s sequence |  |
 | PASS | SOR-12.2 UC-013 | Inspection results captured per operation | 11 checkpoint results |
 | PASS | UC-019 CO-17 SOR-12.2 | Operator time captured per operation (task timestamps) | 28 labour bookings |
 | PASS | UC-024 UC-061 PCA-06 EA-05 | Fitted components are consumed from stock against the work order (material ledger) | 4 components fitted, 4 issue-to-WIP postings |
 | PASS | ST-02 UC-031 UC-044 UC-076 PCA-06 LVC-06 AFL-07 EA-05 WC-05 | Genealogy: every step keeps its operator, workstation and start and finish times; every fitted part its serial and installer | 27 steps on 7 workstations, 4 parts |
-| PASS | UC-015 UC-086 | Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete | 18127M001: Electrical work complete / 18127M001: Mechanical work complete |
-| PASS | UC-015 LVC-09 AFL-09 | The role named on a routing step is told when that step completes (LV box release, front line hand-over) | 18127M001 LVC-07 complete / 18127M001 AFL-08 complete |
+| PASS | UC-015 UC-086 | Completion alerts: leaders, supervisors and planners are told when the mechanical and electrical work on the unit is complete | 14552M001: Electrical work complete / 14552M001: Mechanical work complete |
+| PASS | UC-015 LVC-09 AFL-09 | The role named on a routing step is told when that step completes (LV box release, front line hand-over) | 14552M001 LVC-07 complete / 14552M001 AFL-08 complete |
 | PASS | ME-41 ME-42 UC-030 | Department leader raises a snag | 201 Created · OPEN |
 | PASS | ME-42 UC-030 | Snag closed |  |
 | PASS | UC-018 AS-31 | Shift handover written | 201 Created · OPEN |
@@ -207,7 +207,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | IEC-62271-200 §8 Q-23 | FAT database covers the IEC 62271-200 routine tests | CTQ-3 Insulation resistance 5 kV DC / CTQ-2 Protection relay secondary injection / CTQ-1 CT polarity and ratio / 8.101 Mechanical operation and interlocks / 8.6 Design and visual checks / 8.5 Tightnes |
 | PASS | FAT-01 UC-071 | FAT-1 scheduled with the customer witness | 201 Created · SCHEDULED |
 | fixture | FIXTURE | Time-shift fixture used: FAT-1 started 150 min ago | set through SWG_PG |
-| PASS | Q-23 UC-071 IEC-62271-200 §8 | FAT PASS is refused until the FAT test results are recorded | 409 Record the FAT test results first ["18127M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))"] |
+| PASS | Q-23 UC-071 IEC-62271-200 §8 | FAT PASS is refused until the FAT test results are recorded | 409 Record the FAT test results first ["14552M001: no passed run of TP-62271-MV (FAT database — MV switchgear (IEC 62271-200 routine tests))"] |
 | PASS | SOR-17 MES-19 | High-voltage tests are refused without an active permit | 409 High-voltage tests need an active HV test permit (permit to work) |
 | PASS | MES-19 SOR-17 | HV test permit approved, isolation verified and activated | PTW-0005 |
 | PASS | QA-25 SOR-19.4 | A test run cannot be signed with results missing | 409 Results missing ["8.2 Power-frequency withstand, main circuit 28 kV 1 min","8.3 Dielectric test on auxiliary circuits 2 kV 1 min","8.4 Measurement of main circuit resistance","8.6 Design and visual checks","8.101 Mechanical operation and interlocks","CTQ-1 CT polarity and ratio","CTQ-2 Protection relay secondary injection","CTQ-3 Insulation resistance 5 kV DC"] |
@@ -215,7 +215,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | QA-25 | The failed run closes as FAILED with no certificate | {"status":"FAILED","certificateNo":null,"panelStatus":"ON_HOLD"} |
 | PASS | Q-30 SOR-18 | Retest is refused while the unit is on hold | 409 Panel is on hold: HLD-0002 |
 | PASS | UC-068 UC-067 QA-23 Q-06 Q-08 | Test NCR reworked on its own order and closed; the hold is released | {"ok":true,"holdsReleased":1} |
-| PASS | QA-25 QA-27 UC-071 | Retest passes; results signed and certificate issued | {"status":"PASSED","certificateNo":"TC-18127M001-2","panelStatus":"TESTED"} |
+| PASS | QA-25 QA-27 UC-071 | Retest passes; results signed and certificate issued | {"status":"PASSED","certificateNo":"TC-14552M001-2","panelStatus":"TESTED"} |
 | PASS | FAT-02 UC-071 | Witnessed FAT result recorded after the tests | 201 Created |
 | PASS | FAT-02 UC-072 ME-41 | FAT finding recorded with the department that corrects it | 201 Created · OPEN |
 | PASS | FAT-02 UC-071 | FAT-1 closed and witnessed (passed with a finding) | PASSED_WITH_PUNCH |
@@ -233,8 +233,8 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | UC-067 UC-069 QA-21 | Quality raises an NCR against the unit | 201 Created · NCR-0610 |
 | PASS | Q-22 UC-067 SOR-17 | Only the Quality Manager can approve the NCR disposition | 403 Missing permission quality:approve |
 | PASS | Q-22 UC-067 | Quality Manager approves the disposition (rework) with PIN | 201 Created |
-| PASS | Q-08 UC-029 UC-068 | Rework runs on a separate work order linked to the parent work order | RW-0606 → order 1ad8da20 |
-| PASS | Q-08 | Rework cost is charged to the parent work order | WO-18127-001-RW2 parent WO-18127-001 |
+| PASS | Q-08 UC-029 UC-068 | Rework runs on a separate work order linked to the parent work order | RW-0606 → order f0bb58c7 |
+| PASS | Q-08 | Rework cost is charged to the parent work order | WO-14552-001-RW2 parent WO-14552-001 |
 | PASS | UC-029 UC-068 | Rework completed and recorded | 201 Created |
 | PASS | UC-067 UC-029 QA-23 | NCR closed by the Quality Manager | 201 Created |
 
@@ -250,25 +250,25 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | IEC-62271-200 UC-080 | Routine test section names IEC 62271-200 for MV | Routine test report (IEC 62271-200) |
 | PASS | SOR-17 UC-080 | Only the Quality Manager can release the Manufacturing Record | 403 Missing permission quality:approve |
 | PASS | UC-080 SH-04 | Quality Manager releases the Manufacturing Record | 201 Created |
-| PASS | AS-28 EL-42 UC-078 | Product QR passport opens without login | 18127M001 · tag ACC-18127-SG-301 · 4 device serials · published 2026-12-31 |
+| PASS | AS-28 EL-42 UC-078 | Product QR passport opens without login | 14552M001 · tag ACC-14552-SG-301 · 4 device serials · published 2026-12-31 |
 | PASS | SOR-17 QA-36 | Data book carries the e-signature trail | 15 signatures |
 | PASS | SH-03 | Unit released for shipment | 201 Created |
 | PASS | SH-03 | Shipment created for the project | 201 Created · PLANNED |
 | PASS | SH-03 | Loading scan refuses an unknown unit | REJECTED |
-| PASS | SH-03 | Unit scanned onto the truck | 18127M001 loaded as SHP-26-0419-01 |
+| PASS | SH-03 | Unit scanned onto the truck | 14552M001 loaded as SHP-26-0419-01 |
 | PASS | SH-03 | Shipment dispatched | 201 Created |
-| PASS | SH-04 UC-080 SOR-19.6 | Manufacturing Record archived with a tamper-evident hash | e229c1733c155601 |
+| PASS | SH-04 UC-080 SOR-19.6 | Manufacturing Record archived with a tamper-evident hash | 2d27bff903d60392 |
 
 ## 9. Copper and busbar shop (CS-01..CS-24, BB-01..BB-09)
 
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
-| PASS | CS-01 UC-045 | Copper work order exists for the job | CWO-18127-001 |
-| PASS | BB-01 UC-045 | The copper operator receives the busbar work order on the copper shop terminal | CWO-18127-001 |
+| PASS | CS-01 UC-045 | Copper work order exists for the job | CWO-14552-001 |
+| PASS | BB-01 UC-045 | The copper operator receives the busbar work order on the copper shop terminal | CWO-14552-001 |
 | PASS | CS-07 CS-08 CS-09 CS-10 CS-11 CS-12 CS-16 CS-18 CS-19 | Copper routing follows the client’s copper task list | CS-07 CS-08 CS-09 CS-10 CS-11 CS-12 CS-16 CS-13 CS-14 CS-15 CS-18 BB-08 CS-19 BB-09 |
 | PASS | CS-02 UC-046 | Drawing revision checked against the released work order | 201 Created |
 | PASS | CS-03 CS-04 BB-02 UC-047 | Copper material requested from the warehouse; availability compared with the bar length needed | MR-C-0015, short 0 m |
-| fixture | FIXTURE | Time-shift fixture used: CWO-18127-002 set to need 900 m of bar, more than in stock | set through SWG_PG |
+| fixture | FIXTURE | Time-shift fixture used: CWO-14552-002 set to need 900 m of bar, more than in stock | set through SWG_PG |
 | PASS | UC-048 CS-04 | Copper shortage: the short length goes to the Short Material List, the order shows material short and planners are told | MR-C-0016 short 678 m; 1 shortage line(s); MATERIAL_SHORT |
 | PASS | BR-12 UC-069 Q-30 D2-QUALITY | A hold on an item stops the issue of its lots until quality releases it with a signature | 409 Lot L-2317 is on hold (HLD-0004): it cannot be issued until quality releases it; release 201 Created |
 | PASS | BB-02 CS-03 Q-14 UC-055 | Copper bars issued in bar length | 201 Created |
@@ -292,7 +292,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | CS-19 UC-059 | Busbars packed and labelled | 201 Created |
 | PASS | BB-09 UC-059 | Busbars transferred to the next stage | 201 Created |
 | PASS | BB-09 PX-01 UC-059 | Receiving department confirms the busbars | 201 Created |
-| PASS | UC-060 BB-03 BB-09 | Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage | heat HT-88602, 2 bars, 10000 mm → CWO-18127-001 received |
+| PASS | UC-060 BB-03 BB-09 | Copper traceability: heat number verified on the bars issued, through to the busbar set received by the next stage | heat HT-88602, 2 bars, 10000 mm → CWO-14552-001 received |
 | PASS | CS-21 Q-15 UC-056 | Copper operator raises a scrap request by weight | 201 Created · REQUESTED; 19.5 kg, with 534 kg of copper issued in the shop in 24 h |
 | PASS | Q-16 SOR-17 | Only the Production Manager approves scrap | 403 Missing permission copper:approve |
 | PASS | Q-16 CS-21 UC-056 | Production Manager approves the scrap | 201 Created |
@@ -311,10 +311,10 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
 | PASS | Q-09 UC-033 UC-075 EA-03 | Devices received in bulk under one barcode get a unique tag each | 9 tags: LOT-SA-12-01-001, LOT-SA-12-01-002, LOT-SA-12-01-003… |
-| PASS | Q-09 UC-033 UC-075 PCA-05 | A printed tag scans to its own unit at the station | {"kind":"unit","id":"bbd3c4e0-d8e6-4939-89e7-d48f517a3f38","label":"LOT-SA-12-01-001"} |
+| PASS | Q-09 UC-033 UC-075 PCA-05 | A printed tag scans to its own unit at the station | {"kind":"unit","id":"f2a32ab5-eedd-4e39-9704-47c57b68be66","label":"LOT-SA-12-01-001"} |
 | PASS | UC-076 UC-079 AS-26 SOR-19.6 | Backward trace: components with serials, operations, people and checks | 4 components, 31 operations |
-| PASS | AS-27 EL-41 UC-077 UC-074 | Search by serial number finds the unit | 18127M001 → panel 18127M001 |
-| PASS | UC-075 UC-076 QA-22 | Forward trace from a component to the unit it went into | component VD4-02018 → 18127M001 (WO-18127-001) |
+| PASS | AS-27 EL-41 UC-077 UC-074 | Search by serial number finds the unit | 14552M001 → panel 14552M001 |
+| PASS | UC-075 UC-076 QA-22 | Forward trace from a component to the unit it went into | component VD4-02018 → 14552M001 (WO-14552-001) |
 
 ## 11. Alerts (SOR §14)
 
@@ -322,18 +322,18 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | --- | --- | --- | --- |
 | PASS | MES-09 UC-088 Q-27 | Downtime recorded (start time can be entered after the fact) | 201 Created |
 | PASS | SOR-14 | Alert watchdog runs (every 10 minutes and on demand) | 201 Created |
-| PASS | ALERT-1 SOR-14 | Order delays alert | WO-18127-002 is overdue |
+| PASS | ALERT-1 SOR-14 | Order delays alert | WO-14552-002 is overdue |
 | PASS | ALERT-2 SOR-14 | Downtime alert (machine down longer than the set minutes) | CR-BAYD-01 down for 40 min |
 | PASS | ALERT-3 SOR-14 | Production stop alert (andon not answered) | Andon at FAS-ME unanswered for 20 min |
-| PASS | ALERT-4 SOR-14 | Overdue work orders alert | WO-18127-002 is overdue |
-| PASS | ALERT-5 SOR-14 | CTQ failure alert | CTQ failed on 18127M001 EA-04 |
-| PASS | ALERT-6 SOR-14 | Failed inspection / test alert | 18127M001 failed CTQ-3 |
+| PASS | ALERT-4 SOR-14 | Overdue work orders alert | WO-14552-002 is overdue |
+| PASS | ALERT-5 SOR-14 | CTQ failure alert | CTQ failed on 14552M001 EA-04 |
+| PASS | ALERT-6 SOR-14 | Failed inspection / test alert | 14552M001 failed CTQ-3 |
 | PASS | ALERT-7 SOR-14 | Excessive scrap alert | Copper scrap 22 kg in 24 h |
-| PASS | ALERT-8 SOR-14 | Rework required alert | Rework required on 18127M001 |
+| PASS | ALERT-8 SOR-14 | Rework required alert | Rework required on 14552M001 |
 | PASS | ALERT-9 SOR-14 | Preventive maintenance due alert | CR-BAYD-01 |
-| PASS | ALERT-10 SOR-14 | KPI threshold exceeded alert | 4 KPI(s) off target |
+| PASS | ALERT-10 SOR-14 | KPI threshold exceeded alert | 7 KPI(s) off target |
 | PASS | ALERT-11 SOR-14 | Productivity below target alert (operation over its standard time) | 12590M003 PCA-05: 480 min vs 20 std |
-| PASS | ALERT-12 SOR-14 | Schedule delay alert (order not started on its planned start date) | WO-18127-002 not started on its planned start date |
+| PASS | ALERT-12 SOR-14 | Schedule delay alert (order not started on its planned start date) | WO-26-0193 not started on its planned start date |
 | PASS | UC-090 Q-07 QA-28 | Calibration due / expired alerts |  |
 | PASS | SOR-14 UC-086 | Alerts are configurable: notification rules (who is told, escalation) | 1 rule(s); e.g. "Critical safety alert — escalate to plant manager after 5 min" via in_app+email, escalates after 5 min |
 | PASS | SOR-14 UC-086 | Alerts are configurable: thresholds per plant | {"downtimeMin":30,"andonMin":15,"slowFactor":1.5,"slowExtraMin":30,"scrapPct":3,"shortageLeadDays":3,"lateStartDays":1,"pmLeadDays":3} |
@@ -365,7 +365,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | SOR-15 DASH-EXEC | Executive: today’s production, orders completed, delayed orders, schedule adherence | today, completed, open, late, schedule |
 | PASS | SOR-15 DASH-EXEC | Executive: labour productivity and production efficiency | MECH-PROD,ELEC-PROD,MECH-OEE,ELEC-STA,MECH-WOC,SH-OTR,QA-FPYF,QA-CA |
 | PASS | SOR-15 DASH-SF | Shop floor: current WOs, waiting operations, shortages, operator status, downtime, WIP, quality | kind,current,waiting,shortages,downtime,quality,operators,wip |
-| PASS | SOR-15 DASH-SF | Operator status shows availability (working, idle, absent), not only who is booked | {"employeeId":"3605632c-5e08-4ffb-baf2-b9df2e751b43","employeeNo":"E-1025","name":"Adel Al-Shammari","nameAr":"عادل الشم |
+| PASS | SOR-15 DASH-SF | Operator status shows availability (working, idle, absent), not only who is booked | {"employeeId":"abb3ca86-007a-400b-9d66-de8947c1153e","employeeNo":"E-1025","name":"Adel Al-Shammari","nameAr":"عادل الشم |
 | PASS | SOR-15 DASH-SUP | Supervisor: operator performance, bottlenecks, delays, rework, pending inspections | kind,bottlenecks,delayed,pending,rework,inspections,performance,workCenters,kpis |
 | PASS | SOR-15 DASH-SUP | Supervisor: work center utilization per work center | 7 work centers |
 | PASS | SOR-15 DASH-QA | Quality: defects, NCRs, FPY, rework, CTQ compliance | CTQ compliance 99.5 % |
@@ -387,11 +387,11 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | SOR-17 | User activity logging (sessions with time and address) | 25 sessions |
 | PASS | SOR-17 SOR-19.5 | Approvals carry electronic signatures (who, meaning, when, record hash) | 141 signatures |
 | PASS | SOR-12.1 UC-082 | Master data managed for all 13 SOR categories | Products, Materials, BOMs, Routings, Operations, Work centers, Equipment, Employees, Users, Departments, Locations, Quality characteristics, Inspection plans |
-| PASS | SOR-12.1 UC-082 | Excel import template for a master-data table (column keys, explanations, drop-down lists) | 200 · 13594 bytes |
+| PASS | SOR-12.1 UC-082 | Excel import template for a master-data table (column keys, explanations, drop-down lists) | 200 · 13595 bytes |
 | PASS | SOR-12.1 UC-082 | An Excel export of a table imports back with no change (round trip) | 32 rows: 32 unchanged, 0 problems |
 | PASS | SOR-12.1 SOR-18 | The import check names each problem by Excel row and column and saves nothing | row 3, uom: ref_not_found NOPE |
 | PASS | SOR-12.1 SOR-18 | A file with problems is not imported, not even its good rows | 0 rows saved |
-| PASS | SOR-12.1 UC-082 SOR-17 | A clean file is imported in one step and recorded in the audit trail | XL-18127-1 · LOT · 1 import audit entries |
+| PASS | SOR-12.1 UC-082 SOR-17 | A clean file is imported in one step and recorded in the audit trail | XL-14552-1 · LOT · 1 import audit entries |
 | PASS | SOR-17 SOR-12.1 | Only roles that maintain master data can import it | 403 |
 | PASS | UC-083 SOR-12.1 | Work centers and stations configured in MES; an administrator changes a station set-up | 24 stations in 8 areas; FAS-WR capacity 4 → 5, restored |
 | PASS | UC-083 SOR-17 | An operator cannot change work center configuration | 403 |
@@ -426,7 +426,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | TWIN-05 UC-075 UC-079 | Today can be played back: where each unit stood, who worked on what, and the events of the day in order | 2026-12-31: 20 units, 16 people, 10 machines, 118 events (down, andon, done, move, start, fat, test, tested, ncr, hold, release, fat-closed); 45 earlier day(s) on record |
 | PASS | TWIN-05 SOR-18 | A day that has not started cannot be replayed | 400 That day has not started yet |
 | PASS | TWIN-01 SOR-17 | The plant view needs a signed-in user | 401 |
-| PASS | TWIN-08 UC-075 UC-079 | A whole week can be played back: seven days ending today, the working hours of every day and the events in order | 2026-12-25 to 2026-12-31: 4 working days, 32 units, 22 people, 415 events (today alone 118) |
+| PASS | TWIN-08 UC-075 UC-079 | A whole week can be played back: seven days ending today, the working hours of every day and the events in order | 2026-12-25 to 2026-12-31: 4 working days, 32 units, 22 people, 417 events (today alone 118) |
 | PASS | TWIN-08 UC-079 | The week knows when each person was on the floor: every clocked-in stretch lies inside the week and they follow one another | 22 people, 53 stretches on the floor |
 | PASS | TWIN-08 SOR-18 | The replay is kept to two weeks at most, and a length that is not a number is refused | 60 days asked: 14 played; "a-week": 400 days must be a whole number from 1 to 14 |
 | PASS | TWIN-06 SOR-15 DASH-SF | Heat map by load: each area gives the units standing in it against its unit positions, or its machines running where it has no positions | BAY-C 3/106, CU 0/6, PLT 1/1, BAY-B 4/98, BAY-D 3/106, HVT 0/12, FAT 3/17, DSP 3/19 |
@@ -445,7 +445,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | TWIN-09 SOR-17 SOR-12.2 | Adding, placing and removing a model are in the audit trail with who did it and which model | 7 entries: TWIN_MODEL_UPLOAD 3, TWIN_MODEL_UPDATE 2, TWIN_MODEL_DELETE 2 |
 | PASS | TWIN-10 UC-094 SOR-15 | Every open order and every unit in work has an expected finish between an early and a safe date, and is marked late or at risk against its planned end | 24 orders and 17 units from 200 runs: 41 of 41 dated early ≤ expected ≤ safe, 41 marked rightly |
 | PASS | TWIN-10 UC-094 DASH-EXEC | The key figures of the forecast add up: orders late, at risk and on time, the days late in all, the last finish and the work left | 24 orders: 2 late (23.5 days in all), 0 at risk, 22 on time; last finish 2027-01-18; 706.8 hours of work left |
-| PASS | TWIN-10 UC-093 DASH-SUP | The forecast names the bottleneck: the stations where units will wait longest for a free crew (stations of one kind in an area share their work and count as one), with what one more crew there would give, and it says what the waiting is for | MEC-01 + MEC-02 + MEC-03 in BAY-C (3 crews): 121.3 h of waiting, loaded 38%; one more crew gives back 6.2 unit-days and 5 order(s) earlier. Waiting: queue 244 h, fat 70.4 h, busbars 7.9 h |
+| PASS | TWIN-10 UC-093 DASH-SUP | The forecast names the bottleneck: the stations where units will wait longest for a free crew (stations of one kind in an area share their work and count as one), with what one more crew there would give, and it says what the waiting is for | MEC-01 + MEC-02 + MEC-03 in BAY-C (3 crews): 121.3 h of waiting, loaded 38%; one more crew gives back 6.2 unit-days and 5 order(s) earlier. Waiting: queue 244 h, fat 70.4 h, busbars 8 h |
 | PASS | TWIN-10 UC-094 SOR-12.1 | The forecast says what it took for granted: the plant's own records behind its times, the way the plant works its day, holds, shortages and orders not yet released | history, whole-steps-run-on, through-break, learned-wait, shortage, busbars, stopped, labour, not-released, ship; times from 1991 finished steps of the last 365 days (× 1.03 of standard, 34 min between steps) |
 | PASS | TWIN-10 FAT-01 UC-071 | A FAT date booked with the customer is kept: the units it is booked for do not start their FAT before it, and the forecast says how many will be ready | FAT-0021 on 2027-01-12: 2 of 2 unit(s) ready; FAT starts 2027-01-12T07:00, 2027-01-12T09:05 |
 | PASS | TWIN-10 UC-094 SOR-15 | The days ahead play on the same floor as a replay does: each unit by position and step, the crews of the stations and machines at their work, and what is expected to happen in order | 25 days from 2026-12-31: 17 working days, 28 units (11 not yet released), 40 crews of stations and machines, 248 events (enter, up, finish, order, move, fat, test, leave, tested, due) |
@@ -455,7 +455,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | TWIN-11 UC-095 UC-088 | A station stopped for a week holds up the orders that need it, and its return is on the floor of the days ahead | MEC-01 stopped: 3 order(s) later, the most 1.7 days; back at work 2027-01-10T14:00 |
 | PASS | TWIN-11 UC-095 UC-094 | A new order can be tried before it is accepted: it is planned on the approved routing of its product family with a finish date, the work left grows, and no order is created | 2 × LV-MCC: expected 2027-01-12, safe 2027-01-13; work left 706.8 → 795.2 h; 84 orders in the plant before and after |
 | PASS | TWIN-11 SOR-18 | A change that cannot be is refused with the reason (a station or order that is not there, the last crew taken away, a unit that is not on hold), and a scenario holds twelve changes at most | 8 of 8 refused with their reason, e.g. "KIT-01 needs at least one crew. To close it for a time, use a station stop."; 13 changes: 400 A scenario holds at most 12 changes |
-| PASS | TWIN-11 UC-095 SOR-17 | A planner keeps a scenario under a name with the figures it gave, and so does whoever releases production; every reader of production finds it, a reader alone cannot keep one, and a scenario that cannot run is not kept | "Acceptance 18127" by Hassan Al-Jaber: late 2 → 2, days late 23.5 → 23.5; quality manager keeps: 403; no name: 400; unknown station: 400; plant manager keeps: 201 |
+| PASS | TWIN-11 UC-095 SOR-17 | A planner keeps a scenario under a name with the figures it gave, and so does whoever releases production; every reader of production finds it, a reader alone cannot keep one, and a scenario that cannot run is not kept | "Acceptance 14552" by Hassan Al-Jaber: late 2 → 2, days late 23.5 → 23.5; quality manager keeps: 403; no name: 400; unknown station: 400; plant manager keeps: 201 |
 | PASS | TWIN-11 UC-095 | A kept scenario runs again on the plant as it is now | 200 OK; late 2 → 2 |
 | PASS | TWIN-11 SOR-17 | A supervisor or the plant manager removes a kept scenario; an operator cannot, and one that is gone is reported as not found | operator 403; removed 2 of 2; again 404; 0 kept now |
 | PASS | TWIN-11 SOR-12.2 SOR-17 | Keeping and removing a scenario are in the audit trail with who did it and which scenario | 4 entries: TWIN_SCENARIO_SAVE 2, TWIN_SCENARIO_DELETE 2 |
@@ -512,13 +512,13 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | --- | --- | --- | --- |
 | PASS | SOR-17 GAP-4 | Only roles that maintain master data can send it | 403 |
 | PASS | GAP-4 SOR-12.1 | A master-data check names what would change and writes nothing | 2 new, saved 0 |
-| PASS | GAP-4 SOR-12.1 | Items from the ERP are created in the neutral format | MD18127-2 NONE, MD18127-1 LOT |
-| PASS | GAP-4 SOR-18 | The same master-data message sent twice is recognised and changes nothing | {"kind":"items","create":2,"system":"ORACLE_FUSION","update":0,"channel":"API","preview":[{"key":"MD18127-1","action":"create"},{"key":"MD18 |
+| PASS | GAP-4 SOR-12.1 | Items from the ERP are created in the neutral format | MD14552-2 NONE, MD14552-1 LOT |
+| PASS | GAP-4 SOR-18 | The same master-data message sent twice is recognised and changes nothing | {"kind":"items","create":2,"system":"ORACLE_FUSION","update":0,"channel":"API","preview":[{"key":"MD14552-1","action":"create"},{"key":"MD14 |
 | PASS | GAP-4 SOR-18 | Without a message id the content is the key: a change updates, an exact resend does not | 1 updated, 1 unchanged; resend duplicate=true |
 | PASS | GAP-4 SOR-18 | A master-data message with a problem is refused whole and names each record | 400 The Items were not loaded: 2 problem(s), nothing was changed ["Record 1: uom NOPE is not known to SWG360","Record 2: description is required"] |
-| PASS | GAP-4 SOR-12.1 | Customers and projects from the ERP; a project of an unknown customer is refused | MD18127-P · unknown customer: 400 |
+| PASS | GAP-4 SOR-12.1 | Customers and projects from the ERP; a project of an unknown customer is refused | MD14552-P · unknown customer: 400 |
 | PASS | GAP-4 UC-089 MES-16 | Employees and their skills from HR: a new list replaces the old, an unknown skill is refused | 2 skills → 1 (level 3); unknown skill: 400 |
-| PASS | GAP-4 PP-05 UC-048 | An ERP stock snapshot shows beside the warehouse confirmation; unknown items are left out | HW-M12: 999 on hand at MD18127-BIN; 1 line left out |
+| PASS | GAP-4 PP-05 UC-048 | An ERP stock snapshot shows beside the warehouse confirmation; unknown items are left out | ST-PC-800: 999 on hand at MD14552-BIN; 1 line left out |
 | PASS | SOR-17 | Only material roles may send stock | 403 |
 | PASS | GAP-4 SOR-12.1 UC-082 | Excel template for ERP master data (column keys, Arabic help) | 200 · 8134 bytes |
 | PASS | GAP-4 SOR-18 | An Excel upload is checked first and each problem is named by its Excel row | Row 3: name is required |
@@ -528,7 +528,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | G-02 SOR-18 | An ERP without an adapter cannot be chosen yet | 400 |
 | PASS | INT-001 SOR-18 | A connection cannot go live without a passing connection test | 409 Test the connection to Oracle Fusion SCM first: going live needs a passing test from the last 24 hours |
 | PASS | SOR-17 | Credentials are refused inside an endpoint address | 400 |
-| PASS | INT-001 UC-081 | Connection test, then the switch to live and back to simulated, per endpoint | test passed (HTTP 200, 23 ms) → live → simulate |
+| PASS | INT-001 UC-081 | Connection test, then the switch to live and back to simulated, per endpoint | test passed (HTTP 200, 24 ms) → live → simulate |
 | PASS | INT-001 GAP-4 G-02 | Integration readiness checklist: ERP, mapping, endpoint, test, live, outbox and master data | erp-chosen:ok erp-mapped:ok endpoint:ok connection:open live:open outbox:ok item-classes:ok items:ok customers:ok projects:ok skills:ok employees:open stock:ok polling:ok |
 
 ## 18. Role inbox and Job journey (what waits for whom, one Job end to end)
@@ -536,57 +536,57 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
 | PASS | GAP-3 SOR-9 | GET /me/inbox answers each item with its link, age, due date and who it waits on, in both languages | 8 item(s) for the supervisor: stage-approval 1, dispatch 1, package-review 2, fat-finding 1, shipping-prep 3 |
-| PASS | GAP-3 PP-03 UC-007 | The production supervisor's inbox shows the package review of WO-24284-001 | Review the production package of WO-24284-001 → /preparation?id=1747670b-b432-4af5-a291-e1396eb149a8 |
+| PASS | GAP-3 PP-03 UC-007 | The production supervisor's inbox shows the package review of WO-20711-001 | Review the production package of WO-20711-001 → /preparation?id=203413c2-5757-4467-85e8-cfe3b940fd02 |
 | PASS | GAP-3 SOR-17 | An operator does not see the package review; their inbox holds only their own tasks | 1 task(s) of their own |
 | PASS | GAP-3 SOR-17 | A read-only role has nothing waiting for it | 0 item(s) |
-| PASS | GAP-3 PP-01 | The journey shows the PRIF, the work order and its gate: package review, waiting on the production supervisor | PRIF-12586 · WO-24284-001: Production package review (Production supervisor) |
+| PASS | GAP-3 PP-01 | The journey shows the PRIF, the work order and its gate: package review, waiting on the production supervisor | PRIF-12586 · WO-20711-001: Production package review (Production supervisor) |
 | PASS | GAP-3 | An unknown job is answered as not found, in words | 404 Job NO-SUCH-JOB-1 is not known in this plant |
 | PASS | GAP-3 PP-04 PP-05 | The warehouse inbox shows every material request of the order; the review left the supervisor’s inbox | MR-M-0021, MR-S-0021 for the warehouse |
 | PASS | GAP-3 PP-05 | The journey moves on: the gate is the warehouse confirmation | Warehouse to confirm MR-S-0021, MR-M-0021 |
 | PASS | GAP-3 PP-09 PP-10 | The material planner’s inbox shows the shortage to plan | 1 shortage(s); 2 to plan |
 | PASS | GAP-3 PP-09 | The journey names the shortage and the material planner | 1 material shortage(s) without replenishment |
-| PASS | GAP-3 PP-11 | Readiness approval then waits in the supervisor’s inbox; the shortage left the planner’s | Approve the readiness of WO-24284-001 and release it |
-| PASS | GAP-3 UC-002 UC-074 | After release the journey lists the unit with its stages in routing order and where it stands | 24284M001: PCA → LVC → AFL → EA → WC → DA → PX → ST → IQI → FAT → PACK; now Quality to add the customer tag before the unit starts (QC inspector) |
-| PASS | GAP-3 Q-33 | The unit waits for the customer tag, and the QC inspector’s inbox shows it | Add the customer tag of 24284M001 before it starts |
+| PASS | GAP-3 PP-11 | Readiness approval then waits in the supervisor’s inbox; the shortage left the planner’s | Approve the readiness of WO-20711-001 and release it |
+| PASS | GAP-3 UC-002 UC-074 | After release the journey lists the unit with its stages in routing order and where it stands | 20711M001: PCA → LVC → AFL → EA → WC → DA → PX → ST → IQI → FAT → PACK; now Quality to add the customer tag before the unit starts (QC inspector) |
+| PASS | GAP-3 Q-33 | The unit waits for the customer tag, and the QC inspector’s inbox shows it | Add the customer tag of 20711M001 before it starts |
 | PASS | GAP-3 TWIN-10 | Planned finish stands beside the forecast finish of the plant forecast | planned 2027-02-04, forecast 2027-01-18 (safe 2027-01-19) |
 | PASS | GAP-3 | The job is found by its number in the job list | 1 match(es) |
 | PASS | GAP-3 UC-016 | A department leader sees the stage approvals of their own department, the same as the approvals screen | 1 mechanical of 1 pending |
 | PASS | GAP-3 UC-063 | The quality manager sees the same NCRs waiting for a disposition as the quality centre | 2 waiting |
 | PASS | GAP-3 UC-010 | An operator sees the tasks assigned to them, each opening the unit on the tablet | 1 task(s) for operator1: Start 130 Verify electrical components by barcode scan (EA-03) on 12590M001 |
-| PASS | GAP-3 SOR-16 | The whole inbox of an administrator answers in under two seconds | 25 ms |
+| PASS | GAP-3 SOR-16 | The whole inbox of an administrator answers in under two seconds | 35 ms |
 
 ## 19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin
 
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
-| PASS | KPI-OEE SOR-15 | OEE is measured for each department the client names: mechanical, electrical, copper | MECH-OEE 94.9%, ELEC-OEE 71.2%, CU-OEE 56.2% |
+| PASS | KPI-OEE SOR-15 | OEE is measured for each department the client names: mechanical, electrical, copper | MECH-OEE 94.9%, ELEC-OEE 71.2%, CU-OEE 57.5% |
 | PASS | KPI-OEE | Targets come from the client sheet: mechanical >70% weekly, electrical >70% daily, copper to be confirmed | MECH-OEE >70% WEEKLY, ELEC-OEE >70% DAILY, CU-OEE To be confirmed DAILY |
 | PASS | KPI-OEE | The demo plant gives a measured OEE for the departments that worked | MECH-OEE, ELEC-OEE, CU-OEE |
-| PASS | KPI-OEE | OEE = Availability × Performance × Quality, as the client formula | MECH-OEE: A 100 × P 100 × Q 94.9 = 94.9; ELEC-OEE: A 74.1 × P 98.4 × Q 97.7 = 71.2; CU-OEE: A 73.8 × P 76.3 × Q 99.8 = 56.2 |
-| PASS | KPI-OEE | Time model: planned production time less availability, performance and quality losses down to fully productive time | MECH-OEE 192 h → 183 h, ELEC-OEE 400 h → 285 h, CU-OEE 39 h → 22 h |
+| PASS | KPI-OEE | OEE = Availability × Performance × Quality, as the client formula | MECH-OEE: A 100 × P 100 × Q 94.9 = 94.9; ELEC-OEE: A 74.1 × P 98.4 × Q 97.7 = 71.2; CU-OEE: A 76.1 × P 75.7 × Q 99.8 = 57.5 |
+| PASS | KPI-OEE | Time model: planned production time less availability, performance and quality losses down to fully productive time | MECH-OEE 192 h → 183 h, ELEC-OEE 400 h → 285 h, CU-OEE 38 h → 22 h |
 | PASS | KPI-OEE | Availability losses are named (stops and waiting by reason) | MECH-OEE: Waiting for material, Waiting for tool or instrument; ELEC-OEE: Waiting for crane, Waiting for tool or instrument; CU-OEE: Machine breakdown, No job on the machine |
 | PASS | KPI-OEE | Copper OEE is per machine; mechanical and electrical per crew and station | 7 copper machines |
 | PASS | KPI-OEE UC-091 | OEE trend by day for the analysis page | MECH-OEE 15 points, ELEC-OEE 15 points, CU-OEE 15 points |
-| PASS | KPI-OEE DASH-SUP | Live OEE for the dashboard: today (or the last working day) and the KPI period of each department | MECH-OEE 54.9% (7 d 81.1%), ELEC-OEE 83.3% (1 d 83.3%), CU-OEE 48.9% (1 d 48.9%) · last working day 2026-12-30 |
-| PASS | KPI-OEE KPI | The KPI list computes MECH-OEE, ELEC-OEE and CU-OEE from the same calculation | CU-OEE 94.6, MECH-OEE 95.1, ELEC-OEE 65.3 |
+| PASS | KPI-OEE DASH-SUP | Live OEE for the dashboard: today (or the last working day) and the KPI period of each department | MECH-OEE 54.9% (7 d 81.1%), ELEC-OEE 83.3% (1 d 83.3%), CU-OEE 46.9% (1 d 46.9%) · last working day 2026-12-30 |
+| PASS | KPI-OEE KPI | The KPI list computes MECH-OEE, ELEC-OEE and CU-OEE from the same calculation | CU-OEE 94.2, MECH-OEE 95.1, ELEC-OEE 65.3 |
 | PASS | KPI-OEE SOR-15 | OEE report with each department and each day | 27 rows |
 | PASS | KPI-OEE QA-34 | OEE report exports to CSV | 28 lines |
 | PASS | KPI-OEE | Each mechanical and electrical workstation has its own OEE (A × P × Q as a work centre) | MEC-01 51.9%, FAS-WR 25.9%, FAS-BB 18.1%, FAS-ME 3.2% |
-| PASS | KPI-OEE UC-091 | A machine and a workstation each open their own OEE detail: factors, time model, losses, trend and stops | CU-BND-01 48%, MEC-01 51.9% |
+| PASS | KPI-OEE UC-091 | A machine and a workstation each open their own OEE detail: factors, time model, losses, trend and stops | CU-BND-01 49.4%, MEC-01 51.9% |
 | PASS | KPI-OEE | An object OEE is not measured for gets a clear refusal | 400 OEE is measured for the mechanical and electrical workstations |
-| PASS | KPI-OEE TWIN-01 | The digital twin shows OEE per department and colours each bay by the OEE of the department working there | BAY-C 54.9%, CU 48.9%, BAY-B 83.3%, BAY-D 54.9% |
+| PASS | KPI-OEE TWIN-01 | The digital twin shows OEE per department and colours each bay by the OEE of the department working there | BAY-C 54.9%, CU 46.9%, BAY-B 83.3%, BAY-D 54.9% |
 | PASS | KPI-OEE TWIN-01 | Each workstation and machine card in the digital twin carries its own live OEE | 7 machines, 3 workstations with a figure today |
 
 ## 20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)
 
 | Result | Requirement | Check | Evidence |
 | --- | --- | --- | --- |
-| PASS | D2-AUTOSCHED D2-SCHEDULE UC-095 GAP-01 | Auto-schedule proposes a loading sequence of the open orders, measured by the plan itself, with the gain against the current plan; it saves nothing | 25 orders, 120 sequences measured in 658 ms; now 5 late order(s), 26.1 late day(s); proposed 1 late order(s), 19.2 late day(s); 7 order(s) move (start EDD) |
+| PASS | D2-AUTOSCHED D2-SCHEDULE UC-095 GAP-01 | Auto-schedule proposes a loading sequence of the open orders, measured by the plan itself, with the gain against the current plan; it saves nothing | 25 orders, 120 sequences measured in 978 ms; now 5 late order(s), 26.1 late day(s); proposed 1 late order(s), 19.2 late day(s); 7 order(s) move (start EDD) |
 | PASS | D2-AUTOSCHED UC-095 SOR-17 | A planner approves the sequence and the plan loads the orders in it from then on; a viewer may not approve | approved by Reem Al-Ghamdi (ريم الغامدي): 25 orders in sequence; the plan now has 1 late order(s), 19.2 late day(s); viewer 403 |
 | PASS | D2-AUTOSCHED SOR-12.2 SOR-17 | Going back to the standard loading rule clears the sequence; approval and return are in the audit trail | 25 orders cleared; audit SCHEDULE_SEQUENCE, SCHEDULE_SEQUENCE_RESET |
 | PASS | D2-REPORTS SOR-15 UC-091 | A report is a document: its title in both languages, its period, headline figures, a chart and typed columns | Quality Performance Summary / ملخص أداء الجودة: 4 headline figures, pie chart, 7 columns, 11 rows |
 | PASS | D2-EXPORT SOR-15 QA-34 | Every report of the catalogue exports as an Excel workbook, in the language of the screen | 17 of 17 workbooks, 8 to 12 kB |
-| PASS | D2-QUALITY UC-070 DASH-QA KPI | Quality analysis: right first time, rolled yield over the inspection stages, defects per million with the sigma level, and the trend by week | right first time 96.6% of 1695 checks; rolled yield 70.2%; 22110 per million (3.51 sigma); 5 weeks |
+| PASS | D2-QUALITY UC-070 DASH-QA KPI | Quality analysis: right first time, rolled yield over the inspection stages, defects per million with the sigma level, and the trend by week | right first time 96.6% of 1694 checks; rolled yield 70.2%; 22153 per million (3.51 sigma); 5 weeks |
 | PASS | D2-QUALITY UC-069 DASH-QA | Pareto of nonconformances by cause, with the few causes that make most of them | 24 NCRs, 8 causes, 6 make 80%: D-MARKER 7, D-TORQUE 3, D-WIRING 3 |
 | PASS | D2-QUALITY UC-099 KPI | Capability of the torque process (Cp, Cpk) from the first readings, a control chart with its limits, and each wrench on its own | 642 readings: Cp 0.88, Cpk 0.82 (NOT_CAPABLE); chart -11.76..9.64%, 11 beyond; TW-0301 Cpk 0.81, TW-0141 Cpk 1.52 |
 | PASS | D2-QUALITY KPI | Cost of poor quality is counted with the two rates the plant itself has set, and says whose rates they are | 6334 SAR in 30 days at 85 SAR/h and 45 SAR/kg (set by Nora Al-Otaibi, نورة العتيبي): REWORK_LABOUR 255, REWORK_MATERIAL 0, SCRAP 6079, NCR_DIRECT 0 |
@@ -595,7 +595,7 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | PASS | D2-AI UC-093 UC-094 UC-095 UC-096 UC-097 UC-098 UC-099 | AI centre: a briefing of the plant and ranked recommendations, each naming its method, the figures it rests on and where to act | 7 briefing lines; 13 recommendations: RESEQUENCE (OPTIMISER), ORDER_LATE (FORECAST), ORDER_LATE (FORECAST), ADD_CREW (FORECAST), WRENCH_NOT_CAPABLE (SPC) |
 | PASS | D2-AI UC-094 TWIN-12 | Delivery forecast of every open order with its risk, and its proof: forecasts made from the past set against what really happened | 12 orders forecast, 2 late, 0 at risk; proof: 159 past forecasts, 93% within one working day (standard times alone 40%) |
 | PASS | D2-AI D2-SCHEDULE UC-094 | An order that ends late because its FAT is booked after its planned end is told so: the AI centre names the booked test, and names none where that is not the reason | 1 booked test(s) ahead; 3 late-order line(s), 1 name a test booked after the planned end (WO-26-0193: FAT-0021 on 2027-01-12, planned end 2027-01-09) |
-| PASS | D2-AI UC-096 D2-QUALITY | Quality risk of the steps ahead, per unit, from a model whose score against the past is shown with it | learned from 2283 checks, tested on 2083: AUC 0.812, the riskiest fifth holds 72.3% of the failures; 15 steps ranked, first 12590M004 step 120 at 61.3% |
+| PASS | D2-AI UC-096 D2-QUALITY | Quality risk of the steps ahead, per unit, from a model whose score against the past is shown with it | learned from 2283 checks, tested on 2083: AUC 0.812, the riskiest fifth holds 72.3% of the failures; 15 steps ranked, first 12590M001 step 120 at 61.3% |
 | PASS | D2-CYCLE SOR-15 | The work cycle from the production package to shipping: nine phases in order, what stands at each and on whom it waits, and how long the cycle takes by part | 34 orders and 18 units in the cycle: package 5, material 2, release 3, build 12, inspection 0, test 1, fat 2, databook 3, shipping 0; median 16 days over 69 shipped units |
 | PASS | D2-VIDEO D2-AI | The demonstration plant keeps a sample clip with its camera alerts and with the camera inspection that waits for a person; an operator sees none | 3 alert clips, 1 inspection clip(s), all marked as samples: true |
 | PASS | D2-VIDEO SOR-17 | A supervisor stores the clip of a safety alert; a file that is not a video is refused; the clip is kept until the retention of its camera ends | SA-0004: 608 kB stored by Yousef Al-Dossary, kept 30 days; text file 400 |
@@ -610,8 +610,8 @@ Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the c
 | --- | --- | --- | --- |
 | PASS | D2-ASSIST D2-AI SOR-17 | The assistant of this run talks to the stand-in model of the checks: no key is needed and nothing goes to a provider | connected through 127.0.0.1:4010, model name claude-opus-5-6, 17 readings on offer, 1000 questions a minute for one person |
 | PASS | D2-ASSIST D2-AI SOR-17 SOR-9 | Asking needs its own permission, which an operator account does not hold; an empty or overlong question is refused; none of them reaches the model | operator: status 403, question 403; empty 400 "Write a question first"; overlong 400; requests to the model 0 |
-| PASS | D2-ASSIST D2-AI UC-094 | A question in plain words is answered from the production plan as it stands: the browser is told what is being read, then the answer, then the screen it was read from | DONE: The plan has 5 late order(s): WO-18127-002, WO-12579-003, WO-26-0193, WO-12579-002, WO-26-0194.; the plan route says 5 late (WO-18127-002, WO-26-0193, WO-12579-002, WO-12579-003); events start > reading > read > text > sources > done; read from /schedule |
-| PASS | D2-ASSIST D2-AI SOR-17 | What goes to the model with a question: the question, the asker’s role, the hour at the plant, the screen they came from and the reading; never the asker’s name or e-mail, the plant’s name, or a record id | stamp: Time at the plant: 2026-12-31 05:31, Thursday (Asia/Riyadh) / Asked by: plant manager / Answer in: English / Screen open: /orders; 7 names looked for in the request, found 0; reading handed over 2308 characters, ids in it: none |
+| PASS | D2-ASSIST D2-AI UC-094 | A question in plain words is answered from the production plan as it stands: the browser is told what is being read, then the answer, then the screen it was read from | DONE: The plan has 5 late order(s): WO-14552-002, WO-12579-003, WO-26-0193, WO-12579-002, WO-26-0194.; the plan route says 5 late (WO-14552-002, WO-26-0193, WO-12579-002, WO-12579-003); events start > reading > read > text > sources > done; read from /schedule |
+| PASS | D2-ASSIST D2-AI SOR-17 | What goes to the model with a question: the question, the asker’s role, the hour at the plant, the screen they came from and the reading; the question is not stamped with the asker’s name or e-mail or with the plant’s name, and the reading carries no record id | stamp: Time at the plant: 2026-12-31 05:55, Thursday (Asia/Riyadh) / Asked by: plant manager / Answer in: English / Screen open: /orders; 7 names looked for in the request, found 0; reading handed over 2306 characters, ids in it: none |
 | PASS | D2-ASSIST D2-AI | The model is offered the system’s readings and nothing that changes a record; requests ask for caching, a medium effort, leave thinking to the model, set no sampling value and switch on the provider’s fallback for a declined answer | 17 readings offered (ai_centre, auto_schedule, forecast, job_journey, kpis, …); 2 requests for the question; effort medium, cache true, fallbacks default, beta server-side-fallback-2026-07-01 |
 | PASS | D2-ASSIST D2-AI SOR-17 SOR-12.2 | The conversation is kept in the plant’s own database for its asker alone: another account cannot open it or ask in it, and the records browser does not show conversations even to an administrator | kept: "Which orders are late in the plan?", 1 question; another account: open 404, ask 404; records browser 404, 404 |
 | PASS | D2-ASSIST D2-AI UC-093 TWIN-10 | A follow-up question in the same conversation is answered from the delivery forecast, and the model gets the earlier question and answer with it | DONE: The forecast sees 2 late and 23 on time of 25 orders.; the forecast route says 2 late, 23 on time of 25; the request carried 7 messages, 2 of them questions |
