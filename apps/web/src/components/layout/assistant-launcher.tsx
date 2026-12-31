@@ -2,9 +2,11 @@
 
 /**
  * The AI chat assistant, one click away from any screen: a round button that
- * floats in the corner of the page, where a chat is looked for. It carries
- * the screen the person is on, so a question such as "what does this job wait
- * for?" can be answered about the job they were looking at.
+ * floats in the corner of the page, where a chat is looked for. Pressed, it
+ * opens the chat as a window over the screen (components/assistant/popup.tsx)
+ * and does not take the person away from what they were doing; pressed again,
+ * it closes it. The question carries the screen the person is on, so "what
+ * does this job wait for?" can be answered about the job in view.
  *
  * The button carries the assistant's own mark, which blinks, signals quietly
  * and greets the pointer, and the whole button floats a little, as the tour
@@ -29,8 +31,7 @@
  * after its last line, enough to bring that line clear of the button. A page
  * that fits its screen, such as the digital twin, is left as it is.
  */
-import { useEffect } from 'react';
-import Link from 'next/link';
+import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 
@@ -38,6 +39,7 @@ import { api } from '@/services/api.client';
 import { useAuthStore } from '@/store/auth-store';
 import { useTx } from '@/lib/swg';
 import { AssistantMark } from '@/components/assistant/mark';
+import { AssistantPopup, POPUP_ID } from '@/components/assistant/popup';
 import { screenPath } from '@/features/assistant/stream';
 
 /** Set on the page area while room is kept after its last line (the height is in globals.css). */
@@ -79,20 +81,29 @@ export function AssistantLauncher() {
   });
   const shown = may && !!status.data?.enabled && !pathname.startsWith('/assistant');
   useRoomAtPageEnd(shown);
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  // the assistant's own screen holds the conversation itself: the window has nothing to add there
+  useEffect(() => { if (!shown) setOpen(false); }, [shown]);
   if (!shown) return null;
   const from = screenPath(pathname);
+  const close = () => { setOpen(false); button.current?.focus(); };
   return (
-    // The link is the place to press and it holds still; what floats is the button drawn inside it.
-    <Link
-      href={from ? `/assistant?from=${encodeURIComponent(from)}` : '/assistant'} aria-label={tx('Ask the assistant')} data-testid="assistant-button"
-      className="aim-host aim-launcher group/launcher fixed bottom-5 end-5 z-[44] block rounded-full focus-visible:outline-none print:hidden"
-    >
-      <span className="aim-launcher-body flex h-[52px] items-center rounded-full border border-brand-700/15 bg-card/95 p-[5px] text-[13px] font-semibold text-brand-700 shadow-[0_12px_30px_-10px_rgba(11,81,52,0.55),0_2px_6px_rgba(11,81,52,0.14)] backdrop-blur transition-[box-shadow,border-color] duration-200 group-hover/launcher:border-brand-700/35 group-hover/launcher:shadow-[0_16px_36px_-10px_rgba(11,81,52,0.7),0_3px_8px_rgba(11,81,52,0.18)] group-focus-visible/launcher:ring-2 group-focus-visible/launcher:ring-brand-600/50 dark:border-brand-300/25 dark:text-brand-300 dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.8),0_2px_6px_rgba(0,0,0,0.4)]">
-        <span className="aim-launcher-label">{tx('Ask the assistant')}</span>
-        <span className="aim-launcher-face grid h-[42px] w-[42px] shrink-0 place-items-center rounded-full bg-brand-700/[0.08] dark:bg-brand-300/[0.14]">
-          <AssistantMark size={34} state="calm" />
+    <>
+      {open && <AssistantPopup from={from ?? undefined} onClose={close} />}
+      {/* The button is the place to press and it holds still; what floats is the body drawn inside it. */}
+      <button
+        ref={button} type="button" onClick={() => setOpen((v) => !v)} aria-label={tx('Ask the assistant')} aria-expanded={open} aria-controls={open ? POPUP_ID : undefined}
+        data-testid="assistant-button" data-open={open || undefined}
+        className="aim-host aim-launcher group/launcher fixed bottom-5 end-5 z-[44] block rounded-full focus-visible:outline-none print:hidden"
+      >
+        <span className="aim-launcher-body flex h-[52px] items-center rounded-full border border-brand-700/15 bg-card/95 p-[5px] text-[13px] font-semibold text-brand-700 shadow-[0_12px_30px_-10px_rgba(11,81,52,0.55),0_2px_6px_rgba(11,81,52,0.14)] backdrop-blur transition-[box-shadow,border-color] duration-200 group-hover/launcher:border-brand-700/35 group-hover/launcher:shadow-[0_16px_36px_-10px_rgba(11,81,52,0.7),0_3px_8px_rgba(11,81,52,0.18)] group-focus-visible/launcher:ring-2 group-focus-visible/launcher:ring-brand-600/50 dark:border-brand-300/25 dark:text-brand-300 dark:shadow-[0_12px_30px_-10px_rgba(0,0,0,0.8),0_2px_6px_rgba(0,0,0,0.4)]">
+          <span className="aim-launcher-label">{tx('Ask the assistant')}</span>
+          <span className="aim-launcher-face grid h-[42px] w-[42px] shrink-0 place-items-center rounded-full bg-brand-700/[0.08] dark:bg-brand-300/[0.14]">
+            <AssistantMark size={34} state="calm" />
+          </span>
         </span>
-      </span>
-    </Link>
+      </button>
+    </>
   );
 }

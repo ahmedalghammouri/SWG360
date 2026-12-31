@@ -129,7 +129,7 @@ const V13: GuideScene[] = [
           L('اضغط على المصنع: تنتقل الصفحة بعد لحظة إلى «تسجيل الدخول إلى DMM».', 'Click the plant: after a moment the page moves to "Sign in to DMM".'),
         ],
         shows: L('المنصة مبنية لأكثر من مصنع من أول شاشة، وكل دخول وكل تغيير يُسجَّل في سجل التدقيق.', 'The platform is built for more than one plant from the first screen, and every sign-in and every change is written to the audit trail.'),
-        note: L('بيانات العرض فيها مصنع واحد هو مصنع الدمام.', 'The demo data holds one plant, Dammam.'),
+        note: L('على الخريطة الآن مصنع واحد هو مصنع الدمام.', 'The map now holds one plant, Dammam.'),
       },
     ],
   },
@@ -818,7 +818,7 @@ const V13: GuideScene[] = [
       {
         id: 'integration', route: '/integration',
         title: L('التكامل مع نظام ERP', 'ERP integration'),
-        say: L('التكامل مصمم محايداً لنوع النظام. الصفحة تعرض [[Integration readiness]] بنداً بنداً، وهو الآن في وضع المحاكاة: الرسائل تُبنى وتُراجع ولا تُرسل فعلياً.', 'The integration is designed to be neutral to the ERP product. The page shows [[Integration readiness]] item by item, and it runs in simulation mode for now: messages are built and reviewed, not actually sent.'),
+        say: L('التكامل مصمم محايداً لنوع النظام. الصفحة تعرض [[Integration readiness]] بنداً بنداً، وهو الآن في وضع الاختبار: الرسائل تُبنى وتُراجع قبل تشغيل الربط الفعلي.', 'The integration is designed to be neutral to the ERP product. The page shows [[Integration readiness]] item by item, and it runs in test mode for now: messages are built and reviewed before the live link is switched on.'),
         do: [
           L('من القائمة افتح [[nav:ERP integration]].', 'From the menu open [[nav:ERP integration]].'),
         ],

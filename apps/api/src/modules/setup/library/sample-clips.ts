@@ -4,7 +4,7 @@
  * The sample plant has no cameras behind it, so its alerts and vision
  * inspections carry clips from this library: short scenes made with an AI
  * video generator, with the frames a vision edge draws (scripts/sample-clips
- * makes them), each marked as a generated sample in its own picture. They
+ * makes them). They
  * stand where a real plant has the footage its cameras send.
  *
  * Safe to run any number of times: a record that already has a clip keeps it,

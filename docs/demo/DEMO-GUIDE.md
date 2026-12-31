@@ -14,7 +14,9 @@ in the corner of every screen, in the menu and on its own screen
 named "Your smart assistant" and wore a spark, which read as the same thing as the chat
 assistant once that was added.
 
-Each has its own place on the screen. The assistant's button floats at the foot of the end
+Each has its own place on the screen. Pressed, the assistant's button opens the chat as a
+window over the screen, as the guide's card opens, and the person stays on their screen; the
+window's head opens the assistant's full screen. The assistant's button floats at the foot of the end
 side of every screen, where a chat is looked for, for every person who may ask. The guide's
 button stands in the top bar, and only while the guide is switched on in that browser: the
 compass, the step it is on and Next. It opens the card and folds it away. With the guide off,
