@@ -36,8 +36,13 @@ Keys while it is on: Alt+N next, Alt+B back, Alt+M fold.
 
 | Tour | What it holds | Size |
 | --- | --- | --- |
-| Focused tour | the eight questions asked after the first demonstration, in the order of the work: the work cycle from start to end, how work orders are scheduled, auto-scheduling, quality, reports and their export, video export, the AI centre | 9 parts, 38 steps, 56 minutes |
-| Complete tour | the whole system, from the plant map to shipping: the scenario of the first demonstration (version 1.3) with the same additions in their place | 16 parts, 93 steps, 120 minutes |
+| Focused tour | the eight questions asked after the first demonstration, in the order of the work: the work cycle from start to end, how work orders are scheduled, auto-scheduling, quality, reports and their export, video export, the AI centre and the AI chat assistant | 9 parts, 40 steps, 59 minutes |
+| Complete tour | the whole system, from the plant map to shipping: the scenario of the first demonstration (version 1.3) with the same additions in their place | 16 parts, 95 steps, 123 minutes |
+
+Both tours end their AI part with two steps on the AI chat assistant: asking a question in
+plain words, and what is sent to the model's provider and what stays in the plant. On a server
+without a key for the assistant those two steps open its page, which says it is not connected:
+skip them there, or connect it first (docs/deploy/HOSTINGER.md, "The AI chat assistant").
 
 A browser follows the focused tour unless it was told otherwise. The tour contents (the list
 button on the card) switch between the two: a step both tours hold is kept, so changing the
@@ -88,10 +93,13 @@ left approved.
 والإيقاف. المرشد يشرح ويشير فقط ولا ينفذ أي خطوة.
 
 - التشغيل في متصفحك فقط: أضف `?guide=on` بعد أي عنوان في المنصة.
-- جولتان: الجولة المركّزة (أسئلة العميل الثمانية: 9 أجزاء، 38 خطوة، 56 دقيقة) وهي التي يبدأ بها المتصفح،
-  والجولة الكاملة (النظام كله: 16 جزءا، 93 خطوة، 120 دقيقة). التبديل من قائمة محتوى الجولة في الكارت،
+- جولتان: الجولة المركّزة (أسئلة العميل الثمانية: 9 أجزاء، 40 خطوة، 59 دقيقة) وهي التي يبدأ بها المتصفح،
+  والجولة الكاملة (النظام كله: 16 جزءا، 95 خطوة، 123 دقيقة). التبديل من قائمة محتوى الجولة في الكارت،
   أو بالعنوان: `?guide=focus` للمركّزة و `?guide=full` للكاملة، وكل منهما يبدأ جولته من أولها.
 - التصغير: زر الناقص في الكارت. الإيقاف مع حفظ المكان: زر ×. الإيقاف التام: `?guide=off`.
 - مقفول افتراضياً: أي متصفح آخر لا يرى شيئاً، ولا يُحفظ شيء على السيرفر.
 - لو لكل حساب نافذة مستقلة، شغّله في كل نافذة: يبدأ من أول مشهد لذلك الحساب.
-- قبل العرض: `bash scripts/demo-check.sh` على السيرفر يقرأ فقط ويجيب READY أو NOT READY.
+- جزء الذكاء الاصطناعي في الجولتين ينتهي بخطوتين عن مساعد المحادثة الذكي: السؤال بالكلمات العادية، وما الذي يُرسل
+  إلى مزوّد النموذج وما الذي يبقى في المصنع. على سيرفر بلا مفتاح للمساعد تفتح الخطوتان صفحته وهي تقول إنه غير موصول:
+  تخطَّهما هناك أو وصّله أولا (docs/deploy/HOSTINGER.md، فقرة مساعد المحادثة الذكي).
+- قبل العرض: `bash scripts/demo-check.sh` على السيرفر يقرأ فقط ويجيب READY أو NOT READY. آخر سطوره تقول هل على السيرفر مفتاح للمساعد وهل أجاب من قبل.

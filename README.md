@@ -23,7 +23,8 @@ English and Arabic (full RTL) throughout.
 | Release | Data book (12 sections, printable), release with e-signature, public passport | `/databook/*`, `/passport/:token` |
 | Ship | Shipments, loading scan (only released panels), dispatch | `/dispatch/*` |
 | Safety and AI | Permits with signed approvals, LOTO by two people, camera alerts checked against permits, AI vision findings confirmed by a person | `/safety/*` |
-| Data | Records browser for all 170 tables (filters, create, edit, related records, history, Excel import and export), interactive data model and ERD | `/data/*` |
+| AI chat assistant | Questions typed in plain words, in Arabic or English, answered by a language model from readings of this system: in the asker's name and within their permissions, read-only, every answer naming the screens it was read from; conversations kept for their asker alone; off until the plant sets its own key, and the plant can switch it off | `/assistant/*` |
+| Data | Records browser for the 175 tables people may browse (filters, create, edit, related records, history, Excel import and export), interactive data model and ERD | `/data/*` |
 | Integration | Oracle outbox monitor, payload vs Oracle mapping, retry | `/integration/*` |
 | Administration | First-time setup of a real plant; one centre to control it: what the plant still needs before its first order, plant profile and working hours, people, process, quality setup, customers and items with guided add, edit and delete, sign-ins (first password, signature PIN, unlock, switch off), what each role may do, module switches; my account; notifications and their rules | `/setup`, `/plant/*`, `/users`, `/rbac`, `/notifications` |
 
@@ -37,7 +38,7 @@ One file, `tools/datamodel/model.py`, describes the whole model. `python3 tools/
 * the data dictionary in `docs/data-model/` (one page per domain),
 * the registry used by the API and by the web screens (`registry.generated.json`).
 
-17 domains, 170 tables and 113 value lists. The generated dictionary, [docs/data-model/README.md](docs/data-model/README.md), lists every domain with its tables, and the web app has an interactive ERD at **Data model** (`/data-model`).
+17 domains, 177 tables and 114 value lists. The generated dictionary, [docs/data-model/README.md](docs/data-model/README.md), lists every domain with its tables, and the web app has an interactive ERD at **Data model** (`/data-model`).
 
 ## Architecture
 
@@ -136,6 +137,15 @@ All demo users sign in with password `Swg360!demo`; the signature PIN is `1234`.
 11. Traceability backward and forward
 12. Engineering change through the data API, with audit
 13. Oracle outbox and the cockpit
+
+## The AI chat assistant
+
+The assistant (`/assistant`, menu "AI chat assistant") is the one part of the system that talks to a service outside the plant. A person asks in plain words; a language model answers from 17 read-only readings of this system (the plan, the forecast, quality, materials, safety, one order, one job and so on), each run as the person asking, so what their account may not see is not read for them. Every answer names the screens it was read from.
+
+- **Off by default.** Nothing is sent until the server holds `ASSISTANT_API_KEY` (the plant's own key at the model provider; `ASSISTANT_MODEL` defaults to `claude-opus-5-6`). Without a key the page says it is not connected and the rest of the system is unchanged. The plant's administrator can also switch it off in Administration → Modules, and the API then refuses every question.
+- **What leaves the plant:** the question and the conversation before it, the asker's role, the time at the plant, the path of the screen it was asked from, and the readings the model asked for. **What does not:** the asker's name, the plant's name, passwords and PINs, drawings and files, camera footage. The page says this before a question is typed ("What is sent").
+- **Records:** conversations are kept in the plant's database for their asker alone; the audit log records that a question was asked, the model, the readings and the token counts, never the question's words.
+- **Checks:** the unit tests, acceptance chapter 21 and the browser check `scripts/assistant-chat.mjs` run against a scripted stand-in for the model (`scripts/fake-model.mjs`), never against a provider: they prove the assistant's own rules (permissions, what is sent, what is kept, stopping, limits), not the quality of a model's answers. The first run against the real model is on a server with a key: [docs/deploy/HOSTINGER.md](docs/deploy/HOSTINGER.md), "The AI chat assistant".
 
 ## What is simulated in the demo
 

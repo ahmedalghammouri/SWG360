@@ -26,6 +26,7 @@
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -47,23 +48,23 @@ const GUIDE = '[data-demo-guide]';
 const CARD = '[data-demo-guide="card"]';
 const RING = '[data-demo-guide="ring"]';
 
-async function settle(page, ms = 600) {
+export async function settle(page, ms = 600) {
   try { await page.waitForLoadState('networkidle', { timeout: 15000 }); } catch { /* live pages keep polling */ }
   await page.waitForTimeout(ms);
 }
-async function shot(page, name) {
+export async function shot(page, name) {
   if (!SHOTS) return;
   mkdirSync(SHOTS, { recursive: true });
   await page.screenshot({ path: join(SHOTS, `${name}.png`) }).catch(() => undefined);
 }
-async function newContext(browser, { width = 1440, height = 900, lang = 'ar', mobile = false } = {}) {
+export async function newContext(browser, { width = 1440, height = 900, lang = 'ar', mobile = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height }, locale: 'en-GB', timezoneId: 'Asia/Riyadh', isMobile: mobile, hasTouch: mobile });
   await ctx.addCookies([{ name: 'locale', value: lang, url: WEB }]);
   // Map tiles and web fonts are not part of this check: answer at once instead of waiting on the network.
   await ctx.route((url) => !url.href.startsWith(WEB) && !/^(data|blob):/.test(url.href), (r) => r.abort());
   return ctx;
 }
-async function signIn(page, who) {
+export async function signIn(page, who) {
   if (!new URL(page.url()).pathname.startsWith('/login')) await page.goto(`${WEB}/login?factory=DMM`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('button[type="submit"]:not([disabled])', { timeout: 30000 });
   await page.fill('input[type="email"]', `${who}@swg360.demo`);
@@ -169,7 +170,7 @@ async function main() {
   await press(page, 'restart');
   const before = page.url();
   const focused = await walk(page);
-  check('Next walks all 38 steps of the focused tour to its closing', focused === 38 && (await stepLabel(page)) === '8-1', `${focused} steps, at ${await stepLabel(page)}`);
+  check('Next walks all 40 steps of the focused tour to its closing', focused === 40 && (await stepLabel(page)) === '8-1', `${focused} steps, at ${await stepLabel(page)}`);
   check('walking the steps does not move the page', page.url() === before, page.url().replace(WEB, ''));
   check('walking the steps sends no write to the API', writes.length === 0, writes.slice(0, 3).join(' ; '));
 
@@ -192,7 +193,7 @@ async function main() {
     check('and back again', (await stepLabel(page)) === '13-1' && (await tourName(page)) === 'full', `${await tourName(page)} ${await stepLabel(page)}`);
     await press(page, 'restart');
     const complete = await walk(page);
-    check('Next walks all 93 steps of the complete tour to its closing', complete === 93 && (await stepLabel(page)) === '15-1', `${complete} steps, at ${await stepLabel(page)}`);
+    check('Next walks all 95 steps of the complete tour to its closing', complete === 95 && (await stepLabel(page)) === '15-1', `${complete} steps, at ${await stepLabel(page)}`);
     check('the complete tour moves no page and sends no write either', page.url() === before && writes.length === 0, `${page.url().replace(WEB, '')} ${writes.slice(0, 3).join(' ; ')}`);
   }
 
@@ -391,4 +392,5 @@ async function main() {
   process.exit(failed ? 1 : 0);
 }
 
-main().catch((e) => { console.error(c.r('FAILED'), e); process.exit(1); });
+// run as a script; another browser check takes the helpers above (opening a browser as the checks do, signing in) by import
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main().catch((e) => { console.error(c.r('FAILED'), e); process.exit(1); });
