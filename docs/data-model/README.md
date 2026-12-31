@@ -1,6 +1,6 @@
 # SWG360 data model
 
-175 entities and 114 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
+177 entities and 114 enumerations in 17 domains, generated from `tools/datamodel/model.py`.
 PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (tenant key, ISA-95 site).
 
 | # | Domain | Entities | What it holds |
@@ -21,7 +21,7 @@ PostgreSQL 16 through Prisma. Every transactional table carries `factoryId` (ten
 | 14 | [14. Production preparation and material readiness](prep.md) | 6 | PRIF from the Master Planner, the production package review, material requests to the Steel and Material warehouses, the Short Material Report with replenishment and ETA, and material exchange between orders (PP-01..PP-11). |
 | 15 | [15. Copper and busbar shop](copper.md) | 6 | Copper work orders per item number, fabrication operations (CNC, cut, punch, bend, grind, tap, mill, finish), heat and batch traceability, outsourcing to the Steel Center, gate passes, scrap and chemical waste (CS-01..CS-24, UC-045..UC-060). |
 | 16 | [16. Machines, downtime and maintenance](equipment.md) | 3 | Production machines with ideal cycle time, downtime events (planned, unplanned, breakdown) and preventive maintenance used by OEE and the Copper KPIs. |
-| 17 | [17. KPIs and analytics](analytics.md) | 2 | The client KPI catalogue (definition, formula, target, owner, dashboard) and computed KPI snapshots per period. |
+| 17 | [17. KPIs and analytics](analytics.md) | 4 | The client KPI catalogue (definition, formula, target, owner, dashboard), computed KPI snapshots per period, and the conversations of the AI assistant. |
 
 ## Enumerations
 

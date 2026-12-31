@@ -305,10 +305,12 @@
    "key": "analytics",
    "title": "17. KPIs and analytics",
    "titleAr": "\u0645\u0624\u0634\u0631\u0627\u062a \u0627\u0644\u0623\u062f\u0627\u0621 \u0648\u0627\u0644\u062a\u062d\u0644\u064a\u0644\u0627\u062a",
-   "desc": "The client KPI catalogue (definition, formula, target, owner, dashboard) and computed KPI snapshots per period.",
+   "desc": "The client KPI catalogue (definition, formula, target, owner, dashboard), computed KPI snapshots per period, and the conversations of the AI assistant.",
    "models": [
     "KpiDefinition",
-    "KpiSnapshot"
+    "KpiSnapshot",
+    "AssistantConversation",
+    "AssistantTurn"
    ]
   }
  ],
@@ -18101,6 +18103,192 @@
      "optional": true,
      "unique": false,
      "doc": "ON_TARGET, OFF_TARGET, NO_DATA"
+    }
+   ],
+   "uniques": []
+  },
+  {
+   "name": "AssistantConversation",
+   "table": "assistant_conversations",
+   "domain": "analytics",
+   "doc": "A conversation of one person with the AI assistant, kept in the plant. Only that person reads it.",
+   "fields": [
+    {
+     "name": "factoryId",
+     "type": "String",
+     "ref": "Factory",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "userId",
+     "type": "String",
+     "ref": "User",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "title",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "language",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "model",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "the model that answered last"
+    },
+    {
+     "name": "bound",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "fingerprint of the instructions, the tools and the model the transcript was made with"
+    },
+    {
+     "name": "transcript",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "the conversation in the form the model takes it back: appended to, never rewritten"
+    },
+    {
+     "name": "turns",
+     "type": "Int",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "lastAt",
+     "type": "DateTime",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    }
+   ],
+   "uniques": []
+  },
+  {
+   "name": "AssistantTurn",
+   "table": "assistant_turns",
+   "domain": "analytics",
+   "doc": "One question to the AI assistant and its answer as the person saw them, with what the assistant read and what it cost.",
+   "fields": [
+    {
+     "name": "conversationId",
+     "type": "String",
+     "ref": "AssistantConversation",
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "question",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "answer",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "status",
+     "type": "String",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "DONE, STOPPED by the person, REFUSED by the model, CUT at the length limit, FAILED"
+    },
+    {
+     "name": "sources",
+     "type": "Json",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "the screens the answer was read from"
+    },
+    {
+     "name": "tools",
+     "type": "Json",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": "each reading: tool, what was asked of it, whether it answered, how long it took"
+    },
+    {
+     "name": "model",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "inputTokens",
+     "type": "Int",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "outputTokens",
+     "type": "Int",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "cachedTokens",
+     "type": "Int",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "ms",
+     "type": "Int",
+     "ref": null,
+     "optional": false,
+     "unique": false,
+     "doc": null
+    },
+    {
+     "name": "screen",
+     "type": "String",
+     "ref": null,
+     "optional": true,
+     "unique": false,
+     "doc": "the screen the question was asked from"
     }
    ],
    "uniques": []

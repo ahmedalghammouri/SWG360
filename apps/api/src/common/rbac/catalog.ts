@@ -30,6 +30,7 @@ export const PERMISSION_CATALOG: PermDef[] = [
   P('cockpit:read', 'View cockpit and KPIs', 'عرض لوحة القيادة والمؤشرات', 'Insight'),
   P('reports:read', 'View reports', 'عرض التقارير', 'Insight'),
   P('datamodel:read', 'View the data model', 'عرض نموذج البيانات', 'Insight'),
+  P('assistant:use', 'Ask the AI chat assistant', 'سؤال مساعد المحادثة الذكي', 'Insight', 'The assistant reads only what the person may read. The question and the figures it reads for the answer go to the AI model provider'),
 
   P('plant:read', 'View plant model', 'عرض نموذج المصنع', 'Plant'),
   P('plant:write', 'Edit factories, bays and stations', 'تعديل المصنع والعنابر والمحطات', 'Plant'),
@@ -100,7 +101,7 @@ export const PERMISSION_CATALOG: PermDef[] = [
 
 const ALL = PERMISSION_CATALOG.map((p) => p.key);
 const READS = ALL.filter((k) => k.endsWith(':read') && !k.startsWith('admin:') && k !== 'users:read');
-const BASE = ['platform:access', 'cockpit:read', 'reports:read', 'datamodel:read', 'notifications:read', 'plant:read'];
+const BASE = ['platform:access', 'cockpit:read', 'reports:read', 'datamodel:read', 'notifications:read', 'plant:read', 'assistant:use'];
 
 export const ROLE_MATRIX: Record<UserRole, string[]> = {
   SUPER_ADMIN: ALL,

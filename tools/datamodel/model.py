@@ -67,7 +67,7 @@ DOMAINS = [
     dict(key='equipment', title='16. Machines, downtime and maintenance', titleAr='الآلات والتوقفات والصيانة',
          desc='Production machines with ideal cycle time, downtime events (planned, unplanned, breakdown) and preventive maintenance used by OEE and the Copper KPIs.'),
     dict(key='analytics', title='17. KPIs and analytics', titleAr='مؤشرات الأداء والتحليلات',
-         desc='The client KPI catalogue (definition, formula, target, owner, dashboard) and computed KPI snapshots per period.'),
+         desc='The client KPI catalogue (definition, formula, target, owner, dashboard), computed KPI snapshots per period, and the conversations of the AI assistant.'),
 ]
 
 E = lambda name, domain, values, doc=None: dict(name=name, domain=domain, values=values.split(), doc=doc)
@@ -1012,4 +1012,18 @@ MODELS = [
         'factoryId ref Factory', 'kpiId ref KpiDefinition cascade', 'periodStart DateTime', 'periodEnd DateTime', 'value Float?', 'numerator Float?', 'denominator Float?',
         'status String? // ON_TARGET, OFF_TARGET, NO_DATA',
     ], ts=False, indexes=[['kpiId', 'periodStart']]),
+    # The AI assistant. A conversation belongs to the person who had it: these two tables are served only by the
+    # assistant's own routes, to that person, and are left out of the registry of the generic records API (private).
+    MD('AssistantConversation', 'assistant_conversations', 'analytics', 'A conversation of one person with the AI assistant, kept in the plant. Only that person reads it.', [
+        'factoryId ref Factory', 'userId ref User cascade', 'title String', 'language String =en', 'model String? // the model that answered last',
+        'bound String? // fingerprint of the instructions, the tools and the model the transcript was made with',
+        'transcript String ="[]" // the conversation in the form the model takes it back: appended to, never rewritten',
+        'turns Int =0', 'lastAt DateTime =now',
+    ], indexes=[['userId', 'lastAt']], private=True),
+    MD('AssistantTurn', 'assistant_turns', 'analytics', 'One question to the AI assistant and its answer as the person saw them, with what the assistant read and what it cost.', [
+        'conversationId ref AssistantConversation cascade', 'question String', 'answer String =""',
+        'status String =DONE // DONE, STOPPED by the person, REFUSED by the model, CUT at the length limit, FAILED',
+        'sources Json ="[]" // the screens the answer was read from', 'tools Json ="[]" // each reading: tool, what was asked of it, whether it answered, how long it took',
+        'model String?', 'inputTokens Int =0', 'outputTokens Int =0', 'cachedTokens Int =0', 'ms Int =0', 'screen String? // the screen the question was asked from',
+    ], ts=False, indexes=[['conversationId', 'createdAt']], private=True),
 ]

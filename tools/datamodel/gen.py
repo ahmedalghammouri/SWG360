@@ -273,7 +273,12 @@ def registry():
     reg = {'domains': [], 'enums': {k: v['values'] for k, v in ENUMS.items()}, 'models': {}}
     for d in M.DOMAINS:
         reg['domains'].append({k: d.get(k) for k in ('key', 'title', 'titleAr', 'desc')})
+    private = {m['name'] for m in MODELS.values() if m.get('private')}
     for m in MODELS.values():
+        # A private model belongs to one person and is served only by its own routes: the generic
+        # records API, the Excel exchange and the web's record browser never learn that it exists.
+        if m['name'] in private:
+            continue
         names = [f['name'] for f in m['parsed']]
         label = next((n for n in LABEL_PREF if n in names), 'id')
         fields = []
@@ -288,7 +293,7 @@ def registry():
             'created': m.get('created', True) if not m.get('ts', True) else True,
             'tenant': 'factoryId' in names, 'label': label, 'fields': fields,
             'uniques': m.get('uniques', []),
-            'back': [{'name': b['name'], 'model': b['model'], 'one': b['one']} for b in m['back']],
+            'back': [{'name': b['name'], 'model': b['model'], 'one': b['one']} for b in m['back'] if b['model'] not in private],
         }
     return reg
 
