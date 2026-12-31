@@ -89,7 +89,27 @@ async function main() {
   }
   await page.goto(`${WEB}/orders`, { waitUntil: 'domcontentloaded' }); await settle(page, 1200);
   const button = page.locator(id('button'));
-  check('the top bar of a screen offers the assistant', (await button.count()) === 1);
+  check('a screen offers the assistant', (await button.count()) === 1);
+  // It floats at the foot of the end side, where a chat is looked for. The top bar holds none of it.
+  const place = await button.evaluate((el) => {
+    const r = el.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
+    return { fixed: getComputedStyle(el).position === 'fixed', inBar: !!el.closest('header'), foot: Math.round(innerHeight - r.bottom), side: Math.round(rtl ? r.left : innerWidth - r.right) };
+  }).catch(() => null);
+  check('its button floats in the corner of the page, and the top bar holds none of it',
+    !!place && place.fixed && !place.inBar && place.foot >= 8 && place.foot <= 40 && place.side >= 8 && place.side <= 40, JSON.stringify(place));
+  // A list ends with its page numbers on that very side: scrolled to its end, the page keeps its last line clear of the button.
+  const clear = await page.evaluate((sel) => {
+    const main = document.querySelector('main'), el = document.querySelector(sel);
+    if (!main || !el) return null;
+    main.scrollTop = main.scrollHeight;
+    const b = el.getBoundingClientRect();
+    const under = [...main.querySelectorAll('button, a[href], input, select, [role="button"]')].filter((c) => {
+      const r = c.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+    }).map((c) => (c.getAttribute('aria-label') || c.textContent || c.tagName).trim().slice(0, 30));
+    return { scrolls: main.scrollHeight > main.clientHeight + 1, room: main.hasAttribute('data-launcher-room'), under };
+  }, id('button'));
+  check('scrolled to its end, a list keeps its page numbers clear of the button', !!clear && clear.scrolls && clear.room && clear.under.length === 0, JSON.stringify(clear));
   check('its button wears the assistant’s own mark and says what it opens', (await button.locator('svg.aim').count()) === 1 && ((await button.getAttribute('aria-label')) ?? '').length > 5, (await button.getAttribute('aria-label')) ?? '');
   // a laptop in a browser window: the welcome is taller than the room it has there
   await page.setViewportSize({ width: 1366, height: 650 });

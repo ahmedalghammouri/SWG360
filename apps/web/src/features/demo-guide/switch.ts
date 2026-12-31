@@ -10,6 +10,8 @@
  */
 export const GUIDE_KEY = 'swg360-demo-guide';
 export const GUIDE_EVENT = 'swg360-demo-guide-change';
+/** Id of the guide's place in the top bar (bar-slot.tsx). The guide draws its button there once it is on. */
+export const GUIDE_BAR_ID = 'swg360-guide-bar';
 
 export interface GuideState {
   on: boolean;

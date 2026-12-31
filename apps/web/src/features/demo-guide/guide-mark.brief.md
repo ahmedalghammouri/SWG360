@@ -9,10 +9,10 @@ Style:       Flat vector: a dark green disc with a soft radial light from the up
              four short tick marks, a two-part needle.
 Palette:     disc #1A7A52 to #0B5134 to #06301F, ring #F5B800, needle #FFC81F (leading half) and
              #FFFFFF at 92% (trailing half), ticks #FFFFFF at 55%, hub #0B5134
-Background:  transparent; it always stands on the guide's own dark green chip and header, which are the
-             same in the light and the dark theme
+Background:  transparent; it always stands on the guide's own dark green (its header, its chip and its
+             button in the top bar), which is the same in the light and the dark theme
 Output:      inline SVG (React component), viewBox 48 x 48
-Size:        34 px (the card's header), 36 px (the folded chip)
+Size:        34 px (the card's header), 36 px (the folded chip), 26 px (its button in the top bar)
 Variants:    1, shown rendered on both themes beside the assistant's mark
 ```
 

@@ -47,6 +47,11 @@ function check(title, pass, detail = '') {
 const GUIDE = '[data-demo-guide]';
 const CARD = '[data-demo-guide="card"]';
 const RING = '[data-demo-guide="ring"]';
+// the guide's own button in the top bar of a platform screen, and the floating chip a screen without a top bar keeps
+const BAR = '[data-demo-guide="bar"]';
+const CHIP = '[data-demo-guide="chip"]';
+// the place the top bar keeps for that button: there on every platform screen, empty while the guide is off
+const BAR_PLACE = '#swg360-guide-bar';
 
 export async function settle(page, ms = 600) {
   try { await page.waitForLoadState('networkidle', { timeout: 15000 }); } catch { /* live pages keep polling */ }
@@ -72,8 +77,8 @@ export async function signIn(page, who) {
   await page.click('button[type="submit"]');
   await page.waitForURL((u) => !u.pathname.startsWith('/login') && u.pathname !== '/', { timeout: 45000 });
 }
-const stepLabel = async (page) => (await page.locator(`${CARD}, [data-demo-guide="chip"]`).first().getAttribute('data-guide-step')) ?? '';
-const tourName = async (page) => (await page.locator(`${CARD}, [data-demo-guide="chip"]`).first().getAttribute('data-guide-tour')) ?? '';
+const stepLabel = async (page) => (await page.locator(`${CARD}, ${CHIP}, ${BAR}`).first().getAttribute('data-guide-step')) ?? '';
+const tourName = async (page) => (await page.locator(`${CARD}, ${CHIP}, ${BAR}`).first().getAttribute('data-guide-tour')) ?? '';
 /** Press Next until the tour ends; returns the number of steps seen. */
 async function walk(page) {
   let steps = 1;
@@ -128,6 +133,8 @@ async function main() {
     check('sign-in on a wide screen lands on the digital twin', new URL(page.url()).pathname === '/twin', new URL(page.url()).pathname);
     await page.goto(`${WEB}/cockpit`, { waitUntil: 'domcontentloaded' }); await settle(page, 1200);
     check('a platform page draws no guide', (await page.locator(GUIDE).count()) === 0);
+    const place = await page.locator(BAR_PLACE).evaluate((el) => ({ inBar: !!el.closest('header'), empty: el.childElementCount === 0, width: Math.round(el.getBoundingClientRect().width) })).catch(() => null);
+    check('its place in the top bar is empty and takes no room', !!place && place.inBar && place.empty && place.width === 0, JSON.stringify(place));
     check('nothing is stored in the browser for it', (await stored(page)) === null);
     await ctx.close();
   }
@@ -155,6 +162,12 @@ async function main() {
   check('the guide names itself a tour guide and wears its own mark, not the chat assistant’s',
     named === 'مرشد الجولة' && (await page.locator(`${CARD} svg.tgm`).count()) === 1 && (await page.locator(`${GUIDE} svg.aim`).count()) === 0, named);
   await shot(page, '01-map-guide-on');
+  // The plant map has no top bar, so the folded guide stays on the page as a small floating chip.
+  await press(page, 'fold');
+  check('on the plant map, which has no top bar, the folded guide is a floating chip', (await page.locator(CARD).count()) === 0 && (await page.locator(CHIP).count()) === 1 && (await page.locator(BAR).count()) === 0);
+  // The chip floats without a rest, so the press is made where it is at that moment, without waiting for it to hold still.
+  await act(page, 'unfold').click({ force: true });
+  check('and the chip opens the card again', (await page.locator(CARD).count()) === 1 && (await page.locator(CHIP).count()) === 0);
   await press(page, 'next');
   check('Next moves to step 0-2', (await stepLabel(page)) === '0-2', await stepLabel(page));
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -175,6 +188,15 @@ async function main() {
   console.log(c.b('\nPointing and explaining'));
   await page.goto(`${WEB}/cycle`, { waitUntil: 'domcontentloaded' });
   await page.waitForSelector(CARD, { timeout: 20000 });
+  // On a platform screen the guide's own button stands in the top bar, with its name, its mark and its step.
+  await page.waitForSelector(`header ${BAR}`, { timeout: 8000 }).catch(() => undefined);
+  const inBar = page.locator(`header ${BAR_PLACE} ${BAR}`);
+  const barName = ((await inBar.locator('[data-guide="name"]').textContent().catch(() => '')) ?? '').trim();
+  // signed in, the screen follows the account's own language, so the name is read in whichever it is
+  const guideName = (await page.evaluate(() => document.documentElement.lang)) === 'ar' ? 'مرشد الجولة' : 'Tour guide';
+  check('on a platform screen the guide’s button stands in the top bar, with its own name and mark',
+    (await inBar.count()) === 1 && barName === guideName && (await inBar.locator('svg.tgm').count()) === 1 && (await inBar.locator('svg.aim').count()) === 0, barName);
+  check('the button shows the step the card is on', (await inBar.getAttribute('data-guide-step')) === (await page.locator(CARD).getAttribute('data-guide-step')), (await inBar.getAttribute('data-guide-step')) ?? '');
   await press(page, 'scenes');
   await page.locator(`${CARD} [data-guide-scene="1"]`).click();
   await page.waitForSelector(RING, { timeout: 8000 }).catch(() => undefined);
@@ -269,9 +291,14 @@ async function main() {
   // ── 6. fold, end, off ────────────────────────────────────────────────────────────────
   console.log(c.b('\nFold, end, and off again'));
   await press(page, 'fold');
-  check('folded, only a small chip is left', (await page.locator(CARD).count()) === 0 && (await page.locator('[data-demo-guide="chip"]').count()) === 1);
-  await press(page, 'unfold');
-  check('the chip opens the card again', (await page.locator(CARD).count()) === 1);
+  check('folded, only its button in the top bar is left: no card and no chip over the page',
+    (await page.locator(CARD).count()) === 0 && (await page.locator(CHIP).count()) === 0 && (await page.locator(`header ${BAR}`).count()) === 1 && (await stored(page))?.min === true);
+  check('the button says the card is folded', (await act(page, 'bar-toggle').getAttribute('aria-expanded')) === 'false');
+  await press(page, 'bar-toggle');
+  check('the button in the top bar opens the card again', (await page.locator(CARD).count()) === 1 && (await act(page, 'bar-toggle').getAttribute('aria-expanded')) === 'true');
+  await press(page, 'bar-toggle');
+  check('and folds it', (await page.locator(CARD).count()) === 0 && (await page.locator(CHIP).count()) === 0);
+  await press(page, 'bar-toggle');
   await press(page, 'end');
   await page.waitForTimeout(300);
   check('End removes the guide from the screen', (await page.locator(GUIDE).count()) === 0);
@@ -305,6 +332,11 @@ async function main() {
     check('in English the card is drawn left to right', (await p2.locator(CARD).getAttribute('dir')) === 'ltr');
     check('and quotes the menu entry in English', (await p2.locator(CARD).innerText()).includes('“Production schedule”'));
     await shot(p2, '04-planner-english');
+    // Next in the top bar moves the tour on from a folded guide, and opens the card on the new step.
+    await press(p2, 'fold');
+    await press(p2, 'bar-next');
+    check('Next in the top bar moves to the next step and opens the card on it', (await p2.locator(CARD).count()) === 1 && (await stepLabel(p2)) === '2-2', await stepLabel(p2).catch(() => '?'));
+    check('in English the button in the top bar is named Tour guide', ((await p2.locator(`${BAR} [data-guide="name"]`).textContent().catch(() => '')) ?? '').trim() === 'Tour guide');
     await p2.goto(`${WEB}/orders?guide=full`, { waitUntil: 'domcontentloaded' });
     await p2.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
     await p2.waitForTimeout(400);
@@ -393,6 +425,8 @@ async function main() {
     await p3.waitForSelector(CARD, { timeout: 20000 }).catch(() => undefined);
     check('on the operator tablet the guide follows the complete tour, at the tablet steps', (await stepLabel(p3)) === '5-4' && (await tourName(p3)) === 'full', `${await tourName(p3).catch(() => '?')} ${await stepLabel(p3).catch(() => '?')}`);
     await shot(p3, '05-tablet');
+    await press(p3, 'fold');
+    check('the tablet has no top bar: folded, the guide is a floating chip there', (await p3.locator(CHIP).count()) === 1 && (await p3.locator(BAR).count()) === 0);
     await c3.close();
 
     const c4 = await newContext(browser, { width: 390, height: 800, mobile: true });

@@ -5,8 +5,8 @@
  * bubble, with the brand's amber node on its antenna. One shape, drawn twice:
  *
  *  - AssistantMark is the coloured mark, and it moves. It stands where the
- *    assistant itself is: its button in the top bar, the head of its screen,
- *    beside what it writes.
+ *    assistant itself is: its button that floats in the corner of every
+ *    screen, the head of its own screen, beside what it writes.
  *  - AssistantGlyph is the same shape in the language of the menu's icon set
  *    (24 grid, stroke 2, round ends, the colour of the text around it), for
  *    the places that list the assistant among other screens.
@@ -24,7 +24,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * still: no motion (a finished answer).
- * calm:  it blinks, and sends a signal now and then (the top bar, all day long).
+ * calm:  it blinks, and sends a signal now and then (its floating button, all day long).
  * live:  it blinks and signals (the head of its own screen).
  * busy:  it reads: the eyes go from side to side and the signal quickens.
  * off:   asleep and grey (the assistant is not connected).

@@ -8,10 +8,18 @@ and close. It draws a ring around the menu entry or the button the step is about
 It is not the AI chat assistant, and the screen keeps the two apart. The guide shows a tour
 that was written beforehand and answers nothing; its mark is a compass on dark green, and
 nothing in its card calls it an assistant. The AI chat assistant answers questions from the
-plant's figures; its mark is a bot's face in a green speech bubble, in the top bar, in the
-menu and on its own screen (`apps/web/src/components/assistant/mark.tsx`). Until the end of
-December 2026 the guide was named "Your smart assistant" and wore a spark, which read as the
-same thing as the chat assistant once that was added.
+plant's figures; its mark is a bot's face in a green speech bubble, on a button that floats
+in the corner of every screen, in the menu and on its own screen
+(`apps/web/src/components/assistant/mark.tsx`). Until the end of December 2026 the guide was
+named "Your smart assistant" and wore a spark, which read as the same thing as the chat
+assistant once that was added.
+
+Each has its own place on the screen. The assistant's button floats at the foot of the end
+side of every screen, where a chat is looked for, for every person who may ask. The guide's
+button stands in the top bar, and only while the guide is switched on in that browser: the
+compass, the step it is on and Next. It opens the card and folds it away. With the guide off,
+the top bar holds nothing of it. A screen that has no top bar (the plant map, the sign-in
+pages, the operator tablet) keeps the folded guide on the page as a small floating chip.
 
 The client may read it, so every text explains the system, short and to the point; none of it
 is a script for a presenter. The card is dragged by its header (the place is kept; the side
@@ -30,7 +38,8 @@ The guide is **off by default** and is switched on per browser:
 | switch it on in this browser | add `?guide=on` after any address of the platform, for example `https://<your-domain>/?guide=on` |
 | start the focused tour from its beginning | add `?guide=focus` after any address |
 | start the complete tour from its beginning | add `?guide=full` after any address |
-| fold it to a small chip | the minus button on the card (Alt+M) |
+| fold it away | the minus button on the card, or the guide's button in the top bar (Alt+M); only that button is left, and on a screen without a top bar a small chip |
+| open it again | the guide's button in the top bar, or the chip (Alt+M) |
 | switch it off, keeping the place | the × button on the card; `?guide=on` brings it back at the same step |
 | switch it off and forget it | add `?guide=off` after any address |
 
@@ -38,7 +47,9 @@ Nothing is stored on the server. Another browser, another profile, a private win
 another device does not see the guide unless it is switched on there too. With the guide off
 the platform loads only the few lines that read this switch.
 
-Keys while it is on: Alt+N next, Alt+B back, Alt+M fold.
+Keys while it is on: Alt+N next, Alt+B back, Alt+M fold and open. While a window of the page
+is open, the top bar lies under it, so the keys are the way to open a folded guide then; the
+open card itself stays above the window and takes presses as before.
 
 ## Two tours
 
