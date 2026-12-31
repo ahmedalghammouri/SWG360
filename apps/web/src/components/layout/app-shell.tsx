@@ -6,6 +6,7 @@ import { Loader2 } from 'lucide-react';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 import { QuickDock } from './quick-dock';
+import { AssistantLauncher } from './assistant-launcher';
 import { usePathname } from 'next/navigation';
 import { useSidebarStore } from '@/store/ui-store';
 import { useIsNarrow } from '@/hooks/use-media-query';
@@ -42,6 +43,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       {/* The Quick Action dock, on every page */}
       {mounted && <QuickDock />}
+      {/* The AI chat assistant's button, floating in the corner while the assistant is connected */}
+      {mounted && <AssistantLauncher />}
     </div>
   );
 }

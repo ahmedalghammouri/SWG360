@@ -16,8 +16,16 @@
  * Its place in the tour is kept in this browser, so it survives signing out
  * and in again as the tour moves from one account to the next. The card can be
  * dragged by its header, and its place is kept too.
+ *
+ * On the platform's screens the guide's button stands in the top bar, in the
+ * place the bar keeps for it (bar-slot.tsx): the compass, the step and Next
+ * (on a phone the compass alone, so that the bar still fits its screen).
+ * It opens and folds the card, and it is there only while the guide is on.
+ * Where a screen has no top bar (the plant map, the sign-in pages, the
+ * tablet) the folded guide is a small floating chip instead.
  */
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import {
@@ -31,7 +39,7 @@ import { usePlantSettings } from '@/lib/plant';
 import { useAuthStore } from '@/store/auth-store';
 
 import { ACCOUNTS, TOURS, accountOf, firstStepOfAccount, indexOfStep, partsOf, tourFor, type FlatStep, type L, type TourId } from './scenario';
-import { GUIDE_EVENT, GUIDE_KEY, readGuide, writeGuide, type GuideState } from './switch';
+import { GUIDE_BAR_ID, GUIDE_EVENT, GUIDE_KEY, readGuide, writeGuide, type GuideState } from './switch';
 import { findFirst } from './pointer';
 
 type Lang = 'ar' | 'en';
@@ -135,13 +143,14 @@ const MOTION = `
 .swgai-card { animation: swgai-in .3s cubic-bezier(.2, .8, .2, 1) both; }
 .swgai-step { animation: swgai-step .28s ease-out both; }
 .swgai-chip { animation: swgai-in .28s ease-out both, swgai-float 3.2s ease-in-out .4s infinite; }
+.swgai-bar { animation: swgai-step .28s ease-out both; }
 .swgai-head { background: linear-gradient(110deg, #0B5134 0%, #0f6a45 45%, #0B5134 100%); }
 .swgai-name { background: linear-gradient(90deg, #fff 0%, #fff 40%, #FFD75E 50%, #fff 60%, #fff 100%); background-size: 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: swgai-sheen 5s linear infinite; }
 .swgai-drag { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .swgai-dragging, .swgai-dragging .swgai-drag { cursor: grabbing; }
 .swgai-dragging { animation: none !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
-  .tgm-needle, .tgm-halo, .swgai-card, .swgai-step, .swgai-chip, .swgai-name { animation: none !important; }
+  .tgm-needle, .tgm-halo, .swgai-card, .swgai-step, .swgai-chip, .swgai-bar, .swgai-name { animation: none !important; }
   .swgai-name { color: #fff; background: none; }
 }
 `;
@@ -256,6 +265,17 @@ export function GuidePanel() {
   }, []);
   const update = useCallback((patch: Partial<GuideState>) => setSt(writeGuide(patch)), []);
 
+  // The place the top bar keeps for the guide's button, when this screen has a top bar. The bar says
+  // when its place arrives and leaves; a move to another screen is looked at as well.
+  const [bar, setBar] = useState<HTMLElement | null>(() => (typeof document === 'undefined' ? null : document.getElementById(GUIDE_BAR_ID)));
+  useEffect(() => {
+    const look = () => { const el = document.getElementById(GUIDE_BAR_ID); setBar(el && el.isConnected ? el : null); };
+    look();
+    const later = window.setTimeout(look, 0);
+    window.addEventListener(GUIDE_EVENT, look);
+    return () => { window.clearTimeout(later); window.removeEventListener(GUIDE_EVENT, look); };
+  }, [pathname]);
+
   // The tour this browser follows: the one it chose, else the focused one, unless only the complete
   // tour holds its step or its account. Once known it is kept, so it never changes by itself.
   const tour = useMemo(() => tourFor(st.tour, st.step, login), [st.tour, st.step, login]);
@@ -323,7 +343,7 @@ export function GuidePanel() {
     return () => window.removeEventListener('resize', again);
   }, []);
   const shown = st.on && !(authed && plant.data && plant.data.demo === false);
-  useDrag(card, '[data-guide-act="drag"]', !!st.min, (pos) => update({ pos }), () => update({ pos: undefined }), `${shown}-${!!st.min}`);
+  useDrag(card, '[data-guide-act="drag"]', !!st.min, (pos) => update({ pos }), () => update({ pos: undefined }), `${shown}-${!!st.min}-${!!bar}`);
 
   // The demo guide belongs to the demo plant: on a real plant it never shows.
   if (authed && plant.data && plant.data.demo === false) return null;
@@ -353,6 +373,28 @@ export function GuidePanel() {
   const cardAt = at ? { x: clamp(at.x, 8, vw - cardW - 8), y: clamp(at.y, 8, vh - 308) } : null;
   const chipAt = at ? { x: clamp(at.x, 8, vw - 240), y: clamp(at.y, 8, vh - 64) } : null;
 
+  // The guide's button in the top bar: it opens and folds the card and moves to the next step.
+  const inBar = bar ? createPortal(
+    <div data-demo-guide="bar" data-guide-step={cur.label} data-guide-tour={tour.id} dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      className="swgai-bar flex h-[26px] shrink-0 items-center gap-0.5 rounded-full bg-brand-800 text-white shadow-sm sm:h-8 sm:border sm:border-white/10 sm:p-[3px] print:hidden">
+      <button type="button" data-guide-act="bar-toggle" aria-expanded={!st.min} onClick={() => update({ min: !st.min })}
+        title={`${st.min ? t.unfold : t.fold} (Alt+M)`} aria-label={`${t.guide} ${cur.label}`}
+        className={cn('flex h-[26px] items-center gap-1.5 rounded-full text-xs font-semibold hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400 sm:pe-1.5', !st.min && 'bg-white/10')}>
+        <GuideMark size={26} step={cur.step.id} />
+        <span className="swgai-name hidden whitespace-nowrap xl:inline" data-guide="name">{t.guide}</span>
+        <span className="hidden rounded-full bg-white/15 px-1.5 py-0.5 tabular-nums sm:inline" dir="ltr">{cur.label}</span>
+      </button>
+      <button type="button" data-guide-act="bar-next" onClick={() => go(index + 1)} disabled={last} title={`${t.next} (Alt+N)`} aria-label={t.next}
+        className="hidden h-[26px] w-[26px] items-center justify-center rounded-full bg-accent-500 text-brand-900 hover:bg-accent-400 disabled:opacity-40 sm:flex">
+        <Fwd className="h-3.5 w-3.5" />
+      </button>
+    </div>,
+    bar,
+  ) : null;
+
+  // Folded on a screen with a top bar: the button in the bar is all that is left.
+  if (st.min && inBar) return <><style>{MOTION}</style>{inBar}</>;
+
   if (st.min) {
     return (
       <>
@@ -378,6 +420,7 @@ export function GuidePanel() {
   return (
     <>
       <style>{MOTION}</style>
+      {inBar}
       {here && <Ring pointers={cur.step.point} />}
       <div
         data-demo-guide="card" data-guide-step={cur.label} data-guide-tour={tour.id} ref={card} role="complementary" aria-label={t.guide} dir={lang === 'ar' ? 'rtl' : 'ltr'}

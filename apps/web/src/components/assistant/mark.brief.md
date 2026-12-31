@@ -14,7 +14,7 @@ Palette:     head #1F8A5C to #0B5134 (brand green), antenna #126C48, node #F5B80
 Background:  transparent
 Output:      inline SVG (React component), viewBox 48 x 48; a second drawing of the same shape as a line
              icon on a 24 grid, stroke 2, round caps and joins, currentColor (the menu's icon set's language)
-Size:        22 px (top bar), 30 px (beside an answer), 60 to 64 px (head of its screen); the line icon at 16 to 20 px
+Size:        34 px (its floating button), 30 px (beside an answer), 60 to 64 px (head of its screen); the line icon at 16 to 20 px
 Variants:    3 shapes drawn (A bubble with a face, B robot head, C bubble with a spark), each on the light
              and the dark theme beside the real neighbours of the top bar and the menu
 ```
@@ -24,11 +24,12 @@ Variants:    3 shapes drawn (A bubble with a face, B robot head, C bubble with a
 | State | Where | What moves |
 |---|---|---|
 | `still` | a finished answer | nothing |
-| `calm` | the top bar's button | a blink every 7 s, one signal ring from the node every 10 s |
+| `calm` | its floating button | a blink every 7 s, one signal ring from the node every 10 s |
 | `live` | the head of the assistant's screen | a blink every 6 s, a signal ring every 2.8 s, the node glows; the mark floats |
 | `busy` | beside an answer being written | the eyes go from side to side, the signal quickens |
 | `off` | the assistant is not connected | nothing: grey, eyes closed |
-| hover or keyboard focus on its button | top bar, head of the screen | a small tilt and glad eyes |
+| hover or keyboard focus on its button | its floating button, head of the screen | a small tilt and glad eyes |
+| the floating button itself | the foot of the end side of every screen | it rises into place once, floats 4 px up and down every 3.6 s as the guide's chip does, an amber ring leaves its face every 8 s, and pointed at it holds still and opens out to say "Ask the assistant" |
 
 `prefers-reduced-motion: reduce` stops all of it.
 

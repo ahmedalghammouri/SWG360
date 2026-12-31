@@ -48,7 +48,7 @@ import { useSidebarStore } from '@/store/ui-store';
 import { useIsNarrow } from '@/hooks/use-media-query';
 import { NotificationBell } from './notification-bell';
 import { InboxButton } from './inbox-button';
-import { AssistantButton } from './assistant-button';
+import { GuideBarSlot } from '@/features/demo-guide/bar-slot';
 
 const breadcrumbLabels: Record<string, string> = {
   inbox: 'Waiting for me', jobs: 'Job journey', cycle: 'Work cycle',
@@ -285,8 +285,8 @@ export function Topbar() {
         {/* Theme */}
         <ThemeSwitcher />
 
-        {/* The AI chat assistant, when it is connected */}
-        <AssistantButton />
+        {/* The tour guide's button, only while the guide is switched on in this browser */}
+        <GuideBarSlot />
 
         {/* What waits for me */}
         <InboxButton />

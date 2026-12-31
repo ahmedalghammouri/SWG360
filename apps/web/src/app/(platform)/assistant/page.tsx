@@ -37,7 +37,7 @@ export default function AssistantPage() {
   const refusal = useRefusal();
   const qc = useQueryClient();
   const user = useAuthStore((s) => s.user);
-  // the screen the person came from, when they opened the assistant from its button in the top bar
+  // the screen the person came from, when they opened the assistant from its floating button
   const from = screenPath(useSearchParams().get('from'));
 
   const chat = useAssistantChat(user?.id);

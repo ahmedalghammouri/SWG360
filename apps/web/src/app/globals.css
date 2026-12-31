@@ -207,8 +207,65 @@
 .aim-host:hover .aim:not(.aim-off):not(.aim-busy) .aim-glad,
 .aim-host:focus-visible .aim:not(.aim-off):not(.aim-busy) .aim-glad { opacity: 1; }
 
+/* The assistant's button floats in the corner of every screen (components/layout/assistant-launcher.tsx):
+   it rises into place, floats, a ring leaves its face now and then, and it opens out to say what it is for. */
+@keyframes aim-launch-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.92); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes aim-halo {
+  0% { transform: scale(1); opacity: 0.55; }
+  22%, 100% { transform: scale(1.5); opacity: 0; }
+}
+/* The button drawn inside the link floats a little, as the tour guide's chip does, and rests while it is
+   pointed at. The link itself, the place to press, holds still. */
+@keyframes aim-launch-float {
+  0%, 100% { translate: 0 0; }
+  50% { translate: 0 -4px; }
+}
+.aim-launcher { animation: aim-launch-in 0.36s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.aim-launcher-body { animation: aim-launch-float 3.6s ease-in-out 0.5s infinite; }
+.aim-launcher:hover .aim-launcher-body, .aim-launcher:focus-visible .aim-launcher-body { animation-play-state: paused; }
+.aim-launcher-face { position: relative; }
+.aim-launcher-face::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid #f5b800;
+  opacity: 0;
+  pointer-events: none;
+  animation: aim-halo 8s ease-out 1.5s infinite;
+}
+.aim-launcher-label {
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  transition: max-width 0.28s ease, opacity 0.2s ease, padding 0.28s ease;
+}
+.aim-launcher:hover .aim-launcher-label,
+.aim-launcher:focus-visible .aim-launcher-label {
+  max-width: 16rem;
+  opacity: 1;
+  padding-inline: 0.8rem 0.55rem;
+}
+
+/* Room after the last line of a page that scrolls, so that line (the page numbers of a list) can be
+   brought clear of the floating button: the button's height and its distance from the foot, and a gap. */
+main[data-launcher-room]::after {
+  content: '';
+  display: block;
+  height: 4.75rem;
+}
+@media print {
+  main[data-launcher-room]::after { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .aim, .aim * { animation: none !important; transition: none !important; }
+  .aim-launcher, .aim-launcher-body, .aim-launcher-face::after { animation: none !important; }
+  .aim-launcher-label { transition: none !important; }
 }
 
 /* ============================================
