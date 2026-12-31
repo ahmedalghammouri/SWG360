@@ -16,6 +16,10 @@
  *
  * Usage: node scripts/acceptance.mjs [baseUrl]   (default http://localhost:3001/api/v1)
  * Needs the demo seed (pnpm db:seed) with the first-boot demo flow done.
+ * Chapter 21 (the AI chat assistant) needs the API started against the stand-in model of the checks:
+ *   ASSISTANT_API_KEY=stand-in-not-a-real-key ASSISTANT_BASE_URL=http://127.0.0.1:4010 ASSISTANT_PER_MINUTE=1000 ASSISTANT_PER_HOUR=10000
+ * The run starts the stand-in itself when nothing listens there (scripts/fake-model.mjs). An API that talks to a real
+ * provider is never asked anything by this run: the chapter stops at its first check.
  * Optional: SWG_PG=<postgres url> lets the run shift a few timestamps into the past
  * (a downtime 40 min old, an andon call 20 min old, an operation over its standard)
  * so that the time-based alerts can be proven without waiting. Those fixtures are
@@ -26,6 +30,8 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { STAND_IN_KEY, startStandIn } from './fake-model.mjs';
 
 const BASE = process.argv[2] ?? process.env.SWG_API ?? 'http://localhost:3001/api/v1';
 const PASSWORD = process.env.SEED_PASSWORD ?? 'Swg360!demo';
@@ -110,6 +116,7 @@ const P = {
   op1: as('operator1'), op2: as('operator2'), op3: as('operator3'), op4: as('operator4'), op5: as('operator5'),
   qc: as('qc.inspector'), qs: as('quality.supervisor'), qe: as('quality.engineer'), qm: as('quality.manager'), te: as('test.engineer'),
   hse: as('hse.officer'), log: as('logistics'), mgmt: as('management'), viewer: as('viewer'), design: as('design.engineer'), planner: as('planner'),
+  plantMgr: as('plant.manager'),
 };
 
 async function rows(resource, where = {}) {
@@ -2331,6 +2338,232 @@ async function secondDemo() {
   await P.hse.post(`/safety/alerts/${al.id}/action`, { action: 'false_positive', note: 'Acceptance run: simulated camera event' });
 }
 
+// ═════════════════════════════════════════════════════════════ 21. The AI chat assistant
+/**
+ * The assistant is checked against a stand-in for the AI model (scripts/fake-model.mjs): no key, no cost and
+ * nothing that leaves the machine. The stand-in answers from a script and quotes figures out of the readings it
+ * was handed, so each answer can be held against what the plant's own routes say at that moment. What this
+ * proves is everything around the model: who may ask, what is read and in whose name, what is sent and what
+ * is kept. How well a real model answers is seen on a server with a real key.
+ */
+const STAND_IN = (process.env.SWG_STAND_IN ?? 'http://127.0.0.1:4010').replace(/\/$/, '');
+
+/** One question to the assistant, read as the browser reads it: the events of the answer in the order they came. */
+async function askAssistant(person, body, { stopAfterText = 0 } = {}) {
+  const ctl = new AbortController();
+  const res = await fetch(BASE + '/assistant/chat', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${await login(person.who)}` }, body: JSON.stringify(body), signal: ctl.signal,
+  });
+  if (!res.ok || !String(res.headers.get('content-type') ?? '').includes('text/event-stream')) {
+    const text = await res.text();
+    let j = {}; try { j = JSON.parse(text); } catch { /* not JSON */ }
+    return { status: res.status, refused: j?.i18n?.key ?? j?.message ?? text.slice(0, 200), events: [], kinds: [], text: '', readings: [], read: [], sources: [] };
+  }
+  const events = [];
+  let buf = '', texts = 0, stopped = false;
+  const dec = new TextDecoder();
+  try {
+    for await (const chunk of res.body) {
+      buf += dec.decode(chunk, { stream: true });
+      for (let at = buf.indexOf('\n\n'); at >= 0; at = buf.indexOf('\n\n')) {
+        const line = buf.slice(0, at).split('\n').find((l) => l.startsWith('data: '));
+        buf = buf.slice(at + 2);
+        if (!line) continue;   // a heartbeat
+        const e = JSON.parse(line.slice(6));
+        events.push(e);
+        if (e.type === 'text' && stopAfterText && ++texts >= stopAfterText && !stopped) { stopped = true; ctl.abort(); }
+      }
+    }
+  } catch (e) { if (!stopped) throw e; }
+  const of = (type) => events.filter((e) => e.type === type);
+  return {
+    status: res.status, events, kinds: events.map((e) => e.type), text: of('text').map((e) => e.delta).join(''), stopped,
+    start: of('start')[0], done: of('done')[0], readings: of('reading'), read: of('read'), sources: of('sources')[0]?.sources ?? [],
+    conversationId: of('start')[0]?.conversationId ?? null,
+  };
+}
+
+async function assistant() {
+  const ID = ['D2-ASSIST', 'D2-AI'];
+  const boss = P.plantMgr;
+  const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  const said = (a) => (a.status !== 200 ? `${a.status} ${a.refused ?? ''}` : `${a.done?.status ?? 'no end'}: ${a.text.slice(0, 110)}`);
+
+  // the stand-in that already listens, or one started here
+  const listens = async () => { try { return (await fetch(`${STAND_IN}/__requests`)).ok; } catch { return false; } };
+  if (!(await listens())) await startStandIn(Number(new URL(STAND_IN).port || 80));
+  const sent = async () => (await fetch(`${STAND_IN}/__requests`)).json();
+  const lastSent = async () => (await fetch(`${STAND_IN}/__last`)).json();
+  const forget = () => fetch(`${STAND_IN}/__requests`, { method: 'DELETE' });
+  /** The readings a request handed to the model, and the question as the model got it. */
+  const handed = (body) => (body?.messages ?? []).flatMap((m) => (Array.isArray(m.content) ? m.content.filter((b) => b.type === 'tool_result') : []));
+  const stamps = (body) => (body?.messages ?? []).filter((m) => m.role === 'user' && typeof m.content === 'string').map((m) => m.content);
+  const json = (r) => { try { return JSON.parse(typeof r?.content === 'string' ? r.content : JSON.stringify(r?.content)); } catch { return null; } };
+
+  const st = await boss.get('/assistant/status');
+  const s = st.data ?? {};
+  const onStandIn = st.ok && s.connected === true && s.via === new URL(STAND_IN).host;
+  t([...ID, 'SOR-17'], 'The assistant of this run talks to the stand-in model of the checks: no key is needed and nothing goes to a provider', onStandIn,
+    !st.ok ? msg(st) : onStandIn ? `connected through ${s.via}, model name ${s.model}, ${s.readings?.length} readings on offer, ${s.limits?.perMinute} questions a minute for one person`
+      : `connected: ${s.connected}, through ${s.via ?? 'the provider itself'}. Start the API with ASSISTANT_API_KEY=${STAND_IN_KEY} ASSISTANT_BASE_URL=${STAND_IN}`);
+  if (!onStandIn) return;   // a check never asks a real provider
+
+  // ── who may ask
+  await forget();
+  const opStatus = await P.op1.get('/assistant/status');
+  const opAsk = await askAssistant(P.op1, { question: 'Give me an overview' });
+  const empty = await askAssistant(boss, { question: '   ' });
+  const long = await askAssistant(boss, { question: 'x'.repeat((s.limits?.questionChars ?? 2000) + 1) });
+  t([...ID, 'SOR-17', 'SOR-9'], 'Asking needs its own permission, which an operator account does not hold; an empty or overlong question is refused; none of them reaches the model',
+    forbidden(opStatus) && opAsk.status === 403 && empty.status === 400 && long.status === 400 && (await sent()).length === 0,
+    `operator: status ${opStatus.status}, question ${opAsk.status}; empty ${empty.status} "${empty.refused}"; overlong ${long.status}; requests to the model ${(await sent()).length}`);
+
+  // ── a question, answered from the plan as the plan stands
+  const me = must(await boss.get('/auth/me'), 'me');
+  const who = me.user ?? me;
+  const plantInfo = must(await boss.get('/plant/settings'), 'plant settings');
+  const plan = must(await boss.get('/schedule'), 'plan');
+  const lateNos = plan.orders.filter((o) => o.late).map((o) => o.orderNo);
+  await forget();
+  const Q1 = 'Which orders are late in the plan?';
+  const a1 = await askAssistant(boss, { question: Q1, screen: '/orders' });
+  const req1 = await lastSent();
+  const log1 = await sent();
+  const order = ['start', 'reading', 'read', 'text', 'sources', 'done'].map((k) => a1.kinds.indexOf(k));
+  t([...ID, 'UC-094'], 'A question in plain words is answered from the production plan as it stands: the browser is told what is being read, then the answer, then the screen it was read from',
+    a1.done?.status === 'DONE' && order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])) && a1.readings[0]?.tool === 'orders_and_plan' && !!a1.readings[0]?.en && !!a1.readings[0]?.ar && a1.read[0]?.ok === true
+      && a1.text.includes(`${plan.kpis.lateOrders} late order(s)`) && lateNos.slice(0, 30).every((n) => a1.text.includes(n)) && a1.sources.length === 1 && a1.sources[0].href === '/schedule',
+    `${said(a1)}; the plan route says ${plan.kpis.lateOrders} late (${lateNos.slice(0, 4).join(', ')}); events ${[...new Set(a1.kinds)].join(' > ')}; read from ${a1.sources.map((x) => x.href).join(', ')}`);
+
+  // ── what went to the model for it
+  const system1 = typeof req1?.system === 'string' ? req1.system : JSON.stringify(req1?.system ?? '');
+  const stamp1 = stamps(req1).at(-1) ?? '';
+  const whole1 = JSON.stringify(req1 ?? {});
+  const names = [who.name, who.nameAr, who.email, plantInfo.plant?.name, plantInfo.plant?.nameAr, plantInfo.company?.name, plantInfo.company?.nameAr].filter((x) => typeof x === 'string' && x.length > 3);
+  const leaked = names.filter((n) => whole1.includes(n));
+  const result1 = handed(req1)[0];
+  t([...ID, 'SOR-17'], 'What goes to the model with a question: the question, the asker’s role, the hour at the plant, the screen they came from and the reading; never the asker’s name or e-mail, the plant’s name, or a record id',
+    stamp1.includes(`\n[Question]\n${Q1}`) && /Asked by: plant manager/.test(stamp1) && /Time at the plant: \d{4}-\d\d-\d\d \d\d:\d\d/.test(stamp1) && stamp1.includes('Screen open: /orders')
+      && names.length >= 4 && leaked.length === 0 && !!result1 && !UUID.test(String(result1.content)) && !/\d{4}-\d\d-\d\d/.test(system1),
+    `stamp: ${stamp1.split('\n').slice(1, 5).join(' | ')}; ${names.length} names looked for in the request, found ${leaked.length}; reading handed over ${String(result1?.content ?? '').length} characters, ids in it: ${UUID.test(String(result1?.content)) ? 'yes' : 'none'}`);
+
+  const offered = (req1?.tools ?? []).map((x) => x.name).sort();
+  const open = (s.readings ?? []).map((r) => r.name).sort();
+  const e1 = log1.at(-1) ?? {};
+  t([...ID], 'The model is offered the system’s readings and nothing that changes a record; requests ask for caching, a medium effort, leave thinking to the model, set no sampling value and switch on the provider’s fallback for a declined answer',
+    offered.length > 0 && offered.join() === open.join() && (req1.tools ?? []).every((x) => x.input_schema?.type === 'object' && x.input_schema.additionalProperties === false)
+      && log1.length === 2 && log1.every((x) => !x.refused && x.cache === true && x.effort === 'medium' && x.thinking === null && x.toolChoice === null && x.fallbacks === 'default' && x.beta.includes('server-side-fallback-2026-07-01')),
+    `${offered.length} readings offered (${offered.slice(0, 5).join(', ')}, …); ${log1.length} requests for the question; effort ${e1.effort}, cache ${e1.cache}, fallbacks ${e1.fallbacks}, beta ${e1.beta}`);
+
+  // ── kept in the plant, for the asker alone
+  const id1 = a1.conversationId;
+  const mineList = must(await boss.get('/assistant/conversations'), 'conversations');
+  const conv1 = must(await boss.get(`/assistant/conversations/${id1}`), 'conversation');
+  const turn1 = conv1.turns?.[0] ?? {};
+  const notTheirs = await P.viewer.get(`/assistant/conversations/${id1}`);
+  const notTheirsAsk = await askAssistant(P.viewer, { question: 'Give me an overview', conversationId: id1 });
+  const viaRecords = [await P.admin.get('/data/assistant_conversations?pageSize=1'), await P.admin.get('/data/assistant_turns?pageSize=1')];
+  t([...ID, 'SOR-17', 'SOR-12.2'], 'The conversation is kept in the plant’s own database for its asker alone: another account cannot open it or ask in it, and the records browser does not show conversations even to an administrator',
+    mineList.some((x) => x.id === id1 && x.title === Q1 && x.turns === 1) && conv1.turns?.length === 1 && turn1.question === Q1 && turn1.answer === a1.text && turn1.status === 'DONE' && turn1.sources?.[0]?.href === '/schedule'
+      && notTheirs.status === 404 && notTheirsAsk.status === 404 && viaRecords.every((r) => r.status === 404),
+    `kept: "${conv1.title}", ${conv1.turns?.length} question; another account: open ${notTheirs.status}, ask ${notTheirsAsk.status}; records browser ${viaRecords.map((r) => r.status).join(', ')}`);
+
+  // ── the conversation goes on
+  const fc = must(await boss.get('/twin/forecast'), 'forecast');
+  const a2 = await askAssistant(boss, { question: 'And what does the forecast say?', conversationId: id1 });
+  const req2 = await lastSent();
+  const conv2 = must(await boss.get(`/assistant/conversations/${id1}`), 'conversation');
+  t([...ID, 'UC-093', 'TWIN-10'], 'A follow-up question in the same conversation is answered from the delivery forecast, and the model gets the earlier question and answer with it',
+    a2.done?.status === 'DONE' && a2.conversationId === id1 && a2.readings[0]?.tool === 'forecast' && a2.text.includes(`${fc.kpis.late} late and ${fc.kpis.onTime} on time of ${fc.kpis.orders} orders`)
+      && stamps(req2).length === 2 && stamps(req2)[0].includes(Q1) && JSON.stringify(req2.messages).includes(a1.text) && conv2.turns?.length === 2 && a2.sources[0]?.href === '/twin',
+    `${said(a2)}; the forecast route says ${fc.kpis.late} late, ${fc.kpis.onTime} on time of ${fc.kpis.orders}; the request carried ${req2?.messages?.length} messages, ${stamps(req2).length} of them questions`);
+
+  // ── Arabic
+  const qa = must(await boss.get('/quality/analytics?days=30'), 'quality analysis');
+  const a3 = await askAssistant(boss, { question: 'كم تكلفة الجودة الرديئة هذا الشهر؟' });
+  const req3 = await lastSent();
+  t([...ID, 'D2-QUALITY'], 'A question in Arabic is answered in Arabic from the quality analysis: the cost of poor quality and the rates it was counted with are the ones the quality screen shows',
+    a3.done?.status === 'DONE' && a3.readings[0]?.tool === 'quality_analysis' && /Answer in: Arabic/.test(stamps(req3).at(-1) ?? '') && /[\u0600-\u06FF]/.test(a3.text)
+      && a3.text.includes(`${qa.copq.total} ريال`) && a3.text.includes(`${qa.copq.rates.labourSarPerHour} ريال للساعة`) && a3.text.includes(`${qa.copq.rates.scrapSarPerKg} ريال للكيلوجرام`) && a3.sources[0]?.href === '/quality/analytics',
+    `${said(a3)}; the quality route says ${qa.copq.total} SAR at ${qa.copq.rates.labourSarPerHour} and ${qa.copq.rates.scrapSarPerKg}`);
+
+  // ── a reading the asker's account does not open
+  const hseStatus = must(await P.hse.get('/assistant/status'), 'status');
+  const closedToHse = (hseStatus.readings ?? []).filter((r) => !r.open).map((r) => r.name);
+  const a4 = await askAssistant(P.hse, { question: 'How is quality this month?' });
+  const req4 = await lastSent();
+  const result4 = handed(req4)[0];
+  const hseDirect = await P.hse.get('/quality/analytics?days=30');
+  t([...ID, 'SOR-17', 'SOR-9'], 'The assistant reads in the asker’s name: a reading their account does not open is not made, the model is told why, and no figure of it leaves the plant',
+    closedToHse.includes('quality_analysis') && forbidden(hseDirect) && a4.done?.status === 'DONE' && a4.readings[0]?.tool === 'quality_analysis' && a4.read[0]?.ok === false && a4.sources.length === 0
+      && result4?.is_error === true && /quality:read/.test(String(result4.content)) && String(result4.content).length < 400 && !String(result4.content).includes(String(qa.copq.total))
+      && (stamps(req4).at(-1) ?? '').includes('Readings closed to this person:') && (stamps(req4).at(-1) ?? '').includes('quality_analysis'),
+    `HSE officer: quality route ${hseDirect.status}; ${closedToHse.length} readings closed (${closedToHse.join(', ')}); reading made: ${a4.read[0]?.ok}; the model was told: "${String(result4?.content ?? '').slice(0, 120)}"; ${said(a4)}`);
+
+  // ── a reading asked for wrongly, and one that does not exist
+  const a5 = await askAssistant(boss, { question: 'Try a bad input' });
+  const a6 = await askAssistant(boss, { question: 'Ask for an unknown reading' });
+  t([...ID], 'A reading asked for with an input that does not fit is not made and the model is told what is wrong; a reading that does not exist is refused and shown to nobody',
+    a5.done?.status === 'DONE' && a5.read.length === 2 && a5.read[0].ok === false && a5.read[1].ok === true && a5.text.includes(`first-time pass ${qa.headline.firstTime.value}%`)
+      && a6.done?.status === 'DONE' && a6.readings.length === 0 && /refused/.test(a6.text),
+    `wrong input: readings ${a5.read.map((r) => (r.ok ? 'made' : 'refused')).join(', ')}; ${said(a5)} | unknown: ${said(a6)}`);
+
+  // ── an answer stopped half way
+  const a7 = await askAssistant(boss, { question: 'Answer slowly please' }, { stopAfterText: 5 });
+  let kept = null;
+  for (let i = 0; i < 25 && !kept; i++) {
+    await sleep(200);
+    const cv = await boss.get(`/assistant/conversations/${a7.conversationId}`);
+    kept = cv.ok && cv.data.turns?.length ? cv.data.turns[0] : null;
+  }
+  let a8 = await askAssistant(boss, { question: 'Give me an overview', conversationId: a7.conversationId });
+  if (a8.status === 409) { await sleep(800); a8 = await askAssistant(boss, { question: 'Give me an overview', conversationId: a7.conversationId }); }
+  const cockpit = must(await boss.get('/cockpit'), 'cockpit');
+  t([...ID], 'Stopping an answer keeps what was written, marked as stopped, and the next question is taken at once',
+    a7.stopped && kept?.status === 'STOPPED' && kept.answer.startsWith('word1 word2') && kept.answer.split(/\s+/).length < 60 && a8.done?.status === 'DONE' && a8.text.includes(`${cockpit.kpis.wipPanels} units are in work`),
+    `stopped after ${a7.text.split(/\s+/).filter(Boolean).length} words; kept as ${kept?.status} with ${kept?.answer?.split(/\s+/).length ?? 0} words; then ${said(a8)}`);
+
+  // ── an answer that does not come
+  const a9 = await askAssistant(boss, { question: 'Please decline this' });
+  const a10 = await askAssistant(boss, { question: 'provider busy' });
+  const a11 = await askAssistant(boss, { question: 'Give me an overview' });
+  t([...ID], 'When the model declines or the provider is busy, the person is told so in both languages and can ask again; the system does not make up an answer',
+    a9.done?.status === 'REFUSED' && !!a9.done.note?.en && !!a9.done.note?.ar && a9.text === '' && a10.done?.status === 'FAILED' && /busy/i.test(a10.done.note?.en ?? '') && !!a10.done.note?.ar && a11.done?.status === 'DONE',
+    `declined: ${a9.done?.status} "${a9.done?.note?.en}"; busy: ${a10.done?.status} "${a10.done?.note?.en}"; then ${said(a11)}`);
+
+  // ── the audit trail
+  const trail = (await rows('audit_logs', { action: 'ASSISTANT_QUESTION', entityId: id1 }));
+  const trailText = JSON.stringify(trail);
+  t([...ID, 'SOR-17', 'SOR-12.2'], 'Each question is in the audit trail with who asked, how it ended and which readings it used, and without its words',
+    trail.length === 2 && trail.every((x) => x.userId === who.id && x.module === 'assistant') && trail.some((x) => (x.newValues?.readings ?? []).some((r) => r.tool === 'orders_and_plan' && r.ok === true))
+      && !trailText.includes('late in the plan') && !trailText.includes(a1.text.slice(0, 30)),
+    `${trail.length} entries for the conversation: ${trail.map((x) => `${x.newValues?.status} [${(x.newValues?.readings ?? []).map((r) => r.tool).join(', ')}]`).join('; ')}`);
+
+  // ── removing a conversation
+  const gone = await boss.del(`/assistant/conversations/${id1}`);
+  const after = await boss.get(`/assistant/conversations/${id1}`);
+  const removal = await rows('audit_logs', { action: 'ASSISTANT_CONVERSATION_DELETE', entityId: id1 });
+  t([...ID, 'SOR-17', 'SOR-12.2'], 'A person removes a conversation of their own with its questions and answers; the removal is in the audit trail',
+    gone.ok && after.status === 404 && !must(await boss.get('/assistant/conversations'), 'conversations').some((x) => x.id === id1) && removal.length === 1, `${msg(gone)}; opening it again ${after.status}; audit entries ${removal.length}`);
+
+  // ── the plant's own switch
+  let off, stOff, askOff, sentOff;
+  try {
+    off = await P.admin.patch('/plant/settings', { modules: { assistant: false } });
+    await forget();
+    stOff = await boss.get('/assistant/status');
+    askOff = await askAssistant(boss, { question: 'Give me an overview' });
+    sentOff = (await sent()).length;
+  } finally {
+    const on = await P.admin.patch('/plant/settings', { modules: { assistant: true } });
+    const stOn = await boss.get('/assistant/status');
+    const byViewer = await P.viewer.patch('/plant/settings', { modules: { assistant: false } });
+    t([...ID, 'SOR-17'], 'The plant can switch the assistant off (Administration, Modules): nobody can ask and nothing is sent until it is switched on again; only an administrator holds the switch',
+      !!off?.ok && stOff?.data?.enabled === false && stOff.data.switchedOff === true && stOff.data.connected === true && askOff?.status === 403 && sentOff === 0 && on.ok && stOn.data?.enabled === true && forbidden(byViewer),
+      `off: status enabled ${stOff?.data?.enabled}, question ${askOff?.status} "${askOff?.refused}", requests to the model ${sentOff}; on again: enabled ${stOn.data?.enabled}; a viewer at the switch ${byViewer.status}`);
+  }
+}
+
 // ═════════════════════════════════════════════════════════════ run
 const t0 = Date.now();
 console.log(c.b(`SWG360 requirement acceptance run — job ${S.job} — ${BASE}`));
@@ -2356,6 +2589,7 @@ await chapterRun('17. ERP-neutral integration and master data (gap 4)', masterDa
 await chapterRun('18. Role inbox and Job journey (what waits for whom, one Job end to end)', inboxJourney);
 await chapterRun('19. OEE per department (MECH-OEE, ELEC-OEE, CU-OEE): live, analysis, report, digital twin', oee);
 await chapterRun('20. Asked for at the second demonstration: auto-schedule, report export, quality analysis and waiting work, AI centre, work cycle, camera clips (D2)', secondDemo);
+await chapterRun('21. AI chat assistant: questions answered from the plant’s own figures in the asker’s name, what is sent and what is kept (D2-ASSIST)', assistant);
 
 const checks = results.filter((r) => !r.fixture);
 const passed = checks.filter((r) => r.pass).length;
@@ -2374,6 +2608,7 @@ const md = [
   `# SWG360 requirement acceptance run`, '',
   `Run ${summary.runAt.slice(0, 16).replace('T', ' ')} UTC against \`${BASE}\`, job ${S.job}. **${passed} of ${checks.length} checks passed**, covering ${ids.length} requirement IDs.`, '',
   'Each check drives the live API as the named role would and states the requirement IDs it proves (SOR sections, use cases, task steps, copper tasks, client answers Q-xx, alerts, reports, KPIs, and D2-xx: what the client asked to see at the second demonstration).', '',
+  'Chapter 21 (the AI chat assistant) talks to the scripted stand-in model of the checks (`scripts/fake-model.mjs`), never to a provider: it proves the assistant’s own rules (who may ask, what is read and in whose name, what is sent, what is kept), not the answers of a real model.', '',
   ...[...new Set(results.map((r) => r.chapter))].flatMap((ch) => [`## ${ch}`, '', '| Result | Requirement | Check | Evidence |', '| --- | --- | --- | --- |', ...results.filter((r) => r.chapter === ch).map((r) => `| ${r.fixture ? 'fixture' : r.pass ? 'PASS' : '**FAIL**'} | ${r.ids.join(' ')} | ${r.title.replace(/\|/g, '/')} | ${r.detail.replace(/\|/g, '/').replace(/\n/g, ' ')} |`), '']),
 ].join('\n');
 writeFileSync(join(outDir, 'ACCEPTANCE_RESULTS.md'), md);

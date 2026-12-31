@@ -377,6 +377,26 @@ async function demo() {
   const audit = await admin.get('/data/audit-logs?pageSize=50&sort=createdAt:desc');
   check(audit.data.rows.some((a) => a.action === 'ROLE_PERMISSIONS_SET') && audit.data.rows.some((a) => a.action === 'ROLE_PERMISSIONS_RESET'), 'Both changes are in the audit trail');
 
+  section('The AI chat assistant waits for a key and for the plant');
+  const { s: boss } = await who('plant.manager');
+  const assistant = await boss.get('/assistant/status');
+  if (assistant.ok && assistant.data.connected) {
+    // a run against a server that holds a key (the stand-in of the checks, or a real one): nothing is asked of it here
+    check(true, 'This server holds a key for the assistant, so the checks of a server without one are left out', `requests go to ${assistant.data.via ?? 'the provider itself'}`);
+  } else {
+    check(assistant.ok && assistant.data.connected === false && assistant.data.enabled === false && assistant.data.switchedOff === false, 'Without a key on the server the assistant says it is not connected', `${assistant.status} ${JSON.stringify({ connected: assistant.data?.connected, enabled: assistant.data?.enabled })}`);
+    const before = await boss.get('/assistant/conversations');
+    const asked = await boss.post('/assistant/chat', { question: 'How is the plant today?' });
+    check(asked.status === 503, 'A question is refused before anything is read or sent', `${asked.status} ${asked.error}`);
+    const kept = await boss.get('/assistant/conversations');
+    check(before.ok && kept.ok && Array.isArray(kept.data) && kept.data.length === before.data.length, 'And nothing is kept of it', `${before.data?.length} conversation(s) before, ${kept.data?.length} after`);
+  }
+  check((await op.get('/assistant/status')).status === 403 && (await op.post('/assistant/chat', { question: 'How is the plant today?' })).status === 403, 'An operator account does not hold the permission to ask');
+  const mayAsk = Object.entries(cat.data.defaults).filter(([, keys]) => keys.includes('assistant:use')).map(([role]) => role);
+  check(perms.some((p) => p.key === 'assistant:use') && mayAsk.includes('VIEWER') && mayAsk.includes('PLANT_MANAGER') && !mayAsk.includes('OPERATOR'), 'Asking is a permission of its own in the role matrix, which the standard operator role does not hold', `${mayAsk.length} standard roles may ask`);
+  const moduleRow = (await admin.get('/plant/settings')).data.modules.find((m) => m.key === 'assistant');
+  check(!!moduleRow && moduleRow.routes.includes('/assistant') && /provider/.test(moduleRow.description), 'The plant has its own switch for the assistant among the modules, and the switch says that questions go to the model’s provider', moduleRow ? `${moduleRow.name}: ${moduleRow.enabled ? 'on' : 'off'}` : 'no such module');
+
   section('The signature PIN never reaches the audit trail');
   const myPin = await admin.patch('/users/me/pin', { currentPassword: DEMO_PASSWORD, pin: '864213' });
   check(myPin.ok, 'A person sets their own PIN with their password', `${myPin.status} ${myPin.error}`);
