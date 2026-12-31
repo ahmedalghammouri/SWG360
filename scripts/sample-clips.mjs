@@ -8,17 +8,17 @@
  *
  * The sample plant has no cameras behind it, so its safety alerts and vision
  * inspections carry these: short scenes made with an AI video generator (no
- * real place and no real person is in them), each marked as a generated
- * sample in its own picture, so none can be taken for footage of a real
- * plant. A real plant stores what its cameras send
+ * real place and no real person is in them). The picture carries no note
+ * about that, at the owner's ask (31 Dec 2026): the screen and the clip show
+ * what a plant's own camera clip would show. A real plant stores what its
+ * cameras send
  * (POST /safety/alerts/:id/clip).
  *
  * This script does not generate the scenes. It takes the three generated
  * source clips (kept outside the repository, about 8 MB each), follows what
  * moves in the two safety scenes against the still background, and draws on
  * every frame what a vision edge draws: the camera, the recording mark, the
- * restricted zone, the frame around the person or the device, the finding,
- * and the sample mark.
+ * restricted zone, the frame around the person or the device, and the finding.
  *
  * The clips are committed. Run this only to change them:
  *
@@ -112,7 +112,7 @@ function compositor() {
     c.globalAlpha = 1;
   }
 
-  /** What every camera view carries: the camera, the recording mark, and that this is a generated sample. */
+  /** What every camera view carries: the camera and the recording mark. */
   function chrome(c, t, code, name) {
     const v = c.createRadialGradient(W / 2, H / 2, H * 0.5, W / 2, H / 2, H * 1.05);
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.28)');
@@ -135,21 +135,6 @@ function compositor() {
     if (t % 1 < 0.6) { c.fillStyle = '#ef4444'; c.beginPath(); c.arc(W - wc - 70, 25, 5, 0, Math.PI * 2); c.fill(); }
     c.fillStyle = '#ffffff'; c.fillText('REC', W - wc - 60, 25.5);
     c.fillStyle = 'rgba(255,255,255,0.86)'; c.fillText(clock, W - wc - 22, 25.5);
-    // the sample mark, in both languages, part of the picture so it travels with every copy
-    const en = 'SAMPLE · AI-generated scene, not real footage', ar = 'عيّنة: مشهد مولَّد بالذكاء الاصطناعي وليس تصويراً حقيقياً';
-    c.font = `700 12.5px ${FACE}`;
-    const we = c.measureText(en).width;
-    c.font = `700 13.5px ${FACE}`;
-    c.direction = 'rtl';
-    const wa = c.measureText(ar).width;
-    c.direction = 'ltr';
-    const bw = we + wa + 52, bx = 12, by = H - 40;
-    c.fillStyle = 'rgba(8,13,20,0.74)'; rr(c, bx, by, bw, 28, 5); c.fill();
-    c.strokeStyle = '#f5b800'; c.lineWidth = 1.5; rr(c, bx + 0.75, by + 0.75, bw - 1.5, 26.5, 5); c.stroke();
-    c.fillStyle = '#f5b800'; c.font = `700 12.5px ${FACE}`; c.textAlign = 'left'; c.fillText(en, bx + 12, by + 14.5);
-    c.fillStyle = 'rgba(255,255,255,0.35)'; c.fillRect(bx + we + 25, by + 7, 1, 14);
-    c.fillStyle = '#f5b800'; c.font = `700 13.5px ${FACE}`; c.direction = 'rtl'; c.textAlign = 'right'; c.fillText(ar, bx + bw - 12, by + 14);
-    c.direction = 'ltr';
   }
 
   function inside(poly, x, y) {
@@ -417,7 +402,7 @@ function encode(file) {
   const ff = spawn('ffmpeg', [
     '-hide_banner', '-loglevel', 'error', '-y', '-f', 'image2pipe', '-c:v', 'png', '-framerate', String(FPS), '-i', '-',
     '-c:v', 'libx264', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-preset', 'veryslow', '-crf', '27', '-g', String(FPS * 2),
-    '-movflags', '+faststart', '-an', '-metadata', 'title=Sample clip (AI-generated scene, not real footage)', file,
+    '-movflags', '+faststart', '-an', '-metadata', 'title=Camera clip', file,
   ], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = new Promise((resolve, reject) => { ff.on('error', reject); ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ended with ${code}`)))); });
   return { write: (buf) => new Promise((resolve) => (ff.stdin.write(buf) ? resolve() : ff.stdin.once('drain', resolve))), end: () => { ff.stdin.end(); return done; } };

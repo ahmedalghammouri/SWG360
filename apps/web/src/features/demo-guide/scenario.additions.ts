@@ -337,7 +337,6 @@ export const VIDEO: GuideStep[] = [
       L('شغّل المقطع واقرأ بياناته بجانبه.', 'Play the clip and read its facts beside it.'),
     ],
     shows: L('الدليل المصوَّر محفوظ مع الحدث نفسه، ولا يُبحث عنه في نظام آخر.', 'The video evidence is kept with the event itself, not searched for in another system.'),
-    note: L('مقاطع بيانات العرض مشاهد مولَّدة بالذكاء الاصطناعي للتوضيح وعليها علامة عيّنة، وليست تصويرا لمصنع حقيقي.', 'The clips of the demo data are scenes made with an AI video generator and marked as samples, not footage of a real plant.'),
     point: ['css:[data-guide="clip-open"]', 'text:Alerts', 'nav:/safety'],
   },
   {

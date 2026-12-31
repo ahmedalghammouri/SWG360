@@ -297,7 +297,7 @@ export function ClipDialog({ subject, clip, open, onOpenChange }: { subject: Cli
     try {
       await api.post(`${base}/sample`);
       await refresh();
-      toast({ title: tx('Sample clip stored with the event'), variant: 'success' });
+      toast({ title: tx('Clip stored with the event'), variant: 'success' });
     } catch (e) { say(e, 'No network. This was not sent; try again when the network is back.'); } finally { setBusy(null); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subject, base, toast, tx, say]);
@@ -325,11 +325,11 @@ export function ClipDialog({ subject, clip, open, onOpenChange }: { subject: Cli
     [tx('Time of the event'), <span key="t"><bdi>{day(eventAt)}</bdi> <bdi dir="ltr" className="tabular-nums">{hour(eventAt)}</bdi></span>],
     [tx('Length'), length ? <bdi dir="ltr" className="tabular-nums">{clock(length)}</bdi> : '—'],
     [tx('File'), <bdi key="f" dir="ltr">{clip.mimeType === 'video/webm' ? 'WebM' : 'MP4'} · {fileSize(clip.size)}</bdi>],
-    [tx('Stored'), <span key="s">{clip.sample ? tx('Sample library') : clip.storedBy ?? '—'} · <bdi>{day(new Date(clip.storedAt))}</bdi></span>],
-    // how long footage of this camera is kept; a library sample shows nobody and stays
+    [tx('Stored'), <span key="s">{clip.sample ? null : <>{clip.storedBy ?? '—'} · </>}<bdi>{day(new Date(clip.storedAt))}</bdi></span>],
+    // how long footage of this camera is kept
     ...(clip.retention ? [(clip.keptUntil
       ? [tx('Kept until'), <span key="k"><bdi>{day(new Date(clip.keptUntil))}</bdi> <span className="text-muted-foreground">(<bdi dir="ltr">{clip.retention.code}</bdi>: {tx('{{n}} days', { n: clip.retention.days })})</span></span>]
-      : [tx('Retention'), <span key="k"><bdi dir="ltr">{clip.retention.code}</bdi>: {tx('{{n}} days', { n: clip.retention.days })}{clip.sample && <span className="text-muted-foreground"> · {tx('a sample stays')}</span>}</span>]) as [string, React.ReactNode]] : []),
+      : [tx('Retention'), <span key="k"><bdi dir="ltr">{clip.retention.code}</bdi>: {tx('{{n}} days', { n: clip.retention.days })}</span>]) as [string, React.ReactNode]] : []),
   ] : subject.facts;
 
   return (
@@ -364,13 +364,6 @@ export function ClipDialog({ subject, clip, open, onOpenChange }: { subject: Cli
                 </div>
               )}
             </div>
-
-            {clip.sample && (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200" data-guide="clip-sample">
-                <Sparkles className="mt-0.5 h-4 w-4 shrink-0" />
-                <span>{tx('Sample clip of the demonstration plant: a scene made with an AI video generator, not footage of a real plant. In a plant, the clip comes from its own cameras.')}</span>
-              </div>
-            )}
 
             <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
               {facts.map(([k, v], i) => (
@@ -423,8 +416,8 @@ export function ClipDialog({ subject, clip, open, onOpenChange }: { subject: Cli
             </button>
             {settings?.demo && rights.store && (
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2 text-sm">
-                <span className="flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5 text-amber-500" />{tx('Demonstration plant: use the sample clip of this kind of event')}</span>
-                <Button size="sm" variant="outline" disabled={!!busy} onClick={useSample} data-guide="clip-sample-use">{busy === 'sample' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{tx('Use the sample')}</Button>
+                <span className="flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5 text-amber-500" />{tx('Attach the library clip of this kind of event')}</span>
+                <Button size="sm" variant="outline" disabled={!!busy} onClick={useSample} data-guide="clip-sample-use">{busy === 'sample' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}{tx('Attach the clip')}</Button>
               </div>
             )}
           </div>
